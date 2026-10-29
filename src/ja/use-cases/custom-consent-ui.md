@@ -86,14 +86,14 @@ script の許可は、信頼の判断です。ページには CSRF トークン�
 
 ## 経路 3 — JSON ドライバ（マークアップを完全に自前で持つ）
 
-レイアウト、ブランドアセット、フレームワークによる描画など、マークアップごと自前で持ちたい場合は、JSON ドライバに切り替えます。OP は同意の prompt を JSON で返し、自前のページまたは SPA がそれを描画して、ユーザの選択を POST で送り返します。`ConsentScopePromptData` には JSON タグがないため、メンバー名は大文字で始まります。
+レイアウト、ブランドアセット、フレームワークによる描画など、マークアップごと自前で持ちたい場合は、JSON ドライバに切り替えます。OP は同意の prompt を JSON で返し、自前のページまたは SPA がそれを描画して、ユーザの選択を POST で送り返します。`data` のメンバー名は snake_case です。
 
 ```json
 {
   "type": "consent.scope",
   "data": {
-    "Scopes": [{"Name": "openid", "Description": "...", "Required": true}, {"Name": "email", "Description": "...", "Required": false}],
-    "Client": {"ClientID": "demo-spa", "Name": "Demo", "LogoURL": "", "ClientURI": "", "PolicyURI": "", "TosURI": ""}
+    "scopes": [{"name": "openid", "description": "...", "required": true}, {"name": "email", "description": "...", "required": false}],
+    "client": {"client_id": "demo-spa", "name": "Demo", "logo_url": "", "client_uri": "", "policy_uri": "", "tos_uri": ""}
   },
   "state_ref": "...",
   "csrf_token": "...",

@@ -292,18 +292,18 @@ The dotted prefix on `KindLabel` (`myorg.sms_otp`) is **required**: `op.New` rej
 
 When the factor runs after another one, as here, the `Subject` in your `Result` must be the subject already bound (or empty). A different subject ends the attempt with HTTP 400, because the session would otherwise carry the first factor's assurance under another user's identity.
 
-`ExternalStep` factors do not receive the cross-factor lockout counter that `op.WithAuthnLockoutStore` attaches to the built-in second factors. Rate limiting and lockout for an SMS code belong in your `OTPStore`.
+An `ExternalStep` after `Primary`, as here, can join the cross-factor lockout counter the built-in second factors share by setting `CountFailures: true`; each `op.ErrFactorRetry` then counts one failure. At `Primary` no subject is bound yet, so `op.New` rejects the flag there and the remote verifier's own lockout applies. Without it, rate limiting for an SMS code belongs in your `OTPStore`.
 
 ### 3. Render the prompts in your UI
 
 With the default HTML driver nothing more is needed. It renders an unknown prompt type as a generic form built from `Inputs`: the page title is the message-bundle entry named after `Prompt.Type`, and each field label is the entry named by `FieldSpec.Label` (the key itself when no bundle defines it). Register the strings with `op.WithLocale` ([i18n](/use-cases/i18n)).
 
-With the JSON driver, the SPA reads the prompt at `/interaction/{uid}` (or `LoginMount/state/{uid}` under `op.WithSPAUI`). The envelope is the `Prompt` itself; the SPA must echo `state_ref` in its submission and send field values under `values`. `FieldSpec` has no JSON tags, so its members are capitalised:
+With the JSON driver, the SPA reads the prompt at `/interaction/{uid}` (or `LoginMount/state/{uid}` under `op.WithSPAUI`). The envelope is the `Prompt` itself; the SPA must echo `state_ref` in its submission and send field values under `values`. `FieldSpec` members are snake_case, and `kind` is the field kind's name:
 
 ```json
 {
   "type": "myorg.sms.collect_phone",
-  "inputs": [{"Name": "phone", "Kind": 0, "Label": "myorg.sms.phone", "MaxLen": 32, "MinLen": 0, "Required": true, "Pattern": ""}],
+  "inputs": [{"name": "phone", "kind": "text", "label": "myorg.sms.phone", "max_len": 32, "min_len": 0, "required": true, "pattern": ""}],
   "state_ref": "...",
   "csrf_token": "...",
   "locale": "en"

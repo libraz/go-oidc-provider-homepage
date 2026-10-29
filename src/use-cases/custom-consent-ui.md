@@ -86,14 +86,14 @@ Allowing scripts is a trust decision: the page contains the CSRF token and the c
 
 ## Path 3 — JSON driver (full markup control)
 
-If you need to own the markup (custom layout, brand assets, framework-rendered consent), switch to the JSON driver. The OP returns the consent prompt as JSON; your page or SPA renders it and posts the user's choice back. `ConsentScopePromptData` has no JSON tags, so its members are capitalised:
+If you need to own the markup (custom layout, brand assets, framework-rendered consent), switch to the JSON driver. The OP returns the consent prompt as JSON; your page or SPA renders it and posts the user's choice back. The members of `data` are snake_case:
 
 ```json
 {
   "type": "consent.scope",
   "data": {
-    "Scopes": [{"Name": "openid", "Description": "...", "Required": true}, {"Name": "email", "Description": "...", "Required": false}],
-    "Client": {"ClientID": "demo-spa", "Name": "Demo", "LogoURL": "", "ClientURI": "", "PolicyURI": "", "TosURI": ""}
+    "scopes": [{"name": "openid", "description": "...", "required": true}, {"name": "email", "description": "...", "required": false}],
+    "client": {"client_id": "demo-spa", "name": "Demo", "logo_url": "", "client_uri": "", "policy_uri": "", "tos_uri": ""}
   },
   "state_ref": "...",
   "csrf_token": "...",

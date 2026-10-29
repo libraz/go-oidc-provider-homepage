@@ -8,10 +8,6 @@ pageClass: pg-use-cases-dynamodb-store
 
 OIDC の永続プロトコル状態と揮発プロトコル状態を AWS DynamoDB に置きたい場合は、DynamoDB adapter を使います。すべての `store.Store` サブストアと `store.Transactional` を実装しているため、ブラウザ認可コードフローを DynamoDB 単体で動かせます。
 
-::: warning Experimental API
-`op/storeadapter/dynamodb` は公開済みのサブモジュールですが、コンストラクタと option は `Experimental:` マーカー付きです。バージョンを固定し、マイナーバージョンを上げる前にリリースノートを確認してください。
-:::
-
 > **ソース:** [`examples/18-dynamodb-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/18-dynamodb-store)
 
 ## インストールとストアの構築

@@ -160,9 +160,9 @@ The bundle must therefore load its script from the OP's own origin, with no inli
 ```jsx [React]
 import { useEffect, useState } from "react";
 
-// FieldKind values: 0=text, 1=password, 2=otp code, 3=email, 4=hidden.
+// FieldKind values: "text", "password", "otp_code", "email", "hidden".
 const inputTypeFor = (kind) =>
-  ({ 1: "password", 3: "email", 4: "hidden" })[kind] ?? "text";
+  ({ password: "password", email: "email", hidden: "hidden" })[kind] ?? "text";
 
 // The final authorization response arrives as an envelope, not a redirect.
 function deliver(next) {
@@ -224,14 +224,14 @@ export function Interaction({ uid }) {
   return (
     <form onSubmit={onSubmit}>
       {prompt.inputs?.map((f) => (
-        <label key={f.Name}>
-          <span>{f.Label || f.Name}</span>
+        <label key={f.name}>
+          <span>{f.label || f.name}</span>
           <input
-            name={f.Name}
-            type={inputTypeFor(f.Kind)}
-            required={f.Required}
+            name={f.name}
+            type={inputTypeFor(f.kind)}
+            required={f.required}
             onChange={(e) =>
-              setValues((v) => ({ ...v, [f.Name]: e.target.value }))
+              setValues((v) => ({ ...v, [f.name]: e.target.value }))
             }
           />
         </label>
@@ -251,9 +251,9 @@ const stateURL = `/login/state/${props.uid}`;
 const prompt = ref(null);
 const values = reactive({});
 
-// FieldKind values: 0=text, 1=password, 2=otp code, 3=email, 4=hidden.
+// FieldKind values: "text", "password", "otp_code", "email", "hidden".
 const inputTypeFor = (kind) =>
-  ({ 1: "password", 3: "email", 4: "hidden" })[kind] ?? "text";
+  ({ password: "password", email: "email", hidden: "hidden" })[kind] ?? "text";
 
 // The final authorization response arrives as an envelope, not a redirect.
 function deliver(next) {
@@ -310,13 +310,13 @@ async function onSubmit() {
 
 <template>
   <form v-if="prompt" @submit.prevent="onSubmit">
-    <label v-for="f in prompt.inputs" :key="f.Name">
-      <span>{{ f.Label || f.Name }}</span>
+    <label v-for="f in prompt.inputs" :key="f.name">
+      <span>{{ f.label || f.name }}</span>
       <input
-        :name="f.Name"
-        :type="inputTypeFor(f.Kind)"
-        :required="f.Required"
-        v-model="values[f.Name]"
+        :name="f.name"
+        :type="inputTypeFor(f.kind)"
+        :required="f.required"
+        v-model="values[f.name]"
       />
     </label>
     <button type="submit">Continue</button>
@@ -330,8 +330,8 @@ Both tabs follow the same loop: GET the prompt, render its `inputs`, POST `{ sta
 
 The wire shapes come straight from `op/interaction`:
 
-- **Prompt**: `type`, `data`, `inputs`, `state_ref`, `csrf_token`, plus the locale fields `locale`, `ui_locales_hint`, and `locales_available` (see [i18n / locale negotiation](/use-cases/i18n#reading-the-resolved-locale)). These have lower_snake_case JSON tags. The built-in types are `auth.password`, `auth.totp`, `auth.email_otp.send`, `auth.email_otp.verify`, `auth.passkey`, `auth.recovery_code`, `captcha`, `consent.scope`, and `interaction.chooser`; your own prompts use an organisation prefix.
-- **`FieldSpec` and `data`**: the Go structs have no JSON tags, so their members arrive capitalised (`Name`, `Kind`, `Label`, `Required`, `MaxLen`, `MinLen`, `Pattern`; `Scopes`, `Client`, `Accounts`, `AddAccountURL`). `Kind` is the integer enum shown above.
+- **Prompt**: `type`, `data`, `inputs`, `state_ref`, `csrf_token`, plus the locale fields `locale`, `ui_locales_hint`, and `locales_available` (see [i18n / locale negotiation](/use-cases/i18n#reading-the-resolved-locale)). The built-in types are `auth.password`, `auth.totp`, `auth.email_otp.send`, `auth.email_otp.verify`, `auth.passkey`, `auth.recovery_code`, `captcha`, `consent.scope`, and `interaction.chooser`; your own prompts use an organisation prefix.
+- **`FieldSpec` and `data`**: every member is snake_case too (`name`, `kind`, `label`, `required`, `max_len`, `min_len`, `pattern`; `scopes`, `client`, `accounts`, `add_account_url`). An initialism stays one word: `allow_credentials`, `site_key`, `session_id`, `client_id`, `logo_url`, `tos_uri`. `kind` is one of the strings shown above. Byte fields (`challenge`, a credential's `id`) are standard base64.
 - **Status first**: `200` carries a prompt or a terminal envelope; `204` means the interaction was cancelled and there was no `redirect_uri` to notify; anything else is an error whose body is normally `{"error", "error_description"}` but may be `text/plain`. Check `r.ok` before calling `r.json()`.
 - **Terminal envelopes**: the final authorization response cannot be a redirect, because `fetch()` cannot follow a cross-origin redirect or run an auto-submitting HTML page. The OP sends one of two envelopes for the SPA to deliver at document level.
 
@@ -343,7 +343,7 @@ The wire shapes come straight from `op/interaction`:
 A front end that skips the `form_post` case strands the flow: the RP never receives a response.
 
 ::: tip Consent step
-For `prompt.type === "consent.scope"`, read the scopes from `prompt.data.Scopes` (each has `Name`, `Description`, `Required`) and the client from `prompt.data.Client`. The prompt also declares one text input, `approved_scopes`; the SPA submits `{ approved_scopes: "openid profile" }`, the approved scope names joined by spaces. Approving a subset is allowed; omitting a required scope is refused with a 4xx. To decline the whole request, send `DELETE` to the state URL. See [Custom consent UI](/use-cases/custom-consent-ui).
+For `prompt.type === "consent.scope"`, read the scopes from `prompt.data.scopes` (each has `name`, `description`, `required`) and the client from `prompt.data.client`. The prompt also declares one text input, `approved_scopes`; the SPA submits `{ approved_scopes: "openid profile" }`, the approved scope names joined by spaces. Approving a subset is allowed; omitting a required scope is refused with a 4xx. To decline the whole request, send `DELETE` to the state URL. See [Custom consent UI](/use-cases/custom-consent-ui).
 :::
 
 ::: info Why send `X-CSRF-Token`?

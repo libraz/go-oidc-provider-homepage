@@ -6,7 +6,7 @@ pageClass: pg-getting-started-required-options
 
 # Required options
 
-`op.New(...)` rejects partial configurations at construction time, so an unsafe OP cannot take traffic by accident. Three options are always required. Two more join them whenever the `authorization_code` grant is enabled, and the default grant set enables it: `WithCookieKeys` and `WithLoginFlow` (or its older sibling `WithAuthenticators`).
+`op.New(...)` rejects partial configurations at construction time, so an unsafe OP cannot take traffic by accident. Three options are always required. Two more join them whenever the `authorization_code` grant is enabled, and the default grant set enables it: `WithCookieKeys` and `WithLoginFlow`.
 
 <figure class="fig">
   <div class="fig-head">Three always, and two with the code grant</div>
@@ -72,7 +72,7 @@ The `store.Store` interface is the union of small substore interfaces (`Authoriz
 
 - [`op/storeadapter/inmem`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/inmem): every substore in memory. For reference, development and tests.
 - [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql): durable substores on `database/sql` (SQLite, MySQL, Postgres).
-- [`op/storeadapter/dynamodb`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/dynamodb): a full store on DynamoDB (experimental).
+- [`op/storeadapter/dynamodb`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/dynamodb): a full store on DynamoDB.
 - [`op/storeadapter/redis`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/redis): the volatile tier (`SessionStore`, `InteractionStore`, `ConsumedJTIStore`), used through `composite`.
 - [`op/storeadapter/composite`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/composite): a hot/cold splitter that routes durable substores to one backend and volatile substores to another.
 
@@ -126,10 +126,11 @@ A `LoginFlow` declares how a user signs in: one `Primary` step that identifies t
 
 `op.New` also refuses a flow that cannot work:
 
-- A `Primary` that needs a user an earlier step already identified (`PrimaryPasskey`, `StepTOTP`, `StepEmailOTP`, `StepRecoveryCode`). Use `PrimaryPassword` or an `ExternalStep` as `Primary`, and put the others in `Rules`.
-- `WithLoginFlow` together with `WithAuthenticators`. They configure the same chain in two shapes, so pick one.
+- A `Primary` that needs a user an earlier step already identified (`StepTOTP`, `StepEmailOTP`, `StepRecoveryCode`). Use `PrimaryPassword`, `PrimaryPasskey` or an `ExternalStep` as `Primary`, and put the others in `Rules`.
+- A `PrimaryPasskey` at `Primary` (or in a `StepOneOf` there) without `RequireUserVerification`. There it runs a passwordless login and is the only factor.
+- A second `WithLoginFlow`. One provider has one login flow.
 
-`op.LoginFlow` and `WithLoginFlow` are marked `Experimental:`; see [Install](/getting-started/install#stability). [Multi-factor authentication](/use-cases/mfa-step-up) builds on this option.
+A factor the library does not ship plugs in as an `op.ExternalStep` wrapping your `op.Authenticator`, as `Primary` or inside `Rules`. [Multi-factor authentication](/use-cases/mfa-step-up) builds on this option.
 
 ## Also needed in practice
 

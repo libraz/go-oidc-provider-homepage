@@ -70,7 +70,7 @@ Every question below came out of building the example suite or running the confo
 
 ### Why does `op.New(...)` return an error?
 
-The core options have no safe default, so `op.New` refuses to start without them instead of falling back to zero values. `WithIssuer`, `WithStore` and `WithKeyset` are always required. When the `authorization_code` grant is enabled, which the default grant set does, `WithCookieKeys` and `WithLoginFlow` (or `WithAuthenticators`) are required too:
+The core options have no safe default, so `op.New` refuses to start without them instead of falling back to zero values. `WithIssuer`, `WithStore` and `WithKeyset` are always required. When the `authorization_code` grant is enabled, which the default grant set does, `WithCookieKeys` and `WithLoginFlow` are required too:
 
 | Option | Without it |
 |---|---|
@@ -80,7 +80,7 @@ The core options have no safe default, so `op.New` refuses to start without them
 | `WithCookieKeys` | The OP cannot seal the session and CSRF cookies of the browser flow. |
 | `WithLoginFlow` | No user can sign in, so the OP refuses instead of failing the first real request. |
 
-The error names the missing piece, so a typo at boot surfaces at start-up instead of as a runtime mystery. `op.New` also rejects combinations that cannot work, such as `WithLoginFlow` together with `WithAuthenticators`, or a statically seeded `client_secret_basic` client with no secret. [Required options](/getting-started/required-options) walks through each.
+The error names the missing piece, so a typo at boot surfaces at start-up instead of as a runtime mystery. `op.New` also rejects combinations that cannot work, such as a second `WithLoginFlow`, or a statically seeded `client_secret_basic` client with no secret. [Required options](/getting-started/required-options) walks through each.
 
 ::: tip Recommended pattern
 Generate a 32-byte cookie key with `crypto/rand` once per environment and feed it through your config or secret manager. [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) shows the complete setup, including the RP that drives it.
@@ -241,7 +241,7 @@ No. The library never reads or writes your `users` table directly. You point `op
 | `sql` (SQLite / MySQL / Postgres) | Single durable backend; easiest production path |
 | `redis` (sessions, interactions, consumed JTIs) | Pair with `sql` via `composite` for a hot/cold split; it cannot serve as the store alone |
 | `composite` | Hot/cold; all `TxClusterKinds` share one comparable transactional backend, while other kinds may route separately |
-| `dynamodb` | One-table-per-substore durable backend; `store.Transactional` supports the browser authorization-code flow. Experimental API. |
+| `dynamodb` | One-table-per-substore durable backend; `store.Transactional` supports the browser authorization-code flow. |
 
 See [/use-cases/sql-store](/use-cases/sql-store), [/use-cases/dynamodb-store](/use-cases/dynamodb-store), and [/use-cases/hot-cold-redis](/use-cases/hot-cold-redis).
 

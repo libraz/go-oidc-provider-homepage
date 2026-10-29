@@ -6,7 +6,7 @@ pageClass: pg-getting-started-minimal
 
 # Minimal OP
 
-This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` (or `WithAuthenticators`) to say how users sign in. An OP that serves only `client_credentials` needs the first three alone.
+This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` to say how users sign in. An OP that serves only `client_credentials` needs the first three alone.
 
 <figure class="fig">
   <div class="fig-head">Five values in, one handler out</div>

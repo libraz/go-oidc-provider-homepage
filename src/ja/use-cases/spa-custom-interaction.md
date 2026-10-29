@@ -160,9 +160,9 @@ default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 ```jsx [React]
 import { useEffect, useState } from "react";
 
-// FieldKind の値: 0=text, 1=password, 2=otp code, 3=email, 4=hidden。
+// FieldKind の値: "text", "password", "otp_code", "email", "hidden"。
 const inputTypeFor = (kind) =>
-  ({ 1: "password", 3: "email", 4: "hidden" })[kind] ?? "text";
+  ({ password: "password", email: "email", hidden: "hidden" })[kind] ?? "text";
 
 // 最終的な認可応答は、リダイレクトではなくエンベロープで届く。
 function deliver(next) {
@@ -224,14 +224,14 @@ export function Interaction({ uid }) {
   return (
     <form onSubmit={onSubmit}>
       {prompt.inputs?.map((f) => (
-        <label key={f.Name}>
-          <span>{f.Label || f.Name}</span>
+        <label key={f.name}>
+          <span>{f.label || f.name}</span>
           <input
-            name={f.Name}
-            type={inputTypeFor(f.Kind)}
-            required={f.Required}
+            name={f.name}
+            type={inputTypeFor(f.kind)}
+            required={f.required}
             onChange={(e) =>
-              setValues((v) => ({ ...v, [f.Name]: e.target.value }))
+              setValues((v) => ({ ...v, [f.name]: e.target.value }))
             }
           />
         </label>
@@ -251,9 +251,9 @@ const stateURL = `/login/state/${props.uid}`;
 const prompt = ref(null);
 const values = reactive({});
 
-// FieldKind の値: 0=text, 1=password, 2=otp code, 3=email, 4=hidden。
+// FieldKind の値: "text", "password", "otp_code", "email", "hidden"。
 const inputTypeFor = (kind) =>
-  ({ 1: "password", 3: "email", 4: "hidden" })[kind] ?? "text";
+  ({ password: "password", email: "email", hidden: "hidden" })[kind] ?? "text";
 
 // 最終的な認可応答は、リダイレクトではなくエンベロープで届く。
 function deliver(next) {
@@ -310,13 +310,13 @@ async function onSubmit() {
 
 <template>
   <form v-if="prompt" @submit.prevent="onSubmit">
-    <label v-for="f in prompt.inputs" :key="f.Name">
-      <span>{{ f.Label || f.Name }}</span>
+    <label v-for="f in prompt.inputs" :key="f.name">
+      <span>{{ f.label || f.name }}</span>
       <input
-        :name="f.Name"
-        :type="inputTypeFor(f.Kind)"
-        :required="f.Required"
-        v-model="values[f.Name]"
+        :name="f.name"
+        :type="inputTypeFor(f.kind)"
+        :required="f.required"
+        v-model="values[f.name]"
       />
     </label>
     <button type="submit">Continue</button>
@@ -330,8 +330,8 @@ async function onSubmit() {
 
 通信路上の形は、`op/interaction` の定義そのままです。
 
-- **Prompt**: `type`、`data`、`inputs`、`state_ref`、`csrf_token` に加えて、ロケール情報の `locale`、`ui_locales_hint`、`locales_available`（[i18n / ロケール解決](/ja/use-cases/i18n#解決済みロケールの読み取り) を参照）を持ちます。JSON タグは lower_snake_case です。組み込みの種別は `auth.password`、`auth.totp`、`auth.email_otp.send`、`auth.email_otp.verify`、`auth.passkey`、`auth.recovery_code`、`captcha`、`consent.scope`、`interaction.chooser` です。独自の prompt には組織のプリフィックスを付けます。
-- **`FieldSpec` と `data`**: これらの Go 構造体には JSON タグがないため、メンバー名は大文字で始まります（`Name`、`Kind`、`Label`、`Required`、`MaxLen`、`MinLen`、`Pattern`、そして `Scopes`、`Client`、`Accounts`、`AddAccountURL`）。`Kind` は上のコードにある整数の列挙です。
+- **Prompt**: `type`、`data`、`inputs`、`state_ref`、`csrf_token` に加えて、ロケール情報の `locale`、`ui_locales_hint`、`locales_available`（[i18n / ロケール解決](/ja/use-cases/i18n#解決済みロケールの読み取り) を参照）を持ちます。組み込みの種別は `auth.password`、`auth.totp`、`auth.email_otp.send`、`auth.email_otp.verify`、`auth.passkey`、`auth.recovery_code`、`captcha`、`consent.scope`、`interaction.chooser` です。独自の prompt には組織のプリフィックスを付けます。
+- **`FieldSpec` と `data`**: メンバー名もすべて snake_case です（`name`、`kind`、`label`、`required`、`max_len`、`min_len`、`pattern`、そして `scopes`、`client`、`accounts`、`add_account_url`）。頭字語は 1 語として扱います（`allow_credentials`、`site_key`、`session_id`、`client_id`、`logo_url`、`tos_uri`）。`kind` は上のコードにある文字列のいずれかです。バイト列のフィールド（`challenge`、credential の `id`）は標準の base64 です。
 - **まずステータス**: `200` は prompt か終端のエンベロープを運びます。`204` は interaction がキャンセルされ、通知すべき `redirect_uri` がなかったことを表します。それ以外はエラーで、本文は通常 `{"error", "error_description"}` ですが、`text/plain` のこともあります。`r.json()` を呼ぶ前に `r.ok` を確認してください。
 - **終端のエンベロープ**: 最終的な認可応答はリダイレクトにできません。`fetch()` は cross-origin のリダイレクトを辿れず、自動送信の HTML ページも実行できないためです。そこで OP は 2 種類のエンベロープのどちらかを返し、SPA がそれをドキュメントレベルで届けます。
 
@@ -343,7 +343,7 @@ async function onSubmit() {
 `form_post` の分岐を省くと、フローが止まります。RP に応答が届きません。
 
 ::: tip 同意のステップ
-`prompt.type === "consent.scope"` のときは、scope を `prompt.data.Scopes`（各要素は `Name`、`Description`、`Required`）から、クライアントを `prompt.data.Client` から読みます。prompt は、`approved_scopes` という text の入力を 1 つ宣言します。SPA は承認した scope 名をスペースで連結して、`{ approved_scopes: "openid profile" }` として送ります。一部だけの承認もできますが、必須の scope を外した送信は 4xx で拒否されます。リクエスト全体を拒否するときは、状態の URL に `DELETE` を送ります。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) も参照してください。
+`prompt.type === "consent.scope"` のときは、scope を `prompt.data.scopes`（各要素は `name`、`description`、`required`）から、クライアントを `prompt.data.client` から読みます。prompt は、`approved_scopes` という text の入力を 1 つ宣言します。SPA は承認した scope 名をスペースで連結して、`{ approved_scopes: "openid profile" }` として送ります。一部だけの承認もできますが、必須の scope を外した送信は 4xx で拒否されます。リクエスト全体を拒否するときは、状態の URL に `DELETE` を送ります。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) も参照してください。
 :::
 
 ::: info なぜ `X-CSRF-Token` を送るのか

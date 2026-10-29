@@ -326,7 +326,7 @@ internal/authn/CompiledLoginFlow
 4. オーケストレータが `LoginContext` を組み立てます（subject、scope、完了したステップ、cache 済みのリスクスコア、ACR values）。
 5. `Decider` が動きます（nil 以外の場合）。`Pass` 以外の判定はそこで短絡します。すでに確定している subject と別の subject を返した factor は、chain をサーバエラーで終了させます。AAL3 の user-verification 検査は、プロンプトなしで `Begin` の中で完了する factor にも適用されます。
 6. それ以外は `Rules` を順に評価します。最初にマッチしたルールの `Step.Kind()` が `CompletedSteps` にまだ含まれていなければ発火します。
-7. 発火するルールが無くなるまで繰り返し、その後にセッションを発行します。`LoginFlow.Risk` は chain ごとに最大 1 回だけ呼ばれ、結果は cache されます。provider-level の `WithRiskAssessor` は別の seam であり、`LoginFlow.Risk` と同時に指定すると、どちらかを黙って選ばず構築時に拒否されます。
+7. 発火するルールが無くなるまで繰り返し、その後にセッションを発行します。`LoginFlow.Risk` は chain ごとに最大 1 回だけ呼ばれ、結果は cache されます。
 
 `ExternalStep` 経由で自前の factor を差し込む手順は、[ユースケース: カスタム authenticator](/ja/use-cases/custom-authenticator) を参照してください。
 

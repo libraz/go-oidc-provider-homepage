@@ -103,8 +103,8 @@ OP は次のように評価します。
 - `Primary` の後、ルールを宣言順に調べ、条件に合い、まだ実行されていない最初のルールのステップを実行します。実行したらもう一度調べ、どれにも合わなくなったら認証は完了です。
 - 同じ種類のステップは 1 つのルールにしか置けません。繰り返したフローは `op.New` が拒否します。
 - `When` が nil のルール（`op.Rule{Then: step}` の構造体リテラルも含む）は常に合致します。条件が panic した場合も合致として扱います。条件に欠陥があっても、認証要素を飛ばさず要求する側に倒れます。
-- `Primary` は利用者を特定できなければなりません。`op.PrimaryPasskey`、`op.StepTOTP`、`op.StepEmailOTP`、`op.StepRecoveryCode` は特定済みのユーザを検証するものなので、`Primary` に置くと `op.New` が拒否します。`op.PrimaryPassword` または [`op.ExternalStep`](/ja/use-cases/custom-authenticator) の後ろのルールに置いてください。
-- `WithLoginFlow` は旧来の `WithAuthenticators` と同時に使えず、呼べるのは 1 回です。
+- `Primary` は利用者を特定できなければなりません。`op.StepTOTP`、`op.StepEmailOTP`、`op.StepRecoveryCode` は特定済みのユーザを検証するものなので、`Primary` に置くと `op.New` が拒否します。`op.PrimaryPassword`、`op.PrimaryPasskey`、[`op.ExternalStep`](/ja/use-cases/custom-authenticator) のいずれかの後ろのルールに置いてください。`Primary`（またはそこに置いた `StepOneOf`）の `op.PrimaryPasskey` はパスワードレスのログインになり、`RequireUserVerification` を設定しないと `op.New` が失敗します。
+- `WithLoginFlow` を呼べるのは 1 回です。
 
 ## 常時 TOTP
 
@@ -133,18 +133,17 @@ op.New(
 flow := op.LoginFlow{
   Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   Rules: []op.Rule{
-    op.RuleAfterFailedAttempts(3, op.StepCaptcha{Verifier: myCaptchaVerifier}),
+    op.RuleAfterFailedAttempts(3, op.StepCaptcha{Verifier: myCaptchaVerifier}), // hCaptcha / Turnstile など
   },
 }
 
 op.New(
   /* ... */
   op.WithLoginFlow(flow),
-  op.WithCaptchaVerifier(myCaptchaVerifier), // hCaptcha / Turnstile など
 )
 ```
 
-`StepCaptcha` の `Verifier` フィールドにも verifier が必要です。`op.WithCaptchaVerifier` は、OP 自身が出す captcha の prompt に同じ verifier を渡します。
+captcha プロバイダは、`StepCaptcha` の `Verifier` フィールドだけで指定します。
 
 `RuleAfterFailedAttempts` が読むのは、現在の試行で拒否された送信の回数で、`LoginAttemptObserver`（`op.WithLoginAttemptObserver` で渡す）から得ます。observer は認証試行ごとに `op.LoginAttempt` を 1 つ受け取ります。`Outcome` は `op.AttemptSuccess`、`op.AttemptFailure`、`op.AttemptLocked` のいずれかです。`AttemptLocked` は、送信された資格情報を評価せずに総当たり対策のゲートが試行を終了させたことを表すので、通常の失敗とは別に処理してください。
 
@@ -167,7 +166,7 @@ op.New(
 
 `RiskAssessor` はログイン試行ごとに 1 回、`Primary` の前に実行され、4 段階の順序付き列挙（`RiskScoreNone` < `RiskScoreLow` < `RiskScoreMedium` < `RiskScoreHigh`）の `RiskScore` を返します。リスク評価サービスの出力をこの列挙値に変換するのは、組み込み側の assessor の役目です。`RuleRisk(threshold, step)` は、スコアが `threshold` 以上のときに発火します。
 
-assessor は、試行の拒否や、特定の認証要素の要求を直接返すこともできます。指定は `LoginFlow.Risk` か `op.WithRiskAssessor` のどちらか一方にしてください。両方指定すると `op.New` が失敗します。assessor がなければスコアは `RiskScoreNone` のままなので、`RuleRisk` は発火しません。エラーにもなりません。
+assessor は、試行の拒否や、特定の認証要素の要求を直接返すこともできます。assessor は `LoginFlow.Risk` に指定します。assessor がなければスコアは `RiskScoreNone` のままなので、`RuleRisk` は発火しません。エラーにもなりません。
 
 ## ACR によるステップアップ
 
@@ -284,7 +283,7 @@ recovery code の prompt の `AttemptsRemaining` は、失敗した提出をあ�
 
 組み込みのステップがない認証要素は、`op.Authenticator` を実装して、ドット形式の `KindLabel` を付けた `op.ExternalStep` で包みます。手順は [カスタム認証器](/ja/use-cases/custom-authenticator) にあります。
 
-アカウント管理の画面では、credential record を自作せず companion package を使います。[`op/passkeykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/passkeykit) はログイン時の `PrimaryPasskey` と同じ設定から WebAuthn の登録 ceremony を実行します。[`op/recoverykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/recoverykit) は recovery code batch を作成・置換します。`Result.Codes` は 1 回だけ表示し、保存もログ出力もしません。`LoginFlow` ではなく `WithAuthenticators` を使う場合は、`op.NewEmailOTPAuthenticator(op.EmailOTPConfig{...})` で低レイヤの email-OTP authenticator を組み立てます。[`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) と [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) を参照してください。
+アカウント管理の画面では、credential record を自作せず companion package を使います。[`op/passkeykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/passkeykit) はログイン時の `PrimaryPasskey` と同じ設定から WebAuthn の登録 ceremony を実行します。[`op/recoverykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/recoverykit) は recovery code batch を作成・置換します。`Result.Codes` は 1 回だけ表示し、保存もログ出力もしません。メール OTP は、`LoginFlow` の中で `op.StepEmailOTP` として設定します。[`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) と [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) を参照してください。
 
 ::: warning passkey には IP ではなくドメインが要る
 WebAuthn の Relying Party ID はドメイン名でなければならず、ブラウザは IP リテラルを RP ID として受け付けません。そのため `http://127.0.0.1` で開発している OP には、対にできる RP ID が存在しません。issuer を `localhost` にした上で [`op.WithAllowLocalhostLoopback()`](/ja/reference/options) を指定してください。このオプションは redirect URI だけでなく issuer にも文字列の `localhost` を許可します。緩和が許されるのは開発マシンの中だけで、本番の RP は https の後ろに置きます。

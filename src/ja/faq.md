@@ -70,7 +70,7 @@ pageClass: pg-faq
 
 ### `op.New(...)` がエラーを返すのはなぜ？
 
-中心的なオプションには安全な既定値がないためです。`op.New` はゼロ値で黙って動くかわりに、起動時にエラーを返して止まります。`WithIssuer`、`WithStore`、`WithKeyset` は常に必須です。authorization_code grant を有効にする場合（既定の grant 集合を含む）は、さらに `WithCookieKeys` と `WithLoginFlow`（または `WithAuthenticators`）が必須になります。
+中心的なオプションには安全な既定値がないためです。`op.New` はゼロ値で黙って動くかわりに、起動時にエラーを返して止まります。`WithIssuer`、`WithStore`、`WithKeyset` は常に必須です。authorization_code grant を有効にする場合（既定の grant 集合を含む）は、さらに `WithCookieKeys` と `WithLoginFlow` が必須になります。
 
 | オプション | これがないと |
 |---|---|
@@ -80,7 +80,7 @@ pageClass: pg-faq
 | `WithCookieKeys` | ブラウザフローのセッション cookie と CSRF cookie を暗号化できない |
 | `WithLoginFlow` | サインインできるユーザがいないため、最初の本番リクエストで失敗する代わりに起動を拒否する |
 
-エラーには欠けている項目名が入るので、タイポは実行時の謎ではなく起動時の失敗として現れます。`op.New` は、`WithLoginFlow` と `WithAuthenticators` の併用や、シークレットのない `client_secret_basic` の静的クライアントなど、動作しない組み合わせも拒否します。個別の条件は [必須オプション](/ja/getting-started/required-options) にまとめています。
+エラーには欠けている項目名が入るので、タイポは実行時の謎ではなく起動時の失敗として現れます。`op.New` は、`WithLoginFlow` の 2 回指定や、シークレットのない `client_secret_basic` の静的クライアントなど、動作しない組み合わせも拒否します。個別の条件は [必須オプション](/ja/getting-started/required-options) にまとめています。
 
 ::: tip 推奨パターン
 32 バイトの cookie 鍵を環境ごとに 1 度 `crypto/rand` で生成し、config やシークレットマネージャー経由で渡してください。RP も含めた全体の構成は [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) にあります。
@@ -241,7 +241,7 @@ op.WithDPoPNonceSource(src)
 | `sql`（SQLite / MySQL / Postgres） | 単一の永続バックエンド。最短で本番に乗せられる選択 |
 | `redis`（セッション、interaction、消費済み JTI） | `composite` で `sql` と組み合わせ、hot / cold を分離。単独のストアにはなれない |
 | `composite` | hot / cold 分離。`TxClusterKinds` は 1 つの比較可能な transactional バックエンドへまとめ、それ以外の `Kind` は分離可能 |
-| `dynamodb` | サブストアごとに 1 テーブルを使う永続バックエンド。`store.Transactional` によりブラウザ認可コードフローも動作する。API は Experimental。 |
+| `dynamodb` | サブストアごとに 1 テーブルを使う永続バックエンド。`store.Transactional` によりブラウザ認可コードフローも動作する。 |
 
 <a class="doc-ref" href="/ja/use-cases/sql-store">SQL ストア</a>、<a class="doc-ref" href="/ja/use-cases/dynamodb-store">DynamoDB ストア</a>、<a class="doc-ref" href="/ja/use-cases/hot-cold-redis">Hot / Cold 分離</a> を参照。
 

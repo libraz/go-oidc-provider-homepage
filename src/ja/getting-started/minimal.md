@@ -6,7 +6,7 @@ pageClass: pg-getting-started-minimal
 
 # 最小構成 OP
 
-OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow`（または `WithAuthenticators`）も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。
+OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow` も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。
 
 <figure class="fig">
   <div class="fig-head">5 つの値を渡すと handler が 1 つ返る</div>

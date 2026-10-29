@@ -27,7 +27,7 @@ go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.4.0
 | `github.com/libraz/go-oidc-provider/op/storeadapter/inmem` | 参考実装、開発、テスト用のストア。メインモジュールに含まれます。 |
 | `github.com/libraz/go-oidc-provider/op/storeadapter/sql` | SQLite / MySQL / Postgres 用の永続ストア。サブモジュールなので、使うまで DB ドライバは `go.sum` に入りません。 |
 | `github.com/libraz/go-oidc-provider/op/storeadapter/redis` | 揮発性サブストア（セッション、interaction、消費済み JTI）。`composite` 経由で永続ストアと組み合わせます。サブモジュール。 |
-| `github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb` | DynamoDB 用ストア。Experimental なサブモジュールで、使うまで AWS SDK は `go.sum` に入りません。 |
+| `github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb` | DynamoDB 用ストア。サブモジュールなので、使うまで AWS SDK は `go.sum` に入りません。 |
 | `github.com/libraz/go-oidc-provider/op/storeadapter/composite` | Hot / Cold 分離。永続サブストアと揮発サブストアを別々のバックエンドに振り分けます。メインモジュールに含まれます。 |
 
 ::: tip サブモジュール
@@ -40,7 +40,7 @@ SQL、Redis、DynamoDB adapter は Go サブモジュールとして公開して
 
 SQL アダプタを使っている場合は、新しいリリースを動かす前に、使用するエンジン向けの `ALTER TABLE` を [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) から適用してください。`Store.Migrate` は足りないテーブルを作るだけで、既存テーブルに必要な列がなければ起動を拒否します。
 
-godoc が `Experimental:` で始まる symbol は、マイナーリリース間の互換性保証の対象外です。現在の一覧は生成済みの [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。クイックスタートで使う `op.LoginFlow` と `op.WithLoginFlow`、`op.WithSPAUI`、`op.WithConsentUI`、`op.WithChooserUI`、DynamoDB アダプタ全体がこの一覧に入っています。
+godoc が `Experimental:` で始まる symbol は、マイナーリリース間の互換性保証の対象外です。現在の一覧は生成済みの [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。現在は Grant Management（`op.GrantManagementAction` と `op.WithGrantManagement`）だけです。通信形式がまだ変わり得る IETF draft に従っているためです。
 
 ## 次へ
 

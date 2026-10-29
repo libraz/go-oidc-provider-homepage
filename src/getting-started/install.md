@@ -27,7 +27,7 @@ The module needs **Go 1.26.0 or newer** (the `go.mod` directive is `go 1.26.0`).
 | `github.com/libraz/go-oidc-provider/op/storeadapter/inmem` | Reference, dev and test store. Part of the main module. |
 | `github.com/libraz/go-oidc-provider/op/storeadapter/sql` | Durable store on SQLite, MySQL or Postgres. Sub-module, so DB drivers stay out of your `go.sum` until you use it. |
 | `github.com/libraz/go-oidc-provider/op/storeadapter/redis` | Volatile substores (sessions, interactions, consumed JTIs), meant to be paired with a durable store through `composite`. Sub-module. |
-| `github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb` | DynamoDB store. Experimental sub-module, so the AWS SDK stays out of your `go.sum` until you use it. |
+| `github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb` | DynamoDB store. Sub-module, so the AWS SDK stays out of your `go.sum` until you use it. |
 | `github.com/libraz/go-oidc-provider/op/storeadapter/composite` | Hot/cold splitter. Part of the main module. |
 
 ::: tip Sub-modules
@@ -40,7 +40,7 @@ Configurations built with `op.New` and the bundled storage adapters generally up
 
 A deployment on the SQL adapter applies the `ALTER TABLE` statements for its engine from [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) before it runs a new release. `Store.Migrate` only creates missing tables and refuses to start when an existing table lacks a column the adapter needs.
 
-Symbols marked `Experimental:` in godoc are exempt from the minor-release compatibility promise. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list. It includes `op.LoginFlow` and `op.WithLoginFlow`, which the Quick Start pages use, as well as `op.WithSPAUI`, `op.WithConsentUI`, `op.WithChooserUI` and the whole DynamoDB adapter.
+Symbols marked `Experimental:` in godoc are exempt from the minor-release compatibility promise. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list: Grant Management (`op.GrantManagementAction` and `op.WithGrantManagement`), which follows an IETF draft whose wire format may still change.
 
 ## Next
 

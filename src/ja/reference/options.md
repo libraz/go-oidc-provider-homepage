@@ -7,7 +7,7 @@ pageClass: pg-reference-options
 
 # オプション一覧
 
-`op.New` に渡せる公開オプションを、設定対象ごとに分類しました。`WithIssuer`、`WithStore`、`WithKeyset` は常に必須です。`WithCookieKeys` と、ログインの仕組み（`WithLoginFlow` または `WithAuthenticators`）は `authorization_code` grant を有効にしている場合に必須で、既定 grant 集合では有効です。それ以外は既定を上書きする任意オプションです。
+`op.New` に渡せる公開オプションを、設定対象ごとに分類しました。`WithIssuer`、`WithStore`、`WithKeyset` は常に必須です。`WithCookieKeys` と `WithLoginFlow` は `authorization_code` grant を有効にしている場合に必須で、既定 grant 集合では有効です。それ以外は既定を上書きする任意オプションです。
 
 ::: tip このページの読み方
 オプション名のリンクから詳細ページに進めます。「セクション」列は、そのオプションが影響する discovery 文書やエンドポイントの範囲を示します。「既定」が空欄のオプションは組み込みの初期値を持っておらず、明示的に渡したときだけ機能が有効になります。
@@ -133,7 +133,7 @@ pageClass: pg-reference-options
 | `WithUserStore` | `store.UserStore` | `WithStore` のバックエンドをラップせず、アプリケーション所有の user store から ID トークンと `/userinfo` の claim を読む | `WithStore(...).Users()` |
 | [`WithKeyset`](/ja/getting-started/required-options#withkeyset) | `op.Keyset`(P-256 / ES256) | JWKS / JWS 署名 | — |
 | [`WithCookieKeys`](/ja/getting-started/required-options#withcookiekeys) | 32 byte の鍵 | session / CSRF cookie の AES-256-GCM | `authorization_code` 有効時に必須 |
-| [`WithLoginFlow`](/ja/getting-started/required-options#withloginflow)（または `WithAuthenticators`） | `op.LoginFlow` | ユーザのサインイン方法 | `authorization_code` 有効時に必須 |
+| [`WithLoginFlow`](/ja/getting-started/required-options#withloginflow) | `op.LoginFlow` | ユーザのサインイン方法 | `authorization_code` 有効時に必須 |
 
 ## プロファイル / feature / grant
 
@@ -159,18 +159,15 @@ pageClass: pg-reference-options
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
-| `WithLoginFlow` | `op.LoginFlow` | `Step` + `Rule` の宣言的 DAG(推奨)。`LoginFlow.Primary` は subject を確定させる step でなければならない。`PrimaryPasskey`・`StepTOTP`・`StepEmailOTP`・`StepRecoveryCode` は既知の subject を前提とするため、subject を確定する primary の後に `Rule` の step として置く。違反すると `op.New` が失敗する | なし |
-| `WithAuthenticators` | `...op.Authenticator`(可変長) | 低レイヤ API(`WithLoginFlow` とは排他) | なし |
+| `WithLoginFlow` | `op.LoginFlow` | `Step` + `Rule` の宣言的 DAG。`LoginFlow.Primary` は subject を確定させる step でなければならない。`StepTOTP`・`StepEmailOTP`・`StepRecoveryCode` は既知の subject を前提とするため、subject を確定する primary の後に `Rule` の step として置く。違反すると `op.New` が失敗する。`Primary`（またはそこに置いた `StepOneOf`）の `PrimaryPasskey` はパスワードレスのログインになり、`RequireUserVerification` が必須で、未設定なら `op.New` が失敗する。独自の `op.Authenticator` は `op.ExternalStep` で組み込み、risk assessor は `LoginFlow.Risk` に指定する | なし |
 | `WithInteractionDriver` | `interaction.Driver` | 対話レイヤのトランスポート全体を差し替え（HTML ドライバ / SPA ドライバ / 独自実装） | 同梱の HTML ドライバ |
 | `WithInteractions` | `...op.Interaction`(可変長) | ドライバの上に重ねる、資格情報以外の追加画面（T&C、KYC など）。`consent` と `chooser` は組み込み画面の名前で、この名前の要素は `op.New` が拒否する | consent のみ |
-| `WithCaptchaVerifier` | `op.CaptchaVerifier` | `StepCaptcha` の上流 captcha プロバイダ | なし |
-| `WithRiskAssessor` | `op.RiskAssessor` | risk score の供給元。`WithAuthenticators` では factor 前後、`WithLoginFlow` では flow assessor として chain ごとに 1 回実行される。non-nil な `LoginFlow.Risk` と同時に設定すると `op.New` が失敗する | なし |
 | `WithLoginAttemptObserver` | `op.LoginAttemptObserver` | `RuleAfterFailedAttempts` 用の失敗回数集計 | なし |
 | `WithMFAEncryptionKeys` | 32 byte の鍵 | TOTP シークレットを AES-256-GCM で保存時暗号化 | なし |
 | `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | 組み込みの password / TOTP / email-OTP / recovery-code ステップが共有する、subject 単位の失敗カウンタを永続化 | `WithStore` の値が持つ `AuthnLockouts()` |
 | `WithACRPolicy` | `op.ACRPolicy`(interface)または `op.ACRLevels`（独自 acr から最小 AAL への map） | ログインがどの `acr` を満たしたかの判定と報告 | `op.DefaultACRPolicy`（標準の acr URI のみ） |
 
-`WithAuthnLockoutStore` が支えるのは、subject ごとに 1 つの 24 時間ローリングカウンタです。累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。組み込みの `PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode` はすべてこのカウンタに数えられるので、認証要素を切り替えて推測の回数を倍にすることはできません。誤ったパスワードは数えられ、ロック中は正しいパスワードでも誤りと同じ応答で拒否されます。パスワードのログインに成功してもカウンタはリセットされません。存在しないユーザ名と、パスワードハッシュを持たないアカウントはカウンタに触れません。`PrimaryPasskey` と `ExternalStep` の独自要素は対象外で、passkey の ceremony や組み込み側の authenticator の責務です。ロックが新たに成立すると `lockout.engaged` を発行します（[監査イベント](/ja/reference/audit-events)）。
+`WithAuthnLockoutStore` が支えるのは、subject ごとに 1 つの 24 時間ローリングカウンタです。累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。組み込みの `PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode` はすべてこのカウンタに数えられるので、認証要素を切り替えて推測の回数を倍にすることはできません。誤ったパスワードは数えられ、ロック中は正しいパスワードでも誤りと同じ応答で拒否されます。パスワードのログインに成功してもカウンタはリセットされません。存在しないユーザ名と、パスワードハッシュを持たないアカウントはカウンタに触れません。`PrimaryPasskey` は対象外で、passkey の ceremony の責務です。`Primary` より後の `ExternalStep` は `CountFailures` を設定するとこのカウンタに加わります。`Primary` では subject が未確定のため設定できず、リモートの verifier が自前のロックアウトを持ちます。ロックが新たに成立すると `lockout.engaged` を発行します（[監査イベント](/ja/reference/audit-events)）。
 
 このオプションを指定しない場合、`op.New` は `WithStore` の値が `AuthnLockouts()` を持っていればそれを使います。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は Users 側のバックエンドのものを転送します。明示したオプションが常に優先されます。カウンタを使うステップがログインフローにあるのに store が解決できないときは、`op.New` が brute-force 対策が無効であることを警告として 1 回出力します。SQL と DynamoDB の store は耐久性があり、レプリカ間で共有されます。`inmem.Store.AuthnLockouts()` はプロセスローカルで、再起動時にリセットされます。
 
@@ -323,8 +320,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | 構成 | 拒否する理由 |
 |---|---|
 | `store.Store` が返す substore が typed-nil（nil ポインタを持つ interface） | 単純な `nil` 判定を通り抜け、初回利用時に panic する |
-| `WithLoginFlow` と `WithAuthenticators` の併用、または `WithLoginFlow` の 2 回指定 | 1 つのプロバイダにログインの仕組みは 1 つだけ |
-| `WithRiskAssessor` と非 nil の `LoginFlow.Risk` の併用 | risk の供給元が 2 つあり、どちらを使うか決める規則がない |
+| `WithLoginFlow` の 2 回指定 | 1 つのプロバイダにログインの仕組みは 1 つだけ |
 | すでに確定した subject を前提とする `LoginFlow.Primary` | primary の step が動く時点では subject がまだ決まっていない |
 | `consent` / `chooser` という名前の `WithInteractions` 要素 | 組み込み画面の名前として予約済み |
 | `WithGrantManagement` の 2 回指定、`WithSupportedEncryptionAlgs` で同じ側を 2 回狭めること | 後の呼び出しが前の設定を黙って置き換えてしまう |
@@ -335,7 +331,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | secret のない `ConfidentialClient` シード、`jwks` と `jwks_uri` を両方持つクライアントレコード | RFC 7591 §2 が両者の併用を禁じており、空の secret ハッシュは空の `client_secret` を受理してしまう |
 | 必要な grant が有効でない `WithProfile` | エラーに、その grant を有効にするオプション名が出る |
 
-`NewEmailOTPAuthenticator` も、typed-nil の `Mailer`・`Store`・`Users`・`Clock` を拒否します。どれも最初のリクエストまで待たずに失敗します。
+`StepEmailOTP` も、`Store`・`Sender`・`Users` が nil または typed-nil なら `op.New` を失敗させます。どれも最初のリクエストまで待たずに失敗します。
 
 ## ここでは設定**しない**もの
 

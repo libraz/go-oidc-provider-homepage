@@ -7,7 +7,7 @@ pageClass: pg-reference-options
 
 # Options reference
 
-Every public option accepted by `op.New`, grouped by what it touches. `WithIssuer`, `WithStore`, and `WithKeyset` are always required. `WithCookieKeys` and a login model (`WithLoginFlow` or `WithAuthenticators`) are required when the `authorization_code` grant is enabled, including by the default grant set; everything else is optional and refines the defaults.
+Every public option accepted by `op.New`, grouped by what it touches. `WithIssuer`, `WithStore`, and `WithKeyset` are always required. `WithCookieKeys` and `WithLoginFlow` are required when the `authorization_code` grant is enabled, including by the default grant set; everything else is optional and refines the defaults.
 
 ::: tip How to read this page
 Click the option name for the deep-dive page. The "Section" column tells you which discovery / endpoint surface the option moves. "Default" is empty when the option has no built-in default — supplying it is the only way to enable the behaviour.
@@ -133,7 +133,7 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 | `WithUserStore` | `store.UserStore` | reads ID Token and `/userinfo` claims from an application-owned user store without wrapping the `WithStore` backend | `WithStore(...).Users()` |
 | [`WithKeyset`](/getting-started/required-options#withkeyset) | `op.Keyset` (P-256 / ES256) | JWKS, JWS signing | — |
 | [`WithCookieKeys`](/getting-started/required-options#withcookiekeys) | 32-byte key(s) | session / CSRF cookie AES-256-GCM | required when `authorization_code` is enabled |
-| [`WithLoginFlow`](/getting-started/required-options#withloginflow) (or `WithAuthenticators`) | `op.LoginFlow` | how a user signs in | required when `authorization_code` is enabled |
+| [`WithLoginFlow`](/getting-started/required-options#withloginflow) | `op.LoginFlow` | how a user signs in | required when `authorization_code` is enabled |
 
 ## Profile, features, grants
 
@@ -159,18 +159,15 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithLoginFlow` | `op.LoginFlow` | declarative DAG of `Step` + `Rule` (recommended). `LoginFlow.Primary` must be a step that establishes the subject; `PrimaryPasskey`, `StepTOTP`, `StepEmailOTP` and `StepRecoveryCode` need a known subject and run as `Rule` steps after a subject-binding primary, otherwise `op.New` fails | none |
-| `WithAuthenticators` | `...op.Authenticator` (variadic) | low-level seam (mutually exclusive with `WithLoginFlow`) | none |
+| `WithLoginFlow` | `op.LoginFlow` | declarative DAG of `Step` + `Rule`. `LoginFlow.Primary` must be a step that establishes the subject; `StepTOTP`, `StepEmailOTP` and `StepRecoveryCode` need a known subject and run as `Rule` steps after a subject-binding primary, otherwise `op.New` fails. `PrimaryPasskey` at `Primary` (or in a `StepOneOf` there) runs a passwordless login and must set `RequireUserVerification`, otherwise `op.New` fails. A custom `op.Authenticator` plugs in as an `op.ExternalStep`; `LoginFlow.Risk` takes the risk assessor | none |
 | `WithInteractionDriver` | `interaction.Driver` | swaps the entire interaction transport (HTML driver / SPA driver / custom) | bundled HTML driver |
 | `WithInteractions` | `...op.Interaction` (variadic) | non-credential prompts (T&C, KYC) layered on top of the driver. The names `consent` and `chooser` belong to the built-in prompts; an entry using either fails `op.New` | consent only |
-| `WithCaptchaVerifier` | `op.CaptchaVerifier` | upstream captcha provider for `StepCaptcha` | none |
-| `WithRiskAssessor` | `op.RiskAssessor` | supplies risk scores. With `WithAuthenticators`, it runs at pre-/post-factor boundaries; with `WithLoginFlow`, it becomes the flow assessor and runs once per chain. It is mutually exclusive with a non-nil `LoginFlow.Risk`; configuring both fails `op.New`. | none |
 | `WithLoginAttemptObserver` | `op.LoginAttemptObserver` | counts failed attempts for `RuleAfterFailedAttempts` | none |
 | `WithMFAEncryptionKeys` | 32-byte key(s) | AES-256-GCM seal of TOTP secrets at rest | none |
 | `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | persists the per-subject failure counter shared by the built-in password, TOTP, email-OTP and recovery-code steps | the `WithStore` value's `AuthnLockouts()`, when it has one |
 | `WithACRPolicy` | `op.ACRPolicy` (interface) or `op.ACRLevels` (map of custom acr to minimum AAL) | decides which `acr` a login satisfies and reports | `op.DefaultACRPolicy`: the canonical acr URIs only |
 
-`WithAuthnLockoutStore` feeds one rolling 24-hour counter per subject: a 1-hour lock at 30 cumulative failures, a 24-hour lock at 90. The built-in `PrimaryPassword`, `StepTOTP`, `StepEmailOTP` and `StepRecoveryCode` steps all count against it, so an attacker cannot double the guess budget by switching factors. A wrong password is counted; once the subject is locked even the correct password is refused with the same response as a wrong one, and a successful password login does not reset the counter. Unknown usernames and accounts without a password hash never touch it. `PrimaryPasskey` and `ExternalStep` custom factors are not attached; those remain owned by the passkey ceremony or your authenticator. A newly engaged lock emits `lockout.engaged` ([Audit events](/reference/audit-events)).
+`WithAuthnLockoutStore` feeds one rolling 24-hour counter per subject: a 1-hour lock at 30 cumulative failures, a 24-hour lock at 90. The built-in `PrimaryPassword`, `StepTOTP`, `StepEmailOTP` and `StepRecoveryCode` steps all count against it, so an attacker cannot double the guess budget by switching factors. A wrong password is counted; once the subject is locked even the correct password is refused with the same response as a wrong one, and a successful password login does not reset the counter. Unknown usernames and accounts without a password hash never touch it. `PrimaryPasskey` is not attached; the passkey ceremony owns its own limits. An `ExternalStep` after `Primary` joins the counter when it sets `CountFailures`; at `Primary` no subject is bound, so `op.New` rejects the flag there and the remote verifier keeps its own lockout. A newly engaged lock emits `lockout.engaged` ([Audit events](/reference/audit-events)).
 
 When the option is not set, `op.New` uses the `AuthnLockouts()` of the `WithStore` value if it has one. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards its Users backend's. An explicit option always wins. If no store resolves while the login flow has a counter-using step, `op.New` logs one warning that brute-force limiting is disabled. The SQL and DynamoDB stores are durable and shared across replicas; `inmem.Store.AuthnLockouts()` is process-local and resets on restart.
 
@@ -321,8 +318,7 @@ Beyond a missing required option, `op.New` returns a configuration error for the
 | Configuration | Why it is refused |
 |---|---|
 | a typed-nil substore returned by `store.Store` (an interface holding a nil pointer) | it passes a plain `nil` check and panics on first use |
-| `WithLoginFlow` together with `WithAuthenticators`, or a second `WithLoginFlow` | one login model per provider |
-| `WithRiskAssessor` together with a non-nil `LoginFlow.Risk` | two risk sources, no rule for choosing between them |
+| a second `WithLoginFlow` | one login model per provider |
 | `LoginFlow.Primary` that needs an already-bound subject | there is no subject yet when the primary step runs |
 | `WithInteractions` entry named `consent` or `chooser` | reserved for the built-in prompts |
 | a second `WithGrantManagement`, or a second narrowing of the same half by `WithSupportedEncryptionAlgs` | the later call would silently replace the earlier one |
@@ -333,7 +329,7 @@ Beyond a missing required option, `op.New` returns a configuration error for the
 | a `ConfidentialClient` seed with no secret; a client record with both `jwks` and `jwks_uri` | RFC 7591 §2 forbids the pair, and an empty secret hash would accept an empty `client_secret` |
 | a `WithProfile` declaration whose required grant is not enabled | the error names the option that activates the grant |
 
-`NewEmailOTPAuthenticator` likewise rejects a typed-nil `Mailer`, `Store`, `Users` or `Clock`. None of these waits for the first request to fail.
+A `StepEmailOTP` with a nil or typed-nil `Store`, `Sender` or `Users` likewise fails `op.New`. None of these waits for the first request to fail.
 
 ## What you do *not* configure here
 

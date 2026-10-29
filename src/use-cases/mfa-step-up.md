@@ -98,8 +98,8 @@ How the OP evaluates them:
 - After `Primary`, the OP checks the rules in declaration order, runs the step of the first one that matches and has not run yet, then checks again. When none matches, authentication is complete.
 - Each step kind may appear in only one rule; `op.New` rejects a flow that repeats one.
 - A rule with a nil `When` (including a bare `op.Rule{Then: step}`) always matches, and a predicate that panics counts as a match. A flaw in a predicate therefore demands the factor rather than skipping it.
-- `Primary` must be able to identify the user. `op.PrimaryPasskey`, `op.StepTOTP`, `op.StepEmailOTP`, and `op.StepRecoveryCode` verify a user who is already known, so `op.New` refuses them as `Primary`; put them in a rule behind `op.PrimaryPassword` or an [`op.ExternalStep`](/use-cases/custom-authenticator).
-- `WithLoginFlow` is exclusive with the older `WithAuthenticators`, and may be called once.
+- `Primary` must be able to identify the user. `op.StepTOTP`, `op.StepEmailOTP`, and `op.StepRecoveryCode` verify a user who is already known, so `op.New` refuses them as `Primary`; put them in a rule behind `op.PrimaryPassword`, `op.PrimaryPasskey` or an [`op.ExternalStep`](/use-cases/custom-authenticator). `op.PrimaryPasskey` at `Primary` (or in a `StepOneOf` there) runs a passwordless login and must set `RequireUserVerification`, otherwise `op.New` fails.
+- `WithLoginFlow` may be called once.
 
 ## Always TOTP
 
@@ -130,18 +130,17 @@ op.New(
 flow := op.LoginFlow{
   Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   Rules: []op.Rule{
-    op.RuleAfterFailedAttempts(3, op.StepCaptcha{Verifier: myCaptchaVerifier}),
+    op.RuleAfterFailedAttempts(3, op.StepCaptcha{Verifier: myCaptchaVerifier}), // hCaptcha / Turnstile / etc.
   },
 }
 
 op.New(
   /* ... */
   op.WithLoginFlow(flow),
-  op.WithCaptchaVerifier(myCaptchaVerifier), // hCaptcha / Turnstile / etc.
 )
 ```
 
-`StepCaptcha` also needs the verifier on the `Verifier` field; `op.WithCaptchaVerifier` supplies the same verifier to the OP for the captcha prompt it raises itself.
+The captcha provider is configured only through the `Verifier` field of `StepCaptcha`.
 
 `RuleAfterFailedAttempts` reads the count of rejected submissions in the current attempt, which comes from the `LoginAttemptObserver` (passed through `op.WithLoginAttemptObserver`). The observer receives one `op.LoginAttempt` per authentication attempt. Its `Outcome` is `op.AttemptSuccess`, `op.AttemptFailure`, or `op.AttemptLocked`. `AttemptLocked` means the brute-force gate ended the attempt without evaluating the submitted credential, so handle it separately from an ordinary failure.
 
@@ -164,7 +163,7 @@ op.New(
 
 The `RiskAssessor` runs once per login attempt, before `Primary`, and returns a `RiskScore` from a four-level ordered enum (`RiskScoreNone` < `RiskScoreLow` < `RiskScoreMedium` < `RiskScoreHigh`). Your assessor maps whatever your risk provider returns onto it. `RuleRisk(threshold, step)` fires when the score is at least `threshold`.
 
-The assessor can also deny the attempt or require named factors outright. Set it either as `LoginFlow.Risk` or with `op.WithRiskAssessor`, not both (`op.New` fails). Without an assessor the score stays `RiskScoreNone`, so a `RuleRisk` never fires; it does not raise an error.
+The assessor can also deny the attempt or require named factors outright. It is set as `LoginFlow.Risk`. Without an assessor the score stays `RiskScoreNone`, so a `RuleRisk` never fires; it does not raise an error.
 
 ## ACR step-up
 
@@ -281,7 +280,7 @@ The **storage** behind each step is yours — the library never owns user record
 
 For a factor with no built-in step, implement `op.Authenticator` and wrap it in `op.ExternalStep` with a dotted `KindLabel`; [Custom authenticator](/use-cases/custom-authenticator) walks through it.
 
-For account-management flows, use the companion packages rather than constructing credential records yourself. [`op/passkeykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/passkeykit) runs the WebAuthn registration ceremony from the same `PrimaryPasskey` configuration used at login. [`op/recoverykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/recoverykit) creates and replaces recovery-code batches; show `Result.Codes` once and never persist or log them. `op.NewEmailOTPAuthenticator(op.EmailOTPConfig{...})` builds the lower-level email-OTP authenticator when you use `WithAuthenticators` instead of `LoginFlow`. See [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) and [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey).
+For account-management flows, use the companion packages rather than constructing credential records yourself. [`op/passkeykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/passkeykit) runs the WebAuthn registration ceremony from the same `PrimaryPasskey` configuration used at login. [`op/recoverykit`](https://pkg.go.dev/github.com/libraz/go-oidc-provider/op/recoverykit) creates and replaces recovery-code batches; show `Result.Codes` once and never persist or log them. Email OTP is configured as `op.StepEmailOTP` in the `LoginFlow`. See [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) and [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey).
 
 ::: warning Passkeys need a domain, not an IP
 A WebAuthn Relying Party ID must be a domain name, and browsers reject an IP literal for it, so an OP developing against `http://127.0.0.1` has no valid RP ID to pair with. Bind the issuer to `localhost` and opt in with [`op.WithAllowLocalhostLoopback()`](/reference/options), which admits the textual host in the issuer as well as in redirect URIs. The carve-out is for a developer machine and nowhere else; production RPs belong behind https.

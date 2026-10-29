@@ -6,7 +6,7 @@ pageClass: pg-getting-started-required-options
 
 # 必須オプション
 
-`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow`（または低レイヤの `WithAuthenticators`）の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
+`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow` の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
 
 <figure class="fig">
   <div class="fig-head">常に必須の 3 つと、認可コードグラントで加わる 2 つ</div>
@@ -72,7 +72,7 @@ op.WithStore(myCompositeStore)
 
 - [`op/storeadapter/inmem`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/inmem): 全サブストアをメモリに保持します。参考実装、開発、テスト用です。
 - [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql): `database/sql` 上の永続サブストアです（SQLite、MySQL、Postgres）。
-- [`op/storeadapter/dynamodb`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/dynamodb): DynamoDB 用のフルストアです（experimental）。
+- [`op/storeadapter/dynamodb`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/dynamodb): DynamoDB 用のフルストアです。
 - [`op/storeadapter/redis`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/redis): `composite` 経由で使う揮発層です（`SessionStore`、`InteractionStore`、`ConsumedJTIStore`）。
 - [`op/storeadapter/composite`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/composite): Hot / Cold 分離です。永続サブストアを一方のバックエンドに、揮発サブストアをもう一方に振り分けます。
 
@@ -126,10 +126,11 @@ op.WithLoginFlow(op.LoginFlow{
 
 動作しない flow は `op.New` が拒否します。
 
-- 先行 step が特定したユーザを前提とする step（`PrimaryPasskey`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）を `Primary` にした場合。`Primary` には `PrimaryPassword` か `ExternalStep` を置き、それ以外は `Rules` に置きます。
-- `WithLoginFlow` と `WithAuthenticators` の併用。同じ連鎖を 2 通りの形で設定することになるため、どちらか一方を選びます。
+- 先行 step が特定したユーザを前提とする step（`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）を `Primary` にした場合。`Primary` には `PrimaryPassword`、`PrimaryPasskey`、`ExternalStep` のいずれかを置き、それ以外は `Rules` に置きます。
+- `Primary`（またはそこに置いた `StepOneOf`）の `PrimaryPasskey` に `RequireUserVerification` がない場合。そこではパスワードレスのログインとなり、唯一の認証要素になるためです。
+- `WithLoginFlow` を 2 回指定した場合。1 つのプロバイダが持つ login flow は 1 つです。
 
-`op.LoginFlow` と `WithLoginFlow` は `Experimental:` です。詳しくは [インストール](/ja/getting-started/install#安定性) を参照してください。[多要素認証](/ja/use-cases/mfa-step-up)はこのオプションの上に組み立てます。
+ライブラリにない認証要素は、自前の `op.Authenticator` を `op.ExternalStep` で包んで、`Primary` か `Rules` に置きます。[多要素認証](/ja/use-cases/mfa-step-up)はこのオプションの上に組み立てます。
 
 ## 実運用では必要になるもの
 

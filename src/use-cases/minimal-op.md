@@ -94,7 +94,7 @@ func main() {
 }
 ```
 
-`WithIssuer`, `WithStore`, and `WithKeyset` are enough for `/.well-known/openid-configuration` and `/oidc/jwks` to answer. `WithCookieKeys` and `WithLoginFlow` (or `WithAuthenticators`) are required once the authorization-code grant is enabled, which it is by default, so a runnable OP takes five inputs. `op.LoginFlow` is marked `Experimental:` (see [Install: stability](/getting-started/install#stability)). Anything that involves a user (authorize, token, userinfo) also needs at least one client (`WithStaticClients`). [Getting started: minimal OP](/getting-started/minimal) walks through why each required option exists.
+`WithIssuer`, `WithStore`, and `WithKeyset` are enough for `/.well-known/openid-configuration` and `/oidc/jwks` to answer. `WithCookieKeys` and `WithLoginFlow` are required once the authorization-code grant is enabled, which it is by default, so a runnable OP takes five inputs. Anything that involves a user (authorize, token, userinfo) also needs at least one client (`WithStaticClients`). [Getting started: minimal OP](/getting-started/minimal) walks through why each required option exists.
 
 ## What the OP exposes
 

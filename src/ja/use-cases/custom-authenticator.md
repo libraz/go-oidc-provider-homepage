@@ -289,18 +289,18 @@ op.New(
 
 この例のように別の認証要素の後ろで動かす場合、`Result` に入れる `Subject` は、確定済みの subject と同じか、空でなければなりません。別の subject を返すと、その試行は HTTP 400 で終わります。そうしないと、最初の認証要素が持つ保証レベルを、別のユーザの ID のまま引き継いでしまうためです。
 
-`ExternalStep` の認証器には、`op.WithAuthnLockoutStore` が組み込みの第 2 要素に付ける認証要素横断のロックアウトカウンタが適用されません。SMS コードのレート制限とロックアウトは `OTPStore` の側で実装してください。
+この例のように `Primary` より後に置いた `ExternalStep` は、`CountFailures: true` を設定すると、組み込みの第 2 要素が共有する認証要素横断のロックアウトカウンタに加わります。`op.ErrFactorRetry` 1 回が失敗 1 回として数えられます。`Primary` では subject がまだ確定していないため、`op.New` はこの設定を拒否し、リモートの verifier 自身のロックアウトが適用されます。設定しない場合、SMS コードのレート制限は `OTPStore` の側で実装してください。
 
 ### 3. UI に prompt を描画する
 
 既定の HTML ドライバなら、追加の作業はありません。未知の prompt 種別は、`Inputs` から汎用のフォームとして描画されます。ページタイトルは `Prompt.Type` と同じ名前のメッセージバンドルのキー、各フィールドのラベルは `FieldSpec.Label` が指すキーから引かれ、バンドルに無ければキーがそのまま表示されます。文字列は `op.WithLocale` で登録します（[i18n](/ja/use-cases/i18n)）。
 
-JSON ドライバでは、SPA が `/interaction/{uid}` で prompt を受け取ります（`op.WithSPAUI` では `LoginMount/state/{uid}`）。レスポンスは `Prompt` そのものです。SPA は `state_ref` を送信にそのまま入れて返し、フィールドの値は `values` に入れます。`FieldSpec` には JSON タグがないため、メンバー名は大文字で始まります。
+JSON ドライバでは、SPA が `/interaction/{uid}` で prompt を受け取ります（`op.WithSPAUI` では `LoginMount/state/{uid}`）。レスポンスは `Prompt` そのものです。SPA は `state_ref` を送信にそのまま入れて返し、フィールドの値は `values` に入れます。`FieldSpec` のメンバー名は snake_case で、`kind` はフィールド種別の名前です。
 
 ```json
 {
   "type": "myorg.sms.collect_phone",
-  "inputs": [{"Name": "phone", "Kind": 0, "Label": "myorg.sms.phone", "MaxLen": 32, "MinLen": 0, "Required": true, "Pattern": ""}],
+  "inputs": [{"name": "phone", "kind": "text", "label": "myorg.sms.phone", "max_len": 32, "min_len": 0, "required": true, "pattern": ""}],
   "state_ref": "...",
   "csrf_token": "...",
   "locale": "en"

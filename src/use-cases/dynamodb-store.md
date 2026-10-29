@@ -8,10 +8,6 @@ pageClass: pg-use-cases-dynamodb-store
 
 Use the DynamoDB adapter when the OP's durable and volatile protocol state should live in AWS DynamoDB. It implements every `store.Store` substore and `store.Transactional`, so a browser authorization-code flow can run on DynamoDB alone.
 
-::: warning Experimental API
-`op/storeadapter/dynamodb` is a published sub-module, but its constructor and options are marked `Experimental:`. Keep it version-pinned and review its release notes before a minor-version upgrade.
-:::
-
 > **Source:** [`examples/18-dynamodb-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/18-dynamodb-store)
 
 ## Install and construct the store

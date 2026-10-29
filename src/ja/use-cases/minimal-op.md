@@ -94,7 +94,7 @@ func main() {
 }
 ```
 
-`WithIssuer`、`WithStore`、`WithKeyset` があれば、`/.well-known/openid-configuration` と `/oidc/jwks` は応答します。`WithCookieKeys` と `WithLoginFlow`（または `WithAuthenticators`）は authorization-code grant を有効にすると必須になり、この grant は既定で有効なので、実際に動く OP の入力は 5 つです。`op.LoginFlow` は `Experimental:` と明記されています（[インストール: 安定性](/ja/getting-started/install#安定性)）。ユーザが関わるエンドポイント（authorize / token / userinfo）には、さらに 1 件以上のクライアント（`WithStaticClients`）が必要です。各必須オプションが要る理由は [はじめに: 最小構成の OP](/ja/getting-started/minimal) にまとめています。
+`WithIssuer`、`WithStore`、`WithKeyset` があれば、`/.well-known/openid-configuration` と `/oidc/jwks` は応答します。`WithCookieKeys` と `WithLoginFlow` は authorization-code grant を有効にすると必須になり、この grant は既定で有効なので、実際に動く OP の入力は 5 つです。ユーザが関わるエンドポイント（authorize / token / userinfo）には、さらに 1 件以上のクライアント（`WithStaticClients`）が必要です。各必須オプションが要る理由は [はじめに: 最小構成の OP](/ja/getting-started/minimal) にまとめています。
 
 ## OP が公開するもの
 
