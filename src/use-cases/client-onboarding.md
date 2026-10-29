@@ -114,7 +114,37 @@ provider, err := op.New(
 
 The seed projection enforces the same redirect-URI shape rules at `op.New` time that DCR enforces at `POST /register`, so a malformed seed fails the constructor instead of leaking through to runtime. `ConfidentialClient.Secret` is hashed via `op.HashClientSecret` (argon2id) before the record reaches the store; the plaintext never persists. A `client_secret_basic` or `client_secret_post` client must carry either `Secret` or a pre-computed `SecretHash` (not both); `op.New` refuses one with neither, because an empty secret would otherwise authenticate an empty `client_secret`. Under `op.WithHighEntropyClientSecrets()` provision `SecretHash` from `op.NewClientSecret` or `op.HashHighEntropyClientSecret`, since `Secret` always hashes with argon2id.
 
-Against a persistent backend the seeds are applied as **one atomic, idempotent batch** through `store.StaticClientReconciler`: missing records are inserted, records already equivalent are left alone, and a record that diverges from a stored one — or collides with a dynamically registered client — fails with `ErrConflict`. The reconciliation runs after every other fallible build step, so a boot that fails for an unrelated reason never leaves half the roster written. Restarting an OP with an unchanged seed list is therefore a no-op rather than a rewrite. The reconciliation never deletes a stored static client that has dropped out of the list, so retire clients and rotate their secrets through pattern 2 or 5 before changing the seed.
+Against a persistent backend the seeds are applied as **one atomic, idempotent batch** through `store.StaticClientReconciler`: missing records are inserted, records already equivalent are left alone, and a record that diverges from a stored one — or collides with a dynamically registered client — fails with `ErrConflict`. The reconciliation runs after every other fallible build step, so a boot that fails for an unrelated reason never leaves half the roster written. Restarting an OP with an unchanged seed list is therefore a no-op rather than a rewrite. The reconciliation never deletes a stored static client that has dropped out of the list.
+
+### Changing a static client: `op.SyncStaticClients`
+
+Because start-up refuses a seed that differs from the stored record, editing a static client (a new redirect URI, a rotated secret) needs an explicit step. Run `op.SyncStaticClients` from a deploy job or an admin command before `op.New`, with the same seeds the provider is built with:
+
+```go
+results, err := op.SyncStaticClients(ctx, storage, staticClients()...)
+if err != nil { /* ... */ }
+for _, r := range results {
+  log.Printf("client %s: %s", r.ID, r.Action) // inserted, updated, or unchanged
+}
+```
+
+A missing client is inserted, a static client whose metadata or secret differs is updated, and an identical one is left alone. A stored client whose source is not static (dynamically registered or admin-created) is never touched: if any seed meets one, the call returns an error wrapping `store.ErrConflict` and writes nothing. The writes are not atomic, but a failure part-way leaves a state that running the call again converges. `SyncStaticClients` never deletes; retire a client dropped from the list with `ClientRegistry.DeleteClient` (pattern 2 or 5). Never expose it on an HTTP route: it rewrites client credentials. The store must expose a writable client registry, otherwise the call fails with a configuration error. After the sync, the `op.New` reconcile finds nothing to change.
+
+> **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) runs `op.SyncStaticClients` from a `sync-clients` command; without the sync, start-up refuses an edited client.
+
+### Generating a client secret: `op-client-secret`
+
+```sh
+go run github.com/libraz/go-oidc-provider/cmd/op-client-secret
+```
+
+With no arguments it mints a new high-entropy secret and prints two lines, `secret: <plaintext>` and `hash: <hash>`. Give the plaintext to the client, which is the only copy, and put the hash in `ConfidentialClient.SecretHash`; this is the form `op.WithHighEntropyClientSecrets()` requires. With `-argon2id` it reads one plaintext line from standard input and prints `hash: <argon2id hash>`:
+
+```sh
+printf '%s\n' "$SECRET" | go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id
+```
+
+A plaintext `ConfidentialClient.Secret` is always stored as an argon2id hash, so under `op.WithHighEntropyClientSecrets()` the seed must use `SecretHash`, and `op.SyncStaticClients` does not see that option: syncing a plaintext secret there is rejected later by `op.New`.
 
 This is the right pattern when the RP roster is short, owned by the same team that runs the OP, and changes through the same deployment pipeline as any other config.
 

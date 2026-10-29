@@ -21,6 +21,7 @@ The default `inmem` store loses everything on restart, which is fine for tests a
 > **Sources:**
 > - [`examples/06-sql-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/06-sql-store) — SQLite quick start (CGO-free).
 > - [`examples/07-mysql-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/07-mysql-store) — MySQL with a production-shaped pool, paired with an in-process RP and shipped as a docker-compose stack.
+> - [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) — the production wiring in one place: schema validation at start-up, key files, reload on SIGHUP, scheduled GC, static-client sync, and an existing users table.
 
 ## Why a sub-module
 
@@ -115,8 +116,18 @@ provider, err := op.New(
 )
 ```
 
+`Migrate` above is the development path. In production, apply the DDL through your own migration tool and have the process only check it at start-up:
+
+```go
+if err := storage.ValidateSchema(ctx); err != nil {
+  log.Fatal(err) // a table or column is missing: the migration has not run
+}
+```
+
+The DDL comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or from `storage.Schema()` when `WithNaming` renames tables. `ValidateSchema` reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table whose shape has changed across releases lacks a required column (`... is missing required columns: <names>`), so a skipped migration stops the start-up instead of surfacing as a query error under load.
+
 ::: tip Migrations
-`Store.Migrate(ctx)` runs the bundled `CREATE TABLE IF NOT EXISTS` statements for the active dialect, then re-reads the tables and fails when a required column is missing. It never alters an existing table, so it suits a fresh database or development. For an existing installation, apply the `ALTER` statements in [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) with your own migration tool first; otherwise `Migrate` stops with an error naming the missing columns. `Schema()` returns the current DDL as a string for review or for that tool. The schema files are embedded under [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema).
+`Store.Migrate(ctx)` runs the bundled `CREATE TABLE IF NOT EXISTS` statements for the active dialect, then runs `ValidateSchema` and fails when a table or required column is missing. It never alters an existing table, so it suits a fresh database or development. For an existing installation, apply the `ALTER` statements in [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) with your own migration tool first; otherwise `Migrate` stops with an error naming the missing columns. `Schema()` returns the current DDL as a string for review or for that tool.
 :::
 
 ## Before the first request on an existing database {#sql-migration-before-first-request}
@@ -246,6 +257,12 @@ _ = storage.PutUserWithPassword(ctx, &store.User{
 
 Passing an empty username and `nil` hash clears the credential — useful when a user migrates to passkey-only. `ReadPasswordHash` returns `store.ErrNotFound` both when the subject is unknown and when the row exists but carries no password, so the login orchestrator surfaces an enumeration-safe response either way.
 
+`oidc_users` is the adapter's own users table, and it stays empty when your users live somewhere else. Point `op.PrimaryPassword{Store: ...}` at your own `store.UserPasswordStore` and the OP reads claims from that store as well; the bundled table is then never written. See [Bring your own user store](/use-cases/byo-userstore).
+
+## Session durability
+
+The SQL adapter's session store reports that sessions survive a restart, so `op.New` derives the session-durability posture (the label on the back-channel logout `bcl.no_sessions_for_subject` audit event) as durable without `op.WithSessionDurabilityPosture`. A SQLite `:memory:` database is not durable; use it for development only. Declare the posture explicitly to override the derivation.
+
 ## Contract test harness
 
 The same contract test suite (`op/store/contract`) that exercises `inmem` runs against the SQL adapter under `go test -tags=testcontainers`, spinning up real MySQL / Postgres engines via testcontainers-go. So when the library says "the SQL adapter implements `Store`," it means against a real engine, not a mock. The pinned images (`mysql:8.4`, `postgres:16-alpine`) match the engine matrix the docker-compose stacks under `examples/07-mysql-store` and `examples/09-redis-volatile` use, so adapter-level and example-level integration share a single matrix.
@@ -263,7 +280,7 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-`GC` returns an `oidcsql.GCStats` value with per-table counts for expired authorization codes, PAR records, interactions, sessions, and refresh-token rotation history. The refresh sweep retains history until no refresh token under the grant is live (a per-grant anti-join, so it is the expensive one on a large table), and clears sealed retry-response blobs once the predecessor's own expiry has passed even when the row itself is retained; clearing a blob does not increase a row count. A cutoff in the past keeps a grace window, while `time.Now()` reclaims everything already expired. The adapter starts no background GC goroutine and owns no timer, so schedule and monitor the call yourself. Publish `GCStats`, duration, errors, and remaining table sizes so a stalled sweep is visible. Access-token, opaque-token, grant-revocation, and consumed-JTI stores expose their own policy-sensitive GC methods; device-code and CIBA rows are evicted on their insert paths.
+One `GC` call sweeps nine tables and returns an `oidcsql.GCStats` value with a count for each: expired authorization codes, PAR records, interactions, sessions, refresh-token rotation history, access-token registry rows, opaque access tokens, grant revocations (tombstones and the revoked-`jti` denylist), and consumed `jti` markers (`ConsumedJTIs`). Run it on exactly one replica, and never behind an HTTP route. The refresh sweep retains history until no refresh token under the grant is live (a per-grant anti-join, so it is the expensive one on a large table), and clears sealed retry-response blobs once the predecessor's own expiry has passed even when the row itself is retained; clearing a blob does not increase a row count. A cutoff in the past keeps a grace window, while `time.Now()` reclaims everything already expired. The adapter starts no background GC goroutine and owns no timer, so schedule and monitor the call yourself. Publish `GCStats`, duration, errors, and remaining table sizes so a stalled sweep is visible. The access-token, opaque-token, and grant-revocation substores keep their own `GC` methods for a caller who wants one table on its own schedule; device-code and CIBA rows are evicted on their insert paths.
 
 ## When to add Redis on top
 

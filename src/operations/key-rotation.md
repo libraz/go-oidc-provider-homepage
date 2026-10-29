@@ -13,7 +13,7 @@ Three distinct key roles rotate on different cadences:
 - **Cookie keys** (`op.WithCookieKeys`) — the 32-byte AES-256-GCM keys used to seal the session, interaction, and CSRF cookies.
 - **Inbound encryption keys** (`op.EncryptionKeyset`) — the private keys used to decrypt client-encrypted request objects. Their public halves are published as `use=enc` keys in `/jwks`; they are not outbound encryption keys.
 
-All three are rotated by constructing a new `*Provider` and atomically swapping the handler. The library never mutates a key slice in place.
+All three are rotated by constructing a new `*Provider` and atomically swapping it in. `op.Reloadable` does the swap for you (see [Reload without a restart](#reload-without-a-restart)). The library never mutates a key slice in place.
 
 <figure class="fig">
   <div class="fig-head">Rotating a key without a flag day</div>
@@ -69,32 +69,26 @@ All three are rotated by constructing a new `*Provider` and atomically swapping 
 
 ### Procedure
 
+Keep one file per key and let the OP read them. `op.LoadKeyset` takes the active key's path first and the retiring keys after it, the same order `op.WithKeyset` uses:
+
 ```go
-// Step 1. Generate the new key.
-newPriv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// Step 1. Generate the new key and write it to the key directory,
+// for example: openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+// The previous active file becomes the retiring one.
 
-// Step 2. Build a Keyset where the NEW key is first (active signer)
-// and the previous key is retained for verification. NotAfter is optional:
-// from that instant the OP itself stops trusting the retiring kid.
-retireAfter := time.Now().Add(2*time.Hour + 5*time.Minute) // see "When to drop the retiring key"
-ks := op.Keyset{
-    {KeyID: "sig-2026-05", Signer: newPriv},                         // active
-    {KeyID: "sig-2026-02", Signer: prevPriv, NotAfter: retireAfter}, // retiring; verifies recent tokens
-}
+// Step 2. Load the new key first and the previous key after it.
+ks, err := op.LoadKeyset("/etc/op/keys/signing.pem", "/etc/op/keys/signing-retiring.pem")
+if err != nil { /* keep serving the old configuration, alert */ }
 
-// Step 3. Construct a new Provider and atomically swap.
-newProv, err := op.New(
-    op.WithIssuer("https://op.example.com"),
-    op.WithStore(myStore),
-    op.WithKeyset(ks),
-    op.WithCookieKeys(cookieKey),
-    /* ... rest of options ... */
-)
-if err != nil { /* retain old provider, alert */ }
+// Step 3. Optional: bound how long the OP itself trusts the retiring kid.
+// NotAfter is zero when loaded; see "When to drop the retiring key".
+ks[1].NotAfter = time.Now().Add(2*time.Hour + 5*time.Minute)
 
-// Step 4. Atomically replace the live handler.
-liveHandler.Store(newProv)  // typically an *atomic.Value or sync.Map
+// Step 4. Hand the Keyset to a reload (next section).
+opts := append(baseOptions, op.WithKeyset(ks))
 ```
+
+`op.LoadSigningKey(path)` loads a single key. Both accept a PKCS#8 PEM, a SEC1 PEM, or a private JWK, and only ECDSA P-256: an encrypted PEM, another curve, an RSA key, or a malformed file is an error that names the path and never carries key material. The `kid` is the JWK's `kid` member when it has one, otherwise the RFC 7638 SHA-256 thumbprint of the public key, so every replica that mounts the same file publishes the same `kid`. `LoadKeyset` rejects a `kid` that appears twice, including the same key loaded from two files.
 
 The first entry in the `Keyset` is always the active signer; the rest are advertised in JWKS for verification only. RPs that have a JWKS already cached pick up the new `kid` on their next refresh, or immediately when they meet a `kid` they do not know. See [JWKS endpoint](/operations/jwks) for the cache headers.
 
@@ -137,7 +131,7 @@ With the defaults that is about **2 hours and 5 minutes** (an ID token that live
 </figure>
 
 ::: tip Rotation overlap signal
-Pass `op.WithJWKSRotationActive(predicate)` at provider construction. While the predicate returns true, `/jwks` answers with `Cache-Control: public, max-age=300, must-revalidate` (5 minutes) instead of the long-cache default, so RP caches refresh promptly. Hold it true during the overlap window. See [JWKS endpoint](/operations/jwks#rotation-cache-control).
+Pass `op.WithJWKSRotationActive(predicate)` at provider construction. While the predicate returns true, `/jwks` answers with `Cache-Control: public, max-age=300, must-revalidate` (5 minutes) instead of the long-cache default, so RP caches refresh promptly. Hold it true during the overlap window. With `op.Reloadable`, the predicate can read a flag or deadline that outlives each reload, so one closure covers the rotation reload and the later one that drops the retiring key. See [JWKS endpoint](/operations/jwks#rotation-cache-control).
 :::
 
 ## Inbound encryption key rotation
@@ -182,6 +176,16 @@ if _, err := rand.Read(newKey); err != nil { /* abort */ }
 op.WithCookieKeys(newKey, oldKey)
 ```
 
+Or read the keys from files with `op.LoadSymmetricKeys`, which returns them in the order given (the first path is the active key):
+
+```go
+keys, err := op.LoadSymmetricKeys("/etc/op/keys/cookie.key", "/etc/op/keys/cookie-retiring.key")
+if err != nil { /* ... */ }
+op.WithCookieKeys(keys...)
+```
+
+Each file holds exactly 32 raw bytes, 64 hex characters, or base64 of 32 bytes; surrounding whitespace is ignored. Any other length is rejected, including a 32-character printable-ASCII file such as the output of `openssl rand -hex 16`, which carries only 128 bits of entropy. Generate keys with `openssl rand -hex 32`.
+
 `WithCookieKeys` retains the old key in the decrypt slot so live sessions stay valid. Sessions default to 14 days idle and 30 days absolute, so keep `oldKey` for up to 30 days; dropping it earlier signs out the users whose cookies were sealed with it. Once every such session has ended, remove `oldKey` from the slice. With more than one replica, roll the change out in the three steps described in [Multi-instance deployment](/operations/multi-instance#cookie-key-consistency), so that no replica seals a cookie another cannot open.
 
 ::: warning Order matters
@@ -196,7 +200,44 @@ The first key in `WithCookieKeys` is the active encryption key. Putting the old 
 op.WithMFAEncryptionKeys(currentKey, previousKey)
 ```
 
-Retire `previousKey` only after every persisted TOTP record has been re-sealed under `currentKey`. This is your store's migration path — the OP does not re-seal automatically.
+`op.LoadSymmetricKeys` reads these keys too. Retire `previousKey` only after every persisted TOTP record has been re-sealed under `currentKey`. This is your store's migration path — the OP does not re-seal automatically.
+
+## Reload without a restart {#reload-without-a-restart}
+
+`op.NewReloadable` builds the first `*Provider` with `op.New` and returns an `http.Handler` that serves whichever provider is current. `Reload` builds a replacement and swaps it in; a build failure leaves the running provider serving. Pass the same function's option list at start-up and on every reload, so a reload re-reads the key files and nothing else drifts:
+
+```go
+r, err := op.NewReloadable(buildOptions()...)
+if err != nil { log.Fatal(err) }
+srv := &http.Server{Addr: ":8080", Handler: r}
+
+hup := make(chan os.Signal, 1)
+signal.Notify(hup, syscall.SIGHUP)
+go func() {
+    for range hup {
+        ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+        if err := r.Reload(ctx, buildOptions()...); err != nil {
+            slog.Error("reload rejected; the previous configuration keeps serving", "error", err)
+        }
+        cancel()
+    }
+}()
+```
+
+A router that mounts the OP pattern by pattern registers `r` for each entry of `r.Routes()`. Call `r.Shutdown(ctx)` when the process stops.
+
+What a reload keeps and what it asks of you:
+
+- **Complete option list.** `Reload` takes every option, exactly as `op.New` does, not a delta.
+- **Same store.** Sessions, interactions, lockout counters, and every other persisted record survive only because the new provider reads the store the old one wrote. Reconnecting to the same database through a new handle is fine; a different backend drops that state.
+- **Issuer and routes are fixed.** A changed issuer or route set is refused with an error that wraps `op.ErrReloadIncompatible` (match it with `errors.Is`); change those by restarting the process. When the route set is what changed, the replacement had already been built, so new `WithStaticClients` seeds are already in the store. Restarting with the same options applies the same seeds.
+- **Retiring keys stay listed second.** Put the new cookie key or MFA key first and keep the retiring one as a later entry in `op.WithCookieKeys` and `op.WithMFAEncryptionKeys`. Dropping a key the running sessions or enrolled TOTP secrets were sealed with makes them unreadable: every user is logged out and TOTP enrolments must be redone. Keep the retiring signing key in the `Keyset` until the tokens it signed have expired.
+- **In-memory state starts afresh.** A DPoP nonce source built inside the option builder restarts (nonces the old one issued stop verifying). A predicate handed to `op.WithJWKSRotationActive` is whatever the new option list carries, so a closure over a flag or timestamp that outlives the reload spans reloads; one rebuilt on each call does not.
+- **Prometheus.** With `op.WithPrometheus`, the outgoing provider's collectors are unregistered and the new ones registered on the same registry. A scrape between the two sees no series for the issuer, and the counters restart from zero; `rate()` treats that as a counter reset. If the reload is refused, the old collectors are registered again.
+- **Draining.** After the swap, `Reload` waits for the outgoing provider's in-flight back-channel logout deliveries before it returns, so a slow RP delays `Reload` and the next one waits behind it. Bound the wait with the context. Requests already running on the outgoing provider finish on it.
+- **Never expose `Reload` on an HTTP path.** It rebuilds the OP's security configuration; trigger it from a signal, a file watcher, or an administrative process the OP's clients cannot reach.
+
+> **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) reads the signing and cookie keys from a key directory with `op.LoadKeyset` and `op.LoadSymmetricKeys`, serves through `op.NewReloadable`, and reloads on SIGHUP. Rotating the cookie key there is `mv cookie.key cookie-retiring.key`, write a new `cookie.key`, then `kill -HUP`.
 
 ## What you do *not* rotate
 
@@ -220,4 +261,4 @@ Rotation changes a fundamental security property of the OP. Forcing a fresh `op.
 - Atomically replaces the verification path (no half-rotated state).
 - Surfaces the change as a fresh log line / audit event from the supervisor, not a silent in-process mutation.
 
-The supervisor pattern is small enough that the safety win is worth the verbosity.
+`op.Reloadable` keeps that supervisor small: it serializes reloads, swaps the provider atomically, and refuses a change of issuer or routes.

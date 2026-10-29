@@ -28,7 +28,7 @@ The seam runs between the OAuth records and the end-user records. The library ke
     <text class="fg-m" x="512" y="100">password_phc · full_name · locale_pref</text>
     <!-- three reads -->
     <text class="fg-lbl" x="32" y="168">the three reads that cross</text>
-    <text class="fg-tab fg-accent" x="928" y="168" text-anchor="end">op.WithUserStore</text>
+    <text class="fg-tab fg-accent" x="928" y="168" text-anchor="end">PrimaryPassword.Store</text>
     <rect class="fg-box fg-box--accent" x="32" y="184" width="896" height="144" rx="8"/>
     <path class="fg-rule" d="M32,232 H928 M32,280 H928"/>
     <text class="fg-m fg-accent" x="48" y="214">FindBySubject</text>
@@ -52,22 +52,21 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
-`op.WithUserStore` directs `/userinfo` and ID Token claim reads to the application-owned projection without wrapping the SQL store. The login flow uses the same projection for password verification:
+Without `op.WithUserStore`, the OP reads `/userinfo` and ID Token claims from the store of the login flow's primary step: `LoginFlow.Primary` when it is an `op.PrimaryPassword`, or the first `op.PrimaryPassword` inside a primary `op.StepOneOf`. A `PrimaryPassword` whose `Store` is nil is skipped, and the claims then come from `Store.Users()` of `op.WithStore`. One wiring therefore suffices: the projection that verifies the password also supplies the claims, without wrapping the SQL store.
 
 ```go
 members := &MemberUserStore{db: db}
 
-flow := op.LoginFlow{
-  Primary: op.PrimaryPassword{Store: members},
-}
-
 provider, err := op.New(
   op.WithStore(durable),
-  op.WithUserStore(members),
-  op.WithLoginFlow(flow),
+  op.WithLoginFlow(op.LoginFlow{
+    Primary: op.PrimaryPassword{Store: members},
+  }),
   // required options...
 )
 ```
+
+Add `op.WithUserStore` only when the claims live somewhere other than the records the login authenticates against, for example a passkey-only flow that has no `PrimaryPassword`, or a profile service separate from the credential table. It takes precedence over the inferred store.
 
 ## Projection contract
 
@@ -83,7 +82,13 @@ Only `FindBySubject` belongs to `store.UserStore`; the other two come from `stor
 
 Column names are irrelevant. In the example, `member_id`, `email_address`, `password_phc`, `full_name`, `locale_pref`, and `tenant_id` are projected onto `store.User.Subject` and `store.User.Claims`.
 
-Pass the same value to `op.WithUserStore` and to `op.PrimaryPassword`. They are wired separately because a step may authenticate against something other than the claim source, but when they differ by accident nothing fails: the login succeeds, resolves a subject from one set of records, and the ID token and `/userinfo` are then built from another. `op.New` logs a warning when the two values differ.
+When you do set `op.WithUserStore`, pass the same value you gave `op.PrimaryPassword` unless the split is deliberate. When they differ by accident nothing fails: the login succeeds, resolves a subject from one set of records, and the ID token and `/userinfo` are then built from another. `op.New` logs a warning when the two values differ. When the claims are inferred from `PrimaryPassword.Store` and `Store.Users()` is a different store, `op.New` logs one info line saying so.
+
+## Legacy password hashes
+
+If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store supports rewriting, replaces it with argon2id. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
+
+> **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) wraps an existing users table with bcrypt hashes behind `op.PrimaryPassword{LegacySchemes: ...}` and does not call `op.WithUserStore`.
 
 ## Application-owned reauthentication
 

@@ -19,7 +19,7 @@ Complete these steps before sending traffic to a binary that expects the current
 1. **Quiesce old MFA writers.** Drain the workers that write TOTP or Email OTP records. Do not run an old writer beside a writer that uses the `row_version` compare-and-swap columns: the old statements do not participate in the opaque version protocol and can overwrite a generation without checking it. The authorization-state and chain columns below do not need this: older binaries can keep writing alongside newer ones.
 2. **Take a backup and record the migration.** Keep the schema backup, the exact statements applied, and the validation result with the deployment record. Confirm that the recovery procedure in [Backup & disaster recovery](/operations/backup) can restore the durable stores and signing material.
 3. **Apply the additive schema changes.** Run the dialect-specific statements from [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) through the normal migration tool. `Store.Migrate` creates missing objects for a new database or development, but `CREATE TABLE IF NOT EXISTS` does not alter an existing table. Do not drop and recreate protocol tables to make the new shape appear.
-4. **Validate before starting writers.** Check every added column, all retention and client-deletion indexes, the MySQL/MariaDB collations, and the migration tool's recorded state. On MySQL and MariaDB, existing tables need explicit `ALTER TABLE ... ADD INDEX` statements and the explicit collation changes; a fresh `CREATE TABLE` definition cannot upgrade them.
+4. **Validate before starting writers.** Check every added column, all retention and client-deletion indexes, the MySQL/MariaDB collations, and the migration tool's recorded state. On MySQL and MariaDB, existing tables need explicit `ALTER TABLE ... ADD INDEX` statements and the explicit collation changes; a fresh `CREATE TABLE` definition cannot upgrade them. `Store.ValidateSchema` checks the tables and the required columns without creating anything, so a role with no `CREATE` privilege can run it.
 5. **Start the version-aware writers and run a smoke test.** Verify one TOTP or Email OTP write and conditional update, then exercise the protocol path that uses the store. Start the OP replicas only after this check passes.
 6. **Enable the retention schedule.** Run the GC job from one scheduler or a leader-elected worker, then watch its counts and latency as traffic resumes.
 
@@ -77,42 +77,27 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-That one call is not the whole retention story. Some substores carry their own `GC` method, and a few records retire themselves without any sweep:
+That one call sweeps nine tables, and `GCStats` reports a count for each:
 
-| Swept by | Substores | Notes |
-|---|---|---|
-| `(*Store).GC(ctx, cutoff)` | authorization codes, pushed authorization requests (PAR), interactions, sessions, refresh-token rotation histories | one call, one cutoff; the per-substore counts come back in `GCStats` |
-| the substore's own `GC` method | access tokens, opaque access tokens, grant revocations, consumed JTIs | separate methods, each with its own cutoff |
-| nothing — the record retires itself | device codes and CIBA requests | the SQL adapter deletes expired rows on insert; DynamoDB uses a TTL attribute and still enforces expiry on read while TTL cleanup is pending |
+| `GCStats` field | What it counts |
+|---|---|
+| `AuthorizationCodes` | expired authorization codes |
+| `PushedAuthRequests` | expired pushed authorization request (PAR) records, including ones never redeemed |
+| `Interactions` | expired interaction records |
+| `Sessions` | expired sessions |
+| `RefreshTokens` | refresh-token rotation records |
+| `AccessTokens` | expired rows of the access-token registry |
+| `OpaqueAccessTokens` | expired opaque access tokens |
+| `GrantRevocations` | expired grant tombstones and revoked-`jti` denylist rows, counted together |
+| `ConsumedJTIs` | expired consumed-`jti` replay markers |
 
-The other sweeps are one call per substore. The first three are methods of their `store` interfaces. The consumed-JTI sweep is a method of the adapter's concrete type, so reach it with a type assertion:
+`stats.Total()` sums them. Device codes and CIBA requests need no sweep: the SQL adapter deletes expired rows on insert. The substores behind the last four counts also keep their own `GC` methods for a caller who wants to reclaim one table on its own schedule, but the single `Store.GC` call already covers them.
 
-```go
-for _, gc := range []func(context.Context, time.Time) (int, error){
-    storage.AccessTokens().GC,
-    storage.OpaqueAccessTokens().GC,
-    storage.GrantRevocations().GC,
-} {
-    if _, err := gc(ctx, cutoff); err != nil {
-        return err
-    }
-}
-if j, ok := storage.ConsumedJTIs().(interface {
-    GC(context.Context, time.Time) (int64, error)
-}); ok {
-    if _, err := j.GC(ctx, cutoff); err != nil {
-        return err
-    }
-}
-```
-
-Each deletes rows whose `expires_at` is strictly before the cutoff. A grant-revocation tombstone is written with an expiry past the access tokens it covers, so sweeping at the current time never un-revokes a live token.
-
-`(*Store).GC` deletes rows whose `expires_at` is strictly before the cutoff. Refresh history is the exception: a rotation record survives while its grant still has a live refresh token. Once a predecessor has expired, the adapter clears its sealed retry-response blob even when the containing row stays, and that cleanup does not move a row count. The cutoff is how you choose a grace period — a cutoff in the past leaves one, and `time.Now()` reclaims everything already expired.
+Every sweep deletes rows whose `expires_at` is strictly before the cutoff. A grant-revocation tombstone is written with an expiry past the access tokens it covers, so sweeping at the current time never un-revokes a live token, and deleting an expired access-token, revocation, or consumed-`jti` row never weakens replay detection. `GC` stops at the first failing table and returns the counts collected so far with the error. Refresh history is the exception to the plain cutoff rule: a rotation record survives while its grant still has a live refresh token. Once a predecessor has expired, the adapter clears its sealed retry-response blob even when the containing row stays, and that cleanup does not move a row count. The cutoff is how you choose a grace period — a cutoff in the past leaves one, and `time.Now()` reclaims everything already expired.
 
 The refresh-token sweep is the expensive one, because it checks each candidate row against its grant instead of scanning a range. On a large table, schedule it off-peak. If a table fails part-way, `GC` returns the counts collected so far with the error, and repeating the sweep is safe.
 
-Run the job at a cadence that keeps expired-row growth within the database's capacity. Give each store exactly one scheduler: a cron entry, a leader-elected worker, or an equivalent. Record `GCStats`, duration, errors, and the remaining table sizes, and alert when the sweep fails or the backlog grows. A missed sweep costs table size rather than safety: a code, PAR record, interaction, session, or refresh token that has passed its `expires_at` is refused on read whether or not the sweep has reached it.
+Run the job at a cadence that keeps expired-row growth within the database's capacity. Give each store exactly one scheduler: a cron entry, a leader-elected worker, or an equivalent. With several replicas, run it on one of them. Never expose `GC` on an HTTP route. Record `GCStats`, duration, errors, and the remaining table sizes, and alert when the sweep fails or the backlog grows. A missed sweep costs table size rather than safety: a code, PAR record, interaction, session, or refresh token that has passed its `expires_at` is refused on read whether or not the sweep has reached it.
 
 ## When the job or migration fails
 
@@ -121,6 +106,8 @@ Do not start new writers against a partially validated schema. Check the migrati
 GC is a retention operation, not a backup. Keep the durable-store backup and the migration record separate from the GC schedule. After a transient GC error, fix the backend problem, run the same cutoff policy again, and confirm that the next `GCStats` and table-size measurements move in the expected direction.
 
 ## DynamoDB and custom stores
+
+DynamoDB and Redis have no `GC` to schedule. DynamoDB items carry a TTL attribute and DynamoDB reclaims them asynchronously, while the adapter still enforces expiry on read; Redis keys expire through native TTL. The in-memory adapter sweeps expired records as part of its writes. Only the SQL adapter needs a scheduled sweep.
 
 DynamoDB items carry no fixed column set, so there is no `ALTER` step. The adapter implements chain-scoped revocation, but it does not persist the per-authorization fields marked by `AuthorizationRecorded`, so those values resolve from the grant. Provision tables and TTL settings as described in [DynamoDB storage](/use-cases/dynamodb-store).
 

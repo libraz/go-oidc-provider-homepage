@@ -19,7 +19,7 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 1. **古い MFA writer を停止します。** TOTP または Email OTP のレコードを書き込む worker を drain します。`row_version` カラムを使う writer と古い writer を同時に動かしてはいけません。古い statement は opaque version protocol に参加しないため、世代を検証せず上書きできます。後述の認可状態と chain のカラムにこの制約はなく、古いバイナリと新しいバイナリが並行して書き込めます。
 2. **バックアップを取得し、migration を記録します。** スキーマのバックアップ、適用した正確な statement、検証結果をデプロイ記録と一緒に保管します。[バックアップ / DR](/ja/operations/backup) にある復旧手順で永続ストアと署名鍵を復元できることも確認します。
 3. **追加型のスキーマ変更を適用します。** [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) の dialect 別 statement を通常の migration ツールで実行します。`Store.Migrate` は新しい DB や開発環境で不足するオブジェクトを作りますが、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更しません。新しい形を作るためにプロトコルテーブルを drop / 再作成しないでください。
-4. **writer を起動する前に検証します。** 追加したすべてのカラム、retention とクライアント削除に必要なすべてのインデックス、MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには `ALTER TABLE ... ADD INDEX` と照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。
+4. **writer を起動する前に検証します。** 追加したすべてのカラム、retention とクライアント削除に必要なすべてのインデックス、MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには `ALTER TABLE ... ADD INDEX` と照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。`Store.ValidateSchema` はテーブルと必須カラムを確認するだけで何も作らないため、`CREATE` 権限のないロールでも実行できます。
 5. **version-aware writer を起動し、smoke test を実行します。** TOTP または Email OTP の書き込みと条件付き更新を 1 回確認し、ストアを使うプロトコル経路も検証します。この確認が通ってから OP の replica を起動します。
 6. **retention のスケジュールを有効にします。** 1 つの scheduler または leader election した worker から GC job を実行し、トラフィックを戻す間に件数と遅延を監視します。
 
@@ -77,42 +77,27 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-ただし、この 1 回の呼び出しが retention のすべてではありません。独自の `GC` メソッドを持つサブストアもあれば、sweep なしで自ら期限切れになるレコードもあります。
+この 1 回の呼び出しで 9 つのテーブルを sweep し、`GCStats` がそれぞれの件数を返します。
 
-| 掃除する主体 | 対象のサブストア | 補足 |
-|---|---|---|
-| `(*Store).GC(ctx, cutoff)` | 認可コード、Pushed Authorization Request (PAR)、interaction、session、refresh token のローテーション履歴 | 1 回の呼び出しに cutoff は 1 つ。サブストアごとの件数は `GCStats` で返ります |
-| サブストア自身の `GC` メソッド | access token、opaque access token、grant revocation、ConsumedJTI | それぞれ独立したメソッドと cutoff を持ちます |
-| どこも掃除しない（レコードが自ら退場する） | device code、CIBA request | SQL アダプタは insert 時に期限切れの row を削除します。DynamoDB は TTL 属性を使い、TTL の削除待ちでも read 時に失効を確認します |
+| `GCStats` のフィールド | 数える対象 |
+|---|---|
+| `AuthorizationCodes` | 期限切れの認可コード |
+| `PushedAuthRequests` | 期限切れの Pushed Authorization Request (PAR) レコード。一度も使われなかったものを含みます |
+| `Interactions` | 期限切れの interaction レコード |
+| `Sessions` | 期限切れの session |
+| `RefreshTokens` | refresh token のローテーション履歴レコード |
+| `AccessTokens` | access token registry の期限切れ row |
+| `OpaqueAccessTokens` | 期限切れの opaque access token |
+| `GrantRevocations` | 期限切れの grant tombstone と、失効済み `jti` の denylist row（合算） |
+| `ConsumedJTIs` | 期限切れの consumed `jti` の replay マーカー |
 
-それ以外の sweep はサブストアごとに 1 回の呼び出しです。前の 3 つは `store` インターフェースのメソッドです。ConsumedJTI の sweep はアダプタの具象型のメソッドなので、型アサーションで取り出します。
+`stats.Total()` が全フィールドの合計です。device code と CIBA request に sweep は要りません。SQL アダプタが insert 時に期限切れの row を削除します。後ろの 4 つのサブストアは、単独のテーブルを別のスケジュールで回収したい場合のために、それぞれ独自の `GC` メソッドも持ち続けていますが、`Store.GC` を 1 回呼べばそれらも対象になります。
 
-```go
-for _, gc := range []func(context.Context, time.Time) (int, error){
-    storage.AccessTokens().GC,
-    storage.OpaqueAccessTokens().GC,
-    storage.GrantRevocations().GC,
-} {
-    if _, err := gc(ctx, cutoff); err != nil {
-        return err
-    }
-}
-if j, ok := storage.ConsumedJTIs().(interface {
-    GC(context.Context, time.Time) (int64, error)
-}); ok {
-    if _, err := j.GC(ctx, cutoff); err != nil {
-        return err
-    }
-}
-```
-
-どれも `expires_at` が cutoff より厳密に前の row を削除します。grant revocation の tombstone は、対象のアクセストークンより後の期限で書かれます。現在時刻で sweep しても、有効なトークンの失効が取り消されることはありません。
-
-`(*Store).GC` は `expires_at` が cutoff より厳密に前の row を削除します。例外はローテーション履歴で、その grant に有効な refresh token が残る間は保持します。predecessor が期限切れになれば、アダプタは row 自体を残す場合でも sealed retry-response blob を消します。この blob の消去は row 件数に含めません。猶予期間は cutoff で決めます。過去の cutoff は猶予を残し、`time.Now()` を渡すとすでに期限切れのものをすべて回収します。
+どの sweep も `expires_at` が cutoff より厳密に前の row を削除します。grant revocation の tombstone は、対象のアクセストークンより後の期限で書かれます。現在時刻で sweep しても、有効なトークンの失効が取り消されることはなく、期限切れの access token、失効、consumed `jti` の row を消しても replay 検知は弱まりません。`GC` は最初に失敗したテーブルで止まり、そこまでの件数をエラーと一緒に返します。ローテーション履歴は cutoff だけの規則に当てはまらない例外で、その grant に有効な refresh token が残る間は保持します。predecessor が期限切れになれば、アダプタは row 自体を残す場合でも sealed retry-response blob を消します。この blob の消去は row 件数に含めません。猶予期間は cutoff で決めます。過去の cutoff は猶予を残し、`time.Now()` を渡すとすでに期限切れのものをすべて回収します。
 
 refresh token の sweep は最も重い処理です。範囲スキャンではなく、候補の row ごとに grant を確認するためです。大きなテーブルでは、負荷の低い時間帯に実行してください。途中のテーブルで失敗した場合、`GC` はそこまでの件数をエラーと一緒に返し、sweep を繰り返しても安全です。
 
-DB の容量に対して期限切れ row の増加が収まる頻度で job を実行します。scheduler は各ストアにちょうど 1 つ — cron、leader election した worker、または同等の仕組みを割り当ててください。`GCStats`、所要時間、エラー、テーブル残量を記録し、sweep の失敗や backlog の増加を検知します。sweep を落としても失われるのは安全性ではなくテーブル容量です。認可コード、PAR レコード、interaction、session、refresh token は `expires_at` を過ぎていれば、sweep が届いているかどうかに関係なく read 時に拒否されます。
+DB の容量に対して期限切れ row の増加が収まる頻度で job を実行します。scheduler は各ストアにちょうど 1 つ — cron、leader election した worker、または同等の仕組みを割り当ててください。replica が複数ある場合は、そのうち 1 つだけで実行します。`GC` を HTTP ルートに公開してはいけません。`GCStats`、所要時間、エラー、テーブル残量を記録し、sweep の失敗や backlog の増加を検知します。sweep を落としても失われるのは安全性ではなくテーブル容量です。認可コード、PAR レコード、interaction、session、refresh token は `expires_at` を過ぎていれば、sweep が届いているかどうかに関係なく read 時に拒否されます。
 
 ## job や migration が失敗したとき
 
@@ -121,6 +106,8 @@ DB の容量に対して期限切れ row の増加が収まる頻度で job を�
 GC は retention の処理であり、バックアップではありません。永続ストアのバックアップと migration の記録を GC のスケジュールとは別に保管します。一時的な GC エラーの後は DB の問題を直して同じ cutoff 方針で再実行し、次の `GCStats` とテーブル残量が想定どおり動いたことを確認します。
 
 ## DynamoDB と自前ストア
+
+DynamoDB と Redis にはスケジュールする `GC` がありません。DynamoDB の item は TTL 属性を持ち、DynamoDB が非同期に回収しますが、アダプタは read 時にも失効を確認します。Redis のキーはネイティブの TTL で期限切れになります。インメモリアダプタは、書き込みの中で期限切れのレコードを sweep します。スケジュールした sweep が要るのは SQL アダプタだけです。
 
 DynamoDB の item には固定のカラム集合がないため、`ALTER` の手順はありません。アダプタは chain 単位の失効を実装していますが、`AuthorizationRecorded` が示す認可単位のフィールドは保存しないため、それらの値は grant から解決されます。テーブルと TTL の設定は [DynamoDB ストア](/ja/use-cases/dynamodb-store) のとおりに用意してください。
 

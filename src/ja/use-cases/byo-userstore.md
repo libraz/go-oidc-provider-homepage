@@ -28,7 +28,7 @@ pageClass: pg-use-cases-byo-userstore
     <text class="fg-m" x="512" y="100">password_phc · full_name · locale_pref</text>
     <!-- three reads -->
     <text class="fg-lbl" x="32" y="168">境界を越える 3 つの読み取り</text>
-    <text class="fg-tab fg-accent" x="928" y="168" text-anchor="end">op.WithUserStore</text>
+    <text class="fg-tab fg-accent" x="928" y="168" text-anchor="end">PrimaryPassword.Store</text>
     <rect class="fg-box fg-box--accent" x="32" y="184" width="896" height="144" rx="8"/>
     <path class="fg-rule" d="M32,232 H928 M32,280 H928"/>
     <text class="fg-m fg-accent" x="48" y="214">FindBySubject</text>
@@ -52,22 +52,21 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-`op.WithUserStore` は SQL store をラップせず、`/userinfo` と ID トークンの claim 読み取りをアプリケーション所有の投影へ向けます。ログインフローも同じ投影をパスワード検証に使います。
+`op.WithUserStore` を指定しない場合、OP は `/userinfo` と ID トークンの claim を、ログインフローの primary ステップが持つストアから読みます。`LoginFlow.Primary` が `op.PrimaryPassword` ならその `Store`、primary が `op.StepOneOf` なら、その中で最初の `op.PrimaryPassword` の `Store` です。`Store` が nil の `PrimaryPassword` は対象外で、その場合は `op.WithStore` の `Store.Users()` から読みます。そのため配線は 1 か所で足ります。パスワードを検証する投影が claim も供給し、SQL store をラップする必要はありません。
 
 ```go
 members := &MemberUserStore{db: db}
 
-flow := op.LoginFlow{
-  Primary: op.PrimaryPassword{Store: members},
-}
-
 provider, err := op.New(
   op.WithStore(durable),
-  op.WithUserStore(members),
-  op.WithLoginFlow(flow),
+  op.WithLoginFlow(op.LoginFlow{
+    Primary: op.PrimaryPassword{Store: members},
+  }),
   // required options...
 )
 ```
+
+`op.WithUserStore` を足すのは、claim の置き場所がログインで認証するレコードとは別にある場合だけです。たとえば `PrimaryPassword` を持たない passkey のみのフローや、認証情報テーブルとは別のプロフィールサービスがある構成です。指定すると、推論されたストアより優先されます。
 
 ## 投影の契約
 
@@ -83,7 +82,13 @@ provider, err := op.New(
 
 カラム名は自由です。この例では `member_id`、`email_address`、`password_phc`、`full_name`、`locale_pref`、`tenant_id` を `store.User.Subject` と `store.User.Claims` へ投影しています。
 
-`op.WithUserStore` と `op.PrimaryPassword` には同じ値を渡してください。両者を別々に渡せるのは、ステップが claim の取得元とは別のものに対して認証する構成もありうるからです。ただし食い違いに気付かずに別々の値を渡すと何も失敗しません。ログインは成功し、一方のレコードから subject が解決され、ID トークンと `/userinfo` は別のレコードから組み立てられます。2 つの値が異なると `op.New` は警告をログに出します。
+`op.WithUserStore` を指定するときは、意図した分離でない限り、`op.PrimaryPassword` に渡した値と同じものを渡してください。食い違いに気付かずに別々の値を渡すと何も失敗しません。ログインは成功し、一方のレコードから subject が解決され、ID トークンと `/userinfo` は別のレコードから組み立てられます。2 つの値が異なると `op.New` は警告をログに出します。claim を `PrimaryPassword.Store` から推論していて、`Store.Users()` が別のストアである場合、`op.New` はそのことを info ログに 1 行出します。
+
+## レガシーなパスワードハッシュ
+
+既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes` に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが書き換えに対応していれば argon2id に置き換えます。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
+
+> **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、bcrypt ハッシュを持つ既存の users テーブルを `op.PrimaryPassword{LegacySchemes: ...}` の裏に置き、`op.WithUserStore` を呼びません。
 
 ## アプリケーション側の再認証
 

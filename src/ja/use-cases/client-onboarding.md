@@ -114,7 +114,37 @@ provider, err := op.New(
 
 シードの射影は、DCR が `POST /register` の段階で適用しているのと同じ redirect URI 形式のルールを `op.New` の時点で適用します。形式に違反するシードは構築時に失敗するので、ランタイムまで漏れ出すことはありません。`ConfidentialClient.Secret` は `op.HashClientSecret`（argon2id）でハッシュしてからストアに到達するため、平文がストアに永続化されることはありません。`client_secret_basic` / `client_secret_post` のクライアントには `Secret` か、計算済みの `SecretHash` のどちらか一方が必須です（同時指定は不可）。どちらも空だと `op.New` が拒否します。空のままでは、空の `client_secret` で認証が通ってしまうためです。`op.WithHighEntropyClientSecrets()` を使う場合、`Secret` は常に argon2id でハッシュされるので、`op.NewClientSecret` か `op.HashHighEntropyClientSecret` で作った `SecretHash` を渡してください。
 
-永続バックエンドが相手の場合、シードは `store.StaticClientReconciler` を通じて**ひとつの原子的かつ冪等なバッチ**として適用されます。存在しないレコードは挿入し、内容が同じレコードはそのままにし、保存済みレコードと食い違う場合や動的登録されたクライアントと衝突する場合は `ErrConflict` で失敗します。この突き合わせは他のすべての失敗しうる構築処理の後に走るため、無関係な理由で起動が失敗したときに一覧の一部だけが書き込まれることはありません。シードを変えずに OP を再起動するのは、書き直しではなく no-op になります。突き合わせは、一覧から外れた保存済みの静的クライアントを削除しません。クライアントの廃止やシークレットのローテーションは、シードを変える前にパターン 2 か 5 の経路で行います。
+永続バックエンドが相手の場合、シードは `store.StaticClientReconciler` を通じて**ひとつの原子的かつ冪等なバッチ**として適用されます。存在しないレコードは挿入し、内容が同じレコードはそのままにし、保存済みレコードと食い違う場合や動的登録されたクライアントと衝突する場合は `ErrConflict` で失敗します。この突き合わせは他のすべての失敗しうる構築処理の後に走るため、無関係な理由で起動が失敗したときに一覧の一部だけが書き込まれることはありません。シードを変えずに OP を再起動するのは、書き直しではなく no-op になります。突き合わせは、一覧から外れた保存済みの静的クライアントを削除しません。
+
+### 静的クライアントを変更する: `op.SyncStaticClients`
+
+起動時は、保存済みのレコードと食い違うシードを拒否します。そのため、静的クライアントの編集（redirect URI の追加やシークレットのローテーション）には明示的な手順が必要です。デプロイジョブか管理コマンドから、`op.New` の前に `op.SyncStaticClients` を実行します。渡すシードは、プロバイダの構築に使うものと同じにします。
+
+```go
+results, err := op.SyncStaticClients(ctx, storage, staticClients()...)
+if err != nil { /* ... */ }
+for _, r := range results {
+  log.Printf("client %s: %s", r.ID, r.Action) // inserted、updated、unchanged のいずれか
+}
+```
+
+存在しないクライアントは挿入し、メタデータやシークレットが異なる静的クライアントは更新し、同一のものはそのままにします。保存済みのクライアントの出所が static でない場合（動的登録または管理者作成）は、触りません。シードがそのようなクライアントと衝突すると、`store.ErrConflict` をラップしたエラーを返し、何も書き込みません。書き込みは原子的ではありませんが、途中で失敗しても再実行すれば収束します。`SyncStaticClients` は削除しません。一覧から外したクライアントは `ClientRegistry.DeleteClient` で廃止します（パターン 2 か 5）。クライアントの認証情報を書き換えるため、HTTP ルートには公開しないでください。ストアに書き込み可能なクライアントレジストリが必要で、無ければ構成エラーになります。同期の後は、`op.New` の突き合わせで変更が見つかりません。
+
+> **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は `sync-clients` コマンドから `op.SyncStaticClients` を実行します。同期しないと、編集したクライアントは起動時に拒否されます。
+
+### クライアントシークレットを生成する: `op-client-secret`
+
+```sh
+go run github.com/libraz/go-oidc-provider/cmd/op-client-secret
+```
+
+引数なしで実行すると、新しい高エントロピーのシークレットを生成し、`secret: <平文>` と `hash: <ハッシュ>` の 2 行を出力します。平文はクライアントに渡します。これが唯一のコピーです。ハッシュは `ConfidentialClient.SecretHash` に設定します。`op.WithHighEntropyClientSecrets()` が求めるのはこの形式です。`-argon2id` を付けると、標準入力から平文を 1 行読み、`hash: <argon2id ハッシュ>` を出力します。
+
+```sh
+printf '%s\n' "$SECRET" | go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id
+```
+
+平文の `ConfidentialClient.Secret` は常に argon2id のハッシュとして保存されます。そのため `op.WithHighEntropyClientSecrets()` の下では `SecretHash` で seed する必要があります。`op.SyncStaticClients` はこのオプションを参照しないので、平文のシークレットを同期しても、後の `op.New` が拒否します。
 
 このパターンが向くのは、RP の数が少なく、OP と同じチームが運用していて、変更が他の設定と同じ配備パイプラインを通る構成です。
 

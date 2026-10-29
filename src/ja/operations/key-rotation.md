@@ -13,7 +13,7 @@ pageClass: pg-operations-key-rotation
 - **Cookie 鍵**（`op.WithCookieKeys`） — session、interaction、CSRF の各 cookie を封緘する 32 byte の AES-256-GCM 鍵。
 - **inbound 暗号化鍵**（`op.EncryptionKeyset`） — クライアントが暗号化した request object を復号する秘密鍵。公開側は `use=enc` 鍵として `/jwks` に載り、outbound 暗号化鍵ではありません。
 
-いずれも、新しい `*Provider` を構築してハンドラをアトミックに差し替える形でローテーションします。鍵スライスをその場で書き換える API はありません。
+いずれも、新しい `*Provider` を構築してアトミックに差し替える形でローテーションします。差し替えは `op.Reloadable` が担います（[再起動なしのリロード](#再起動なしのリロード)を参照）。鍵スライスをその場で書き換える API はありません。
 
 <figure class="fig">
   <div class="fig-head">切り替え日を設けずに鍵をローテーションする</div>
@@ -69,32 +69,26 @@ pageClass: pg-operations-key-rotation
 
 ### 手順
 
+鍵は 1 本 1 ファイルで置き、OP に読み込ませます。`op.LoadKeyset` には現行鍵のパスを先頭に、退役鍵のパスをその後に渡します。順序は `op.WithKeyset` と同じです。
+
 ```go
-// Step 1. 新しい鍵を生成する。
-newPriv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+// Step 1. 新しい鍵を生成して鍵ディレクトリに置く。
+// 例: openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256
+// それまで現行だったファイルを退役用のファイルにする。
 
-// Step 2. 新鍵を先頭(active な signer)にした Keyset を組む。
-//         旧鍵は検証用に残しておく。NotAfter は任意で、その時刻から
-//         OP 自身がこの退役 kid を信頼しなくなる。
-retireAfter := time.Now().Add(2*time.Hour + 5*time.Minute) // 「退役した鍵を外すタイミング」参照
-ks := op.Keyset{
-    {KeyID: "sig-2026-05", Signer: newPriv},                         // 現行 signer
-    {KeyID: "sig-2026-02", Signer: prevPriv, NotAfter: retireAfter}, // 退役。直近のトークンを検証するため残す
-}
+// Step 2. 新鍵を先頭、旧鍵をその後にして読み込む。
+ks, err := op.LoadKeyset("/etc/op/keys/signing.pem", "/etc/op/keys/signing-retiring.pem")
+if err != nil { /* 旧構成のまま動かし続けてアラート */ }
 
-// Step 3. 新しい Provider を構築してアトミックに差し替える。
-newProv, err := op.New(
-    op.WithIssuer("https://op.example.com"),
-    op.WithStore(myStore),
-    op.WithKeyset(ks),
-    op.WithCookieKeys(cookieKey),
-    /* ...残りのオプション... */
-)
-if err != nil { /* 旧 provider を残してアラート */ }
+// Step 3. 任意。OP 自身が退役 kid を信頼する期限を決める。
+// 読み込んだ直後の NotAfter はゼロ。「退役した鍵を外すタイミング」参照。
+ks[1].NotAfter = time.Now().Add(2*time.Hour + 5*time.Minute)
 
-// Step 4. 公開ハンドラをアトミックに差し替える。
-liveHandler.Store(newProv)  // 通常は *atomic.Value または sync.Map
+// Step 4. Keyset をリロードに渡す（次のセクション）。
+opts := append(baseOptions, op.WithKeyset(ks))
 ```
+
+`op.LoadSigningKey(path)` は 1 本だけを読み込みます。どちらも PKCS#8 PEM、SEC1 PEM、private JWK を受け付け、鍵は ECDSA P-256 に限ります。暗号化された PEM、別の曲線、RSA 鍵、壊れたファイルはエラーになり、エラーにはパスだけを含め、鍵の中身は含めません。`kid` は、JWK に `kid` があればその値、なければ公開鍵の RFC 7638 SHA-256 thumbprint です。同じファイルを mount した全レプリカが同じ `kid` を公開します。`LoadKeyset` は `kid` の重複を拒否し、同じ鍵を 2 つのファイルから読んだ場合も重複として扱います。
 
 `Keyset` の先頭が常に現行の signer で、それ以降は検証専用として JWKS に載ります。JWKS をキャッシュ済みの RP は、次の更新時か、知らない `kid` に出会った時点で、新しい `kid` を拾います。キャッシュヘッダの挙動は [JWKS エンドポイント](/ja/operations/jwks) を参照してください。
 
@@ -137,7 +131,7 @@ liveHandler.Store(newProv)  // 通常は *atomic.Value または sync.Map
 </figure>
 
 ::: tip ローテーション中であることのシグナル
-`op.WithJWKSRotationActive(predicate)` で Provider に述語を渡します。述語が true の間、`/jwks` は長い既定キャッシュの代わりに 5 分の `Cache-Control: public, max-age=300, must-revalidate` を返すので、RP のキャッシュが早く更新されます。重なり期間のあいだ true にしておいてください。[JWKS エンドポイント § ローテーション中のキャッシュ制御](/ja/operations/jwks#ローテーション中のキャッシュ制御) を参照。
+`op.WithJWKSRotationActive(predicate)` で Provider に述語を渡します。述語が true の間、`/jwks` は長い既定キャッシュの代わりに 5 分の `Cache-Control: public, max-age=300, must-revalidate` を返すので、RP のキャッシュが早く更新されます。重なり期間のあいだ true にしておいてください。`op.Reloadable` を使う場合、述語はリロードをまたぐフラグや期限を参照できるので、ローテーション時のリロードと、退役鍵を外す後のリロードを 1 つのクロージャで賄えます。[JWKS エンドポイント § ローテーション中のキャッシュ制御](/ja/operations/jwks#ローテーション中のキャッシュ制御) を参照。
 :::
 
 ## inbound 暗号化鍵のローテーション
@@ -182,6 +176,16 @@ if _, err := rand.Read(newKey); err != nil { /* abort */ }
 op.WithCookieKeys(newKey, oldKey)
 ```
 
+鍵をファイルから読む場合は `op.LoadSymmetricKeys` を使います。渡したパスの順に鍵を返し、先頭のパスが現行鍵です。
+
+```go
+keys, err := op.LoadSymmetricKeys("/etc/op/keys/cookie.key", "/etc/op/keys/cookie-retiring.key")
+if err != nil { /* ... */ }
+op.WithCookieKeys(keys...)
+```
+
+各ファイルには、32 byte の raw、64 文字の hex、32 byte 分の base64 のいずれかを入れます。前後の空白は無視します。それ以外の長さは拒否し、`openssl rand -hex 16` の出力のような、印字可能 ASCII だけの 32 文字のファイルも対象です。このファイルは 128 bit 分のエントロピーしか持ちません。鍵は `openssl rand -hex 32` で生成してください。
+
 `WithCookieKeys` は復号用に旧鍵を残せるので、有効なセッションはそのまま継続します。session の既定は、アイドル 14 日・絶対 30 日です。`oldKey` は最長 30 日残してください。それより早く外すと、その鍵で封緘された cookie を持つユーザがログアウトされます。該当するセッションがすべて終わったら、`oldKey` をスライスから外します。レプリカが複数ある場合は、他のレプリカが開けない cookie を封緘するレプリカが出ないよう、[マルチインスタンス展開](/ja/operations/multi-instance#cookie-鍵の一貫性) の 3 段階の手順でロールアウトしてください。
 
 ::: warning 順序が重要
@@ -196,7 +200,44 @@ op.WithCookieKeys(newKey, oldKey)
 op.WithMFAEncryptionKeys(currentKey, previousKey)
 ```
 
-`previousKey` を退役させるのは、永続化済みのすべての TOTP レコードが `currentKey` で再暗号化されてからです。これはストア側のマイグレーション課題で、ライブラリが自動再暗号化することはありません。
+この鍵も `op.LoadSymmetricKeys` で読み込めます。`previousKey` を退役させるのは、永続化済みのすべての TOTP レコードが `currentKey` で再暗号化されてからです。これはストア側のマイグレーション課題で、ライブラリが自動再暗号化することはありません。
+
+## 再起動なしのリロード
+
+`op.NewReloadable` は `op.New` で最初の `*Provider` を構築し、現行のプロバイダで応答する `http.Handler` を返します。`Reload` は置き換え用のプロバイダを構築して差し替えます。構築に失敗したときは、動いているプロバイダがそのまま応答を続けます。起動時もリロード時も同じ関数でオプション一式を組み立てると、リロードのたびに鍵ファイルを読み直すだけで、ほかの設定がずれることがありません。
+
+```go
+r, err := op.NewReloadable(buildOptions()...)
+if err != nil { log.Fatal(err) }
+srv := &http.Server{Addr: ":8080", Handler: r}
+
+hup := make(chan os.Signal, 1)
+signal.Notify(hup, syscall.SIGHUP)
+go func() {
+    for range hup {
+        ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+        if err := r.Reload(ctx, buildOptions()...); err != nil {
+            slog.Error("reload rejected; the previous configuration keeps serving", "error", err)
+        }
+        cancel()
+    }
+}()
+```
+
+ルータにパターンごとに OP をマウントする場合は、`r.Routes()` の各パターンに `r` を登録します。プロセスを止めるときは `r.Shutdown(ctx)` を呼びます。
+
+リロードで引き継がれるものと、組み込み側に求められること:
+
+- **オプションは全部渡す。** `Reload` は `op.New` と同じく全オプションを受け取り、差分は受け取りません。
+- **同じストアを使う。** セッション、interaction、ロックアウトカウンタなど永続化済みのレコードが引き継がれるのは、新しいプロバイダが旧プロバイダの書いたストアを読むからです。新しいハンドルで同じデータベースに接続し直すのは問題ありませんが、別のバックエンドを指すとこれらの状態は失われます。
+- **issuer とルートは変えられない。** issuer かルート集合が変わると、`op.ErrReloadIncompatible` をラップしたエラーで拒否します（`errors.Is` で判定します）。変更したいときはプロセスを再起動してください。ルート集合の変更で拒否された場合、置き換え用のプロバイダはすでに構築済みなので、新しい `WithStaticClients` の seed はストアに書き込まれています。同じオプションで再起動すれば同じ seed が適用されるため、害はありません。
+- **退役鍵は 2 番目以降に残す。** `op.WithCookieKeys` と `op.WithMFAEncryptionKeys` では、新しい鍵を先頭に置き、退役する鍵を後ろに残します。稼働中のセッションや登録済みの TOTP シークレットを封緘した鍵を外すと、それらが読めなくなり、全ユーザがログアウトされ、TOTP の登録もやり直しになります。署名鍵も、旧鍵が署名したトークンが失効するまで `Keyset` に残してください。
+- **メモリ上の状態は引き継がれない。** オプション組み立ての中で作った DPoP nonce source は作り直され、旧 source が発行した nonce は検証できなくなります。`op.WithJWKSRotationActive` に渡した述語は新しいオプション一式が持つ値になります。リロードをまたぐフラグや期限を参照するクロージャなら、1 つのクロージャが複数回のリロードにまたがって使えます。呼び出しのたびに作り直すクロージャは引き継がれません。
+- **Prometheus。** `op.WithPrometheus` を使っている場合は、旧プロバイダの collector を unregister し、同じ registry に新しい collector を登録します。この間の scrape では issuer の series が見えず、カウンタは 0 から再開します。`rate()` はこれをカウンタのリセットとして扱います。リロードが拒否されたときは、旧 collector を登録し直します。
+- **drain。** 差し替えの後、`Reload` は旧プロバイダで処理中のバックチャネルログアウト配送が終わるまで戻りません。遅い RP がいると `Reload` が遅れ、次の `Reload` もその後ろで待ちます。待ち時間は context で区切ってください。旧プロバイダですでに処理中のリクエストは、そのまま旧プロバイダで完了します。
+- **`Reload` を HTTP パスに公開しない。** `Reload` は OP のセキュリティ設定を作り直します。シグナル、ファイル監視、OP のクライアントから届かない管理用プロセスのいずれかから起動してください。
+
+> **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、`op.LoadKeyset` と `op.LoadSymmetricKeys` で鍵ディレクトリから署名鍵と cookie 鍵を読み、`op.NewReloadable` で応答し、SIGHUP でリロードします。cookie 鍵のローテーションは、`mv cookie.key cookie-retiring.key` で退役させ、新しい `cookie.key` を書いて `kill -HUP` するだけです。
 
 ## ローテーション**しない**もの
 
@@ -220,4 +261,4 @@ op.WithMFAEncryptionKeys(currentKey, previousKey)
 - 検証パスがアトミックに差し替わります（中途半端なローテーション状態が発生しません）。
 - 監督プロセス側のログ / 監査記録に明示的なイベントが残ります（プロセス内部で暗黙に状態変更が走るのとは違います）。
 
-監督プロセス側の pattern は十分小さく、安全性のメリットに見合う冗長さだと判断しています。
+`op.Reloadable` を使えば、この監督プロセス側の処理は小さく収まります。リロードを直列化し、プロバイダをアトミックに差し替え、issuer やルートの変更は拒否します。
