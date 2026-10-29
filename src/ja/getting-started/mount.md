@@ -101,6 +101,36 @@ op.New(
 
 空フィールドは既定値のままで、変更したパスは discovery にそのまま載ります。既定は `/auth`、`/token`、`/userinfo`、`/end_session`、`/jwks` です。機能を有効にしたときだけ存在するエンドポイントとして、`/par`、`/introspect`、`/revoke`、`/register`、`/device_authorization`、`/bc-authorize`、`/grant_management` があります。上書きしたパスどうしが衝突すると、`op.New` は error を返します。
 
+## ルートを 1 つずつマウントする
+
+`/` を provider に向けると、ルータに該当するハンドラがないパスはすべて OP が応答します。存在しない URL に対して、アプリケーション自身ではなく OP の 404 が返ることになります。ルータと 404 ページをアプリケーションが持っている場合は、provider のパターンを 1 つずつ登録します。`(*op.Provider).Routes()` は、provider が登録した `http.ServeMux` のパターンを登録順に返します。返るスライスはコピーです。
+
+```go
+provider, err := op.New(
+  op.WithIssuer("https://app.example.com"),
+  op.WithMountPrefix("/identity"),
+  /* ... */
+)
+if err != nil {
+  log.Fatal(err)
+}
+
+mux := http.NewServeMux()
+mux.HandleFunc("GET /healthz", healthz)
+
+for _, pattern := range provider.Routes() {
+  mux.Handle(pattern, provider)
+}
+```
+
+`WithMountPrefix("/identity")` を指定すると、エンドポイントは `/identity` 配下（`/identity/token`、`/identity/auth`）に置かれ、discovery は `/.well-known/openid-configuration` のままです。それ以外のパスは `/no-such-page` も含めて組み込み側のハンドラに届き、404 も組み込み側のものになります。
+
+パターンの集合は設定に応じて変わります。オプションのエンドポイント、`WithSPAUI`、`WithMountPrefix`、`WithGrantManagement` が項目を追加・移動・削除するため、一覧を手で書かず、`Routes()` からループを組んでください。パターンは `net/http` の構文で、HTTP メソッドは含みません。メソッドの検査はハンドラが行うためです。別のルータを使う場合は、`{name}`（1 セグメント。例: `/login/state/{uid}`）をそのルータの単一セグメント用パラメータ形式に、`{path...}`（残りのパス全体。例: `/login/assets/{path...}`）を catch-all 形式に読み替えます。
+
+`WithMountPrefix` が動かすのはプロトコルのエンドポイントだけです。`SPAUI.LoginMount` は絶対パスで、`LoginMount: "/login"` なら mount prefix にかかわらず、SPA の入口が `/login`、state エンドポイントが `/login/state/{uid}` に置かれます。OP を `/identity` 配下に置き、ログイン画面もその下に置きたい場合は `LoginMount: "/identity/login"` と書きます。
+
+[`examples/36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) は、この方法で OP を `/identity` 配下にマウントし、[`op/rs`](/ja/use-cases/resource-server) で守る API と並べています。
+
 ## OP が公開 **しない** もの
 
 OP がルータに載せるものは、意図的に絞ってあります。

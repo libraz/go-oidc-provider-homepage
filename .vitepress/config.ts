@@ -237,6 +237,7 @@ export default defineConfig({
           {
             text: 'Quick Start',
             items: [
+              { text: 'Start here', link: '/getting-started/start-here' },
               { text: 'Install', link: '/getting-started/install' },
               { text: 'Minimal OP', link: '/getting-started/minimal' },
               { text: 'Required options', link: '/getting-started/required-options' },
@@ -346,7 +347,8 @@ export default defineConfig({
                   {
                     text: 'Protected resource metadata (RFC 9728)',
                     link: '/use-cases/protected-resource-metadata'
-                  }
+                  },
+                  { text: 'Protect an API (resource server)', link: '/use-cases/resource-server' }
                 ]
               },
               {
@@ -408,7 +410,9 @@ export default defineConfig({
                 text: 'Authentication',
                 items: [
                   { text: 'MFA / step-up', link: '/use-cases/mfa-step-up' },
+                  { text: 'Passwordless passkey', link: '/use-cases/passwordless-passkey' },
                   { text: 'Bring your own user store', link: '/use-cases/byo-userstore' },
+                  { text: 'Migrating bcrypt passwords', link: '/use-cases/legacy-passwords' },
                   { text: 'Custom authenticator', link: '/use-cases/custom-authenticator' }
                 ]
               },
@@ -700,6 +704,7 @@ export default defineConfig({
             {
               text: 'Getting started',
               items: [
+                { text: 'Start here', link: '/getting-started/start-here' },
                 { text: 'Install', link: '/getting-started/install' },
                 { text: 'Minimal OP', link: '/getting-started/minimal' },
                 { text: 'Required options', link: '/getting-started/required-options' },
@@ -733,7 +738,8 @@ export default defineConfig({
                 {
                   text: 'Protected resource metadata (RFC 9728)',
                   link: '/use-cases/protected-resource-metadata'
-                }
+                },
+                { text: 'Protect an API (resource server)', link: '/use-cases/resource-server' }
               ]
             },
             {
@@ -789,7 +795,9 @@ export default defineConfig({
               text: 'Authentication',
               items: [
                 { text: 'MFA / step-up', link: '/use-cases/mfa-step-up' },
+                { text: 'Passwordless passkey', link: '/use-cases/passwordless-passkey' },
                 { text: 'Bring your own user store', link: '/use-cases/byo-userstore' },
+                { text: 'Migrating bcrypt passwords', link: '/use-cases/legacy-passwords' },
                 { text: 'Custom authenticator', link: '/use-cases/custom-authenticator' }
               ]
             },
@@ -912,6 +920,7 @@ export default defineConfig({
           {
             text: 'クイックスタート',
             items: [
+              { text: 'ここから始める', link: '/ja/getting-started/start-here' },
               { text: 'インストール', link: '/ja/getting-started/install' },
               { text: '最小構成 OP', link: '/ja/getting-started/minimal' },
               { text: '必須オプション', link: '/ja/getting-started/required-options' },
@@ -1030,7 +1039,8 @@ export default defineConfig({
                   {
                     text: 'Protected resource metadata（RFC 9728）',
                     link: '/ja/use-cases/protected-resource-metadata'
-                  }
+                  },
+                  { text: 'API を守る（リソースサーバ）', link: '/ja/use-cases/resource-server' }
                 ]
               },
               {
@@ -1099,8 +1109,16 @@ export default defineConfig({
                 items: [
                   { text: 'MFA / ステップアップ', link: '/ja/use-cases/mfa-step-up' },
                   {
+                    text: 'パスワードレス passkey',
+                    link: '/ja/use-cases/passwordless-passkey'
+                  },
+                  {
                     text: '既存ユーザストアの投影',
                     link: '/ja/use-cases/byo-userstore'
+                  },
+                  {
+                    text: 'bcrypt パスワードの移行',
+                    link: '/ja/use-cases/legacy-passwords'
                   },
                   {
                     text: 'カスタム authenticator',
@@ -1435,6 +1453,7 @@ export default defineConfig({
             {
               text: 'クイックスタート',
               items: [
+                { text: 'ここから始める', link: '/ja/getting-started/start-here' },
                 { text: 'インストール', link: '/ja/getting-started/install' },
                 { text: '最小構成 OP', link: '/ja/getting-started/minimal' },
                 { text: '必須オプション', link: '/ja/getting-started/required-options' },
@@ -1468,7 +1487,8 @@ export default defineConfig({
                 {
                   text: 'Protected resource metadata（RFC 9728）',
                   link: '/ja/use-cases/protected-resource-metadata'
-                }
+                },
+                { text: 'API を守る（リソースサーバ）', link: '/ja/use-cases/resource-server' }
               ]
             },
             {
@@ -1530,10 +1550,12 @@ export default defineConfig({
               text: '認証',
               items: [
                 { text: 'MFA / ステップアップ', link: '/ja/use-cases/mfa-step-up' },
+                { text: 'パスワードレス passkey', link: '/ja/use-cases/passwordless-passkey' },
                 {
                   text: '既存ユーザストアの投影',
                   link: '/ja/use-cases/byo-userstore'
                 },
+                { text: 'bcrypt パスワードの移行', link: '/ja/use-cases/legacy-passwords' },
                 { text: 'カスタム authenticator', link: '/ja/use-cases/custom-authenticator' }
               ]
             },

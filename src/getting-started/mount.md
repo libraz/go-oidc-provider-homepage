@@ -101,6 +101,36 @@ op.New(
 
 Empty fields keep the default, and discovery advertises every override. The defaults are `/auth`, `/token`, `/userinfo`, `/end_session` and `/jwks`, plus the endpoints that exist only when you enable their feature: `/par`, `/introspect`, `/revoke`, `/register`, `/device_authorization`, `/bc-authorize` and `/grant_management`. `op.New` rejects overrides that collide with each other.
 
+## Mount route by route
+
+Routing `/` to the provider makes it answer every path your router has no handler for, so an unknown URL gets the OP's 404 rather than your application's. When the application already owns its router and its own 404 page, register the provider's patterns one by one instead. `(*op.Provider).Routes()` returns the `http.ServeMux` patterns the provider registered, in registration order, and the slice is a copy:
+
+```go
+provider, err := op.New(
+  op.WithIssuer("https://app.example.com"),
+  op.WithMountPrefix("/identity"),
+  /* ... */
+)
+if err != nil {
+  log.Fatal(err)
+}
+
+mux := http.NewServeMux()
+mux.HandleFunc("GET /healthz", healthz)
+
+for _, pattern := range provider.Routes() {
+  mux.Handle(pattern, provider)
+}
+```
+
+With `WithMountPrefix("/identity")` the endpoints sit under `/identity` (`/identity/token`, `/identity/auth`) and discovery stays at `/.well-known/openid-configuration`. Every other path, `/no-such-page` included, reaches your own handlers and your own 404.
+
+The set of patterns follows the configuration. Optional endpoints, `WithSPAUI`, `WithMountPrefix` and `WithGrantManagement` add, move or drop entries, so build the loop from `Routes()` rather than writing the list by hand. Patterns use `net/http` syntax, and a pattern carries no HTTP method because the handlers check methods themselves. For another router, translate `{name}` (one path segment, for example `/login/state/{uid}`) to its single-segment parameter form and `{path...}` (the rest of the path, for example `/login/assets/{path...}`) to its catch-all form.
+
+`WithMountPrefix` moves the protocol endpoints only. `SPAUI.LoginMount` is an absolute path: with `LoginMount: "/login"` the SPA entry is served at `/login` and its state endpoint at `/login/state/{uid}`, whatever the mount prefix is. If the OP lives under `/identity` and you want the login page there too, write `LoginMount: "/identity/login"`.
+
+[`examples/36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) mounts an OP under `/identity` this way beside an API guarded by [`op/rs`](/use-cases/resource-server).
+
 ## What the OP does NOT mount
 
 The OP keeps its footprint on your router small:

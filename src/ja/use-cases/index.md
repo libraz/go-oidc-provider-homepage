@@ -14,7 +14,7 @@ pageClass: pg-use-cases-index
 
 多くのページは、その機能が解決する問題から始めます。続けて、複雑さに見合う構成と、標準の仕組みで足りる場合を示します。
 
-初めて読む場合は [最小 OP](/ja/use-cases/minimal-op)、次に [Comprehensive bundle](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。
+初めて読む場合は [最小 OP](/ja/use-cases/minimal-op)、次に [Comprehensive bundle](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。トピックではなく、作りたいものからページを選ぶ場合は[ここから始める](/ja/getting-started/start-here)を使ってください。
 
 <figure class="fig">
   <div class="fig-head">このセクションの読み進め方</div>
@@ -87,6 +87,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | FAPI 2.0 Baseline（ライブラリの PAR + JAR + DPoP 既定値） | [`03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) | [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) |
 | サービス間通信用のトークン | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [client_credentials](/ja/use-cases/client-credentials) |
 | DPoP のサーバ nonce フロー | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce](/ja/use-cases/dpop-nonce) |
+| OP のトークンで API（`op/rs`）を守り、ルートごとにマウントする | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [API を守る](/ja/use-cases/resource-server) |
 
 ### UI
 
@@ -123,8 +124,10 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 |---|---|---|
 | MFA、captcha、ステップアップ | [`20-mfa-totp`](https://github.com/libraz/go-oidc-provider/tree/main/examples/20-mfa-totp)、[`21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa)、[`22-login-captcha`](https://github.com/libraz/go-oidc-provider/tree/main/examples/22-login-captcha)、[`23-step-up`](https://github.com/libraz/go-oidc-provider/tree/main/examples/23-step-up) | [MFA / ステップアップ](/ja/use-cases/mfa-step-up) |
 | MFA 要素を本体と同じ DB に永続化 | [`27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) | [MFA / ステップアップ](/ja/use-cases/mfa-step-up) |
-| Email OTP、recovery code、passkey | [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery)、[`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [MFA / ステップアップ](/ja/use-cases/mfa-step-up) |
+| Email OTP、recovery code | [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) | [MFA / ステップアップ](/ja/use-cases/mfa-step-up) |
+| パスワードの代わりに passkey でサインイン | [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [パスワードレス passkey](/ja/use-cases/passwordless-passkey) |
 | 既存ユーザストアの投影 | [`24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore) | [既存ユーザストアの投影](/ja/use-cases/byo-userstore) |
+| bcrypt のパスワードハッシュをログイン時に argon2id へ移行 | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) |
 
 ### 拡張グラント
 
@@ -166,7 +169,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | 00–09 | bootstrap、core flow、profile、storage adapter |
 | 10–19 | UI / browser integration（SPA、consent、chooser、CORS、i18n） |
 | 20–29 | MFA、認証ルール、user-store projection |
-| 30–39 | advanced grant、subject mode、encrypted token、federation |
+| 30–39 | advanced grant、subject mode、encrypted token、federation、resource server |
 | 40–49 | governance: first-party、DCR、back-channel logout |
 | 50–59 | operations: FAPI helpers、metrics、tracing、DPoP nonce |
 | 60–69 | scope、claim、compliance-adjacent example |

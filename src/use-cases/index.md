@@ -14,7 +14,7 @@ Each page below pairs with a runnable example under [`examples/`](https://github
 
 Most pages open with the problem the feature solves, then say when it earns its complexity and when a simpler built-in path is enough.
 
-If you are new to the library, start with [Minimal OP](/use-cases/minimal-op), then [Comprehensive bundle](/use-cases/bundle), and only jump to the pages below when your deployment has that specific need.
+If you are new to the library, start with [Minimal OP](/use-cases/minimal-op), then [Comprehensive bundle](/use-cases/bundle), and only jump to the pages below when your deployment has that specific need. To pick a page by what you want to build rather than by topic, use [Start here](/getting-started/start-here).
 
 <figure class="fig">
   <div class="fig-head">A reading order for these pages</div>
@@ -87,6 +87,7 @@ Every example folder maps to one of the use-case pages below.
 | FAPI 2.0 Baseline (library PAR + JAR + DPoP default) | [`03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) | [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) |
 | Service-to-service tokens | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [client_credentials](/use-cases/client-credentials) |
 | DPoP server nonce flow | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce flow](/use-cases/dpop-nonce) |
+| Protect an API with the OP's tokens (`op/rs`), mounted route by route | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [Protect an API](/use-cases/resource-server) |
 
 ### UI
 
@@ -123,8 +124,10 @@ Every example folder maps to one of the use-case pages below.
 |---|---|---|
 | MFA, captcha, step-up | [`20-mfa-totp`](https://github.com/libraz/go-oidc-provider/tree/main/examples/20-mfa-totp), [`21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa), [`22-login-captcha`](https://github.com/libraz/go-oidc-provider/tree/main/examples/22-login-captcha), [`23-step-up`](https://github.com/libraz/go-oidc-provider/tree/main/examples/23-step-up) | [MFA / step-up](/use-cases/mfa-step-up) |
 | Durable MFA factor stores on the core database | [`27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) | [MFA / step-up](/use-cases/mfa-step-up) |
-| Email OTP, recovery codes, or passkeys | [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery), [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [MFA / step-up](/use-cases/mfa-step-up#where-authenticators-come-from) |
+| Email OTP or recovery codes | [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) | [MFA / step-up](/use-cases/mfa-step-up#where-authenticators-come-from) |
+| Sign in with a passkey instead of a password | [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [Passwordless passkey](/use-cases/passwordless-passkey) |
 | Bring your own user store | [`24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore) | [Bring your own user store](/use-cases/byo-userstore) |
+| Migrate bcrypt password hashes to argon2id on login | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [Migrating bcrypt passwords](/use-cases/legacy-passwords) |
 
 ### Advanced grants
 
@@ -166,7 +169,7 @@ The example folders are grouped by topic, not by the order they were written:
 | 00–09 | bootstrap, core flows, profiles, storage adapters |
 | 10–19 | UI and browser integration (SPA, consent, chooser, CORS, i18n) |
 | 20–29 | MFA, authentication rules, and user-store projection |
-| 30–39 | advanced grants, subject modes, encrypted tokens, federation |
+| 30–39 | advanced grants, subject modes, encrypted tokens, federation, resource servers |
 | 40–49 | governance: first-party, DCR, back-channel logout |
 | 50–59 | operations: FAPI helpers, metrics, tracing, DPoP nonce |
 | 60–69 | scopes, claims, and compliance-adjacent examples |
