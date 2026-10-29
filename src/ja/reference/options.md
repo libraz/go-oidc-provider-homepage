@@ -167,10 +167,14 @@ pageClass: pg-reference-options
 | `WithRiskAssessor` | `op.RiskAssessor` | risk score の供給元。`WithAuthenticators` では factor 前後、`WithLoginFlow` では flow assessor として chain ごとに 1 回実行される。non-nil な `LoginFlow.Risk` と同時に設定すると `op.New` が失敗する | なし |
 | `WithLoginAttemptObserver` | `op.LoginAttemptObserver` | `RuleAfterFailedAttempts` 用の失敗回数集計 | なし |
 | `WithMFAEncryptionKeys` | 32 byte の鍵 | TOTP シークレットを AES-256-GCM で保存時暗号化 | なし |
-| `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | `RuleAfterFailedAttempts` が参照する subject 単位の失敗回数を永続化 | なし |
-| `WithACRPolicy` | `op.ACRPolicy`(interface) | ステップアップの acr / aal マッピング | identity |
+| `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | 組み込みの password / TOTP / email-OTP / recovery-code ステップが共有する、subject 単位の失敗カウンタを永続化 | `WithStore` の値が持つ `AuthnLockouts()` |
+| `WithACRPolicy` | `op.ACRPolicy`(interface)または `op.ACRLevels`（独自 acr から最小 AAL への map） | ログインがどの `acr` を満たしたかの判定と報告 | `op.DefaultACRPolicy`（標準の acr URI のみ） |
 
-`WithAuthnLockoutStore` を未設定のままにすると cross-factor 追跡は無効になり、TOTP / email-OTP それぞれの標準カウンタだけが働きます。設定すると、組み込みの possession / recovery factor（`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）で cross-factor 追跡が有効になります。primary password / passkey や `ExternalStep` の custom factor は自動では包まれず、組み込み側の user store または custom authenticator の責務です。SQL と DynamoDB adapter はどちらも `AuthnLockouts()` から耐久 store を公開します。`inmem.Store.AuthnLockouts()` はプロセスローカルで、再起動時にリセットされます。
+`WithAuthnLockoutStore` が支えるのは、subject ごとに 1 つの 24 時間ローリングカウンタです。累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。組み込みの `PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode` はすべてこのカウンタに数えられるので、認証要素を切り替えて推測の回数を倍にすることはできません。誤ったパスワードは数えられ、ロック中は正しいパスワードでも誤りと同じ応答で拒否されます。パスワードのログインに成功してもカウンタはリセットされません。存在しないユーザ名と、パスワードハッシュを持たないアカウントはカウンタに触れません。`PrimaryPasskey` と `ExternalStep` の独自要素は対象外で、passkey の ceremony や組み込み側の authenticator の責務です。ロックが新たに成立すると `lockout.engaged` を発行します（[監査イベント](/ja/reference/audit-events)）。
+
+このオプションを指定しない場合、`op.New` は `WithStore` の値が `AuthnLockouts()` を持っていればそれを使います。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は Users 側のバックエンドのものを転送します。明示したオプションが常に優先されます。カウンタを使うステップがログインフローにあるのに store が解決できないときは、`op.New` が brute-force 対策が無効であることを警告として 1 回出力します。SQL と DynamoDB の store は耐久性があり、レプリカ間で共有されます。`inmem.Store.AuthnLockouts()` はプロセスローカルで、再起動時にリセットされます。
+
+`WithACRPolicy` には任意の `op.ACRPolicy` を渡せます。`op.ACRLevels` は独自の acr 値を宣言する map 形式です（[MFA / ステップアップ](/ja/use-cases/mfa-step-up#独自の-acr-値)を参照）。`Resolve` が `ok=false` を返したとき、essential の acr 要求は `unmet_authentication_requirements` で拒否され、voluntary の要求ではログインが到達したレベルの標準 URI が報告されます。
 
 認証 factor のレコードは意図的に `store.Store` の外にあります。`StepTOTP` / `PrimaryPasskey` / `StepRecoveryCode` / `StepEmailOTP` はそれぞれ専用 store を受け取ります。登録スキーマ、暗号鍵、アカウント復旧ポリシーは組み込みアプリケーション側の設計だからです。in-memory、SQL、DynamoDB adapter は対応する accessor を公開します。[`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) は、同梱 SQL adapter の factor store を OP のコアテーブルと同じ DB で使う例です。別のバックエンドでだけ factor-store 契約を自前実装してください。
 
@@ -182,7 +186,7 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
-| `WithSPAUI` | `op.SPAUI`(構造体: `LoginMount` / `ConsentMount` / `LogoutMount` / `StaticDir`) | SPA の入口と静的アセット一式を OP 側で公開し、interaction の状態も JSON で提供。route になるのは `LoginMount` だけで、`ConsentMount` と `LogoutMount` は互換性のため検証されるだけの inert / deprecated field | 無効 |
+| `WithSPAUI` | `op.SPAUI`(構造体: `LoginMount` / `ConsentMount` / `LogoutMount` / `StaticDir` / `ContentSecurityPolicy`) | SPA の入口と静的アセット一式を OP 側で公開し、interaction の状態も JSON で提供。route になるのは `LoginMount` だけで、`ConsentMount` と `LogoutMount` は互換性のため検証されるだけの inert / deprecated field。`ContentSecurityPolicy` は SPA の入口に付く既定のポリシーを置き換える（後述） | 無効 |
 | `WithConsentUI` | `op.ConsentUI`(`*html/template.Template` をラップ) | 同意画面を組み込み側テンプレートで描画。state / CSRF / 永続化は OP が担当 | 同梱テンプレート |
 | `WithChooserUI` | `op.ChooserUI`(`*html/template.Template` をラップ) | `prompt=select_account` を組み込み側テンプレートで描画 | 同梱テンプレート |
 | `WithCORSOrigins` | `...string` | API CORS に追加する明示 origin。redirect URI の origin は API CORS 用には自動導出されるが、interaction と end-session の ceremony check は issuer origin + この明示リストだけを許可 | API route は自動導出、ceremony は issuer のみ |
@@ -191,6 +195,8 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 | `WithPreferredLocaleStore` | `op.PreferredLocaleStore` | §L.2 優先順序の先頭で参照されるユーザ単位ロケール上書き | なし |
 
 `WithSPAUI` と `WithConsentUI` は相互排他です。どちらも同意画面の描画を受け持つためです。`WithSPAUI.LoginMount` だけが SPA route になり、`ConsentMount` と `LogoutMount` は route を予約しません。同意画面は login interaction state surface を使い、組み込み logout confirmation は通常の end-session flow に残ります。`WithChooserUI` は `WithSPAUI` と同時指定できますが、SPA モードではアカウント選択も JSON の状態取得を通じて SPA が描画します。そのため chooser テンプレートは使われず、`op.New` が構造化された警告を出します。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
+
+SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には、既定の `Content-Security-Policy` が付きます。値は `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` です。インライン script、外部 origin、`<base>` 要素を使う bundle は `SPAUI.ContentSecurityPolicy` を指定してください。値は `ConsentUI.ContentSecurityPolicy` と同じ規則で検証され、拒否された値は `op.New` が失敗します。アセットの応答にはポリシーが付きません。詳細は [SPA カスタムインタラクション](/ja/use-cases/spa-custom-interaction#入口の-content-security-policy)を参照してください。
 
 ceremony の origin は issuer と same-site でなければなりません。`login.example.com` と `op.example.com` のような issuer の sibling は、ここに列挙すれば利用できますが、完全に別サイトの origin は CORS header を受け取っても interaction / end-session ceremony は動きません。`__Host-` cookie が `SameSite` の制約で送信されず、endpoint が 404 を返すためです。UI は issuer 自身か same-site の sibling host に置いてください。cookie 属性は変更できません。
 
@@ -282,7 +288,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 |---|---|---|---|
 | `WithMTLSRootCAs` | `*x509.CertPool` | 直接または前送りされた client certificate を OP 自身が検証するための公開 trust pool。nil は拒否 | 未設定（終端側で検証） |
 | `WithMTLSProxy` | `(headerName string, trustedCIDRs []string)` | edge でヘッダ経由の mTLS を終端。trusted CIDR から来た request の forwarded certificate が正本で、`op.MTLSProxy` / `op.MTLSProxyConfig` が公開 projection seam | なし |
-| `WithTrustedProxies` | `...string`(CIDR) | `X-Forwarded-*` / `Forwarded` から実クライアント IP を解決 | なし |
+| `WithTrustedProxies` | `...string`(CIDR) | 許可した proxy からの `X-Forwarded-For` / `-Proto` / `-Host` を、実クライアントの IP・スキーム・ホストとして解決。未設定の間はこれらのヘッダを無視し、最初に届いたリクエストで警告を 1 回出力する | なし |
 | `WithTrustedProxyHosts` | `...string`(hostname) | trusted proxy CIDR が設定されている場合に、正規の issuer host 以外の `X-Forwarded-Host` 許可リストを追加 | issuer host のみ |
 | `WithAllowLocalhostLoopback` | _(引数なし)_ | 開発 / ネイティブアプリデモ用に RFC 8252 の loopback 緩和へ文字列 `localhost` を追加し、**issuer 自体にも** `localhost` を許可。リテラル `127.0.0.1` / `[::1]` は厳格既定のまま | リテラル loopback のみ |
 | `WithAllowPrivateNetworkJWKS` | _(引数なし)_ | RFC 1918 上の client JWKS を許容（テスト専用） | 拒否 |
@@ -323,6 +329,8 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | `consent` / `chooser` という名前の `WithInteractions` 要素 | 組み込み画面の名前として予約済み |
 | `WithGrantManagement` の 2 回指定、`WithSupportedEncryptionAlgs` で同じ側を 2 回狭めること | 後の呼び出しが前の設定を黙って置き換えてしまう |
 | `WithSPAUI` と `WithConsentUI` の併用 | どちらも consent 画面を所有する |
+| 組み込み HTML ドライバ上の `PrimaryPasskey` ステップ（`TemplateOverlayDriver` を値・ポインタのどちらで渡した場合も含む） | ドライバが script を出力しないため、WebAuthn の ceremony を完了できるユーザがいない。`WithSPAUI` か、ceremony を実行する `WithInteractionDriver` を使う |
+| 既定のポリシーまたは `op.ACRLevels` が解決できない `WithACRValuesSupported` の値、空のキー・`AAL1`〜`AAL3` 以外の値・誤ったレベルの標準 URI キーを持つ `op.ACRLevels` | OP が報告できない acr を広告してしまう |
 | 負の `WithCIBADefaultExpiresIn` / `WithCIBAPollInterval`、`profile.FAPICIBA` で 10 分を超える CIBA の既定・最大有効期限 | 許容範囲外 |
 | secret のない `ConfidentialClient` シード、`jwks` と `jwks_uri` を両方持つクライアントレコード | RFC 7591 §2 が両者の併用を禁じており、空の secret ハッシュは空の `client_secret` を受理してしまう |
 | 必要な grant が有効でない `WithProfile` | エラーに、その grant を有効にするオプション名が出る |

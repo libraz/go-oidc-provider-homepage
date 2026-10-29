@@ -262,7 +262,7 @@ Three things in this code carry the security of the factor:
 
 - **The subject travels in `Scratch`, not in the form.** The user types only the code, and `Verify` checks it against the code issued to that subject. Looking a code up without a subject would let one user's code match another's.
 - **Known and unknown numbers look the same.** Real deployments also match the timing, for example by handing the SMS to a queue so the unknown branch does the same work.
-- **A wrong code is a new prompt, not an error.** A non-nil `error` from `Begin` or `Continue` is a server fault and ends the request with HTTP 500. To reject a guess, return the prompt again and count the failure in `OTPs.Verify`.
+- **A wrong code is a rejected credential, not a server fault.** The error from `Begin` or `Continue` is classified by sentinel: an error wrapping `op.ErrFactorRetry` records a failure (login context, audit, observer) and presents the same prompt again; one wrapping `op.ErrFactorAbort` ends the attempt with a 4xx for a failure the user caused; any other error is a server fault and ends the request with HTTP 500. Returning the prompt again with a nil error is not recorded as a failure, which is why this example counts the guess in `OTPs.Verify`.
 
 ### 2. Plug it into a `LoginFlow`
 

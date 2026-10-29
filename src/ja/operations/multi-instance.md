@@ -76,13 +76,13 @@ OP はリクエストをまたいでステートレスで、すべてのレプ�
 
 Redis アダプタが実装するサブストアは `Sessions`、`Interactions`、`ConsumedJTIs`(JAR / DPoP / private_key_jwt の replay set)です。[hot/cold split](/ja/use-cases/hot-cold-redis) を参照してください。`Sessions` と `Interactions` は追い出されても構いません。`ConsumedJTIs` は別で、有効なマーカーが追い出されると、塞いでいた replay の窓が再び開きます。`noeviction` の Redis か永続バックエンドで動かしてください。DPoP server-nonce ストアはサブストアではなく、`op.WithDPoPNonceSource` 経由で差し込む別の seam です。
 
-`op.WithAuthnLockoutStore` 経由で組み込む authn-factor 用のロックアウトカウンタも、`store.Store` のサブストアには含まれないため、明示的に渡します。同梱の SQL / DynamoDB adapter は、永続かつレプリカ間で共有される実装を `storage.AuthnLockouts()` として提供します。
+authn-factor 用のロックアウトカウンタも `store.Store` のサブストアには含まれませんが、`WithStore` の値が `AuthnLockouts()` メソッドを持っていれば、`op.New` がそこから取得します。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は Users 側のバックエンドのものを転送するため、hot/cold 構成でも追加の設定なしに Users 側の耐久カウンタが使われます。自動で選ばれたものは `op.WithAuthnLockoutStore` で上書きできます。`WithStore` の値が持たない場合（Redis adapter は実装していません）も、このオプションで渡します。
 
 ```go
 op.WithAuthnLockoutStore(storage.AuthnLockouts())
 ```
 
-`inmem.Store.AuthnLockouts()` は process-local です。再起動でリセットされ、レプリカごとに別の試行回数枠を持ちます。別のバックエンドを使う場合に、cross-factor のブルートフォース対策を再起動後も維持し、全レプリカで一貫させるには、耐久性があり共有される `store.AuthnLockoutStore` を実装してください。
+カウンタを使うステップがログインフローにあるのに store が解決できないときは、`op.New` が brute-force 対策が無効であることを警告として 1 回出力します。同梱の SQL / DynamoDB adapter は、永続かつレプリカ間で共有される実装を提供します。`inmem.Store.AuthnLockouts()` は process-local です。再起動でリセットされ、レプリカごとに別の試行回数枠を持ちます。別のバックエンドを使う場合に、cross-factor のブルートフォース対策を再起動後も維持し、全レプリカで一貫させるには、耐久性があり共有される `store.AuthnLockoutStore` を実装してください。
 
 device-code の確認でも、レコード状態と試行状態を分けて考えます。レコードに紐付くフローでは `devicecodekit.VerifyUserCode` または `VerifyUserCodeByUserCode` が共有 device-code store を使います。まだ `device_code` が分からない最初の手入力画面では、opaque で安定した ceremony key（ブラウザセッションやアカウント単位の key など）を使って `devicecodekit.VerifyUserCodeByAttemptKey` を呼びます。`devicecodekit.Deps` に共有 `devicecodekit.AttemptLimiter` を渡してください。既定の `InMemoryAttemptLimiter` はプロセス単位なので、レプリカごとに別の予算になります。分散リミッタの `Allow` は compare-and-increment を atomic に実行し、key の reset は認証済み ceremony の所有者だけが行います。
 

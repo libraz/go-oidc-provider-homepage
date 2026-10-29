@@ -143,6 +143,16 @@ mux.Handle("/", provider)                // the OP owns /login/state/{uid} and t
 
 Without `op.WithSPAUI` the default driver is the HTML driver. Passing `op.WithInteractionDriver(interaction.JSONDriver{})` alone moves the same JSON contract to `/interaction/{uid}`, but the terminal response there is a `302` that a `fetch()` call cannot read, so a browser SPA should use `op.WithSPAUI`.
 
+### Content-Security-Policy of the shell
+
+When the OP serves the shell (`StaticDir` set), the response carries a default `Content-Security-Policy`; asset responses carry none:
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+```
+
+The bundle must therefore load its script from the OP's own origin, with no inline script and no `<base>` element (`base-uri 'none'` forbids it; use paths that resolve against `LoginMount/{uid}`). A bundle that needs inline scripts, other origins, or a `<base>` sets `op.SPAUI.ContentSecurityPolicy`. A non-empty value replaces the default and is checked by the same rules as `op.ConsentUI.ContentSecurityPolicy`, so `op.New` fails on a value those rules reject, such as one that drops `frame-ancestors` or sets `form-action`.
+
 ### Frontend snippet
 
 ::: code-group

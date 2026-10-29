@@ -140,13 +140,14 @@ The catalog is regrouped by feature area. Each group opens with a short note on 
 
 ### Login, MFA, step-up
 
-`login.*` and `mfa.*` are emitted by the authenticator chain after a factor resolves. The first factor of a chain is reported as `login.*`; every later factor is `mfa.*`. That includes a step-up on a reused session, where the session's earlier methods already count as completed. `login.failed` and `mfa.failed` are the routine probing signals; sustained increases on either are the canonical credential-stuffing tell. Under `WithAuthnLockoutStore`, the failed guess that engages the lockout is reported as one of these failure events too. `AuditMFARequired`, `AuditStepUpRequired`, and `AuditStepUpSuccess` are **Reserved**: the OP does not emit them. Step-up is decided by the resource server and an ordinary authorization request reaches the OP.
+`login.*` and `mfa.*` are emitted by the authenticator chain after a factor resolves. The first factor of a chain is reported as `login.*`; every later factor is `mfa.*`. That includes a step-up on a reused session, where the session's earlier methods already count as completed. `login.failed` and `mfa.failed` are the routine probing signals; sustained increases on either are the canonical credential-stuffing tell. Under `WithAuthnLockoutStore`, the failed guess that engages the lockout is reported as one of these failure events too, followed by `lockout.engaged`. `AuditMFARequired`, `AuditStepUpRequired`, and `AuditStepUpSuccess` are **Reserved**: the OP does not emit them. Step-up is decided by the resource server and an ordinary authorization request reaches the OP.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
 | `AuditLoginSuccess` | primary credential verified, subject bound | info | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `AuditLoginFailed` | primary credential rejected | warn | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `AuditLockoutStalled` | cross-factor lockout CAS contention abandoned a failed attempt without counting it, so the subject's failure budget did not advance | alert | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
+| `AuditLockoutEngaged` | a failed attempt newly engaged the cross-factor brute-force lock (password, TOTP, email OTP or recovery code); fires once, with the subject as `ActorID`, and not again for attempts made while the lock runs. A locked password attempt is answered exactly like a wrong password, so this event is the operator's signal that the user cannot log in | warn | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `AuditMFARequired` | **Reserved** — catalog vocabulary; the OP does not emit a separate requirement event | info | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `AuditMFASuccess` | second factor accepted | info | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `AuditMFAFailed` | second factor rejected | warn | [Use case: MFA / step-up](/use-cases/mfa-step-up) |

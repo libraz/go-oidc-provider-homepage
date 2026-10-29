@@ -27,7 +27,7 @@ pageClass: pg-use-cases-mfa-step-up
 
 ::: details 用語の補足
 - **MFA**（Multi-Factor Authentication）: ユーザが複数の認証要素（知っているもの、持っているもの、生体）を示してから、OP がトークンを発行する仕組みです。
-- **ステップアップ**: RP が機微な操作のために、より高い保証水準を求めることです。`acr_values=aalN` を送ります（OIDC Core §3.1.2.1）。OP は追加の認証要素を実行してから、新しい `id_token` を発行します。リソースサーバがクライアントにこれを求める方法は、RFC 9470 が標準化しています。
+- **ステップアップ**: RP が機微な操作のために、より高い保証水準を求めることです。必要なクラスを `acr_values` に指定して送ります（OIDC Core §3.1.2.1）。OP は追加の認証要素を実行してから、新しい `id_token` を発行します。リソースサーバがクライアントにこれを求める方法は、RFC 9470 が標準化しています。
 - **AAL**（Authenticator Assurance Level）: NIST が定める 3 段階の保証水準です。AAL1 はおおよそパスワード、AAL2 はパスワードに第 2 要素を加えたもの、AAL3 はハードウェアで裏付けた所持の証明です。多くの OP と RP が `acr` のラベルに使います。
 - **`amr` claim**: RFC 8176 が標準値（`pwd`、`otp`、`mfa`、`hwk`、`face`、`fpt` など）を列挙しているので、RP は実際にどの認証要素が使われたかを監査できます。
 :::
@@ -79,7 +79,7 @@ pageClass: pg-use-cases-mfa-step-up
     <text class="fg-mxs fg-accent" x="640" y="294">→ StepTOTP</text>
     <line class="fg-rule" x1="48" y1="312" x2="912" y2="312"/>
     <text class="fg-mxs" x="48" y="342">RuleACR</text>
-    <text class="fg-s" x="304" y="342">acr_values に "aal3"</text>
+    <text class="fg-s" x="304" y="342">acr_values に AAL2 の acr URI</text>
     <text class="fg-mxs fg-accent" x="640" y="342">→ PrimaryPasskey</text>
   </svg>
   <figcaption class="fig-note">各ルールは試行に対する条件判定で、同じ種類のステップは 1 つのルールにしか現れません。ステップを実行するたびにルールは再評価され、ルールの答えは他のルールに左右されないので、5 つ目のルールを足しても、他の 4 つの判断は変わりません。</figcaption>
@@ -171,26 +171,53 @@ assessor は、試行の拒否や、特定の認証要素の要求を直接返�
 
 ## ACR によるステップアップ
 
-RP がより強い Authentication Context Class（`acr_values=aal3`）を要求したとき、その値に対する `RuleACR` がステップを実行します。
+RP がより強い Authentication Context Class を要求したとき、その値に対する `RuleACR` がステップを実行します。標準の値は `op.AAL1.ACRURI()`（`urn:mace:incommon:iap:bronze`）、`op.AAL2.ACRURI()`（`urn:mace:incommon:iap:silver`）、`op.AAL3.ACRURI()`（`http://idmanagement.gov/ns/assurance/loa/4`）です。
 
 ```go
 flow := op.LoginFlow{
   Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   Rules: []op.Rule{
-    op.RuleACR("aal3", op.StepTOTP{Store: st.TOTPs(), EncryptionKey: keys.TOTPKey}),
+    op.RuleACR(op.AAL2.ACRURI(), op.StepTOTP{Store: st.TOTPs(), EncryptionKey: keys.TOTPKey}),
   },
 }
 
 op.New(
   /* ... */
   op.WithLoginFlow(flow),
-  op.WithACRPolicy(myACRPolicy), // op.ACRPolicy の実装
 )
 ```
 
 このルールは `acr_values` に対する単純な一致判定です。セッションがすでに同等以上の認証を持っていても、指定した認証要素を実行します。どの認証要素を使うかを OP が選ぶことはありません。
 
-発行される `id_token` の `acr` に何を入れるかは、`ACRPolicy` が決めます。既定のポリシーは緩く、ログインが AAL1 に達していれば、要求された最初の値をそのまま返します。`aal3` に実質的な意味を持たせたいときは、完了したステップと AAL を確認してから同意するポリシーを入れてください。
+発行される `id_token` の `acr` には、ログインが実際に到達した水準だけが載ります。判定は `ACRPolicy` が行い、既定のポリシーは、要求された値が標準の URI で、そのレベルがログインの到達水準以下のときに満たされたとみなします。
+
+- `acr_values` による任意（voluntary）の要求では、満たされた最初の値を返します。どれも満たされなければ、ログインが実際に到達したレベルの標準 URI を返すので、RP は水準が足りなかったことを読み取れます。
+- `acr` の essential 要求をどの値も満たせないときは、OP が `unmet_authentication_requirements` で拒否します。
+- 独自の `op.ACRPolicy` も、`Resolve` が `ok=false` を返したときは同じ扱いになります。
+
+### 独自の `acr` 値
+
+標準の URI でない `acr` は、既定では満たされません。`op.ACRLevels` で宣言します。値ごとに、それを満たす最小の AAL を対応づけます。
+
+```go
+flow := op.LoginFlow{
+  Primary: op.PrimaryPassword{Store: st.UserPasswords()},
+  Rules: []op.Rule{
+    op.RuleACR("urn:example:mfa", op.StepTOTP{Store: st.TOTPs(), EncryptionKey: keys.TOTPKey}),
+  },
+}
+
+op.New(
+  /* ... */
+  op.WithLoginFlow(flow),
+  op.WithACRPolicy(op.ACRLevels{"urn:example:mfa": op.AAL2}),
+  op.WithACRValuesSupported("urn:example:mfa"),
+)
+```
+
+キーは空にできず、値は `op.AAL1` から `op.AAL3` の範囲に限られます。標準 URI と同じキーには、その URI 本来のレベルを指定してください。map は `op.New` に渡した後で変更しないでください。既定のポリシーまたは `op.ACRLevels` を使うとき、`op.WithACRValuesSupported` にポリシーが解決できない値があると、`op.New` が拒否します。OP が報告できない値を広告することになるためです。独自の `ACRPolicy` は検査の対象外です。
+
+セッションに記録されるのは、到達したレベルの標準 URI です。そのため、独自の `acr` を要求するリクエストは既存のセッションでは処理されず、セッションがすでに AAL2 を持っていても必ず再認証になります。
 
 ### 再利用されたセッション上のルール
 
@@ -226,11 +253,15 @@ w.WriteHeader(http.StatusUnauthorized)
 
 終端の認証要素の失敗は、500 ではなく **HTTP 400** で返ります。期限切れまたは消費済みのワンタイムコード、ロックアウト、必須のリセット、再送回数の超過、すでに確定した subject と別の subject を指す結果、ユーザ検証なしで完了した AAL3 の認証要素が該当します。サーバ障害ではなく送信内容に起因する状態であり、ユーザは新しい試行を始められます。
 
+ユーザが登録していない第 2 要素も HTTP 400 で終わります。TOTP のレコードがない、または登録が未確認の場合、recovery code がない場合、メール OTP に紐づくメールアドレスがない場合が該当します。OP はステップを飛ばさないので、全ユーザに適用するルールを置くなら、全ユーザが登録済みである必要があります。
+
 recovery code の prompt の `AttemptsRemaining` は、失敗した提出をあと何回許容するかを表す残り回数です。未使用の recovery code の数ではないため、ドライバはこの値から残りのコード数を推測しないでください。
 
 ## 監査記録
 
 認証要素の結果は、`op.Audit*` カタログのイベントとして発行されます。primary の認証要素には `op.AuditLoginSuccess` と `op.AuditLoginFailed`、追加の認証要素（再利用されたセッション上のステップアップを含む）には `op.AuditMFASuccess` と `op.AuditMFAFailed` が使われます。ロックアウトやリセット必須の状態を引き起こした推測は失敗として記録されます。ロックされたままの間の拒否は、ログイン失敗には数えられません。認証要素をまたぐロックアウトカウンタの競合で、失敗した試行がカウントされずに中断された場合は `op.AuditLockoutStalled` です。
+
+パスワードの失敗も、TOTP、メール OTP、recovery code と同じ subject 単位のカウンタに数えられます（[`op.WithAuthnLockoutStore`](/ja/reference/options) を参照）。subject がロックされると、正しいパスワードでも拒否され、その応答は誤ったパスワードの応答と同じです。応答からアカウントの存在は分かりません。運用者向けの合図は `op.AuditLockoutEngaged` で、失敗した試行によって新たにロックが成立したとき、subject を `ActorID` として 1 回だけ発行されます。
 
 `op.AuditMFARequired`、`op.AuditStepUpRequired`、`op.AuditStepUpSuccess` は予約されたカタログ名で、OP は発行しません。`mfa.*` イベントは、再試行を二重に数えることなく同じ情報を伝えます。
 

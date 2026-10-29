@@ -78,13 +78,13 @@ The in-memory store (`inmem`) is process-local, so with more than one replica `S
 
 The substores the Redis adapter implements are `Sessions`, `Interactions`, and `ConsumedJTIs` (the JAR / DPoP / private_key_jwt replay set); see [Hot/cold split](/use-cases/hot-cold-redis). `Sessions` and `Interactions` tolerate eviction. `ConsumedJTIs` does not: evicting a live marker reopens the replay window it closed, so run it on a `noeviction` Redis instance or on a durable backend. The DPoP server-nonce store is a separate seam wired through `op.WithDPoPNonceSource`, not a substore.
 
-The authn-factor lockout counter wired through `op.WithAuthnLockoutStore` is not part of the `store.Store` substore set either, so attach it explicitly. The bundled SQL and DynamoDB adapters provide durable, replica-shared implementations through `storage.AuthnLockouts()`:
+The authn-factor lockout counter is not part of the `store.Store` substore set either, but `op.New` picks it up from the `WithStore` value when that value has an `AuthnLockouts()` method. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards the one on its Users backend, so a hot/cold composition gets the Users side's durable counter without further wiring. `op.WithAuthnLockoutStore` overrides the automatic choice, and is how you attach a store when the `WithStore` value has none (the Redis adapter does not implement it):
 
 ```go
 op.WithAuthnLockoutStore(storage.AuthnLockouts())
 ```
 
-`inmem.Store.AuthnLockouts()` is process-local: it resets on restart and gives each replica its own guess budget. An embedder using another backend must provide a durable, shared `store.AuthnLockoutStore` when cross-factor brute-force lockout must survive restarts and be consistent across replicas.
+If no store resolves while the login flow has a counter-using step, `op.New` logs one warning that brute-force limiting is disabled. The bundled SQL and DynamoDB adapters provide durable, replica-shared implementations. `inmem.Store.AuthnLockouts()` is process-local: it resets on restart and gives each replica its own guess budget. An embedder using another backend must provide a durable, shared `store.AuthnLockoutStore` when cross-factor brute-force lockout must survive restarts and be consistent across replicas.
 
 Device-code verification has the same distinction between record state and attempt state. `devicecodekit.VerifyUserCode` and `VerifyUserCodeByUserCode` use the shared device-code store for record-bound flows. For a first-entry manual page that does not yet know a `device_code`, use `devicecodekit.VerifyUserCodeByAttemptKey` with an opaque, stable ceremony key (for example a browser-session or account-scoped key). Supply a shared `devicecodekit.AttemptLimiter` in `devicecodekit.Deps`; the default `InMemoryAttemptLimiter` is per-process and gives each replica a separate budget. A distributed limiter's `Allow` operation must atomically compare-and-increment; reset the key only from the authenticated ceremony owner.
 

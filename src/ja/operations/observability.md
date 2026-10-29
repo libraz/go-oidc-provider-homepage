@@ -241,7 +241,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 
 汎用の IP 単位レート制限では塞げない 3 つの濫用経路だけは、ライブラリ側にロックアウトが組み込まれています — 攻撃者は IP を安価に切り替えられ、保護対象がエントロピーの低いコードや subject 単位の credential（任意の URL ではない）だからです:
 
-- **ログインのブルートフォース（要素跨ぎ）。** `op.WithAuthnLockoutStore` を組み込むと、組み込みの第 2 要素 `Step`（`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）が同じ subject 単位カウンタを参照するので、攻撃者が要素を切り替えて推測予算を 2 倍にすることはできません。ストアは 24 時間のローリングウィンドウを持ち、累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。このカウンタは primary credential（パスワードの試行制限はユーザストアの責務）と `ExternalStep` の要素には及びません。失敗した試行は、ロックを発動させた試行も含めて `op.AuditLoginFailed` または `op.AuditMFAFailed`、成功は `op.AuditLoginSuccess` または `op.AuditMFASuccess` になります。`op.AuditLockoutStalled` は、compare-and-swap の競合で失敗試行がカウントされずに中断されたことを示します。同じ `actor_id` で出続ける場合、その subject は閾値に達することなく推測を続けられる状態です。
+- **ログインのブルートフォース（要素跨ぎ）。** ロックアウト用の store が組み込まれると（`op.WithAuthnLockoutStore` での明示、または `AuthnLockouts()` を持つ `WithStore` の値からの自動解決）、カウンタを使う組み込みの `Step`（`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）が同じ subject 単位カウンタを参照するので、攻撃者が要素を切り替えて推測予算を 2 倍にすることはできません。ストアは 24 時間のローリングウィンドウを持ち、累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。このカウンタは `PrimaryPasskey` と `ExternalStep` の要素には及びません。失敗した試行は、ロックを発動させた試行も含めて `op.AuditLoginFailed` または `op.AuditMFAFailed`、成功は `op.AuditLoginSuccess` または `op.AuditMFASuccess` になります。`op.AuditLockoutEngaged` は、失敗した試行によってロックが新たに成立したときに、subject を `actor_id` として 1 回だけ発火します。ロック中のパスワード試行は誤ったパスワードとまったく同じ応答になるため、応答からアカウントの存在は分からず、`LoginAttemptObserver` には `op.AttemptLocked` ではなく通常の失敗として見えます。ロックされたユーザと入力ミスを区別する手段は、この監査イベントです。`op.AuditLockoutStalled` は、compare-and-swap の競合で失敗試行がカウントされずに中断されたことを示します。同じ `actor_id` で出続ける場合、その subject は閾値に達することなく推測を続けられる状態です。
 - **Device Code user_code の総当たり。** レコードに紐付く helper では `op/devicecodekit` が record ごとの strike カウンタを持ちます。最初の手入力画面で `device_code` が無い場合は、opaque で安定した key と共有 `AttemptLimiter` を使って `VerifyUserCodeByAttemptKey` を呼びます。ミスマッチごとに `op.AuditDeviceCodeUserCodeBruteForce` が発火し、レプリカごとに予算が分かれることを防げます。
 - **CIBA poll abuse。** トークンエンドポイントは、単一の `auth_req_id` が間隔より速くポーリングされた回数を数えます。閾値に達すると、リクエストストアの `Deny` を `reason="poll_abuse"` で呼んで `op.AuditCIBAPollAbuseLockout` が発火し、以後のポーリングには `access_denied` が返ります。グローバルなレート制限で行儀の良い RP まで巻き添えにすることなく、病的な RP だけを止められます。
 
@@ -250,7 +250,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 | 区分 | 執行する側 | 観測されるイベント |
 |---|---|---|
 | 汎用 HTTP レート制限（IP 単位、エンドポイント単位、`client_id` 単位） | 組み込み側ミドルウェア（リバースプロキシ、ゲートウェイ、Go ハンドラチェーン） | `op.AuditRateLimitExceeded` / `op.AuditRateLimitBypassed` — 組み込み側が OP の監査ロガーに発火させる |
-| 用途特化のブルートフォース防御（ログイン、user_code、ポーリング間隔） | ライブラリ内部 | `op.AuditLoginFailed` / `op.AuditMFAFailed`、`op.AuditDeviceCodeUserCodeBruteForce`、`op.AuditCIBAPollAbuseLockout` |
+| 用途特化のブルートフォース防御（ログイン、user_code、ポーリング間隔） | ライブラリ内部 | `op.AuditLoginFailed` / `op.AuditMFAFailed` / `op.AuditLockoutEngaged`、`op.AuditDeviceCodeUserCodeBruteForce`、`op.AuditCIBAPollAbuseLockout` |
 
 それ以外 — `client_authn` 失敗の継続や、通信路上で返る PKCE / `redirect_uri` 拒否 — には組み込みの HTTP リミッタがありません。client-auth 失敗は監査シグナルですが、PKCE と redirect mismatch は予約語です。これは意図的な分担です。OP は所有するシグナルを発行する側、運用側はそれに対する応答（ブロック、スロットル、ページング）を決める側、という切り分けです。
 

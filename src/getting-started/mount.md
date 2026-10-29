@@ -119,6 +119,8 @@ The OP emits **business** metrics and log and audit events through `op.WithProme
 ::: tip TLS / proxies
 The OP expects to run behind a TLS-terminating ingress. Use `op.WithTrustedProxies(cidrs ...)` to allow-list the proxy ranges that supply `X-Forwarded-For`.
 
+Without it the OP ignores `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` and uses the peer address for audit, risk, and rate decisions. The first request that carries one of those headers logs a single warning per provider on the configured logger.
+
 If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, add `op.WithMTLSProxy(headerName, cidrs)`.
 :::
 

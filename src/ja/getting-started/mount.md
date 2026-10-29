@@ -119,6 +119,8 @@ OP は **業務** メトリクスとログ・監査イベントを、`op.WithPro
 ::: tip TLS / Proxy
 OP は TLS 終端 ingress の背後で動く想定です。`op.WithTrustedProxies(cidrs ...)` で、`X-Forwarded-For` を提供する proxy の範囲を許可リスト化してください。
 
+未設定の間、OP は `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を無視し、監査・リスク判定・レート判定にはピアアドレスを使います。これらのヘッダを持つリクエストが最初に届いた時点で、設定済みの logger に警告を Provider ごとに 1 回だけ出力します。
+
 proxy 側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(headerName, cidrs)` をあわせて指定します。
 :::
 

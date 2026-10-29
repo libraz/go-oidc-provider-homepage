@@ -69,7 +69,7 @@ Every handler is wrapped by:
 | Layer | Source | Role |
 |---|---|---|
 | **CORS** | `internal/cors` | public CORS for discovery and `/jwks`; strict allow-list for `/userinfo`, `/token`, interaction/session JSON surfaces, and mounted protocol endpoints such as `/par`, `/revoke`, `/introspect`, `/register`, `/bc-authorize`, `/device_authorization`, and `/end_session` |
-| **Trusted proxy** | `internal/httpx` | resolves real client IP from `X-Forwarded-*` / `Forwarded` based on `WithTrustedProxies` |
+| **Trusted proxy** | `internal/httpx` | resolves real client IP from `X-Forwarded-For` / `-Proto` / `-Host` based on `WithTrustedProxies` |
 | **Cookie** | `internal/cookie` | `__Host-` prefix, AES-256-GCM, `SameSite=Lax` for session, `Strict` where compatible |
 | **CSRF** | `internal/csrf` | double-submit + Origin / Referer check on the consent / logout POST |
 
@@ -386,7 +386,7 @@ The in-memory, SQL and DynamoDB adapters implement both. A bring-your-own store 
 
 A SQL deployment applies the `ALTER TABLE` statements in `op/storeadapter/sql/schema/MIGRATIONS.md` before upgrading, because `Store.Migrate` refuses to start without the new columns.
 
-MFA factor stores (`EmailOTPStore`, `TOTPStore`, `PasskeyStore`, `RecoveryStore`, `AuthnLockoutStore`) are not substores of `store.Store`. They are supplied directly to the matching login-flow values (`StepEmailOTP.Store`, `StepTOTP.Store`, `PrimaryPasskey.Store`, `StepRecoveryCode.Store`, and `WithAuthnLockoutStore`) when the embedder builds the `LoginFlow`. In-memory, SQL, and DynamoDB adapters expose these stores with matching accessors. [`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) uses the shipped SQL factor stores with the core OP tables in one database; custom backends implement the same contracts themselves.
+MFA factor stores (`EmailOTPStore`, `TOTPStore`, `PasskeyStore`, `RecoveryStore`, `AuthnLockoutStore`) are not substores of `store.Store`. They are supplied directly to the matching login-flow values (`StepEmailOTP.Store`, `StepTOTP.Store`, `PrimaryPasskey.Store`, `StepRecoveryCode.Store`, and `WithAuthnLockoutStore`) when the embedder builds the `LoginFlow`; the lockout store is also taken from the `WithStore` value's `AuthnLockouts()` when it has one. In-memory, SQL, and DynamoDB adapters expose these stores with matching accessors. [`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) uses the shipped SQL factor stores with the core OP tables in one database; custom backends implement the same contracts themselves.
 
 See [Architecture: storage tiering](/use-cases/hot-cold-redis) for production placement guidance.
 

@@ -71,7 +71,7 @@ The OP itself is stateless. Recovery posture is entirely a property of your `sto
 | `ConsumedJTIs` | **must not restore** | — | restoring a `jti` set rolls back replay protection |
 | `Passkeys`, `TOTPs`, `EmailOTPs`, `Recovery` | **critical** | minutes | MFA factor records; loss locks users out |
 | `Metadata` | high | hours | the subject-issuance mode (public, pairwise, or custom) the OP checks at start-up; small, written once, carries no TTL |
-| `AuthnLockouts` (`WithAuthnLockoutStore`) | medium | hours | failure counters over a rolling 24 h window; an older copy only resets guess budgets |
+| `AuthnLockouts` (`WithAuthnLockoutStore`, or the `WithStore` value's own) | medium | hours | password, TOTP, email-OTP and recovery-code failure counters over a rolling 24 h window; an older copy only resets guess budgets and lifts active locks |
 
 The "must not restore" row deserves emphasis: replay-protection substores are intentionally one-way write logs. Restoring one reopens the replay window between the backup point and now, because a proof (a DPoP proof, a `private_key_jwt` assertion, a request object) already spent after the backup would be accepted again. Treat them like sequence counters, not data.
 

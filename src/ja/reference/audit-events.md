@@ -140,13 +140,14 @@ for _, def := range op.AuditEventCatalog() {
 
 ### ログイン / MFA / step-up {#login-mfa-step-up}
 
-`login.*` と `mfa.*` は、factor が解決したあとに authenticator chain から発火します。chain の最初の factor は `login.*`、2 つ目以降は `mfa.*` で報告されます。既存セッションでの step-up も `mfa.*` で、セッションが持つ過去の認証方式は完了済みとして数えられます。`login.failed` / `mfa.failed` は通常レベルの探索シグナルで、レートが恒常的に上がるようなら credential stuffing の典型的な兆候です。`WithAuthnLockoutStore` を使っている場合、ロックアウトを発動させた失敗した試行も、これらの失敗イベントとして報告されます。`AuditMFARequired`、`AuditStepUpRequired`、`AuditStepUpSuccess` は **予約** であり、OP は発火しません。step-up は resource server が決め、OP には通常の authorize request が届きます。
+`login.*` と `mfa.*` は、factor が解決したあとに authenticator chain から発火します。chain の最初の factor は `login.*`、2 つ目以降は `mfa.*` で報告されます。既存セッションでの step-up も `mfa.*` で、セッションが持つ過去の認証方式は完了済みとして数えられます。`login.failed` / `mfa.failed` は通常レベルの探索シグナルで、レートが恒常的に上がるようなら credential stuffing の典型的な兆候です。`WithAuthnLockoutStore` を使っている場合、ロックアウトを発動させた失敗した試行も、これらの失敗イベントとして報告され、続けて `lockout.engaged` が発火します。`AuditMFARequired`、`AuditStepUpRequired`、`AuditStepUpSuccess` は **予約** であり、OP は発火しません。step-up は resource server が決め、OP には通常の authorize request が届きます。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
 | `AuditLoginSuccess` | プライマリ credential の検証が成功し、subject が確定した | info | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `AuditLoginFailed` | プライマリ credential が拒否された | warn | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `AuditLockoutStalled` | cross-factor lockout の CAS 競合で失敗試行をカウントせず中断した。その subject の失敗回数の枠は進まない | alert | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
+| `AuditLockoutEngaged` | 失敗した試行によって、cross-factor の総当たり対策ロックが新たに成立した（password、TOTP、メール OTP、recovery code）。subject を `ActorID` として 1 回だけ発火し、ロック中の試行では再発火しない。ロック中のパスワード試行は誤ったパスワードとまったく同じ応答になるため、このイベントが「ユーザがログインできない」ことを運用者に知らせる合図になる | warn | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `AuditMFARequired` | **予約** — OP は requirement 専用イベントを発火しない | info | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `AuditMFASuccess` | 第 2 factor が受理された | info | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `AuditMFAFailed` | 第 2 factor が拒否された | warn | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |

@@ -71,7 +71,7 @@ OP 自体はステートレスです。復旧方針は完全に `store.Store` �
 | `ConsumedJTIs` | **復元してはならない** | — | `jti` の集合を復元すると replay 防御が巻き戻る |
 | `Passkeys`、`TOTPs`、`EmailOTPs`、`Recovery` | **最優先** | 数分 | MFA factor のレコード。喪失するとユーザがロックアウトされる |
 | `Metadata` | 高 | 数時間 | 起動時に OP が確認する subject の発行モード（public / pairwise / custom）。小さく、一度書いたら変わらず、TTL を持たない |
-| `AuthnLockouts`（`WithAuthnLockoutStore`） | 中 | 数時間 | 24 時間のローリングウィンドウでの失敗回数。古いコピーから戻しても、試行回数の枠がリセットされるだけ |
+| `AuthnLockouts`（`WithAuthnLockoutStore`、または `WithStore` の値が持つもの） | 中 | 数時間 | パスワード、TOTP、メール OTP、recovery code の失敗回数を 24 時間のローリングウィンドウで保持。古いコピーから戻しても、試行回数の枠がリセットされ、成立中のロックが解除されるだけ |
 
 「復元してはならない」行は強調に値します。replay 防御用のサブストアは意図的に append-only な書き込みログとして運用しているもので、バックアップから戻すと、バックアップ取得点から現在までの replay の窓が再び開きます。取得後にすでに使われた proof（DPoP proof、`private_key_jwt` のアサーション、request object）が、もう一度受理されてしまうためです。データではなくシーケンスカウンタとして扱ってください。
 

@@ -27,7 +27,7 @@ Use this page when the login decision depends on more than "password accepted": 
 
 ::: details Vocabulary refresher
 - **MFA**: multi-factor authentication. The user proves more than one factor (something they know, have, or are) before the OP issues tokens.
-- **Step-up**: when an RP needs higher assurance for a sensitive operation, it sends `acr_values=aalN` (OIDC Core §3.1.2.1). The OP then runs an additional factor before issuing a fresh `id_token`. RFC 9470 standardises how a resource server asks the client to do this.
+- **Step-up**: when an RP needs higher assurance for a sensitive operation, it sends `acr_values` naming the class it needs (OIDC Core §3.1.2.1). The OP then runs an additional factor before issuing a fresh `id_token`. RFC 9470 standardises how a resource server asks the client to do this.
 - **AAL (Authenticator Assurance Level)**: NIST's three-tier ladder. AAL1 is roughly a password, AAL2 a password plus a second factor, AAL3 hardware-backed proof of possession. Many OPs and RPs use these labels in `acr`.
 - **`amr` claim**: RFC 8176 lists standard reference values (`pwd`, `otp`, `mfa`, `hwk`, `face`, `fpt`, ...) so RPs can audit which factors actually ran.
 :::
@@ -74,7 +74,7 @@ Use this page when the login decision depends on more than "password accepted": 
     <text class="fg-mxs fg-accent" x="640" y="294">→ StepTOTP</text>
     <line class="fg-rule" x1="48" y1="312" x2="912" y2="312"/>
     <text class="fg-mxs" x="48" y="342">RuleACR</text>
-    <text class="fg-s" x="304" y="342">"aal3" in acr_values</text>
+    <text class="fg-s" x="304" y="342">AAL2's acr URI in acr_values</text>
     <text class="fg-mxs fg-accent" x="640" y="342">→ PrimaryPasskey</text>
   </svg>
   <figcaption class="fig-note">Each rule is a predicate over the attempt, and each step kind appears in at most one rule. After a step runs the rules are evaluated again, and a rule's answer does not depend on the other rules, so adding a fifth rule does not change what the other four decide.</figcaption>
@@ -168,26 +168,53 @@ The assessor can also deny the attempt or require named factors outright. Set it
 
 ## ACR step-up
 
-When the RP asks for a stronger Authentication Context Class (`acr_values=aal3`), a `RuleACR` for that value runs its step:
+When the RP asks for a stronger Authentication Context Class, a `RuleACR` for that value runs its step. The canonical values are `op.AAL1.ACRURI()` (`urn:mace:incommon:iap:bronze`), `op.AAL2.ACRURI()` (`urn:mace:incommon:iap:silver`), and `op.AAL3.ACRURI()` (`http://idmanagement.gov/ns/assurance/loa/4`):
 
 ```go
 flow := op.LoginFlow{
   Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   Rules: []op.Rule{
-    op.RuleACR("aal3", op.StepTOTP{Store: st.TOTPs(), EncryptionKey: keys.TOTPKey}),
+    op.RuleACR(op.AAL2.ACRURI(), op.StepTOTP{Store: st.TOTPs(), EncryptionKey: keys.TOTPKey}),
   },
 }
 
 op.New(
   /* ... */
   op.WithLoginFlow(flow),
-  op.WithACRPolicy(myACRPolicy), // op.ACRPolicy implementation
 )
 ```
 
 The rule is a plain match on the request's `acr_values`: it runs the factor you named whether or not the session already holds an equal or stronger authentication, and the OP does not pick a factor for you.
 
-What the issued `id_token` then reports in `acr` is the job of the `ACRPolicy`. The default policy is lax: it echoes the first requested value once the login reached AAL1. If `aal3` must mean something, install a policy that checks the completed steps and AAL before it agrees.
+The issued `id_token` reports in `acr` only what the login actually reached. The `ACRPolicy` decides, and the default accepts a requested value when it is a canonical URI at or below the level the login reached:
+
+- With a voluntary `acr_values` request, the first satisfied value is reported. When none is, the `acr` is the canonical URI of the level the login did reach, so the RP can see it fell short.
+- With an essential `acr` request that no requested value satisfies, the OP refuses with `unmet_authentication_requirements`.
+- A custom `op.ACRPolicy` gets the same treatment when `Resolve` returns `ok=false`.
+
+### Custom `acr` values
+
+An `acr` that is not one of the canonical URIs is never satisfied by default. Declare it with `op.ACRLevels`, which maps each value to the minimum AAL that satisfies it:
+
+```go
+flow := op.LoginFlow{
+  Primary: op.PrimaryPassword{Store: st.UserPasswords()},
+  Rules: []op.Rule{
+    op.RuleACR("urn:example:mfa", op.StepTOTP{Store: st.TOTPs(), EncryptionKey: keys.TOTPKey}),
+  },
+}
+
+op.New(
+  /* ... */
+  op.WithLoginFlow(flow),
+  op.WithACRPolicy(op.ACRLevels{"urn:example:mfa": op.AAL2}),
+  op.WithACRValuesSupported("urn:example:mfa"),
+)
+```
+
+Keys must be non-empty, values must be `op.AAL1` through `op.AAL3`, and a key equal to a canonical URI must carry that URI's own level. Do not modify the map after passing it to `op.New`. With the default policy or `op.ACRLevels`, `op.New` also refuses an `op.WithACRValuesSupported` entry the policy cannot resolve, since advertising it would promise a value the OP can never report; a custom `ACRPolicy` is not checked.
+
+A session records the canonical URI of the level it reached, so a request for a custom `acr` is never served from an existing session. It always re-authenticates, even when the session already holds AAL2.
 
 ### Rules on a reused session
 
@@ -223,11 +250,15 @@ The one-time factors — email-OTP (`op.StepEmailOTP`), TOTP (`op.StepTOTP`), an
 
 Terminal factor failures answer **HTTP 400**, not 500: an expired or already-consumed one-time code, a lockout, a required reset, too many resends, a result naming a different subject than the one already bound, and an AAL3 factor completed without user verification. These are conditions of the submission, not server faults; the user can start a fresh attempt.
 
+A second factor the user has not enrolled also ends with a 400: no TOTP record or an unconfirmed enrolment, no recovery codes, or no bound email address for email OTP. The OP does not skip the step, so a rule that applies to every user requires every user to be enrolled.
+
 The `AttemptsRemaining` value on the recovery-code prompt is the remaining failed-submission budget. It is not a count of unconsumed recovery codes, and a driver must not use it to infer how many recovery codes remain.
 
 ## Audit trail
 
 Each factor outcome is emitted from the `op.Audit*` catalog. The primary factor uses `op.AuditLoginSuccess` and `op.AuditLoginFailed`; any additional factor, including a step-up on a reused session, uses `op.AuditMFASuccess` and `op.AuditMFAFailed`. The guess that triggers a lockout or a required reset is recorded as a failure; refusals while the account stays locked are not counted as failed logins. `op.AuditLockoutStalled` reports repeated contention on the cross-factor lockout counter that abandoned a failed attempt without counting it.
+
+Password failures count against the same per-subject counter as TOTP, email OTP, and recovery codes (see [`op.WithAuthnLockoutStore`](/reference/options)). Once the subject is locked, even the correct password is refused with the same response as a wrong one, so the response does not reveal that the account exists. `op.AuditLockoutEngaged` is the operator's signal: it fires once, with the subject as `ActorID`, when a failed attempt newly engages the lock.
 
 `op.AuditMFARequired`, `op.AuditStepUpRequired`, and `op.AuditStepUpSuccess` are reserved catalog names; the OP never emits them. The `mfa.*` events carry the same information without double-counting retries.
 

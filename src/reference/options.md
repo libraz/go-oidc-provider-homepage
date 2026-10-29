@@ -167,10 +167,14 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 | `WithRiskAssessor` | `op.RiskAssessor` | supplies risk scores. With `WithAuthenticators`, it runs at pre-/post-factor boundaries; with `WithLoginFlow`, it becomes the flow assessor and runs once per chain. It is mutually exclusive with a non-nil `LoginFlow.Risk`; configuring both fails `op.New`. | none |
 | `WithLoginAttemptObserver` | `op.LoginAttemptObserver` | counts failed attempts for `RuleAfterFailedAttempts` | none |
 | `WithMFAEncryptionKeys` | 32-byte key(s) | AES-256-GCM seal of TOTP secrets at rest | none |
-| `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | persists per-subject failed-attempt counters consulted by `RuleAfterFailedAttempts` | none |
-| `WithACRPolicy` | `op.ACRPolicy` (interface) | step-up acr/aal mapping | identity |
+| `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | persists the per-subject failure counter shared by the built-in password, TOTP, email-OTP and recovery-code steps | the `WithStore` value's `AuthnLockouts()`, when it has one |
+| `WithACRPolicy` | `op.ACRPolicy` (interface) or `op.ACRLevels` (map of custom acr to minimum AAL) | decides which `acr` a login satisfies and reports | `op.DefaultACRPolicy`: the canonical acr URIs only |
 
-Leaving `WithAuthnLockoutStore` unset disables cross-factor tracking, so only the built-in per-factor TOTP / email-OTP counters apply. Set it to activate cross-factor tracking for the built-in possession / recovery factors (`StepTOTP`, `StepEmailOTP`, `StepRecoveryCode`). It does not automatically wrap primary password / passkey authentication or `ExternalStep` custom factors; those remain owned by the embedder's user store or custom authenticator. The SQL and DynamoDB adapters both expose durable stores through `AuthnLockouts()`; `inmem.Store.AuthnLockouts()` is process-local and resets on restart.
+`WithAuthnLockoutStore` feeds one rolling 24-hour counter per subject: a 1-hour lock at 30 cumulative failures, a 24-hour lock at 90. The built-in `PrimaryPassword`, `StepTOTP`, `StepEmailOTP` and `StepRecoveryCode` steps all count against it, so an attacker cannot double the guess budget by switching factors. A wrong password is counted; once the subject is locked even the correct password is refused with the same response as a wrong one, and a successful password login does not reset the counter. Unknown usernames and accounts without a password hash never touch it. `PrimaryPasskey` and `ExternalStep` custom factors are not attached; those remain owned by the passkey ceremony or your authenticator. A newly engaged lock emits `lockout.engaged` ([Audit events](/reference/audit-events)).
+
+When the option is not set, `op.New` uses the `AuthnLockouts()` of the `WithStore` value if it has one. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards its Users backend's. An explicit option always wins. If no store resolves while the login flow has a counter-using step, `op.New` logs one warning that brute-force limiting is disabled. The SQL and DynamoDB stores are durable and shared across replicas; `inmem.Store.AuthnLockouts()` is process-local and resets on restart.
+
+`WithACRPolicy` takes any `op.ACRPolicy`; `op.ACRLevels` is the map form for custom acr values (see [MFA / step-up](/use-cases/mfa-step-up#custom-acr-values)). When `Resolve` returns `ok=false`, an essential acr request is refused with `unmet_authentication_requirements` and a voluntary one reports the canonical URI of the level the login reached.
 
 Authentication-factor records are intentionally outside `store.Store`. `StepTOTP`, `PrimaryPasskey`, `StepRecoveryCode`, and `StepEmailOTP` receive their own stores because enrollment schema, encryption keys, and account-recovery policy belong to the embedding application. In-memory, SQL, and DynamoDB adapters expose the matching accessors. [`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) uses the shipped SQL adapter's factor stores alongside the core OP tables; implement the factor-store contracts yourself only for another backend.
 
@@ -180,7 +184,7 @@ Two factor-store contracts matter for durability-sensitive deployments. `store.E
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithSPAUI` | `op.SPAUI` (struct: `LoginMount` / `ConsentMount` / `LogoutMount` / `StaticDir`) | mounts the SPA shell and static asset tree while the OP serves the JSON interaction state surface. Only `LoginMount` is a route; `ConsentMount` and `LogoutMount` are retained for compatibility, validated as paths, and inert/deprecated. | off |
+| `WithSPAUI` | `op.SPAUI` (struct: `LoginMount` / `ConsentMount` / `LogoutMount` / `StaticDir` / `ContentSecurityPolicy`) | mounts the SPA shell and static asset tree while the OP serves the JSON interaction state surface. Only `LoginMount` is a route; `ConsentMount` and `LogoutMount` are retained for compatibility, validated as paths, and inert/deprecated. `ContentSecurityPolicy` replaces the default policy sent with the SPA shell (see below). | off |
 | `WithConsentUI` | `op.ConsentUI` (wraps a `*html/template.Template`) | renders consent with an embedder-supplied HTML template; OP still owns state, CSRF, and persistence | bundled template |
 | `WithChooserUI` | `op.ChooserUI` (wraps a `*html/template.Template`) | renders `prompt=select_account` with an embedder-supplied HTML template | bundled template |
 | `WithCORSOrigins` | `...string` | explicit origins added to the API CORS allow-list. Redirect-URI origins may be derived for API CORS, but interaction and end-session ceremony checks allow only the issuer origin plus these explicit origins. | derived for API routes; issuer-only for ceremonies |
@@ -189,6 +193,8 @@ Two factor-store contracts matter for durability-sensitive deployments. `store.E
 | `WithPreferredLocaleStore` | `op.PreferredLocaleStore` | per-user locale override consulted at the head of the §L.2 chain | none |
 
 `WithSPAUI` is mutually exclusive with `WithConsentUI`: both own the consent rendering surface. `WithSPAUI.LoginMount` is the only SPA route; `ConsentMount` and `LogoutMount` are deprecated and reserve no routes. Consent uses the login interaction state surface, and built-in logout confirmation remains in the normal end-session flow. `WithChooserUI` may be configured alongside `WithSPAUI`, but SPA mode owns the chooser through the JSON state envelope; the chooser template is ignored and `op.New` emits a structured warning. See [Custom chooser UI](/use-cases/custom-chooser-ui).
+
+The SPA shell (`LoginMount/{uid}`, when `StaticDir` is set) carries a default `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. A bundle with inline script, external origins or a `<base>` element must set `SPAUI.ContentSecurityPolicy`; the value is validated like `ConsentUI.ContentSecurityPolicy` and a rejected value fails `op.New`. Asset responses carry no policy. See [SPA custom interaction](/use-cases/spa-custom-interaction#content-security-policy-of-the-shell).
 
 Ceremony origins must be same-site with the issuer. An issuer sibling such as `login.example.com` next to `op.example.com` is supported when it is listed here. A genuinely cross-site origin receives CORS headers without a working interaction or end-session ceremony: the `__Host-` cookies are `SameSite`-protected, so the browser withholds them and the endpoint returns 404. Host the UI on the issuer or a same-site sibling; the cookie attributes are not configurable.
 
@@ -280,7 +286,7 @@ See [Use case: JWE encryption](/use-cases/jwe-encryption).
 |---|---|---|---|
 | `WithMTLSRootCAs` | `*x509.CertPool` | optional public trust pool for OP-side validation of direct or forwarded client certificates; nil is rejected | unset (terminator validates) |
 | `WithMTLSProxy` | `(headerName string, trustedCIDRs []string)` | header-based mTLS termination at edge. The forwarded certificate is authoritative only for requests from the trusted CIDRs; `op.MTLSProxy` / `op.MTLSProxyConfig` are the public projection seams. | none |
-| `WithTrustedProxies` | `...string` (CIDRs) | resolves `X-Forwarded-*` / `Forwarded` to real client IP | none |
+| `WithTrustedProxies` | `...string` (CIDRs) | resolves `X-Forwarded-For` / `-Proto` / `-Host` from the listed proxies to the real client IP, scheme and host. Without it the headers are ignored, and the first request carrying one logs a single warning | none |
 | `WithTrustedProxyHosts` | `...string` (hostnames) | extends the `X-Forwarded-Host` allow-list beyond the canonical issuer host when trusted proxy CIDRs are configured | issuer host only |
 | `WithAllowLocalhostLoopback` | _(no args)_ | admits textual `localhost` in the RFC 8252 loopback carve-out for dev / native-app demos, **and in the issuer itself**; literal `127.0.0.1` / `[::1]` remain the strict defaults | strict literal loopback only |
 | `WithAllowPrivateNetworkJWKS` | _(no args)_ | permits client JWKS hosted on RFC 1918 (test only) | denied |
@@ -321,6 +327,8 @@ Beyond a missing required option, `op.New` returns a configuration error for the
 | `WithInteractions` entry named `consent` or `chooser` | reserved for the built-in prompts |
 | a second `WithGrantManagement`, or a second narrowing of the same half by `WithSupportedEncryptionAlgs` | the later call would silently replace the earlier one |
 | `WithSPAUI` together with `WithConsentUI` | both own the consent screen |
+| a `PrimaryPasskey` step on the built-in HTML driver (also through a `TemplateOverlayDriver` value or pointer) | the driver renders no script, so no user could complete the WebAuthn ceremony; use `WithSPAUI` or a `WithInteractionDriver` that runs it |
+| a `WithACRValuesSupported` entry the default policy or `op.ACRLevels` cannot resolve; an `op.ACRLevels` with an empty key, a value outside `AAL1`–`AAL3`, or a canonical-URI key at the wrong level | the OP would advertise an acr it can never report |
 | negative `WithCIBADefaultExpiresIn` / `WithCIBAPollInterval`; under `profile.FAPICIBA`, a CIBA default or maximum expiry above 10 minutes | out of range |
 | a `ConfidentialClient` seed with no secret; a client record with both `jwks` and `jwks_uri` | RFC 7591 §2 forbids the pair, and an empty secret hash would accept an empty `client_secret` |
 | a `WithProfile` declaration whose required grant is not enabled | the error names the option that activates the grant |

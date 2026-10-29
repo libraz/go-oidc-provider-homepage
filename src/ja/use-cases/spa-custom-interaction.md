@@ -143,6 +143,16 @@ mux.Handle("/", provider)                // /login/state/{uid} とプロトコ�
 
 `op.WithSPAUI` を使わない場合、既定のドライバは HTML ドライバです。`op.WithInteractionDriver(interaction.JSONDriver{})` だけを渡すと、同じ JSON の契約が `/interaction/{uid}` に移りますが、そこでの終端の応答は `fetch()` で読めない `302` です。ブラウザの SPA には `op.WithSPAUI` を使ってください。
 
+### 入口の Content-Security-Policy
+
+OP が入口を配信する場合（`StaticDir` を指定した場合）、その応答には既定の `Content-Security-Policy` が付きます。アセットの応答には付きません。
+
+```text
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
+```
+
+そのため、bundle の script は OP と同じ origin から読み込み、インライン script と `<base>` 要素は使えません（`base-uri 'none'` が禁止します。パスは `LoginMount/{uid}` を基準に解決される形で書いてください）。インライン script、他の origin、`<base>` が必要な bundle は、`op.SPAUI.ContentSecurityPolicy` を指定します。空でない値は既定を置き換え、`op.ConsentUI.ContentSecurityPolicy` と同じ規則で検証されます。`frame-ancestors` を外した値や `form-action` を含む値のように、規則に反する値は `op.New` が失敗します。
+
 ### フロントエンドのコード
 
 ::: code-group
