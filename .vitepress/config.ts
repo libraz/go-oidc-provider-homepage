@@ -410,6 +410,7 @@ export default defineConfig({
                 text: 'Authentication',
                 items: [
                   { text: 'MFA / step-up', link: '/use-cases/mfa-step-up' },
+                  { text: 'Account page', link: '/use-cases/account-page' },
                   { text: 'Passwordless passkey', link: '/use-cases/passwordless-passkey' },
                   { text: 'Bring your own user store', link: '/use-cases/byo-userstore' },
                   { text: 'Migrating bcrypt passwords', link: '/use-cases/legacy-passwords' },
@@ -795,6 +796,7 @@ export default defineConfig({
               text: 'Authentication',
               items: [
                 { text: 'MFA / step-up', link: '/use-cases/mfa-step-up' },
+                { text: 'Account page', link: '/use-cases/account-page' },
                 { text: 'Passwordless passkey', link: '/use-cases/passwordless-passkey' },
                 { text: 'Bring your own user store', link: '/use-cases/byo-userstore' },
                 { text: 'Migrating bcrypt passwords', link: '/use-cases/legacy-passwords' },
@@ -1108,6 +1110,7 @@ export default defineConfig({
                 text: '認証',
                 items: [
                   { text: 'MFA / ステップアップ', link: '/ja/use-cases/mfa-step-up' },
+                  { text: 'アカウントページ', link: '/ja/use-cases/account-page' },
                   {
                     text: 'パスワードレス passkey',
                     link: '/ja/use-cases/passwordless-passkey'
@@ -1550,6 +1553,7 @@ export default defineConfig({
               text: '認証',
               items: [
                 { text: 'MFA / ステップアップ', link: '/ja/use-cases/mfa-step-up' },
+                { text: 'アカウントページ', link: '/ja/use-cases/account-page' },
                 { text: 'パスワードレス passkey', link: '/ja/use-cases/passwordless-passkey' },
                 {
                   text: '既存ユーザストアの投影',

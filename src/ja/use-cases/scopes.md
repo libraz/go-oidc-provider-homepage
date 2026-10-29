@@ -72,6 +72,27 @@ op.WithScope(op.Scope{
 `profile` / `email` / `address` / `phone` は OIDC Core §5.4 で定義されている claim マッピングをそのまま保ちます。`Scope.Claims` はカスタム scope のための hook です — 通常運用で標準 scope の claim 集合を上書きする必要はありません。標準 scope の `Public: true` を外すと `op.New` が拒否します。
 :::
 
+## scope の claim を ID Token に載せる
+
+既定では、scope の claim は `/userinfo` からだけ返されます。OIDC Core 1.0 §5.4 は、リクエストがアクセストークンを求める場合、`profile`、`email`、`address`、`phone` の claim は UserInfo エンドポイントから返し、ID Token は小さく保つとしています。`op.WithIDTokenScopeClaims` は、この規則から意図的に外れるオプションです。ID Token にも claim を書き込みたい scope を指定します。
+
+```go
+op.WithScope(op.Scope{
+    Name:   "billing.read",
+    Claims: []string{"billing_tier"},
+    Public: true,
+}),
+op.WithIDTokenScopeClaims("profile", "email", "billing.read"),
+```
+
+- 対象は `authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant です。custom grant の ID Token は handler が組み立てるため、影響を受けません。
+- 応答の scope に、その claim を開放する scope が含まれるときに、claim が追加されます。refresh では、最初に付与された scope ではなく、リクエストで絞った後の scope が基準です。
+- ユーザのレコードにない claim は載りません。`UserStore` が未設定なら、何も追加されません。
+- `claims` リクエストパラメータとは組み合わせて使えます。そこで名指しされた claim は、そのリクエストの `value` / `values` の制約で決まります。制約を満たさなければ、指定した scope が開放する claim でも載りません。
+- `profile` と `address` は claim が多く、ID Token がその分大きくなります。クライアントがトークンから読む scope だけを指定してください。
+
+次の設定は `op.New` が拒否します。`profile`、`email`、`address`、`phone`、または `Claims` が空でない登録済みの custom scope のどれでもない名前。名前が `openid`、`offline_access`、空文字のいずれかである場合。引数のない呼び出し、2 回の呼び出し。さらに、ID Token が予約している claim（`iss`、`sub`、`aud`、`iat`、`exp`、`auth_time`、`nonce`、`acr`、`amr`、`azp`、`at_hash`、`c_hash`、`sid`）を `Claims` に含む custom scope も拒否します。発行時に黙って落とさず構築時に失敗させるので、設定ミスは起動時に分かります。このオプションが解決する audience の問題は、[同じ SPA から API と `/userinfo` を呼ぶ](/ja/use-cases/resource-server#同じ-spa-から-api-と-userinfo-を呼ぶ)を参照してください。
+
 ## クライアント単位の許可リスト
 
 クライアントの `Scopes` に scope を追加します:

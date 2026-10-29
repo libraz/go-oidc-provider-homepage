@@ -224,6 +224,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 | `pkce.violation` | `op.AuditPKCEViolation`（予約語） | カタログ名は予約されています。OP は PKCE 拒否を通信路上で返しますが、この監査イベントは発火しません。 |
 | `redirect_uri.mismatch` | `op.AuditRedirectURIMismatch`（予約語） | カタログ名は予約されています。OP は mismatch を通信路上で返しますが、この監査イベントは発火しません。 |
 | `client_authn.failure` | `op.AuditClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。`/introspect` は別の `op.AuditIntrospectionError` を使い、`/revoke` はどちらも使いません。 |
+| `client_authn.previous_secret` | `op.AuditClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。 |
 | `device_code.verification.user_code_brute_force` | `op.AuditDeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。 |
 | `ciba.poll_abuse.lockout` | `op.AuditCIBAPollAbuseLockout` | クライアントが CIBA の `auth_req_id` を間隔より速くポーリングし続け、違反回数の閾値を超えた。閾値を超えたリクエスト自体には `slow_down` が返り、レコードが deny されるので、次のポーリングは `access_denied` になります。SOC ツールが相関できるよう、OP はイベントを発行します。 |
 | `rate_limit.exceeded` | `op.AuditRateLimitExceeded` | 組み込み側のレート制限ミドルウェアから発火させるための予約イベント。ライブラリは定数だけ定義してカタログの一貫性を保ちますが、内部経路から発火させはしません。 |

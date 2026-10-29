@@ -121,6 +121,8 @@ OIDC Core §5.4 は `profile`、`email`、`address`、`phone` に対応するユ
 
 ユーザ claim を ID トークンに載せたい RP は、OIDC Core §5.5 の `claims` パラメータで明示的に要求する必要があります。scope を許可しただけでは `/userinfo` 側に載ります。
 
+`op.WithIDTokenScopeClaims("profile", "email")` は、指定した scope についてこの既定を変えます。それらの scope の claim が、`authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant の ID トークンにも書き込まれます。OIDC Core §5.4 から意図的に外れる設定で、アクセストークンがリソースサーバに結び付いているために `/userinfo` を呼べない SPA を想定しています。custom scope も指定できますが、ID トークンが予約している claim（`iss`、`sub`、`aud`、`iat`、`exp`、`auth_time`、`nonce`、`acr`、`amr`、`azp`、`at_hash`、`c_hash`、`sid`）を `Claims` に含むものは `op.New` が拒否します。[ユースケース: scope](/ja/use-cases/scopes#scope-の-claim-を-id-token-に載せる)を参照してください。
+
 `/userinfo` が開示するのは、提示されたアクセストークンに許可された scope の claim と、そのトークンを発行した認可で claims request の `userinfo` メンバが求めた claim です。claims request はアクセストークンごとに持たれる（JWT なら `userinfo_claims`、opaque なら保存された行）ため、同じユーザとクライアントによる後の認可があっても、先に発行されたトークンが読める範囲は変わりません。
 
 ::: details `offline_access` は claim を開示しない

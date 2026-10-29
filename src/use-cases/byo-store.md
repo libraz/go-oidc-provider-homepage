@@ -144,6 +144,19 @@ A grant is shared by every authorization of one subject on one client, and each 
 
 A store that implements neither optional interface keeps the grant-wide behaviour: revoking or rotating one chain affects every chain under the grant.
 
+## Client secrets: current and previous
+
+`store.Client` carries two fields beside `SecretHash` that let a confidential client rotate its secret without downtime (see [Rotating a secret without downtime](/use-cases/client-onboarding#rotating-a-secret-without-downtime)). A `ClientStore` that persists clients must round-trip both:
+
+| Field | Meaning | Zero value |
+|---|---|---|
+| `PreviousSecretHash` | The hash of the secret in use before the last rotation, in the same encoding as `SecretHash` | no previous secret |
+| `PreviousSecretExpiresAt` | The instant after which `PreviousSecretHash` stops authenticating, compared at second precision | no previous secret |
+
+Store the expiry as epoch seconds and read it back as `time.Unix(n, 0).UTC()`, with `0` standing for the zero `time.Time`; the bundled adapters do exactly this. A non-empty hash with a zero expiry is never accepted, so the zero value is the safe default for a record that predates the fields.
+
+A backend that ignores them keeps working: the current secret authenticates as before. Only the overlap is lost, since a previous secret can never be read back and so is never accepted. A static client seeded with a previous secret then differs from its stored record on every comparison, so `op.SyncStaticClients` reports it as updated on each run. For the SQL adapter, an existing database needs two `ALTER TABLE oidc_clients` statements before the new binary starts, and `ValidateSchema` reports the missing columns; the statements for each dialect are in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) beside the schema files. The [contract suite](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) checks the round-trip.
+
 ## Column names are yours
 
 The example proves the point by giving every table and column a deliberately non-OIDC name. Nothing in the library cares:

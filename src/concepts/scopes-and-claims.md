@@ -121,6 +121,8 @@ The map alone does not say *where* a released claim shows up. In the ordinary sc
 
 An RP that wants a user claim inside the ID Token instead has to ask for it explicitly with the OIDC Core §5.5 `claims` parameter; a scope grant alone puts it at `/userinfo`.
 
+`op.WithIDTokenScopeClaims("profile", "email")` changes that default for the scopes you name: their claims are written into the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants as well. It is a deliberate deviation from OIDC Core §5.4, meant for a SPA whose access token is bound to a resource server and therefore cannot call `/userinfo`. A custom scope can be listed too, but `op.New` rejects one whose `Claims` contain a claim the ID Token reserves (`iss`, `sub`, `aud`, `iat`, `exp`, `auth_time`, `nonce`, `acr`, `amr`, `azp`, `at_hash`, `c_hash`, `sid`). See [Use case: Scopes](/use-cases/scopes#put-a-scopes-claims-in-the-id-token).
+
 `/userinfo` releases the claims of the scopes granted to the presented access token, plus whatever the `userinfo` member of the claims request asked for when that token's authorization was issued. Each access token carries its own claims request (a JWT in `userinfo_claims`, an opaque token in its stored row), so a later authorization by the same user and client does not change what an earlier token can read.
 
 ::: details `offline_access` does not release a claim

@@ -184,6 +184,7 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
 | `WithSPAUI` | `op.SPAUI`(構造体: `LoginMount` / `ConsentMount` / `LogoutMount` / `StaticDir` / `ContentSecurityPolicy`) | SPA の入口と静的アセット一式を OP 側で公開し、interaction の状態も JSON で提供。route になるのは `LoginMount` だけで、`ConsentMount` と `LogoutMount` は互換性のため検証されるだけの inert / deprecated field。`ContentSecurityPolicy` は SPA の入口に付く既定のポリシーを置き換える（後述） | 無効 |
+| `WithLogoutUI` | `op.LogoutUI`(構造体: `ConfirmTemplate` / `SignedOutTemplate`(どちらも `*html/template.Template` で必須)と `ContentSecurityPolicy`) | RP-Initiated Logout の 2 つのページ（確認ページとサインアウト完了ページ）を組み込み側テンプレートで描画。確認テンプレートは `Fields` を range で出力する必要があり、宣言した CSP は既定のヘッダ全体を置き換え、`WithSPAUI` と併用できる。[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照 | 同梱ページ |
 | `WithConsentUI` | `op.ConsentUI`(`*html/template.Template` をラップ) | 同意画面を組み込み側テンプレートで描画。state / CSRF / 永続化は OP が担当 | 同梱テンプレート |
 | `WithChooserUI` | `op.ChooserUI`(`*html/template.Template` をラップ) | `prompt=select_account` を組み込み側テンプレートで描画 | 同梱テンプレート |
 | `WithCORSOrigins` | `...string` | API CORS に追加する明示 origin。redirect URI の origin は API CORS 用には自動導出されるが、interaction と end-session の ceremony check は issuer origin + この明示リストだけを許可 | API route は自動導出、ceremony は issuer のみ |
@@ -191,7 +192,7 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 | `WithLocale` | `op.LocaleBundle`(1 呼び出しで 1 つ、繰り返し可) | 同梱 HTML ドライバ用のロケール別メッセージバンドルを登録 | 英語 + 日本語の初期バンドル |
 | `WithPreferredLocaleStore` | `op.PreferredLocaleStore` | §L.2 優先順序の先頭で参照されるユーザ単位ロケール上書き | なし |
 
-`WithSPAUI` と `WithConsentUI` は相互排他です。どちらも同意画面の描画を受け持つためです。`WithSPAUI.LoginMount` だけが SPA route になり、`ConsentMount` と `LogoutMount` は route を予約しません。同意画面は login interaction state surface を使い、組み込み logout confirmation は通常の end-session flow に残ります。`WithChooserUI` は `WithSPAUI` と同時指定できますが、SPA モードではアカウント選択も JSON の状態取得を通じて SPA が描画します。そのため chooser テンプレートは使われず、`op.New` が構造化された警告を出します。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
+`WithSPAUI` と `WithConsentUI` は相互排他です。どちらも同意画面の描画を受け持つためです。`WithSPAUI.LoginMount` だけが SPA route になり、`ConsentMount` と `LogoutMount` は route を予約しません。同意画面は login interaction state surface を使い、logout の確認ページは通常の end-session flow に残り、サーバが描画します。見た目を変えるには `WithLogoutUI` を使います。`WithChooserUI` は `WithSPAUI` と同時指定できますが、SPA モードではアカウント選択も JSON の状態取得を通じて SPA が描画します。そのため chooser テンプレートは使われず、`op.New` が構造化された警告を出します。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
 
 SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には、既定の `Content-Security-Policy` が付きます。値は `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` です。インライン script、外部 origin、`<base>` 要素を使う bundle は `SPAUI.ContentSecurityPolicy` を指定してください。値は `ConsentUI.ContentSecurityPolicy` と同じ規則で検証され、拒否された値は `op.New` が失敗します。アセットの応答にはポリシーが付きません。詳細は [SPA カスタムインタラクション](/ja/use-cases/spa-custom-interaction#入口の-content-security-policy)を参照してください。
 
@@ -211,6 +212,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 | `WithRefreshTokenOfflineTTL` | `time.Duration` | `offline_access` が付与されたときのリフレッシュトークンの寿命 | `WithRefreshTokenTTL` を継承（ゼロ値で延長しない） |
 | `WithRefreshGracePeriod` | `time.Duration`(0 で無効化、負値は拒否。本ライブラリの FAPI 2.0 profile では 0〜60 秒) | ローテーション後の猶予期間 | 60 秒 |
 | `WithDPoPNonceSource` | `op.DPoPNonceSource`(interface) | サーバ供給の DPoP nonce ストア（`op.NewInMemoryDPoPNonceSource` が同梱実装） | なし |
+| `WithIDTokenScopeClaims` | `...string`(`profile`、`email`、`address`、`phone`、または `Claims` が空でない登録済みの custom scope を 1 つ以上) | 指定した scope が `/userinfo` で開放する claim を、`authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant の ID Token にも書き込む。OIDC Core §5.4 から意図的に外れる。[公開 / 内部 scope](/ja/use-cases/scopes#scope-の-claim-を-id-token-に載せる)を参照 | 無効 |
 
 `WithInMemoryDPoPNonceLogger` は `op.New` ではなく `op.NewInMemoryDPoPNonceSource` に渡す補助オプションです。同梱の in-memory nonce source を使う場合だけ指定します。
 
@@ -325,6 +327,9 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | `consent` / `chooser` という名前の `WithInteractions` 要素 | 組み込み画面の名前として予約済み |
 | `WithGrantManagement` の 2 回指定、`WithSupportedEncryptionAlgs` で同じ側を 2 回狭めること | 後の呼び出しが前の設定を黙って置き換えてしまう |
 | `WithSPAUI` と `WithConsentUI` の併用 | どちらも consent 画面を所有する |
+| 2 回目の `WithLogoutUI`、nil の `ConfirmTemplate` または `SignedOutTemplate`、`interaction.NormalizeCSP` が拒否する `ContentSecurityPolicy`、`Fields` の全要素を出力しない確認テンプレート | リクエスト時に失敗するログアウト画面や、OP が送れないポリシーになる |
+| 2 回目の `WithIDTokenScopeClaims`、引数なし、空の名前・`openid`・`offline_access`・未登録の名前、ID Token が予約している claim を `Claims` に含む custom scope | claim を開放しない scope や、OP が自分で署名する claim と衝突する scope になる |
+| `PreviousSecret` と `PreviousSecretHash` を両方持つ、または `PreviousSecretExpiresAt` のない `ConfidentialClient` のシード。`WithHighEntropyClientSecrets` のもとでの平文の `PreviousSecret`（Argon2id でハッシュされる）や Argon2id の `PreviousSecretHash` | 決して受理されない旧シークレットや、high-entropy の検証器が読めないハッシュになる |
 | 組み込み HTML ドライバ上の `PrimaryPasskey` ステップ（`TemplateOverlayDriver` を値・ポインタのどちらで渡した場合も含む） | ドライバが script を出力しないため、WebAuthn の ceremony を完了できるユーザがいない。`WithSPAUI` か、ceremony を実行する `WithInteractionDriver` を使う |
 | 既定のポリシーまたは `op.ACRLevels` が解決できない `WithACRValuesSupported` の値、空のキー・`AAL1`〜`AAL3` 以外の値・誤ったレベルの標準 URI キーを持つ `op.ACRLevels` | OP が報告できない acr を広告してしまう |
 | 負の `WithCIBADefaultExpiresIn` / `WithCIBAPollInterval`、`profile.FAPICIBA` で 10 分を超える CIBA の既定・最大有効期限 | 許容範囲外 |

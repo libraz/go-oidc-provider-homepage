@@ -132,6 +132,34 @@ A missing client is inserted, a static client whose metadata or secret differs i
 
 > **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) runs `op.SyncStaticClients` from a `sync-clients` command; without the sync, start-up refuses an edited client.
 
+### Rotating a secret without downtime
+
+Replacing `Secret` alone breaks every deployment of the client that has not picked up the new value yet. A confidential seed can instead hold one previous secret next to the current one, with a deadline:
+
+```go
+op.ConfidentialClient{
+  ID:                      "billing-app",
+  Secret:                  newSecret,
+  PreviousSecret:          oldSecret,
+  PreviousSecretExpiresAt: time.Now().Add(6 * time.Hour),
+  AuthMethod:              op.AuthClientSecretBasic,
+  /* redirect URIs, scopes, grants as before */
+}
+```
+
+1. Put the new value in `Secret`, the value it replaces in `PreviousSecret`, and the instant the old one stops working in `PreviousSecretExpiresAt`.
+2. Run `op.SyncStaticClients` with the new seeds, then start the OP. Before the sync, `op.New` still refuses the changed seed with `ErrConflict`, as for any other edit. The sync stores a hash for each secret: an old plaintext that verifies against the stored current hash (the first rotation) or the stored previous hash (a re-run) keeps that hash. The first run therefore reports `updated` and a second run reports `unchanged`.
+3. Give the client the new secret. Until the deadline, both secrets authenticate at every endpoint that authenticates the client: `/token`, `/par`, `/introspect`, `/revoke`, `/bc-authorize`, `/device_authorization` and `/grant_management`.
+4. Watch the audit stream for `client_authn.previous_secret` (`op.AuditClientAuthnPreviousSecret`). It fires at warn level each time a client authenticates with the previous secret, carries the `client_id` and the authentication `method`, and never carries a secret. When it stops arriving for that client, every deployment has moved over.
+5. Remove `PreviousSecret` and `PreviousSecretExpiresAt` from the seed and run the sync again, so the old hash leaves the store. Once the deadline passes the old secret no longer authenticates, even if you forget this step.
+
+The rules behind it:
+
+- `PreviousSecret` and `PreviousSecretHash` are mutually exclusive, and either one requires `PreviousSecretExpiresAt`. A previous secret without a deadline is never accepted. A deadline in the past is not an error: the previous secret is simply ignored.
+- **Keep the window to hours, not weeks.** While a previous secret is live, a wrong secret costs two Argon2id verifications instead of one, so a guessing flood against that client costs the OP twice as much. A short window also shortens the time a leaked old secret stays usable.
+- **High-entropy secrets.** Under `op.WithHighEntropyClientSecrets()` seed `SecretHash` for the new secret and `PreviousSecretHash` for the old one (from `op.NewClientSecret` or `op.HashHighEntropyClientSecret`). `op.New` refuses a plaintext `PreviousSecret` there, as it does `Secret`, because it would be stored as an Argon2id hash. `op.SyncStaticClients` does not see the option, so if the stored current hash is high-entropy and `PreviousSecret` does not verify against it, the sync cannot produce a matching hash: it returns an error and writes nothing, and the message tells you to seed `PreviousSecretHash`.
+- Dynamic clients cannot rotate this way, because RFC 7592 defines no way to hold two secrets. An RFC 7592 update of a confidential client keeps whatever previous secret is stored, and a change between confidential and public clears it. Records written through `store.ClientRegistry` carry the two fields as `PreviousSecretHash` and `PreviousSecretExpiresAt`.
+
 ### Generating a client secret: `op-client-secret`
 
 ```sh

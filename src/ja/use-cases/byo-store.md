@@ -144,6 +144,19 @@ grant は 1 人のユーザと 1 つのクライアントの全認可で共有�
 
 どちらの任意インターフェースも実装しないストアは、grant 全体に作用する動作のままです。1 つの chain の失効やローテーションが、同じ grant 配下のすべての chain に及びます。
 
+## クライアントシークレット: 現行と旧
+
+`store.Client` には、`SecretHash` の隣に 2 つのフィールドがあり、confidential クライアントが無停止でシークレットをローテーションできるようにします（[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)を参照）。クライアントを永続化する `ClientStore` は、両方を往復させる必要があります。
+
+| フィールド | 意味 | ゼロ値 |
+|---|---|---|
+| `PreviousSecretHash` | 直近のローテーション前に使われていたシークレットのハッシュ。`SecretHash` と同じエンコーディング | 旧シークレットなし |
+| `PreviousSecretExpiresAt` | `PreviousSecretHash` が認証に使えなくなる時刻。秒精度で比較される | 旧シークレットなし |
+
+期限は epoch 秒で保存し、読み出すときは `time.Unix(n, 0).UTC()` に戻します。`0` はゼロ値の `time.Time` に対応させます。同梱のアダプタも同じ方法です。ハッシュが空でないのに期限がゼロの場合、旧シークレットは決して受理されません。そのため、これらのフィールドより前に作られたレコードには、ゼロ値が安全な既定値になります。
+
+これらを無視するバックエンドでも、動作は続きます。現行のシークレットはこれまでどおり認証に使えます。失われるのは重複期間だけです。旧シークレットを読み戻せないため、受理されることがありません。また、旧シークレット付きでシードした静的クライアントは、比較のたびに保存済みのレコードと異なるため、`op.SyncStaticClients` は実行のたびに updated と報告します。SQL アダプタの場合、既存のデータベースには、新しいバイナリを起動する前に `ALTER TABLE oidc_clients` を 2 文適用する必要があります。足りない列は `ValidateSchema` が報告します。各方言の文は、スキーマファイルと同じ場所の [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。往復の確認は[契約テストスイート](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract)が行います。
+
 ## カラム名は自由
 
 example は、すべてのテーブルとカラムに意図的に非 OIDC 的な名前を付けてこの点を証明しています。本ライブラリはどれも気にしません。

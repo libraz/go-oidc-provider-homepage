@@ -49,7 +49,7 @@ With `op.WithSPAUI`, `/auth` redirects the browser to `LoginMount/{uid}`. The SP
 | `POST` | `LoginMount/state/{uid}` | the user's submission for the current prompt |
 | `DELETE` | `LoginMount/state/{uid}` | cancel the in-flight interaction |
 
-`LoginMount` is the only routing field of `op.SPAUI`. `ConsentMount` and `LogoutMount` are deprecated and inert: consent goes through the same state route, and the logout confirmation stays on the normal `/end_session` flow.
+`LoginMount` is the only routing field of `op.SPAUI`. `ConsentMount` and `LogoutMount` are deprecated and inert: consent goes through the same state route, and the logout confirmation stays on the normal `/end_session` flow, rendered by the server. To restyle the logout pages, use `op.WithLogoutUI`, which composes with `op.WithSPAUI` (see [Brand the logout pages](/concepts/sessions-and-logout#brand-the-logout-pages)).
 
 <figure class="fig">
   <div class="fig-head">The SPA asks for each screen as JSON</div>
@@ -186,10 +186,13 @@ function deliver(next) {
   return false;
 }
 
+const FALLBACK_ERROR = "The details you entered are incorrect. Try again.";
+
 export function Interaction({ uid }) {
   const stateURL = `/login/state/${uid}`;
   const [prompt, setPrompt] = useState(null);
   const [values, setValues] = useState({});
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     fetch(stateURL, {
@@ -212,20 +215,28 @@ export function Interaction({ uid }) {
       credentials: "same-origin",
       body: JSON.stringify({ state_ref: prompt.state_ref, values }),
     });
-    if (!r.ok) return; // check the status before parsing: the body may not be JSON
+    if (!r.ok) {
+      // check the status before parsing: the body may not be JSON
+      setFailed(true);
+      return;
+    }
     const next = await r.json();
     if (!deliver(next)) {
-      setPrompt(next);
+      setPrompt(next); // after a rejected submission, next.error is set
       setValues({});
     }
   }
 
+  if (failed) return <p role="alert">Sign-in cannot continue. Start again from the application.</p>;
   if (!prompt) return null;
   return (
     <form onSubmit={onSubmit}>
+      {prompt.error && (
+        <p role="alert">{prompt.error.message || FALLBACK_ERROR}</p>
+      )}
       {prompt.inputs?.map((f) => (
         <label key={f.name}>
-          <span>{f.label || f.name}</span>
+          <span>{f.label_text || f.label || f.name}</span>
           <input
             name={f.name}
             type={inputTypeFor(f.kind)}
@@ -250,6 +261,9 @@ const props = defineProps({ uid: String });
 const stateURL = `/login/state/${props.uid}`;
 const prompt = ref(null);
 const values = reactive({});
+const failed = ref(false);
+
+const FALLBACK_ERROR = "The details you entered are incorrect. Try again.";
 
 // FieldKind values: "text", "password", "otp_code", "email", "hidden".
 const inputTypeFor = (kind) =>
@@ -299,19 +313,25 @@ async function onSubmit() {
       values,
     }),
   });
-  if (!r.ok) return; // check the status before parsing: the body may not be JSON
+  if (!r.ok) {
+    // check the status before parsing: the body may not be JSON
+    failed.value = true;
+    return;
+  }
   const next = await r.json();
   if (!deliver(next)) {
-    prompt.value = next;
+    prompt.value = next; // after a rejected submission, next.error is set
     for (const k of Object.keys(values)) delete values[k];
   }
 }
 </script>
 
 <template>
-  <form v-if="prompt" @submit.prevent="onSubmit">
+  <p v-if="failed" role="alert">Sign-in cannot continue. Start again from the application.</p>
+  <form v-else-if="prompt" @submit.prevent="onSubmit">
+    <p v-if="prompt.error" role="alert">{{ prompt.error.message || FALLBACK_ERROR }}</p>
     <label v-for="f in prompt.inputs" :key="f.name">
-      <span>{{ f.label || f.name }}</span>
+      <span>{{ f.label_text || f.label || f.name }}</span>
       <input
         :name="f.name"
         :type="inputTypeFor(f.kind)"
@@ -326,13 +346,13 @@ async function onSubmit() {
 
 :::
 
-Both tabs follow the same loop: GET the prompt, render its `inputs`, POST `{ state_ref, values }`, and repeat until the response is a terminal envelope. They render only generic `inputs`; a real front end also branches on `prompt.type`, because consent, the chooser, captcha, and passkey prompts carry their content in `data`.
+Both tabs follow the same loop: GET the prompt, render its `inputs`, POST `{ state_ref, values }`, and repeat until the response is a terminal envelope. They render only generic `inputs`, show the label from `label_text` (falling back on the `label` key), and show `error` when a submission was rejected. A real front end also branches on `prompt.type`, because consent, the chooser, captcha, and passkey prompts carry their content in `data`.
 
 The wire shapes come straight from `op/interaction`:
 
-- **Prompt**: `type`, `data`, `inputs`, `state_ref`, `csrf_token`, plus the locale fields `locale`, `ui_locales_hint`, and `locales_available` (see [i18n / locale negotiation](/use-cases/i18n#reading-the-resolved-locale)). The built-in types are `auth.password`, `auth.totp`, `auth.email_otp.send`, `auth.email_otp.verify`, `auth.passkey`, `auth.recovery_code`, `captcha`, `consent.scope`, and `interaction.chooser`; your own prompts use an organisation prefix.
-- **`FieldSpec` and `data`**: every member is snake_case too (`name`, `kind`, `label`, `required`, `max_len`, `min_len`, `pattern`; `scopes`, `client`, `accounts`, `add_account_url`). An initialism stays one word: `allow_credentials`, `site_key`, `session_id`, `client_id`, `logo_url`, `tos_uri`. `kind` is one of the strings shown above. Byte fields (`challenge`, a credential's `id`) are standard base64.
-- **Status first**: `200` carries a prompt or a terminal envelope; `204` means the interaction was cancelled and there was no `redirect_uri` to notify; anything else is an error whose body is normally `{"error", "error_description"}` but may be `text/plain`. Check `r.ok` before calling `r.json()`.
+- **Prompt**: `type`, `data`, `inputs`, `state_ref`, `csrf_token`, `error` (only after a rejected submission), plus the locale fields `locale`, `ui_locales_hint`, and `locales_available` (see [i18n / locale negotiation](/use-cases/i18n#reading-the-resolved-locale)). The built-in types are `auth.password`, `auth.totp`, `auth.email_otp.send`, `auth.email_otp.verify`, `auth.passkey`, `auth.recovery_code`, `captcha`, `consent.scope`, and `interaction.chooser`; your own prompts use an organisation prefix.
+- **`FieldSpec` and `data`**: every member is snake_case too (`name`, `kind`, `label`, `label_text`, `required`, `max_len`, `min_len`, `pattern`; `scopes`, `client`, `accounts`, `add_account_url`). `label` is an i18n key and `label_text` is that key resolved in `locale`; a factor-choice prompt (`auth.choose_factor`) carries the same pair on each entry of `data.options`. An initialism stays one word: `allow_credentials`, `site_key`, `session_id`, `client_id`, `logo_url`, `tos_uri`. `kind` is one of the strings shown above. Byte fields (`challenge`, a credential's `id`) are standard base64.
+- **Status first**: `200` carries a prompt or a terminal envelope; `204` means the interaction was cancelled and there was no `redirect_uri` to notify; anything else is an error whose body is normally `{"error", "error_description"}` but may be `text/plain`. Check `r.ok` before calling `r.json()`. The table under [Status codes](#status-codes) says what to do for each.
 - **Terminal envelopes**: the final authorization response cannot be a redirect, because `fetch()` cannot follow a cross-origin redirect or run an auto-submitting HTML page. The OP sends one of two envelopes for the SPA to deliver at document level.
 
 | `type` | Shape | The SPA does | Response modes |
@@ -343,12 +363,69 @@ The wire shapes come straight from `op/interaction`:
 A front end that skips the `form_post` case strands the flow: the RP never receives a response.
 
 ::: tip Consent step
-For `prompt.type === "consent.scope"`, read the scopes from `prompt.data.scopes` (each has `name`, `description`, `required`) and the client from `prompt.data.client`. The prompt also declares one text input, `approved_scopes`; the SPA submits `{ approved_scopes: "openid profile" }`, the approved scope names joined by spaces. Approving a subset is allowed; omitting a required scope is refused with a 4xx. To decline the whole request, send `DELETE` to the state URL. See [Custom consent UI](/use-cases/custom-consent-ui).
+For `prompt.type === "consent.scope"`, read the scopes from `prompt.data.scopes` (each has `name`, `description`, `required`) and the client from `prompt.data.client`. The prompt also declares one text input, `approved_scopes`; the SPA submits `{ approved_scopes: "openid profile" }`, the approved scope names joined by spaces. Approving a subset is allowed; omitting a required scope is refused with a 4xx. To decline the whole request, send `DELETE` to the state URL (see [Cancel](#cancel)). See [Custom consent UI](/use-cases/custom-consent-ui).
 :::
 
 ::: info Why send `X-CSRF-Token`?
 The OP sets an `HttpOnly` `__Host-oidc_csrf` cookie and copies the same value into each prompt as `csrf_token`. Because script cannot read the cookie, the prompt is the only way the SPA gets the value. The SPA's job is to copy `prompt.csrf_token` into the `X-CSRF-Token` header on each POST; the OP compares header and cookie (double-submit pattern). The SPA never generates or stores the token.
 :::
+
+## Show a rejected submission
+
+A wrong password, a wrong TOTP code or a wrong email code does not fail the request. The OP answers `200` with the same factor's prompt again, and that prompt carries a one-shot notice:
+
+```json
+{
+  "type": "auth.password",
+  "inputs": [{ "name": "password", "kind": "password", "label": "login.password.label", "label_text": "Password", "required": true }],
+  "state_ref": "...",
+  "csrf_token": "...",
+  "locale": "en",
+  "error": {
+    "code": "credentials_rejected",
+    "message": "The details you entered are incorrect. Try again."
+  }
+}
+```
+
+- `error.code` comes from a closed set, and `credentials_rejected` is the only value today. It is the same whether the account exists or not, so the notice does not reveal which usernames are registered. Treat an unknown code as a generic failure.
+- `error.message` is the notice in the prompt's `locale`. It is absent when the OP was built without a locale resolver; then show a message of your own keyed on `code`.
+- The notice is not stored. Reloading with `GET` runs the step again and returns a prompt without `error`, and so does the next prompt after a correct answer. It can also arrive on a multi-step factor's second screen (a wrong email code stays on the verify screen) and on a prompt that interposes a captcha first.
+- The OP's own HTML driver renders the same notice as a `<p role="alert">` above the form, with the same fallback text.
+
+The attempt that engages the lockout is different. Earlier wrong attempts answered `200` with `error`; the one that trips the limit answers `400` with the plain `{"error", "error_description"}` envelope and no prompt, and further attempts against the locked factor answer `400` too. The envelope never says "locked", because that would confirm the account exists. Show a generic "sign-in cannot continue" screen and send the user back to the application to start again.
+
+## Status codes
+
+Every method of the state route answers with one of these. Branch on the status before reading the body.
+
+| Status | Meaning | The SPA does |
+|---|---|---|
+| `200` | The next prompt (with `error` after a rejection) or a terminal envelope | Render it, or deliver the envelope |
+| `204` | `DELETE` cancelled the interaction and there is no `redirect_uri` to notify | Show a "cancelled" screen |
+| `400` | The body could not be parsed, or the factor cannot continue: the attempt that locked it, an exhausted captcha, a locked factor | Stop. Show a generic failure and restart from the application |
+| `403` | Origin not allowed, CSRF token missing or wrong, or `state_ref` rejected | `GET` the prompt again for a fresh `csrf_token` and `state_ref`, then resubmit once. If it persists, check [CORS and cookies](#cors-and-cookies) and the `Referrer-Policy` note below |
+| `404` | The interaction cookie is missing or does not match the `uid`, or the interaction expired | Restart authorization. The OP answers the same for "unknown uid" and "not yours" |
+| `409` | The interaction changed since the prompt you hold, for example the user acted in another tab | `GET` the prompt again |
+| `410` | The interaction already completed | Restart from the application |
+
+### Cancel
+
+`DELETE` takes the same `X-CSRF-Token` header and credentials as `POST`, with no body. A request without the header is refused with `403`.
+
+```js
+await fetch(stateURL, {
+  method: "DELETE",
+  headers: { "X-CSRF-Token": prompt.csrf_token ?? "", Accept: "application/json" },
+  credentials: "same-origin",
+});
+```
+
+The answer is a terminal envelope carrying `access_denied` for the client when the request has a `redirect_uri`, and `204` when it has none.
+
+### Referrer-Policy and form posts
+
+`fetch()` in the default `cors` mode sends the real `Origin`, so the snippets above are unaffected by a `Referrer-Policy`. A plain HTML form post from a page served under `Referrer-Policy: no-referrer` is different: the browser sends `Origin: null`, and the state route answers `403`. The same applies to the logout confirmation form. The OP logs one `WARN` per provider when it sees that combination. See [Compose with your own middleware](/getting-started/mount#compose-with-your-own-middleware).
 
 ## Error rendering
 

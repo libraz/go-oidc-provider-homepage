@@ -175,6 +175,24 @@ curl -u orders-client:... \
 
 `resource` を指定しないと、OP はトークンの宛先を自分自身（`aud` が issuer）にするため、API は拒否します。example 36 は 3 種類の拒否を示します。トークンなし、scope のないトークン、別の audience のトークンです。API について OP が公開する内容は、[Protected resource メタデータ](/ja/use-cases/protected-resource-metadata)を参照してください。
 
+## 同じ SPA から API と `/userinfo` を呼ぶ
+
+API を呼びつつユーザのプロフィールも読みたい SPA は、audience の規則に突き当たります。`/userinfo` が受け付けるのは、`aud` に OP の issuer を含むアクセストークンだけです。`resource=https://api.example.com` を付けて要求したトークンは API だけを宛先にするため、OP は `/userinfo` に対して `401 invalid_token` を返します。そして同じトークンこそ、API の検証器が求めているものです。`resource` を付けずに要求したトークンは `aud` が issuer になり、`/userinfo` では使えますが、API は拒否します。
+
+一方を他方に変換する手段はありません。リフレッシュトークンは、それを作った grant の resource に結び付くため、`refresh_token` リクエストで、返されるアクセストークンの audience を変えることはできません。OP は `/userinfo` の検査も緩めません。リソースサーバ宛てのトークンを受け付けると、そのトークンを持つ API ならどれでもユーザのプロフィールを読めてしまい、それを防いでいるのは API 自身の audience 検査だけになるためです。
+
+推奨する形は、アクセストークンと一緒にトークンエンドポイントが返す ID Token からプロフィールを読むことです。ID Token に載せたい claim を持つ scope を指定します。
+
+```go
+op.New(
+  /* 必須オプション */
+  op.WithProtectedResources(op.ProtectedResource{Resource: "https://api.example.com"}),
+  op.WithIDTokenScopeClaims("profile", "email"),
+)
+```
+
+このオプションを指定すると、`authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant の ID Token に、応答の scope に含まれる `profile` と `email` が `/userinfo` で開放する claim が載ります。SPA は、1 回のトークン応答で、プロフィールと API 宛てのアクセストークンを得られます。このオプションは OIDC Core 1.0 §5.4 から意図的に外れ、ID Token が大きくなります。詳細は[スコープ](/ja/use-cases/scopes#scope-の-claim-を-id-token-に載せる)を参照してください。このオプションを使わない場合のもう 1 つの経路は、`resource` なしで 2 回目の認可リクエストを出すことです。その結果のアクセストークンは `/userinfo` 専用になります。
+
 ## API を置く場所
 
 API は OP とプロセスもルータも共有できますし、別に動かすこともできます。ルータを共有する場合は、アプリケーション自身の 404 と API ルートを組み込み側のものに保てるよう、[OP をルートごとにマウント](/ja/getting-started/mount#ルートを-1-つずつマウントする)します。example 36 がこの形です。

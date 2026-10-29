@@ -131,6 +131,33 @@ for _, pattern := range provider.Routes() {
 
 [`examples/36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) は、この方法で OP を `/identity` 配下にマウントし、[`op/rs`](/ja/use-cases/resource-server) で守る API と並べています。
 
+## 自前のミドルウェアと重ねる
+
+リクエストを観測するだけのミドルウェアは、上の図のとおり OP を外側から包めます。アクセスログ、トレース、メトリクスが、すべてのリクエストを捉えます。セキュリティ上の挙動を変えるミドルウェアは別です。OP は、CORS の応答、double-submit の CSRF cookie、`Content-Security-Policy`、`Referrer-Policy`、セッション cookie を自分で設定します。CORS、CSRF、セキュリティヘッダ、セッションのミドルウェアは、組み込み側のルートに適用し、OP はその外に置いてください。ルータ全体ではなく、ルートごと、またはルートのグループごとに付けます。
+
+```go
+mux := http.NewServeMux()
+mux.Handle("/api/", withCORS(withCSRF(withSecurityHeaders(api)))) // 自前のルートにはミドルウェアを付ける
+mux.Handle("/", provider)                                          // OP には付けない
+http.ListenAndServe(":8080", accessLog(mux))                       // 観測だけ。全体を包む
+```
+
+実際に問題になるのは、次の 2 点です。
+
+### クライアント IP と `WithTrustedProxies`
+
+OP が `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を信頼するのは、TCP のピア（`r.RemoteAddr`）が `op.WithTrustedProxies` に渡した CIDR に含まれるときだけです。chi の `middleware.RealIP` は、これらのヘッダから、送信元を問わず `RemoteAddr` を書き換えます。そのため `RealIP` の後ろでは、OP から見たピアが proxy ではなくなります。OP は転送されたスキームとホストを無視し、監査とリスク判定に記録するクライアントのアドレスはヘッダの値になります。サーバに直接到達できるクライアントなら、この値を偽装できます。どちらかを選んでください。OP に届く経路から `RealIP` を外して proxy の範囲を `op.WithTrustedProxies` に列挙するか、`RealIP` を組み込み側のルートのグループだけに付けます。
+
+### `Referrer-Policy: no-referrer` は form の POST を壊す
+
+OP のログイン画面とログアウト画面は、自分自身に form を送信するため、同一 origin の `Origin` ヘッダが必要です。proxy、セキュリティヘッダのミドルウェア、あるいは組み込んだテンプレート内の `<meta name="referrer">` がそれらのページに `Referrer-Policy: no-referrer` を設定すると、ブラウザは代わりに `Origin: null` を送ります。allow-list の外は拒否するという OP の規則は変わりません。SPA の状態ルートは `403`、`/end_session` は `400` を返します。さらに provider ごとに 1 回だけ、次の `WARN` を出力します。
+
+```text
+request rejected: the browser sent Origin: null on a same-origin form POST; a Referrer-Policy of no-referrer on the OP's pages (from a proxy, a security-header middleware, or a <meta name=referrer> in an embedder template) causes this — the OP's login and logout pages need same-origin
+```
+
+OP のパスではそのヘッダを外すか、`same-origin`（OP 自身のページが使う値）を指定してください。既定の `cors` mode の `fetch()` は、ポリシーにかかわらず実際の `Origin` を送るので、`fetch()` で状態ルートを呼ぶ SPA は影響を受けません。`Origin: null` が現れるのは、HTML form の POST と、`mode: "same-origin"` で行った `fetch()` です。
+
 ## OP が公開 **しない** もの
 
 OP がルータに載せるものは、意図的に絞ってあります。

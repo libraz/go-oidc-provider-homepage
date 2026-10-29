@@ -175,6 +175,24 @@ Three settings make it work:
 
 Without `resource`, the OP addresses the token to itself, with the issuer as `aud`, and the API refuses it. Example 36 shows all three refusals: no token, a token without the scope, and a token for another audience. See [Protected resource metadata](/use-cases/protected-resource-metadata) for what the OP publishes about the API.
 
+## Calling the API and `/userinfo` from the same SPA
+
+A SPA that wants to call your API and read the user's profile hits an audience rule. `/userinfo` accepts an access token only when the token's `aud` contains the OP's issuer. A token requested with `resource=https://api.example.com` is addressed to the API alone, so the OP answers `/userinfo` with `401 invalid_token`, and the same token is exactly what the API's verifier wants. A token requested without `resource` has the issuer as `aud` and works at `/userinfo`, but the API refuses it.
+
+Nothing converts one into the other. A refresh token is bound to the resource of the grant that created it, so a `refresh_token` request cannot change the audience of the access token it returns. The OP does not relax the `/userinfo` check either: accepting tokens addressed to a resource server would let any API holding such a token read the user's profile, and the API's own audience check is the only thing that stops it.
+
+The recommended shape is to read the profile from the ID Token, which the token endpoint returns alongside the access token. Name the scopes whose claims should travel in it:
+
+```go
+op.New(
+  /* required options */
+  op.WithProtectedResources(op.ProtectedResource{Resource: "https://api.example.com"}),
+  op.WithIDTokenScopeClaims("profile", "email"),
+)
+```
+
+With that option, the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants carries the claims that `profile` and `email` release at `/userinfo`, whenever the response's scope includes them. The SPA gets the profile and the API-bound access token from one token response. The option departs from OIDC Core 1.0 §5.4 on purpose, and it enlarges the ID Token; see [Scopes](/use-cases/scopes#put-a-scopes-claims-in-the-id-token). Without it, the other route is a second authorization request without `resource`, whose access token is for `/userinfo` only.
+
 ## Where the API sits
 
 The API can share a process and a router with the OP, or live apart. When they share a router, [mount the OP route by route](/getting-started/mount#mount-route-by-route) so the application's own 404s and API routes stay yours; example 36 does exactly that.

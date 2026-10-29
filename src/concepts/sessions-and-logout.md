@@ -125,6 +125,60 @@ Front-Channel Logout works by the OP serving an HTML page with one `<iframe>` pe
 
 The library does **not** ship Front-Channel Logout, and the discovery document does not advertise `frontchannel_logout_supported`. Embedders that need fan-out logout use Back-Channel Logout 1.0, which is server-to-server and unaffected by browser cookie policies. See [design judgment #5](/security/design-judgments#dj-5) for the full reasoning.
 
+## Brand the logout pages
+
+`/end_session` renders two pages itself: the confirmation page shown when the request arrives without proof of the user's intent, and the signed-out page shown when the request carried no `post_logout_redirect_uri`. By default both are fixed templates in which only the wording changes, through the `logout.*` keys ([i18n](/use-cases/i18n#what-gets-translated)). `op.WithLogoutUI` replaces both with your own `html/template` templates:
+
+```go
+confirm := template.Must(template.New("confirm").Parse(`<!doctype html>
+<html lang="{{.Locale}}"><head><meta charset="utf-8"><title>{{.Title}}</title>
+<link rel="stylesheet" href="/static/logout.css"></head>
+<body><main>
+  <h1>{{.Title}}</h1>
+  <p>{{.Body}}</p>
+  <form method="{{.SubmitMethod}}" action="{{.SubmitAction}}">
+    {{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+    {{end}}<button type="submit">{{.Button}}</button>
+  </form>
+</main></body></html>`))
+
+signedOut := template.Must(template.New("signed-out").Parse(`<!doctype html>
+<html lang="{{.Locale}}"><head><meta charset="utf-8"><title>{{.Title}}</title></head>
+<body><main><h1>{{.Title}}</h1><p>{{.Body}}</p></main></body></html>`))
+
+op.New(
+  /* required options */
+  op.WithLogoutUI(op.LogoutUI{
+    ConfirmTemplate:       confirm,
+    SignedOutTemplate:     signedOut,
+    ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:; sandbox allow-forms allow-same-origin",
+  }),
+)
+```
+
+- **Both templates are required**, and the option may be called once. A sign-out never changes appearance halfway through.
+- **Template data.** The confirmation template is executed with `interaction.LogoutConfirmTemplateData`: `Locale`, `Title`, `Body`, `Button`, `SubmitMethod` (always `"POST"`), `SubmitAction`, `ClientName` (the requesting client's display name, empty when none is identified) and `Fields`. The signed-out template gets `interaction.LogoutSignedOutTemplateData`: `Locale`, `Title` and `Body`. `Title`, `Body` and `Button` are already resolved in the request's locale.
+- **`Fields` must be ranged.** Each entry is a hidden input (`Name`, `Value`) that the form has to submit back unchanged, and the double-submit CSRF token is one of them. A template that has no `range` over `.Fields` would fail every confirmation with a `400`, so `op.New` executes the template once against sample fields and rejects it when any value is missing from the output.
+- **The CSP replaces the whole header.** An empty `ContentSecurityPolicy` keeps the default, `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin`. A value you declare replaces all of it, `sandbox` included, so keeping `sandbox allow-forms allow-same-origin` is your decision: without `allow-forms` the confirmation form cannot submit. The value passes through `interaction.NormalizeCSP` at `op.New`, which refuses directives that are not yours to relax, and again at render time; if it fails then, the strict default stays.
+- **Failure is closed.** The template is rendered into a buffer first. If execution fails, the OP sends its fixed error page with `500` and no partial output.
+- **Unchanged.** `Referrer-Policy` stays `same-origin` because the confirmation POST depends on a same-origin `Origin`. The error page is not templated.
+- **Composes with `op.WithSPAUI`.** Logout is rendered by the server in SPA mode too, and `op.SPAUI.LogoutMount` is inert.
+
+## Sessions in a SPA
+
+A SPA is a relying party that holds its own tokens. The OP session cookie, `__Host-oidc_session`, belongs to the OP origin, and the SPA never reads it. Two things follow: how a SPA stays signed in, and how far a logout reaches.
+
+**Staying signed in.** There are two ways to renew, and they behave differently:
+
+| Approach | How it works | Constraint |
+|---|---|---|
+| Refresh token | The SPA calls `/token` with `grant_type=refresh_token`. No cookie and no OP page are involved. | The chain's lifetime and rotation rules apply; see [Refresh tokens](/concepts/refresh-tokens). When the refresh fails, treat the user as signed out. |
+| `prompt=none` in a hidden iframe | The SPA sends an authorization request that must not show UI; a live OP session answers with a code, otherwise the OP answers `login_required`. | The browser has to send the OP's session cookie from inside the frame. The cookie is `SameSite=Lax`, so this works only when the SPA and the OP are same-site; in a cross-site frame the cookie is withheld and the answer is always `login_required`. |
+
+Prefer the refresh token. It does not depend on third-party cookie policy, and it does not consult the OP session at all.
+
+**What logout reaches.** `/end_session` ends the OP session or sessions of that browser, retires the access and refresh tokens issued under the subject's grants (see below), and sends a Back-Channel Logout token to each relying party that registered a `backchannel_logout_uri`. The token carries `sub` only, with no `sid`, so a receiving server can end every session it holds for that subject but cannot single one out. There is no front-channel logout, so a SPA open in another tab hears nothing. It finds out when its next refresh fails, or when its short-lived access token is refused by the API. A SPA with no server component also has nowhere to receive the back-channel POST; put the receiver in the backend that serves it. To sign out from the SPA, discard its own tokens, then send the browser to `/end_session` with `id_token_hint` and a registered `post_logout_redirect_uri`.
+
 ## End-session cascade
 
 `/end_session` does more than delete the cookie. For each distinct subject in the sessions being destroyed, the library walks every grant the subject holds and retires the credentials issued under it: JWT and opaque access tokens, and refresh tokens. The grant records themselves stay, so the user's consent is remembered. JWT access tokens become inactive at OP-served boundaries (`/userinfo`, `/introspect`); opaque access tokens become inactive at every RS that introspects.

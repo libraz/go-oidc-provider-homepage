@@ -49,7 +49,7 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 | `POST` | `LoginMount/state/{uid}` | 現在の prompt に対するユーザの送信を受ける |
 | `DELETE` | `LoginMount/state/{uid}` | 進行中の interaction をキャンセルする |
 
-`op.SPAUI` のうちルーティングに影響するフィールドは `LoginMount` だけです。`ConsentMount` と `LogoutMount` は非推奨で何もしません。同意は同じ状態ルートを通り、ログアウトの確認は通常の `/end_session` のフローに残ります。
+`op.SPAUI` のうちルーティングに影響するフィールドは `LoginMount` だけです。`ConsentMount` と `LogoutMount` は非推奨で何もしません。同意は同じ状態ルートを通り、ログアウトの確認は通常の `/end_session` のフローに残り、サーバが描画します。ログアウト画面の見た目を変えるには `op.WithLogoutUI` を使います。`op.WithSPAUI` と併用できます（[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照）。
 
 <figure class="fig">
   <div class="fig-head">SPA が各画面を JSON で取りにいく</div>
@@ -186,10 +186,13 @@ function deliver(next) {
   return false;
 }
 
+const FALLBACK_ERROR = "The details you entered are incorrect. Try again.";
+
 export function Interaction({ uid }) {
   const stateURL = `/login/state/${uid}`;
   const [prompt, setPrompt] = useState(null);
   const [values, setValues] = useState({});
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     fetch(stateURL, {
@@ -212,20 +215,28 @@ export function Interaction({ uid }) {
       credentials: "same-origin",
       body: JSON.stringify({ state_ref: prompt.state_ref, values }),
     });
-    if (!r.ok) return; // 本文を parse する前にステータスを確認する。JSON とは限らない
+    if (!r.ok) {
+      // 本文を parse する前にステータスを確認する。JSON とは限らない
+      setFailed(true);
+      return;
+    }
     const next = await r.json();
     if (!deliver(next)) {
-      setPrompt(next);
+      setPrompt(next); // 送信が拒否された直後は next.error が入っている
       setValues({});
     }
   }
 
+  if (failed) return <p role="alert">Sign-in cannot continue. Start again from the application.</p>;
   if (!prompt) return null;
   return (
     <form onSubmit={onSubmit}>
+      {prompt.error && (
+        <p role="alert">{prompt.error.message || FALLBACK_ERROR}</p>
+      )}
       {prompt.inputs?.map((f) => (
         <label key={f.name}>
-          <span>{f.label || f.name}</span>
+          <span>{f.label_text || f.label || f.name}</span>
           <input
             name={f.name}
             type={inputTypeFor(f.kind)}
@@ -250,6 +261,9 @@ const props = defineProps({ uid: String });
 const stateURL = `/login/state/${props.uid}`;
 const prompt = ref(null);
 const values = reactive({});
+const failed = ref(false);
+
+const FALLBACK_ERROR = "The details you entered are incorrect. Try again.";
 
 // FieldKind の値: "text", "password", "otp_code", "email", "hidden"。
 const inputTypeFor = (kind) =>
@@ -299,19 +313,25 @@ async function onSubmit() {
       values,
     }),
   });
-  if (!r.ok) return; // 本文を parse する前にステータスを確認する。JSON とは限らない
+  if (!r.ok) {
+    // 本文を parse する前にステータスを確認する。JSON とは限らない
+    failed.value = true;
+    return;
+  }
   const next = await r.json();
   if (!deliver(next)) {
-    prompt.value = next;
+    prompt.value = next; // 送信が拒否された直後は next.error が入っている
     for (const k of Object.keys(values)) delete values[k];
   }
 }
 </script>
 
 <template>
-  <form v-if="prompt" @submit.prevent="onSubmit">
+  <p v-if="failed" role="alert">Sign-in cannot continue. Start again from the application.</p>
+  <form v-else-if="prompt" @submit.prevent="onSubmit">
+    <p v-if="prompt.error" role="alert">{{ prompt.error.message || FALLBACK_ERROR }}</p>
     <label v-for="f in prompt.inputs" :key="f.name">
-      <span>{{ f.label || f.name }}</span>
+      <span>{{ f.label_text || f.label || f.name }}</span>
       <input
         :name="f.name"
         :type="inputTypeFor(f.kind)"
@@ -326,13 +346,13 @@ async function onSubmit() {
 
 :::
 
-どちらのタブも同じループです。prompt を GET し、その `inputs` を描画し、`{ state_ref, values }` を POST して、応答が終端のエンベロープになるまで繰り返します。ここでは汎用の `inputs` だけを描画しています。実際のフロントエンドは `prompt.type` でも分岐させてください。同意、アカウント選択、captcha、パスキーの prompt は、内容を `data` に載せるためです。
+どちらのタブも同じループです。prompt を GET し、その `inputs` を描画し、`{ state_ref, values }` を POST して、応答が終端のエンベロープになるまで繰り返します。ここでは汎用の `inputs` だけを描画し、ラベルは `label_text` から（なければ `label` のキーで代用して）表示し、送信が拒否されたときは `error` を表示しています。実際のフロントエンドは `prompt.type` でも分岐させてください。同意、アカウント選択、captcha、パスキーの prompt は、内容を `data` に載せるためです。
 
 通信路上の形は、`op/interaction` の定義そのままです。
 
-- **Prompt**: `type`、`data`、`inputs`、`state_ref`、`csrf_token` に加えて、ロケール情報の `locale`、`ui_locales_hint`、`locales_available`（[i18n / ロケール解決](/ja/use-cases/i18n#解決済みロケールの読み取り) を参照）を持ちます。組み込みの種別は `auth.password`、`auth.totp`、`auth.email_otp.send`、`auth.email_otp.verify`、`auth.passkey`、`auth.recovery_code`、`captcha`、`consent.scope`、`interaction.chooser` です。独自の prompt には組織のプリフィックスを付けます。
-- **`FieldSpec` と `data`**: メンバー名もすべて snake_case です（`name`、`kind`、`label`、`required`、`max_len`、`min_len`、`pattern`、そして `scopes`、`client`、`accounts`、`add_account_url`）。頭字語は 1 語として扱います（`allow_credentials`、`site_key`、`session_id`、`client_id`、`logo_url`、`tos_uri`）。`kind` は上のコードにある文字列のいずれかです。バイト列のフィールド（`challenge`、credential の `id`）は標準の base64 です。
-- **まずステータス**: `200` は prompt か終端のエンベロープを運びます。`204` は interaction がキャンセルされ、通知すべき `redirect_uri` がなかったことを表します。それ以外はエラーで、本文は通常 `{"error", "error_description"}` ですが、`text/plain` のこともあります。`r.json()` を呼ぶ前に `r.ok` を確認してください。
+- **Prompt**: `type`、`data`、`inputs`、`state_ref`、`csrf_token`、`error`（送信が拒否された直後のみ）に加えて、ロケール情報の `locale`、`ui_locales_hint`、`locales_available`（[i18n / ロケール解決](/ja/use-cases/i18n#解決済みロケールの読み取り) を参照）を持ちます。組み込みの種別は `auth.password`、`auth.totp`、`auth.email_otp.send`、`auth.email_otp.verify`、`auth.passkey`、`auth.recovery_code`、`captcha`、`consent.scope`、`interaction.chooser` です。独自の prompt には組織のプリフィックスを付けます。
+- **`FieldSpec` と `data`**: メンバー名もすべて snake_case です（`name`、`kind`、`label`、`label_text`、`required`、`max_len`、`min_len`、`pattern`、そして `scopes`、`client`、`accounts`、`add_account_url`）。`label` は i18n キーで、`label_text` はそのキーを `locale` で解決した文言です。factor 選択の prompt（`auth.choose_factor`）では、`data.options` の各要素が同じ組を持ちます。頭字語は 1 語として扱います（`allow_credentials`、`site_key`、`session_id`、`client_id`、`logo_url`、`tos_uri`）。`kind` は上のコードにある文字列のいずれかです。バイト列のフィールド（`challenge`、credential の `id`）は標準の base64 です。
+- **まずステータス**: `200` は prompt か終端のエンベロープを運びます。`204` は interaction がキャンセルされ、通知すべき `redirect_uri` がなかったことを表します。それ以外はエラーで、本文は通常 `{"error", "error_description"}` ですが、`text/plain` のこともあります。`r.json()` を呼ぶ前に `r.ok` を確認してください。各ステータスでの対応は、[ステータスコード](#ステータスコード)の表にあります。
 - **終端のエンベロープ**: 最終的な認可応答はリダイレクトにできません。`fetch()` は cross-origin のリダイレクトを辿れず、自動送信の HTML ページも実行できないためです。そこで OP は 2 種類のエンベロープのどちらかを返し、SPA がそれをドキュメントレベルで届けます。
 
 | `type` | 形 | SPA がすること | 対応するレスポンスモード |
@@ -343,12 +363,69 @@ async function onSubmit() {
 `form_post` の分岐を省くと、フローが止まります。RP に応答が届きません。
 
 ::: tip 同意のステップ
-`prompt.type === "consent.scope"` のときは、scope を `prompt.data.scopes`（各要素は `name`、`description`、`required`）から、クライアントを `prompt.data.client` から読みます。prompt は、`approved_scopes` という text の入力を 1 つ宣言します。SPA は承認した scope 名をスペースで連結して、`{ approved_scopes: "openid profile" }` として送ります。一部だけの承認もできますが、必須の scope を外した送信は 4xx で拒否されます。リクエスト全体を拒否するときは、状態の URL に `DELETE` を送ります。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) も参照してください。
+`prompt.type === "consent.scope"` のときは、scope を `prompt.data.scopes`（各要素は `name`、`description`、`required`）から、クライアントを `prompt.data.client` から読みます。prompt は、`approved_scopes` という text の入力を 1 つ宣言します。SPA は承認した scope 名をスペースで連結して、`{ approved_scopes: "openid profile" }` として送ります。一部だけの承認もできますが、必須の scope を外した送信は 4xx で拒否されます。リクエスト全体を拒否するときは、状態の URL に `DELETE` を送ります（[キャンセル](#キャンセル)を参照）。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) も参照してください。
 :::
 
 ::: info なぜ `X-CSRF-Token` を送るのか
 OP は `HttpOnly` の `__Host-oidc_csrf` cookie を設定し、同じ値を各 prompt の `csrf_token` にも入れます。script から cookie は読めないため、SPA が値を得る手段は prompt だけです。SPA の仕事は、POST のたびに `prompt.csrf_token` を `X-CSRF-Token` ヘッダにコピーすることです。OP はヘッダと cookie を照合します（double-submit パターン）。SPA がトークンを生成したり保存したりすることはありません。
 :::
+
+## 拒否された送信を表示する
+
+パスワード、TOTP コード、メールのコードを間違えても、リクエスト自体は失敗しません。OP は `200` で同じ factor の prompt をもう一度返し、その prompt が 1 回限りの通知を持ちます。
+
+```json
+{
+  "type": "auth.password",
+  "inputs": [{ "name": "password", "kind": "password", "label": "login.password.label", "label_text": "パスワード", "required": true }],
+  "state_ref": "...",
+  "csrf_token": "...",
+  "locale": "ja",
+  "error": {
+    "code": "credentials_rejected",
+    "message": "入力内容が正しくありません。もう一度お試しください。"
+  }
+}
+```
+
+- `error.code` は閉じた集合から選ばれ、現時点の値は `credentials_rejected` だけです。アカウントが存在してもしなくても同じ値なので、通知から登録済みのユーザ名は分かりません。未知の code は、汎用の失敗として扱ってください。
+- `error.message` は、prompt の `locale` で解決した通知の文言です。OP をロケールリゾルバなしで構築した場合は含まれません。その場合は `code` をキーにして、自前の文言を表示してください。
+- 通知は保存されません。`GET` で読み直すと step が再実行され、`error` のない prompt が返ります。正しく答えたあとの次の prompt も同じです。通知は、複数画面にわたる factor の 2 画面目（メールのコードを間違えても確認画面にとどまります）や、先に captcha が割り込む prompt にも付きます。
+- OP 自身の HTML ドライバも、同じ通知をフォームの上に `<p role="alert">` で描画します。フォールバックの文言も同じです。
+
+ロックアウトを引き起こした試行だけは異なります。それより前の誤入力は `error` 付きの `200` で返りますが、上限に達した試行は、prompt を伴わない素の `{"error", "error_description"}` のエンベロープで `400` が返ります。ロック中の factor への以降の試行も `400` です。エンベロープには「ロック」と書かれません。書くと、アカウントの存在を確認させてしまうためです。汎用の「サインインを続行できません」という画面を出し、アプリケーションから最初からやり直すよう案内してください。
+
+## ステータスコード
+
+状態ルートはどのメソッドでも、次のいずれかで応答します。本文を読む前に、ステータスで分岐してください。
+
+| ステータス | 意味 | SPA の対応 |
+|---|---|---|
+| `200` | 次の prompt（拒否の直後は `error` 付き）、または終端のエンベロープ | 描画する。エンベロープなら届ける |
+| `204` | `DELETE` で interaction がキャンセルされ、通知すべき `redirect_uri` がない | 「キャンセルしました」の画面を出す |
+| `400` | 本文を parse できない、または factor が続行できない（ロックを引き起こした試行、使い切った captcha、ロック中の factor） | 止める。汎用の失敗画面を出し、アプリケーションからやり直す |
+| `403` | origin が許可されない、CSRF token が無いか誤り、または `state_ref` が拒否された | `GET` で prompt を取り直して新しい `csrf_token` と `state_ref` を得て、1 回だけ再送する。続くなら [CORS と cookie](#cors-と-cookie) と、下の `Referrer-Policy` の注意を確認する |
+| `404` | interaction の cookie が無いか `uid` と一致しない、または interaction の期限切れ | 認可をやり直す。OP は「uid が存在しない」場合と「自分のものではない」場合を同じ応答にする |
+| `409` | 手元の prompt のあとで interaction が変化した（別のタブで操作したなど） | `GET` で prompt を取り直す |
+| `410` | interaction がすでに完了している | アプリケーションからやり直す |
+
+### キャンセル
+
+`DELETE` には、`POST` と同じ `X-CSRF-Token` ヘッダと credentials が必要です。本文は不要です。ヘッダのないリクエストは `403` で拒否されます。
+
+```js
+await fetch(stateURL, {
+  method: "DELETE",
+  headers: { "X-CSRF-Token": prompt.csrf_token ?? "", Accept: "application/json" },
+  credentials: "same-origin",
+});
+```
+
+リクエストに `redirect_uri` があれば、クライアント向けの `access_denied` を載せた終端のエンベロープが返り、なければ `204` が返ります。
+
+### Referrer-Policy と form の POST
+
+既定の `cors` mode の `fetch()` は実際の `Origin` を送るので、上のコードは `Referrer-Policy` の影響を受けません。`Referrer-Policy: no-referrer` で配信されたページからの通常の HTML form の POST は異なります。ブラウザが `Origin: null` を送り、状態ルートは `403` を返します。ログアウトの確認 form も同じです。OP は、この組み合わせを検知すると、provider ごとに 1 回だけ `WARN` を出します。[自前のミドルウェアと重ねる](/ja/getting-started/mount#自前のミドルウェアと重ねる)を参照してください。
 
 ## エラーの描画
 

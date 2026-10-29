@@ -125,6 +125,60 @@ Front-Channel Logout は、OP が RP ごとの `frontchannel_logout_uri` をひ�
 
 本ライブラリは Front-Channel Logout を **実装しません**。discovery 文書でも `frontchannel_logout_supported` は広告しません。fan-out 型のログアウトが必要な組み込み側は、ブラウザの cookie ポリシーから独立した server-to-server の Back-Channel Logout 1.0 を使います。完全な背景は [設計判断 #5](/ja/security/design-judgments#dj-5) を参照。
 
+## ログアウト画面をブランド化する
+
+`/end_session` は 2 つのページを自分で描画します。ユーザの意思を示す証拠がないままリクエストが届いたときに出す確認ページと、`post_logout_redirect_uri` を伴わないリクエストのあとに出すサインアウト完了ページです。既定では、どちらも固定のテンプレートで、変えられるのは文言だけです（`logout.*` キーを使います。[i18n](/ja/use-cases/i18n#翻訳対象)を参照）。`op.WithLogoutUI` を使うと、両方を自前の `html/template` に置き換えられます。
+
+```go
+confirm := template.Must(template.New("confirm").Parse(`<!doctype html>
+<html lang="{{.Locale}}"><head><meta charset="utf-8"><title>{{.Title}}</title>
+<link rel="stylesheet" href="/static/logout.css"></head>
+<body><main>
+  <h1>{{.Title}}</h1>
+  <p>{{.Body}}</p>
+  <form method="{{.SubmitMethod}}" action="{{.SubmitAction}}">
+    {{range .Fields}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">
+    {{end}}<button type="submit">{{.Button}}</button>
+  </form>
+</main></body></html>`))
+
+signedOut := template.Must(template.New("signed-out").Parse(`<!doctype html>
+<html lang="{{.Locale}}"><head><meta charset="utf-8"><title>{{.Title}}</title></head>
+<body><main><h1>{{.Title}}</h1><p>{{.Body}}</p></main></body></html>`))
+
+op.New(
+  /* 必須オプション */
+  op.WithLogoutUI(op.LogoutUI{
+    ConfirmTemplate:       confirm,
+    SignedOutTemplate:     signedOut,
+    ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:; sandbox allow-forms allow-same-origin",
+  }),
+)
+```
+
+- **テンプレートは 2 つとも必須**で、オプションは 1 回しか呼べません。サインアウトの途中で見た目が変わることはありません。
+- **テンプレートに渡るデータ。** 確認テンプレートは `interaction.LogoutConfirmTemplateData` で実行されます。フィールドは `Locale`、`Title`、`Body`、`Button`、`SubmitMethod`（常に `"POST"`）、`SubmitAction`、`ClientName`（リクエスト元クライアントの表示名。特定できなければ空）、`Fields` です。サインアウト完了テンプレートには `interaction.LogoutSignedOutTemplateData` が渡され、フィールドは `Locale`、`Title`、`Body` です。`Title`、`Body`、`Button` は、リクエストのロケールで解決済みです。
+- **`Fields` は必ず range で出力します。** 各要素（`Name`、`Value`）は、form がそのまま送り返す hidden input で、double-submit の CSRF token もその 1 つです。`.Fields` への `range` を書き忘れたテンプレートは、確認のたびに `400` で失敗してしまいます。そのため `op.New` は、サンプルの値でテンプレートを 1 回実行し、出力に欠けた値があれば拒否します。
+- **CSP はヘッダ全体を置き換えます。** `ContentSecurityPolicy` が空なら既定の `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin` が残ります。宣言した値は `sandbox` を含めてすべてを置き換えるので、`sandbox allow-forms allow-same-origin` を残すかどうかは宣言する側の判断です。`allow-forms` がないと、確認の form は送信できません。値は `op.New` のときに `interaction.NormalizeCSP` を通り、組み込み側が緩めてはならない directive は拒否されます。描画時にもう一度通り、そこで失敗した場合は厳格な既定が残ります。
+- **失敗時は閉じる側に倒れます。** テンプレートはまず buffer に描画されます。実行に失敗すると、OP は固定のエラーページを `500` で返し、途中までの出力は送りません。
+- **変わらないもの。** `Referrer-Policy` は `same-origin` のままです。確認の POST が同一 origin の `Origin` に依存するためです。エラーページはテンプレート化されません。
+- **`op.WithSPAUI` と併用できます。** SPA モードでもログアウトはサーバが描画し、`op.SPAUI.LogoutMount` は何もしません。
+
+## SPA でのセッション
+
+SPA は、自分でトークンを持つ relying party です。OP のセッション cookie `__Host-oidc_session` は OP の origin のものであり、SPA はこれを読みません。ここから 2 つの問いが出ます。SPA がどうやってサインイン状態を保つか、そしてログアウトがどこまで届くかです。
+
+**サインイン状態を保つ。** 更新の方法は 2 つあり、挙動が異なります。
+
+| 方法 | 仕組み | 制約 |
+|---|---|---|
+| リフレッシュトークン | SPA が `grant_type=refresh_token` で `/token` を呼びます。cookie も OP のページも関与しません。 | 連鎖の存続期間とローテーションの規則が適用されます。[リフレッシュトークン](/ja/concepts/refresh-tokens)を参照してください。リフレッシュが失敗したら、サインアウトされたものとして扱います。 |
+| 隠し iframe での `prompt=none` | UI を出してはならない認可リクエストを SPA が送ります。OP のセッションが生きていれば code を返し、そうでなければ `login_required` を返します。 | frame の中から OP のセッション cookie をブラウザが送る必要があります。cookie は `SameSite=Lax` なので、SPA と OP が same-site のときだけ動きます。cross-site の frame では cookie が送られず、常に `login_required` になります。 |
+
+リフレッシュトークンを推奨します。サードパーティ cookie の方針に左右されず、OP のセッションを参照することもありません。
+
+**ログアウトが届く範囲。** `/end_session` は、そのブラウザの OP セッションを終了し、ユーザの grant 配下で発行されたアクセストークンとリフレッシュトークンを失効させ（下の節を参照）、`backchannel_logout_uri` を登録した relying party ごとに Back-Channel Logout トークンを送ります。このトークンは `sub` だけを持ち、`sid` はありません。受け取ったサーバは、そのユーザについて持つすべてのセッションを終了できますが、特定の 1 つを選ぶことはできません。front-channel ログアウトはないので、別のタブで開いている SPA には何も届きません。SPA は、次のリフレッシュが失敗したときや、短命なアクセストークンを API が拒否したときに、それを知ります。サーバ側の要素を持たない SPA には、back-channel の POST を受ける場所もありません。受信は、その SPA を配信しているバックエンドに置いてください。SPA からサインアウトするには、自分のトークンを破棄してから、`id_token_hint` と登録済みの `post_logout_redirect_uri` を付けて、ブラウザを `/end_session` に遷移させます。
+
 ## End-session カスケード
 
 `/end_session` は cookie を消すだけではありません。破棄するセッションに含まれる subject ごとに、本ライブラリはその subject が持つすべての grant を走査し、grant の配下で発行された認証情報（JWT と opaque のアクセストークン、リフレッシュトークン）を失効させます。grant の記録自体は残るため、ユーザの同意は覚えられたままです。JWT アクセストークンは OP が応答するエンドポイント（`/userinfo`、`/introspect`）で inactive になります。opaque アクセストークンは introspection を経由するすべての RS で inactive になります。

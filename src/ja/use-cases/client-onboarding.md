@@ -132,6 +132,34 @@ for _, r := range results {
 
 > **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は `sync-clients` コマンドから `op.SyncStaticClients` を実行します。同期しないと、編集したクライアントは起動時に拒否されます。
 
+### 無停止でシークレットをローテーションする
+
+`Secret` だけを差し替えると、新しい値をまだ受け取っていないクライアントのデプロイがすべて壊れます。confidential のシードは、現行のシークレットと並べて、期限付きで 1 世代前のシークレットを持てます。
+
+```go
+op.ConfidentialClient{
+  ID:                      "billing-app",
+  Secret:                  newSecret,
+  PreviousSecret:          oldSecret,
+  PreviousSecretExpiresAt: time.Now().Add(6 * time.Hour),
+  AuthMethod:              op.AuthClientSecretBasic,
+  /* redirect URI、scope、grant は従来どおり */
+}
+```
+
+1. 新しい値を `Secret` に、置き換える値を `PreviousSecret` に、旧シークレットが使えなくなる時刻を `PreviousSecretExpiresAt` に設定します。
+2. 新しいシードで `op.SyncStaticClients` を実行してから、OP を起動します。同期の前は、他の編集と同じように、変更したシードを `op.New` が `ErrConflict` で拒否します。同期は、それぞれのシークレットのハッシュを保存します。旧の平文が、保存済みの現行ハッシュ（初回のローテーション）または保存済みの旧ハッシュ（再実行）で検証できれば、そのハッシュを引き継ぎます。そのため、初回の実行は `updated`、2 回目は `unchanged` になります。
+3. クライアントに新しいシークレットを渡します。期限までは、クライアントを認証するすべてのエンドポイントで、両方のシークレットが通ります。対象は `/token`、`/par`、`/introspect`、`/revoke`、`/bc-authorize`、`/device_authorization`、`/grant_management` です。
+4. 監査ストリームで `client_authn.previous_secret`（`op.AuditClientAuthnPreviousSecret`）を監視します。クライアントが旧シークレットで認証するたびに warn レベルで出力され、`client_id` と認証方式の `method` を持ちますが、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、すべてのデプロイが切り替わっています。
+5. シードから `PreviousSecret` と `PreviousSecretExpiresAt` を外して、もう一度同期を実行し、旧ハッシュをストアから消します。期限を過ぎれば、この手順を忘れても旧シークレットは認証に使えません。
+
+背後にある規則は次のとおりです。
+
+- `PreviousSecret` と `PreviousSecretHash` は排他で、どちらを使う場合も `PreviousSecretExpiresAt` が必須です。期限のない旧シークレットは、受理されません。期限が過去でもエラーにはならず、旧シークレットが無視されるだけです。
+- **期間は週ではなく時間単位に保ってください。** 旧シークレットが有効な間は、誤ったシークレット 1 回につき Argon2id の検証が 1 回ではなく 2 回走ります。そのクライアントへの推測の大量送信が、OP にとって 2 倍のコストになります。期間が短ければ、漏れた旧シークレットが使える時間も短くなります。
+- **high-entropy のシークレット。** `op.WithHighEntropyClientSecrets()` を使う場合は、新しいシークレットを `SecretHash` に、旧を `PreviousSecretHash` に指定します（`op.NewClientSecret` または `op.HashHighEntropyClientSecret` で作ります）。平文の `PreviousSecret` は、`Secret` と同じく Argon2id のハッシュとして保存されてしまうため、`op.New` が拒否します。`op.SyncStaticClients` はこのオプションを見ないので、保存済みの現行ハッシュが high-entropy で、`PreviousSecret` がそれで検証できない場合、同期は一致するハッシュを作れません。エラーを返して何も書き込まず、メッセージで `PreviousSecretHash` を指定するよう案内します。
+- 動的クライアントでは、この方法でローテーションできません。RFC 7592 には 2 つのシークレットを並行して持つ定義がないためです。confidential クライアントの RFC 7592 による更新では、保存済みの旧シークレットが保たれ、confidential と public の間で切り替えると消えます。`store.ClientRegistry` で書き込むレコードでは、この 2 項目は `PreviousSecretHash` と `PreviousSecretExpiresAt` です。
+
 ### クライアントシークレットを生成する: `op-client-secret`
 
 ```sh

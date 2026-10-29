@@ -72,6 +72,27 @@ The configured scope catalogue is projected onto the runtime scope → claim-nam
 `openid`, `profile`, `email`, `address`, `phone`, and `offline_access` are auto-registered with built-in defaults; you don't need to declare them. The example focuses on **your** scope catalogue.
 :::
 
+## Put a scope's claims in the ID Token
+
+By default a scope's claims are returned from `/userinfo` only. OIDC Core 1.0 §5.4 says that when a request asks for an access token, the claims of `profile`, `email`, `address` and `phone` come from the UserInfo endpoint, and the ID Token stays small. `op.WithIDTokenScopeClaims` is a deliberate deviation from that rule. Name the scopes whose claims should also be written into the ID Token:
+
+```go
+op.WithScope(op.Scope{
+    Name:   "billing.read",
+    Claims: []string{"billing_tier"},
+    Public: true,
+}),
+op.WithIDTokenScopeClaims("profile", "email", "billing.read"),
+```
+
+- Applies to the `authorization_code`, `refresh_token`, `device_code` and CIBA grants. A custom grant's handler owns its ID Token body and is not affected.
+- A claim is added when the response's scope contains the scope that releases it. On a refresh, that is the scope the request narrowed to, not the scope originally granted.
+- A claim the user record does not hold is left out. With no `UserStore`, nothing is added.
+- It combines with the `claims` request parameter. A claim named there is decided by that request's `value` / `values` constraints, so a constraint that is not met keeps the claim out even when a listed scope releases it.
+- `profile` and `address` add many claims; the ID Token grows with them. List only what the client reads from the token.
+
+`op.New` rejects a configuration where a name is not `profile`, `email`, `address`, `phone` or a registered custom scope with a non-empty `Claims`; where the name is `openid`, `offline_access` or empty; or where the call has no arguments or happens twice. It also rejects a custom scope whose `Claims` include a claim the ID Token reserves: `iss`, `sub`, `aud`, `iat`, `exp`, `auth_time`, `nonce`, `acr`, `amr`, `azp`, `at_hash`, `c_hash`, `sid`. Failing at construction, rather than dropping the claim at issuance, means a misconfiguration shows up at startup. For the audience problem this solves, see [Calling the API and `/userinfo` from the same SPA](/use-cases/resource-server#calling-the-api-and-userinfo-from-the-same-spa).
+
 ## Per-client allow-list
 
 Add the scope to the client's `Scopes`:

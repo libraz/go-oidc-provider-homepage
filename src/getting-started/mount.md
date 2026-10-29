@@ -131,6 +131,33 @@ The set of patterns follows the configuration. Optional endpoints, `WithSPAUI`, 
 
 [`examples/36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) mounts an OP under `/identity` this way beside an API guarded by [`op/rs`](/use-cases/resource-server).
 
+## Compose with your own middleware
+
+Middleware that observes requests can wrap the OP, as the figure above shows: access logs, tracing and metrics see every request. Middleware that changes security behaviour is different. The OP sets its own CORS answers, double-submit CSRF cookies, `Content-Security-Policy`, `Referrer-Policy` and session cookies, so apply your CORS, CSRF, security-header and session middleware to your own routes and leave the OP outside it. Attach them per route or per route group, never to the router as a whole:
+
+```go
+mux := http.NewServeMux()
+mux.Handle("/api/", withCORS(withCSRF(withSecurityHeaders(api)))) // your routes get the middleware
+mux.Handle("/", provider)                                          // the OP does not
+http.ListenAndServe(":8080", accessLog(mux))                       // observation only: wraps everything
+```
+
+Two interactions show up in practice.
+
+### Client IP and `WithTrustedProxies`
+
+The OP trusts `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host` only when the TCP peer, `r.RemoteAddr`, is inside a CIDR you gave to `op.WithTrustedProxies`. chi's `middleware.RealIP` rewrites `RemoteAddr` from those headers for every caller, so behind it the OP no longer sees the proxy as its peer. It then ignores the forwarded scheme and host, and the client address it records for audit and risk decisions is whatever the header said, which a client that reaches the server directly can forge. Pick one: remove `RealIP` from the path to the OP and list the proxy ranges in `op.WithTrustedProxies`, or keep `RealIP` on your own route group only.
+
+### `Referrer-Policy: no-referrer` breaks the form posts
+
+The OP's login and logout pages submit forms to themselves and need a same-origin `Origin` header. When a proxy, a security-header middleware or a `<meta name="referrer">` in a template you embed sets `Referrer-Policy: no-referrer` on those pages, the browser sends `Origin: null` instead. The OP keeps its rule that anything outside the allow-list is refused: the SPA state route answers `403` and `/end_session` answers `400`. Once per provider it also logs a `WARN`:
+
+```text
+request rejected: the browser sent Origin: null on a same-origin form POST; a Referrer-Policy of no-referrer on the OP's pages (from a proxy, a security-header middleware, or a <meta name=referrer> in an embedder template) causes this — the OP's login and logout pages need same-origin
+```
+
+Remove the header for the OP's paths, or set `same-origin` (the value the OP's own pages use). `fetch()` in its default `cors` mode sends the real `Origin` whatever the policy is, so a SPA that talks to the state route with `fetch()` is not affected. `Origin: null` shows up for HTML form posts and for a `fetch()` made with `mode: "same-origin"`.
+
 ## What the OP does NOT mount
 
 The OP keeps its footprint on your router small:
