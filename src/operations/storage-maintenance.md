@@ -19,50 +19,25 @@ Complete these steps before sending traffic to a binary that expects the current
 1. **Quiesce old MFA writers.** Drain the workers that write TOTP or Email OTP records. Do not run an old writer beside a writer that uses the `row_version` compare-and-swap columns: the old statements do not participate in the opaque version protocol and can overwrite a generation without checking it. The authorization-state and chain columns below do not need this: older binaries can keep writing alongside newer ones.
 2. **Take a backup and record the migration.** Keep the schema backup, the exact statements applied, and the validation result with the deployment record. Confirm that the recovery procedure in [Backup & disaster recovery](/operations/backup) can restore the durable stores and signing material.
 3. **Apply the additive schema changes.** Run the dialect-specific statements from [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) through the normal migration tool. `Store.Migrate` creates missing objects for a new database or development, but `CREATE TABLE IF NOT EXISTS` does not alter an existing table. Do not drop and recreate protocol tables to make the new shape appear.
-4. **Validate before starting writers.** Check every added column, all retention and client-deletion indexes, the MySQL/MariaDB collations, and the migration tool's recorded state. On MySQL and MariaDB, existing tables need explicit `ALTER TABLE ... ADD INDEX` statements and the explicit collation changes; a fresh `CREATE TABLE` definition cannot upgrade them. `Store.ValidateSchema` checks the tables and the required columns without creating anything, so a role with no `CREATE` privilege can run it.
+4. **Validate before starting writers.** Check every added column, the indexes and MySQL/MariaDB collations of the sections you applied, and the migration tool's recorded state. On MySQL and MariaDB, existing tables need explicit `ALTER TABLE ... ADD INDEX` statements and the explicit collation changes; a fresh `CREATE TABLE` definition cannot upgrade them. `Store.ValidateSchema` checks the tables and the required columns without creating anything, so a role with no `CREATE` privilege can run it.
 5. **Start the version-aware writers and run a smoke test.** Verify one TOTP or Email OTP write and conditional update, then exercise the protocol path that uses the store. Start the OP replicas only after this check passes.
 6. **Enable the retention schedule.** Run the GC job from one scheduler or a leader-elected worker, then watch its counts and latency as traffic resumes.
 
 ### Additive SQL shape
 
-Before the first request against an existing SQL database, add the columns below. [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has the exact statement and column type for each dialect.
+[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has one section per release that changed the schema. Apply every section after the release your database was created by or last migrated to, in order, using the statements for your engine and the physical names selected by `WithNaming`. Each section explains what its columns and indexes hold.
 
-| Table | Columns | What they hold |
-|---|---|---|
-| `oidc_registration_access_tokens` | `allowed_scopes` | scope ceiling of a registration access token; nullable, and `NULL` means unrestricted |
-| `oidc_totp_secrets`, `oidc_email_otps` | `row_version` | opaque compare-and-swap token; `NOT NULL DEFAULT 1` |
-| `oidc_authorization_codes` | `auth_time`, `acr`, `amr`, `authorization_details`, `claims`, `authorization_recorded` | the authentication result and `claims` request of the authorization that issued the code |
-| `oidc_refresh_tokens` | `claims`, `authorization_recorded`, `chain_id` | the same per-authorization state, and the rotation chain the row belongs to |
-| `oidc_opaque_access_tokens` | `authorization_details`, `claims`, `authorization_recorded`, `chain_id` | the same per-authorization state, and the refresh chain that minted the token |
-| `oidc_grant_revocations` | `access_revoked_at` | cutoff of a tombstone that covers a grant's access tokens only |
+`ValidateSchema` names the section to apply when a column is missing. It does not check indexes or collations, so record those in the migration tool's state:
 
-Existing MySQL/MariaDB installs also need the `MODIFY` statements that pin `oidc_users.username` and every `client_id` and `subject` column to `utf8mb4_bin`, so identifiers that differ only in case or accents stay distinct rows. Apply them before provisioning such identifiers. A `MODIFY` fails when two existing values collide under the binary collation, and you resolve those rows first. SQLite and PostgreSQL already compare these columns byte for byte.
+- **Indexes.** SQLite and PostgreSQL pick new indexes up from `Migrate()`, because their DDL emits standalone `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare indexes inside `CREATE TABLE`, so an existing table gains them only from an explicit `ALTER TABLE ... ADD INDEX`.
+- **Collations.** Existing MySQL/MariaDB installs need the `MODIFY` statements that pin `oidc_users.username`, `oidc_clients.id`, and every `client_id` and `subject` column to `utf8mb4_bin`, so identifiers that differ only in case or accents stay distinct rows. Apply them before provisioning such identifiers. A `MODIFY` fails when two existing values collide under the binary collation, and you resolve those rows first. SQLite and PostgreSQL already compare these columns byte for byte.
 
-Two properties of the new columns shape the rollout:
+Two properties of the added columns shape the rollout:
 
 - **Defaults read as "not recorded".** A row with `authorization_recorded = 0` or an empty `chain_id` resolves from its grant, which is how a row written before the columns existed behaves. Old and new binaries may therefore write the same tables side by side.
 - **Old nodes do not see the new tombstone.** An older binary never reads `access_revoked_at`. Until every node runs the new binary, a JWT access token whose grant was revoked by revoking a single refresh token still verifies on the older nodes.
 
 `row_version` is an adapter-managed opaque equality token. Applications must not increment it, compare its order, reuse it after delete/recreate, or assign it meaning. Existing rows start at `1`; a successful conditional transition receives a fresh token.
-
-The current retention and client-deletion indexes are:
-
-| Index | Table and columns |
-|---|---|
-| `idx_oidc_grants_client_subject` | `oidc_grants(client_id, subject, updated_at)` |
-| `idx_oidc_grants_client` | `oidc_grants(client_id)` |
-| `idx_oidc_authorization_codes_expires` | `oidc_authorization_codes(expires_at)` |
-| `idx_oidc_refresh_tokens_expires` | `oidc_refresh_tokens(expires_at)` |
-| `idx_oidc_refresh_tokens_client` | `oidc_refresh_tokens(client_id)` |
-| `idx_oidc_access_tokens_expires` | `oidc_access_tokens(expires_at)` |
-| `idx_oidc_access_tokens_client` | `oidc_access_tokens(client_id)` |
-| `idx_oidc_opaque_access_tokens_client` | `oidc_opaque_access_tokens(client_id)` |
-| `idx_oidc_sessions_expires` | `oidc_sessions(expires_at)` |
-| `idx_oidc_par_records_expires` | `oidc_par_records(expires_at)` |
-| `idx_oidc_interactions_expires` | `oidc_interactions(expires_at)` |
-| `idx_oidc_consumed_jtis_expires` | `oidc_consumed_jtis(expires_at)` |
-
-SQLite and PostgreSQL pick these indexes up from `Migrate()`, because their DDL emits standalone `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare the same indexes inside `CREATE TABLE`, so an existing table gains them only from an explicit `ALTER TABLE ... ADD INDEX`. If `WithNaming` changes the physical table names, write the migration against those names and keep the logical index coverage identical. The [SQL storage guide](/use-cases/sql-store#sql-migration-before-first-request) repeats this list with the dialect notes.
 
 ## Schedule retention GC
 

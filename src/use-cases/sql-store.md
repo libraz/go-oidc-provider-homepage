@@ -60,25 +60,16 @@ The Redis and DynamoDB adapters are separate modules for the same reason.
   <figcaption class="fig-note">The tables carry an <code>oidc_</code> prefix so they can sit in a schema you already own without colliding with anything. Nothing above them knows the schema exists.</figcaption>
 </figure>
 
-Each substore maps to one table. These are the tables the protocol paths touch most:
+Each substore maps to one table, 23 in all. Every one of them must exist, because `ValidateSchema` checks all of them at start-up, but most fill only when the feature that uses them is configured. A table your configuration never touches stays empty: create it and leave it.
 
-| Table | What it holds |
+| Fills in every deployment that issues codes | Fills only when you configure it, or when it happens |
 |---|---|
-| `oidc_clients` | Registered client metadata — the backing table for `ClientStore`. |
-| `oidc_authorization_codes` | Authorization codes waiting to be redeemed at `/token`. |
-| `oidc_refresh_tokens` | Refresh-token chains and their rotation state. |
-| `oidc_grants` | The grant a code or refresh token hangs off: client, subject, scope. |
-| `oidc_access_tokens` | JTI registry for issued access tokens, written only under `RevocationStrategyJTIRegistry`. |
-| `oidc_opaque_access_tokens` | Opaque access-token records, written only when an opaque access-token format is configured. |
-| `oidc_grant_revocations` | Grant tombstones for the default `RevocationStrategyGrantTombstone`. |
-| `oidc_revoked_jtis` | Individually revoked token identifiers, alongside the tombstones above. |
-| `oidc_sessions` | Browser login sessions and their chooser groups. |
-| `oidc_consumed_jtis` | The consumed-`jti` replay set for request objects, client assertions, and DPoP proofs. |
+| `oidc_clients`, `oidc_op_metadata`, `oidc_grants`, `oidc_authorization_codes`, `oidc_sessions`, `oidc_interactions` | refresh tokens, revocation tombstones (when a token or grant is revoked), opaque access tokens, the JTI registry, PAR, the replay set (JAR, `private_key_jwt`, DPoP), dynamic registration, device flow, CIBA, `oidc_users`, and the authenticator tables |
 
-The adapter also owns tables for users, interactions, PAR records, device and CIBA requests, dynamic-registration tokens, and the authenticator substores. `Schema()` returns the full dialect-specific DDL.
+[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) is the per-table reference: the `WithNaming` key, what the table holds, the option or step that makes the OP use it, and its columns. It is generated from the adapter source, and the copy inside the module matches the release you run. Your own `users` table gains no column: the OP reads a stable subject from it through a `store.UserStore`, and `oidc_users` stays empty in that case.
 
-::: info Tables that fill only on demand
-`oidc_opaque_access_tokens` is populated only when `op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)` or `op.WithAccessTokenFormatPerAudience(...)` names an opaque format. `oidc_grant_revocations` and `oidc_revoked_jtis` back the default `RevocationStrategyGrantTombstone`. Both groups commit in the same transaction as the grant or refresh write that triggers them, so a half-committed cascade cannot leave a revoked grant next to a still-redeemable token.
+::: info Revocation writes share the grant's transaction
+`oidc_grant_revocations` and `oidc_revoked_jtis` back the default `RevocationStrategyGrantTombstone`, and `oidc_opaque_access_tokens` fills only when an opaque access-token format is configured. Both groups commit in the same transaction as the grant or refresh write that triggers them, so a half-committed cascade cannot leave a revoked grant next to a still-redeemable token.
 
 A hand-written `Store` has different rules for which of these substores may be `nil`; see [Bring your own store backend](/use-cases/byo-store).
 :::
@@ -124,7 +115,7 @@ if err := storage.ValidateSchema(ctx); err != nil {
 }
 ```
 
-The DDL comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or from `storage.Schema()` when `WithNaming` renames tables. `ValidateSchema` reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table whose shape has changed across releases lacks a required column (`... is missing required columns: <names>`), so a skipped migration stops the start-up instead of surfacing as a query error under load.
+The DDL comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or from `storage.Schema()` when `WithNaming` renames tables. `ValidateSchema` reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table whose shape has changed across releases lacks a required column (`... is missing required columns: <names>; apply the <release> section of schema/MIGRATIONS.md`), so a skipped migration stops the start-up instead of surfacing as a query error under load.
 
 ::: tip Migrations
 `Store.Migrate(ctx)` runs the bundled `CREATE TABLE IF NOT EXISTS` statements for the active dialect, then runs `ValidateSchema` and fails when a table or required column is missing. It never alters an existing table, so it suits a fresh database or development. For an existing installation, apply the `ALTER` statements in [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) with your own migration tool first; otherwise `Migrate` stops with an error naming the missing columns. `Schema()` returns the current DDL as a string for review or for that tool.
@@ -132,37 +123,12 @@ The DDL comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://githu
 
 ## Before the first request on an existing database {#sql-migration-before-first-request}
 
-Apply the migration before starting a binary that uses the current schema. The additive columns are:
+[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has one section per release that changed the schema, each with the statements for SQLite, MySQL/MariaDB and PostgreSQL. Find the release that created your database, or that you last migrated to, and apply every later section in order, for your engine, before starting the new binary. Column types differ per engine, so copy the statements rather than writing them by hand, and substitute the physical names selected by `WithNaming`.
 
-| Table | Columns | Purpose |
-|---|---|---|
-| `oidc_registration_access_tokens` | `allowed_scopes` (nullable) | Scope ceiling of a registration access token; `NULL` means unrestricted, including tokens created before ceilings were stored |
-| `oidc_totp_secrets`, `oidc_email_otps` | `row_version` (`NOT NULL DEFAULT 1`) | Adapter-managed opaque compare-and-swap state; applications must not increment, reuse, or interpret it |
-| `oidc_authorization_codes` | `auth_time`, `acr`, `amr`, `authorization_details`, `claims`, `authorization_recorded` | `auth_time`, `acr`, `amr`, authorization details and claims request of the authorization that issued the row |
-| `oidc_refresh_tokens` | `claims`, `authorization_recorded`, `chain_id` | Same per-authorization state, plus the rotation chain the row belongs to |
-| `oidc_opaque_access_tokens` | `authorization_details`, `claims`, `authorization_recorded`, `chain_id` | Same, so introspection and `/userinfo` read the issuing authorization rather than the shared grant |
-| `oidc_grant_revocations` | `access_revoked_at` | Cutoff of the tombstone that covers only a grant's access tokens (the cascade of a single refresh-token revocation) |
+`ValidateSchema` names the section to apply when it finds a column missing. It does not check indexes or collations, and those are the parts an existing MySQL or MariaDB database cannot pick up on its own:
 
-Column types differ per engine (`TEXT`/`INTEGER` on SQLite, `JSON`/`BIGINT` on MySQL and MariaDB, `JSONB`/`BIGINT` on PostgreSQL), so copy the statements for your engine from `MIGRATIONS.md` rather than writing them by hand. A row left at the default `authorization_recorded = 0` is read from its grant, as it was before the columns existed, and a `chain_id` left empty makes a rotation fall back to the grant.
-
-The current retention and client-deletion queries also require these exact indexes (substitute the physical names selected by `WithNaming`):
-
-| Index | Table and columns | Purpose |
-|---|---|---|
-| `idx_oidc_grants_client_subject` | `oidc_grants(client_id, subject, updated_at)` | Bounded subject enumeration during client deletion |
-| `idx_oidc_grants_client` | `oidc_grants(client_id)` | Client-scoped cascade |
-| `idx_oidc_authorization_codes_expires` | `oidc_authorization_codes(expires_at)` | Expired-code retention sweep |
-| `idx_oidc_refresh_tokens_expires` | `oidc_refresh_tokens(expires_at)` | Refresh-history retention sweep |
-| `idx_oidc_refresh_tokens_client` | `oidc_refresh_tokens(client_id)` | Client-deletion cascade |
-| `idx_oidc_access_tokens_expires` | `oidc_access_tokens(expires_at)` | Access-token retention queries |
-| `idx_oidc_access_tokens_client` | `oidc_access_tokens(client_id)` | Client-deletion cascade |
-| `idx_oidc_opaque_access_tokens_client` | `oidc_opaque_access_tokens(client_id)` | Client-deletion cascade |
-| `idx_oidc_sessions_expires` | `oidc_sessions(expires_at)` | Session retention sweep |
-| `idx_oidc_par_records_expires` | `oidc_par_records(expires_at)` | PAR retention sweep |
-| `idx_oidc_interactions_expires` | `oidc_interactions(expires_at)` | Interaction retention sweep |
-| `idx_oidc_consumed_jtis_expires` | `oidc_consumed_jtis(expires_at)` | Replay-marker retention queries |
-
-SQLite and PostgreSQL can acquire these indexes through `Migrate()` because their DDL uses separate `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare them inside `CREATE TABLE`, so an existing table needs explicit `ALTER TABLE ... ADD INDEX` statements. Existing MySQL and MariaDB installs also need the `MODIFY ... COLLATE utf8mb4_bin` statements in `MIGRATIONS.md` for `oidc_users.username`, `oidc_users.subject`, `oidc_clients.id`, and every `client_id` and `subject` column. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. Apply them before provisioning identifiers that differ only by case or accent; a `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already and need no equivalent change.
+- **Indexes.** SQLite and PostgreSQL acquire new indexes through `Migrate()`, because their DDL uses standalone `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare indexes inside `CREATE TABLE`, so an existing table gains them only from the `ALTER TABLE ... ADD INDEX` statements in `MIGRATIONS.md`.
+- **Collations.** MySQL and MariaDB need the `MODIFY ... COLLATE utf8mb4_bin` statements for `oidc_users.username`, `oidc_clients.id`, and every `client_id` and `subject` column. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. Apply them before provisioning identifiers that differ only by case or accent; a `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
 
 Do not rely on a fresh `v1.sql` run to upgrade an existing database.
 

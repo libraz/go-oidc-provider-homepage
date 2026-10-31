@@ -52,6 +52,8 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
+The bundled schema still creates `oidc_users`, because the adapter checks that every table exists, but with this pattern the table stays empty. Your `members` table gains no column.
+
 Without `op.WithUserStore`, the OP reads `/userinfo` and ID Token claims from the store of the login flow's primary step: `LoginFlow.Primary` when it is an `op.PrimaryPassword`, or the first `op.PrimaryPassword` inside a primary `op.StepOneOf`. A `PrimaryPassword` whose `Store` is nil is skipped, and the claims then come from `Store.Users()` of `op.WithStore`. One wiring therefore suffices: the projection that verifies the password also supplies the claims, without wrapping the SQL store.
 
 ```go

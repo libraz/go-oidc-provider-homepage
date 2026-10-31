@@ -52,6 +52,8 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
+同梱スキーマは `oidc_users` も作成します。アダプタがすべてのテーブルの存在を確認するためですが、このパターンではそのテーブルは空のままです。`members` テーブルにカラムは増えません。
+
 `op.WithUserStore` を指定しない場合、OP は `/userinfo` と ID トークンの claim を、ログインフローの primary ステップが持つストアから読みます。`LoginFlow.Primary` が `op.PrimaryPassword` ならその `Store`、primary が `op.StepOneOf` なら、その中で最初の `op.PrimaryPassword` の `Store` です。`Store` が nil の `PrimaryPassword` は対象外で、その場合は `op.WithStore` の `Store.Users()` から読みます。そのため配線は 1 か所で足ります。パスワードを検証する投影が claim も供給し、SQL store をラップする必要はありません。
 
 ```go

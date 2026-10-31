@@ -19,50 +19,25 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 1. **古い MFA writer を停止します。** TOTP または Email OTP のレコードを書き込む worker を drain します。`row_version` カラムを使う writer と古い writer を同時に動かしてはいけません。古い statement は opaque version protocol に参加しないため、世代を検証せず上書きできます。後述の認可状態と chain のカラムにこの制約はなく、古いバイナリと新しいバイナリが並行して書き込めます。
 2. **バックアップを取得し、migration を記録します。** スキーマのバックアップ、適用した正確な statement、検証結果をデプロイ記録と一緒に保管します。[バックアップ / DR](/ja/operations/backup) にある復旧手順で永続ストアと署名鍵を復元できることも確認します。
 3. **追加型のスキーマ変更を適用します。** [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) の dialect 別 statement を通常の migration ツールで実行します。`Store.Migrate` は新しい DB や開発環境で不足するオブジェクトを作りますが、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更しません。新しい形を作るためにプロトコルテーブルを drop / 再作成しないでください。
-4. **writer を起動する前に検証します。** 追加したすべてのカラム、retention とクライアント削除に必要なすべてのインデックス、MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには `ALTER TABLE ... ADD INDEX` と照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。`Store.ValidateSchema` はテーブルと必須カラムを確認するだけで何も作らないため、`CREATE` 権限のないロールでも実行できます。
+4. **writer を起動する前に検証します。** 追加したすべてのカラム、適用したセクションのインデックスと MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには、明示的な `ALTER TABLE ... ADD INDEX` と照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。`Store.ValidateSchema` はテーブルと必須カラムを確認するだけで何も作らないため、`CREATE` 権限のないロールでも実行できます。
 5. **version-aware writer を起動し、smoke test を実行します。** TOTP または Email OTP の書き込みと条件付き更新を 1 回確認し、ストアを使うプロトコル経路も検証します。この確認が通ってから OP の replica を起動します。
 6. **retention のスケジュールを有効にします。** 1 つの scheduler または leader election した worker から GC job を実行し、トラフィックを戻す間に件数と遅延を監視します。
 
 ### SQL に追加する形
 
-既存 SQL DB で最初のリクエストを受ける前に、次のカラムを追加します。dialect ごとの正確な statement と型は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。
+[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) には、スキーマを変更したリリースごとに 1 つのセクションがあります。DB を作成した、または最後に migration したリリースより後のセクションをすべて順番に適用します。お使いのエンジン用の statement と、`WithNaming` で選んだ物理名を使ってください。各セクションが、そのカラムとインデックスの保持する内容を説明しています。
 
-| テーブル | カラム | 保持する内容 |
-|---|---|---|
-| `oidc_registration_access_tokens` | `allowed_scopes` | registration access token の scope 上限。NULL 可で、`NULL` は無制限を表します |
-| `oidc_totp_secrets`、`oidc_email_otps` | `row_version` | opaque な compare-and-swap 用 token。`NOT NULL DEFAULT 1` |
-| `oidc_authorization_codes` | `auth_time`、`acr`、`amr`、`authorization_details`、`claims`、`authorization_recorded` | その認可コードを発行した認可の認証結果と `claims` リクエスト |
-| `oidc_refresh_tokens` | `claims`、`authorization_recorded`、`chain_id` | 同じ認可単位の状態と、row が属するローテーション chain |
-| `oidc_opaque_access_tokens` | `authorization_details`、`claims`、`authorization_recorded`、`chain_id` | 同じ認可単位の状態と、トークンを発行した refresh chain |
-| `oidc_grant_revocations` | `access_revoked_at` | grant のアクセストークンだけを対象にした tombstone の cutoff |
+カラムが欠けている場合、`ValidateSchema` は適用すべきセクションを示します。インデックスと照合順序は確認しないため、migration ツールの状態に記録してください。
 
-既存の MySQL / MariaDB では、`oidc_users.username` とすべての `client_id` / `subject` カラムを `utf8mb4_bin` にする `MODIFY` 文も必要です。大文字小文字やアクセント違いだけの識別子が別の row として扱われるようになります。そのような識別子を発行する前に適用してください。`MODIFY` は、バイナリ照合順序で既存の値が衝突すると失敗するため、先にその row を解消します。SQLite と PostgreSQL は、もともとこれらのカラムをバイト単位で比較します。
+- **インデックス。** SQLite と PostgreSQL は、DDL が独立した `CREATE INDEX IF NOT EXISTS` を出すため、`Migrate()` で新しいインデックスを取り込みます。MySQL と MariaDB はインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルには明示的な `ALTER TABLE ... ADD INDEX` を適用しないと反映されません。
+- **照合順序。** 既存の MySQL / MariaDB には、`oidc_users.username`、`oidc_clients.id`、およびすべての `client_id` と `subject` カラムを `utf8mb4_bin` にする `MODIFY` 文が必要です。大文字小文字やアクセント違いだけの識別子が別の row として扱われるようになります。そのような識別子を発行する前に適用してください。`MODIFY` は、バイナリ照合順序で既存の値が衝突すると失敗するため、先にその row を解消します。SQLite と PostgreSQL は、もともとこれらのカラムをバイト単位で比較します。
 
-新しいカラムには、ロールアウトに影響する性質が 2 つあります。
+追加したカラムには、ロールアウトに影響する性質が 2 つあります。
 
 - **既定値は「記録なし」を意味します。** `authorization_recorded = 0` や空の `chain_id` の row は grant から解決されます。カラムが無かった時期に書かれた row と同じ扱いです。そのため古いバイナリと新しいバイナリが同じテーブルへ並行して書き込めます。
 - **古いノードは新しい tombstone を見ません。** 古いバイナリは `access_revoked_at` を読みません。すべてのノードが新しいバイナリになるまで、単一の refresh token の失効で grant が失効した JWT アクセストークンは、古いノードでは検証を通り続けます。
 
 `row_version` はアダプタが管理する opaque な等価比較用 token です。アプリケーションが増分したり、順序を比較したり、削除 / 再作成後に再利用したり、意味を割り当てたりしてはいけません。既存 row は `1` で始まり、条件付き遷移が成功すると新しい token が割り当てられます。
-
-現在の retention とクライアント削除に使うインデックスは次のとおりです。
-
-| インデックス | テーブルとカラム |
-|---|---|
-| `idx_oidc_grants_client_subject` | `oidc_grants(client_id, subject, updated_at)` |
-| `idx_oidc_grants_client` | `oidc_grants(client_id)` |
-| `idx_oidc_authorization_codes_expires` | `oidc_authorization_codes(expires_at)` |
-| `idx_oidc_refresh_tokens_expires` | `oidc_refresh_tokens(expires_at)` |
-| `idx_oidc_refresh_tokens_client` | `oidc_refresh_tokens(client_id)` |
-| `idx_oidc_access_tokens_expires` | `oidc_access_tokens(expires_at)` |
-| `idx_oidc_access_tokens_client` | `oidc_access_tokens(client_id)` |
-| `idx_oidc_opaque_access_tokens_client` | `oidc_opaque_access_tokens(client_id)` |
-| `idx_oidc_sessions_expires` | `oidc_sessions(expires_at)` |
-| `idx_oidc_par_records_expires` | `oidc_par_records(expires_at)` |
-| `idx_oidc_interactions_expires` | `oidc_interactions(expires_at)` |
-| `idx_oidc_consumed_jtis_expires` | `oidc_consumed_jtis(expires_at)` |
-
-SQLite と PostgreSQL は DDL が独立した `CREATE INDEX IF NOT EXISTS` を出すため、`Migrate()` でこれらのインデックスを追加できます。MySQL と MariaDB は同じインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルには `ALTER TABLE ... ADD INDEX` を明示的に適用しないと反映されません。`WithNaming` で物理テーブル名を変えている場合は、その名前で migration を書き、論理的なインデックスの対象は変えないでください。dialect の注意点を含む同じ一覧は [SQL ストア](/ja/use-cases/sql-store#sql-migration-before-first-request) にもあります。
 
 ## retention GC をスケジュールする
 

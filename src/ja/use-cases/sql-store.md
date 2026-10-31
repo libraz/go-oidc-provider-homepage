@@ -60,25 +60,16 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
   <figcaption class="fig-note">テーブル名に <code>oidc_</code> の接頭辞を付けているのは、既存のスキーマにそのまま同居させても衝突しないようにするためです。その上の層はスキーマの存在を知りません。</figcaption>
 </figure>
 
-サブストアはそれぞれ 1 つのテーブルに対応します。プロトコル処理が最もよく触るのは次のテーブルです。
+サブストアはそれぞれ 1 つのテーブルに対応し、全部で 23 個です。`ValidateSchema` が起動時にすべてを確認するため、どのテーブルも存在している必要がありますが、多くは、それを使う機能を設定したときにだけ書き込まれます。設定が触れないテーブルは空のままです。作成して、そのままにしてください。
 
-| テーブル | 保持する内容 |
+| コードを発行するすべての構成で書き込まれる | 設定したとき、またはその事象が起きたときだけ書き込まれる |
 |---|---|
-| `oidc_clients` | 登録済みクライアントのメタデータ。`ClientStore` の実体 |
-| `oidc_authorization_codes` | `/token` での引き換えを待っている認可コード |
-| `oidc_refresh_tokens` | リフレッシュトークンの chain とローテーション状態 |
-| `oidc_grants` | 認可コードやリフレッシュトークンがぶら下がる grant。クライアント / subject / scope |
-| `oidc_access_tokens` | 発行済みアクセストークンの JTI レジストリ。`RevocationStrategyJTIRegistry` のときだけ書き込まれる |
-| `oidc_opaque_access_tokens` | opaque 形式のアクセストークン。opaque を設定したときだけ書き込まれる |
-| `oidc_grant_revocations` | 既定の `RevocationStrategyGrantTombstone` が使う grant の tombstone |
-| `oidc_revoked_jtis` | 個別に失効させたトークン識別子。上の tombstone と対になる |
-| `oidc_sessions` | ブラウザのログインセッションと chooser group |
-| `oidc_consumed_jtis` | request object / client assertion / DPoP proof の消費済み `jti` 集合 |
+| `oidc_clients`、`oidc_op_metadata`、`oidc_grants`、`oidc_authorization_codes`、`oidc_sessions`、`oidc_interactions` | リフレッシュトークン、失効の tombstone（トークンや grant を失効させたとき）、opaque アクセストークン、JTI レジストリ、PAR、replay 集合（JAR、`private_key_jwt`、DPoP）、動的登録、デバイスフロー、CIBA、`oidc_users`、認証器のテーブル |
 
-このほかにも、ユーザ、interaction、PAR レコード、デバイスフローと CIBA の要求、動的登録用トークン、認証器サブストアのテーブルをアダプタが所有します。DDL 全体は `Schema()` が dialect ごとに返します。
+[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) はテーブルごとのリファレンスです。`WithNaming` のキー、テーブルが保持する内容、OP がそのテーブルを使うようになるオプションや手順、カラムを載せています。アダプタのソースから生成されており、モジュールに含まれるコピーは、実行しているリリースと一致します。組み込み側の `users` テーブルにカラムは増えません。OP は `store.UserStore` を通じて、そこから安定した subject を読み、その場合 `oidc_users` は空のままです。
 
-::: info 必要なときだけ使われるテーブル
-`oidc_opaque_access_tokens` に書き込まれるのは、`op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)` または `op.WithAccessTokenFormatPerAudience(...)` が opaque 形式を指定したときだけです。`oidc_grant_revocations` と `oidc_revoked_jtis` は、既定の `RevocationStrategyGrantTombstone` を支えます。どちらのグループも、起点となる grant やリフレッシュの書き込みと同じトランザクションでコミットされるため、カスケードが途中で切れて「失効した grant の隣に、まだ引き換え可能なトークンが残る」状況にはなりません。
+::: info 失効の書き込みは grant と同じトランザクションに入る
+`oidc_grant_revocations` と `oidc_revoked_jtis` は、既定の `RevocationStrategyGrantTombstone` を支えます。`oidc_opaque_access_tokens` に書き込まれるのは、opaque 形式のアクセストークンを設定したときだけです。どちらのグループも、起点となる grant やリフレッシュの書き込みと同じトランザクションでコミットされるため、カスケードが途中で切れて「失効した grant の隣に、まだ引き換え可能なトークンが残る」状況にはなりません。
 
 自前の `Store` を実装する場合に、どのサブストアを `nil` にできるかは別の規則です。[ストアバックエンドを自前実装する](/ja/use-cases/byo-store) を参照してください。
 :::
@@ -124,7 +115,7 @@ if err := storage.ValidateSchema(ctx); err != nil {
 }
 ```
 
-DDL は [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）から取得します。`WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。`ValidateSchema` はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、リリースをまたいで形が変わったテーブルに必須カラムが無ければ `... is missing required columns: <names>` で失敗します。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。
+DDL は [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）から取得します。`WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。`ValidateSchema` はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、リリースをまたいで形が変わったテーブルに必須カラムが無ければ `... is missing required columns: <names>; apply the <release> section of schema/MIGRATIONS.md` で失敗します。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。
 
 ::: tip マイグレーション
 `Store.Migrate(ctx)` は、アクティブな dialect 用の同梱 `CREATE TABLE IF NOT EXISTS` を実行したあと、`ValidateSchema` を実行し、テーブルや必須カラムの欠落を検出すると失敗します。既存テーブルは変更しないので、新しい DB や開発環境向けです。既存環境では、先に [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) の `ALTER` 文を自前の migration ツールで適用してください。適用しないと、`Migrate` は不足カラム名を挙げてエラーで止まります。`Schema()` は現在の DDL を文字列で返すので、レビューや migration ツールへの投入に使えます。スキーマファイルは [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) に embed されています。
@@ -132,39 +123,14 @@ DDL は [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libra
 
 ## 既存 DB で最初のリクエストを受ける前に {#sql-migration-before-first-request}
 
-現在のスキーマを使うバイナリを起動する前に、migration を適用します。追加するカラムは次のとおりです。
+[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) には、スキーマを変更したリリースごとに 1 つのセクションがあり、各セクションに SQLite、MySQL / MariaDB、PostgreSQL 用の statement が載っています。DB を作成した、または最後に migration したリリースを確認し、それより後のセクションをすべて、お使いのエンジン用に、新しいバイナリを起動する前に順番に適用します。カラムの型はエンジンごとに異なるため、自分で書かずに statement をコピーし、物理名は `WithNaming` で選んだものに置き換えてください。
 
-| テーブル | カラム | 用途 |
-|---|---|---|
-| `oidc_registration_access_tokens` | `allowed_scopes`（NULL 可） | registration access token の scope 上限。`NULL` は制限なしで、上限を保存する前に作られたトークンも含む |
-| `oidc_totp_secrets`、`oidc_email_otps` | `row_version`（`NOT NULL DEFAULT 1`） | アダプタが管理する opaque な compare-and-swap 状態。アプリケーションが増分・再利用・解釈をしてはいけない |
-| `oidc_authorization_codes` | `auth_time`、`acr`、`amr`、`authorization_details`、`claims`、`authorization_recorded` | その行を発行した認可の `auth_time`、`acr`、`amr`、authorization details、claims request |
-| `oidc_refresh_tokens` | `claims`、`authorization_recorded`、`chain_id` | 同じ認可ごとの状態に加え、行が属するローテーション chain |
-| `oidc_opaque_access_tokens` | `authorization_details`、`claims`、`authorization_recorded`、`chain_id` | 同上。introspection と `/userinfo` が共有 grant ではなく発行時の認可を読む |
-| `oidc_grant_revocations` | `access_revoked_at` | grant のアクセストークンだけを対象にする tombstone（リフレッシュトークン 1 つの失効に伴うカスケード）の cutoff |
+カラムが欠けている場合、`ValidateSchema` は適用すべきセクションを示します。インデックスと照合順序は確認しません。既存の MySQL / MariaDB が自力では取り込めないのは、この 2 つです。
 
-カラムの型はエンジンごとに異なる（SQLite は `TEXT` / `INTEGER`、MySQL と MariaDB は `JSON` / `BIGINT`、PostgreSQL は `JSONB` / `BIGINT`）ので、自分で書かずに `MIGRATIONS.md` からお使いのエンジン用の文をコピーしてください。既定の `authorization_recorded = 0` のまま残った行は、カラムが存在しなかったころと同じく grant から読まれ、空のままの `chain_id` は、ローテーション時に grant 単位の処理へ戻ります。
+- **インデックス。** SQLite と PostgreSQL は、DDL が独立した `CREATE INDEX IF NOT EXISTS` を使うため、`Migrate()` で新しいインデックスを取り込みます。MySQL と MariaDB はインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルに加わるのは、`MIGRATIONS.md` の `ALTER TABLE ... ADD INDEX` を適用したときだけです。
+- **照合順序。** MySQL と MariaDB には、`oidc_users.username`、`oidc_clients.id`、およびすべての `client_id` と `subject` カラムに対する `MODIFY ... COLLATE utf8mb4_bin` の文が必要です。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。大文字小文字やアクセントだけが異なる識別子を登録する前に適用してください。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
 
-現在の retention とクライアント削除のクエリには、次の正確なインデックスも必要です（`WithNaming` で物理名を変えている場合は物理名に読み替えます）。
-
-| インデックス | テーブルとカラム | 用途 |
-|---|---|---|
-| `idx_oidc_grants_client_subject` | `oidc_grants(client_id, subject, updated_at)` | クライアント削除時の subject 列挙 |
-| `idx_oidc_grants_client` | `oidc_grants(client_id)` | クライアント単位の cascade |
-| `idx_oidc_authorization_codes_expires` | `oidc_authorization_codes(expires_at)` | 期限切れ認可コードの sweep |
-| `idx_oidc_refresh_tokens_expires` | `oidc_refresh_tokens(expires_at)` | refresh 履歴の sweep |
-| `idx_oidc_refresh_tokens_client` | `oidc_refresh_tokens(client_id)` | クライアント削除の cascade |
-| `idx_oidc_access_tokens_expires` | `oidc_access_tokens(expires_at)` | access token の retention query |
-| `idx_oidc_access_tokens_client` | `oidc_access_tokens(client_id)` | クライアント削除の cascade |
-| `idx_oidc_opaque_access_tokens_client` | `oidc_opaque_access_tokens(client_id)` | クライアント削除の cascade |
-| `idx_oidc_sessions_expires` | `oidc_sessions(expires_at)` | session の sweep |
-| `idx_oidc_par_records_expires` | `oidc_par_records(expires_at)` | PAR の sweep |
-| `idx_oidc_interactions_expires` | `oidc_interactions(expires_at)` | interaction の sweep |
-| `idx_oidc_consumed_jtis_expires` | `oidc_consumed_jtis(expires_at)` | replay marker の retention query |
-
-SQLite と PostgreSQL は DDL の `CREATE INDEX IF NOT EXISTS` により `Migrate()` でこれらを追加できます。MySQL と MariaDB は `CREATE TABLE` 内で宣言するため、既存テーブルには `ALTER TABLE ... ADD INDEX` を明示的に適用します。既存の MySQL / MariaDB では、`MIGRATIONS.md` にある `MODIFY ... COLLATE utf8mb4_bin` の文も、`oidc_users.username`、`oidc_users.subject`、`oidc_clients.id`、およびすべての `client_id` と `subject` カラムに適用してください。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。大文字小文字やアクセントだけが異なる識別子を登録する前に適用してください。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較するので、同じ変更は不要です。
-
-既存 DB の更新を新しい `v1.sql` の実行だけに任せたり、テーブルを drop / 再作成したりしないでください。
+既存 DB の更新を新しい `v1.sql` の実行だけに任せないでください。
 
 カラムの性質から、ロールアウトの規則は 2 つあります。
 
