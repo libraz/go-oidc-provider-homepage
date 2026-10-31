@@ -309,6 +309,35 @@ JSON ドライバでは、SPA が `/interaction/{uid}` で prompt を受け取�
 
 SPA は電話番号の入力欄を描画し、`X-CSRF-Token` ヘッダ付きで `{ "state_ref": "...", "values": { "phone": "+1..." } }` を同じ URL に POST します。次のレスポンスは `myorg.sms.collect_code` の prompt なので、`{ "state_ref": "...", "values": { "code": "123456" } }` を POST します。コードが一致すると、OP は次の Rule か同意画面に進み、最後に終端のレスポンスを返します。この終端のエンベロープは [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) で説明しています。
 
+## 登録ステップ (prompt=create) {#registration-step}
+
+RP は `prompt=create`([OpenID Connect Prompt Create 1.0](https://openid.net/specs/openid-connect-prompt-create-1_0.html))を送ることで、ログインではなくアカウント作成から始めるよう求められます。OP はユーザーテーブルを持たないため、アカウントを作るのは OP ではなくあなたの `Authenticator` です。`LoginFlow.Registration` を設定すると、OP は `Primary` の代わりにそのステップを実行します。
+
+```go
+flow := op.LoginFlow{
+    Primary: op.PrimaryPassword{Store: myStore.UserPasswords()},
+    Registration: op.ExternalStep{
+        Authenticator: &signup.Authenticator{Users: directory},
+        KindLabel:     "myorg.signup", // ドット区切りの接頭辞が必須
+    },
+}
+
+op.New(
+    /* 必須オプション */
+    op.WithLoginFlow(flow),
+)
+```
+
+ルールは次のとおりです。
+
+- `Registration` は `op.ExternalStep` に限ります。組み込みステップと `op.StepOneOf` は `op.New` が拒否します。`CountFailures: true`(まだ subject が bind されていないため)と、フロー内の他の場所で使われている `KindLabel` も同様に拒否されます。
+- ステップが動くのは、リクエストに `prompt=create` が含まれるときだけです。通常のログイン中に、ルールや decider が選ぶことはできません。
+- すでにセッションがあるユーザーでも実行されます。この試行はサインイン済みのユーザー、そのユーザーの認証コンテキスト、そのユーザーの同意のいずれも引き継ぎません。返した `Result.Subject` が新しい subject になり、同意はその subject に対して最初から求められます。
+- ステップが subject を bind したあとは、`Primary` の完了後と同じ流れで、ルール、同意、認可コードの順に進みます。`auth_time` はこの試行の時刻で、`amr` は Authenticator の `AMR()` から決まります。
+- discovery の `prompt_values_supported` に `create` が含まれるのは、`Registration` を設定したときだけです。
+- `Registration` が未設定のとき、`prompt=create` は `invalid_request` で拒否されます。
+- `prompt=create` を他の値(`none`、`login`、`consent`、`select_account`)と併記すると `invalid_request` で拒否されます。PAR やリクエストオブジェクト経由で渡された場合も同じです。
+
 ## Prompt のフィールドと上限
 
 送信するフィールドは、すべて `Prompt.Inputs` に宣言します。`PromptData` は sealed interface なので、アプリケーションが `interaction` パッケージの外から独自の data 型を追加することはできません。カスタムのフォーム項目には `FieldSpec` を使ってください。secret は `Prompt.StateRef` にも、ドライバが公開し得る `Scratch` の値にも入れてはいけません。カスタム prompt の種別には組織のプリフィックス（`myorg.…`）が必要です。ライブラリの `auth.*`、`consent.*`、`captcha`、`interaction.*` と衝突させないためです。

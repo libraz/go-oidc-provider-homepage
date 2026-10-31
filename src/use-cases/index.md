@@ -53,7 +53,7 @@ If you are new to the library, start with [Minimal OP](/use-cases/minimal-op), t
 
 Each numbered example isolates one option in 200–500 lines. [`sample/`](https://github.com/libraz/go-oidc-provider/tree/main/sample) is the other thing: the arc those examples skip, where an account has to come into existence before it can be used. It runs on MySQL plus Redis joined by `op/storeadapter/composite`, under one `docker compose up`, and covers:
 
-- signup owned by the application
+- signup owned by the application: account creation itself stays with the application, which plugs into the library's [registration seam](/use-cases/custom-authenticator#registration-step) (`LoginFlow.Registration` and `prompt=create`)
 - Argon2id password storage
 - login and consent through an [`interaction.Driver`](/use-cases/spa-custom-interaction) the application implements itself
 - TOTP enrolment from an account settings page

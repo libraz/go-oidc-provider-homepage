@@ -312,6 +312,35 @@ With the JSON driver, the SPA reads the prompt at `/interaction/{uid}` (or `Logi
 
 The SPA renders a phone input and POSTs `{ "state_ref": "...", "values": { "phone": "+1..." } }` back to the same URL with the `X-CSRF-Token` header. The next response is the `myorg.sms.collect_code` prompt; the SPA posts `{ "state_ref": "...", "values": { "code": "123456" } }`. Once the code matches, the OP continues with the next rule or consent and finally returns the terminal response; [SPA / custom interaction](/use-cases/spa-custom-interaction) walks through that envelope.
 
+## Registration step (prompt=create) {#registration-step}
+
+A relying party can send `prompt=create` ([OpenID Connect Prompt Create 1.0](https://openid.net/specs/openid-connect-prompt-create-1_0.html)) to ask that the user start from account creation instead of login. The OP has no user table, so it does not create the account; your `Authenticator` does. Set `LoginFlow.Registration` and the OP runs that step in place of `Primary`:
+
+```go
+flow := op.LoginFlow{
+    Primary: op.PrimaryPassword{Store: myStore.UserPasswords()},
+    Registration: op.ExternalStep{
+        Authenticator: &signup.Authenticator{Users: directory},
+        KindLabel:     "myorg.signup", // dotted prefix REQUIRED
+    },
+}
+
+op.New(
+    /* required options */
+    op.WithLoginFlow(flow),
+)
+```
+
+The rules:
+
+- `Registration` must be an `op.ExternalStep`. Built-in steps and `op.StepOneOf` are rejected by `op.New`, as is `CountFailures: true` (no subject is bound yet) and a `KindLabel` that duplicates one used elsewhere in the flow.
+- The step runs only when the request carries `prompt=create`. A rule or decider cannot select it during an ordinary login.
+- It runs even when the user already has a session. The attempt never inherits the signed-in user, that user's authentication context, or that user's consent: the `Result.Subject` you return is the new subject, and consent is asked for it from scratch.
+- After the step binds a subject, the flow continues as after `Primary`: rules, consent, then the authorization code. `auth_time` is the time of this attempt and `amr` comes from your authenticator's `AMR()`.
+- Discovery lists `create` in `prompt_values_supported` only when `Registration` is configured.
+- Without `Registration`, `prompt=create` is rejected with `invalid_request`.
+- `prompt=create` combined with any other value (`none`, `login`, `consent`, `select_account`) is rejected with `invalid_request`. The same applies when the value arrives through PAR or a request object.
+
 ## Prompt fields and limits
 
 Declare every submitted field in `Prompt.Inputs`. `PromptData` is a sealed interface, so an application cannot add its own data type from outside the `interaction` package; use `FieldSpec` for custom form fields. Keep secrets out of `Prompt.StateRef` and out of any `Scratch` value a driver could expose. Custom prompt types need an organisation prefix (`myorg.…`), which keeps them apart from the library's `auth.*`, `consent.*`, `captcha`, and `interaction.*` names.

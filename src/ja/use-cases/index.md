@@ -53,7 +53,7 @@ pageClass: pg-use-cases-index
 
 番号付きの example は 1 つのオプションを 200 〜 500 行で切り出したものです。[`sample/`](https://github.com/libraz/go-oidc-provider/tree/main/sample) はそれとは別で、example が飛ばしている「アカウントが生まれてから使われるまで」の一連の流れを扱います。`op/storeadapter/composite` で束ねた MySQL + Redis の上で動き、`docker compose up` 一発で次の範囲を通しで試せます。
 
-- アプリケーション側が持つサインアップ
+- アプリケーション側が持つサインアップ: アカウントの作成自体はアプリケーションの責務のままで、ライブラリの[登録用の接続点](/ja/use-cases/custom-authenticator#registration-step)(`LoginFlow.Registration` と `prompt=create`)に組み込みます
 - Argon2id によるパスワード保管
 - アプリケーション自身が実装する [`interaction.Driver`](/ja/use-cases/spa-custom-interaction) を通したログインと同意
 - アカウント設定画面からの TOTP 登録
