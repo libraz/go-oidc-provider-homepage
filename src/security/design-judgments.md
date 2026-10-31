@@ -100,6 +100,10 @@ Start with the cards for the surface you are changing. Each detailed entry then 
     <a href="#dj-22"><strong>#22</strong><span><code>sector_identifier_uri</code> uses bounded fetch, 24 h success cache, and change detection.</span></a>
     <a href="#dj-23"><strong>#23</strong><span>Custom transports can change trust, not bypass the dial-time SSRF gate.</span></a>
     <a href="#dj-24"><strong>#24</strong><span>Open DCR omitted <code>scope</code> means no registered scopes unless configured.</span></a>
+    <a href="#dj-36"><strong>#36</strong><span><code>client_id</code> URLs are fetched inside the SSRF gate with fixed, non-configurable limits.</span></a>
+    <a href="#dj-37"><strong>#37</strong><span>Consent shows the redirect host and warns on loopback for URL-identified clients.</span></a>
+    <a href="#dj-38"><strong>#38</strong><span>A changed metadata document does not revoke outstanding refresh tokens.</span></a>
+    <a href="#dj-39"><strong>#39</strong><span>Metadata document fetch volume is bounded by the shared gate; <code>Allow</code> is the throttle.</span></a>
   </section>
   <section class="dj-group">
     <h3>Browser, session, and UI boundaries</h3>
@@ -649,4 +653,52 @@ After a step-up, the issued tokens keep the session's `acr`, `amr` and `auth_tim
 
 ::: tip Decision
 **`jti` is mandatory and every assertion is redeemable once, for the plain and the ID-JAG profile alike.** The `jti` is recorded in the consumed-`jti` store under its own namespace, and the replay check runs last so a rejected assertion does not burn its `jti`. The accepted lifetime is capped at five minutes plus a 60 second leeway, and there is no knob to relax either. A client that needs a new access token after the first expires obtains a new assertion. In a multi-node deployment the store must be shared; otherwise the replay window is as long as the assertion lifetime. Implemented in `internal/assertiongrant` and `internal/tokenendpoint`.
+:::
+
+<a class="faq-anchor" id="dj-36"></a>
+
+## 36. `client_id` URLs are fetched inside the SSRF gate, with fixed limits
+
+**Spec:** The Client ID Metadata Document draft lets any HTTPS URL act as a `client_id`, and the authorization server fetches that URL on the strength of a request from an unauthenticated party. The draft names the SSRF risk and suggests limits, but leaves the values to the implementation.
+
+**Conflict:** The fetch is triggered by an attacker-chosen URL, so every limit is an attack-surface setting. Making the limits configurable invites a deployment to loosen them for one awkward client. Fixed limits can refuse a client whose document is unusually large or slow.
+
+::: tip Decision
+**The fetch uses the same dial-time SSRF gate as the other outbound fetches, and its limits are fixed.** Only `https` URLs with a path and no query, fragment, userinfo or dot segments are fetched (255 bytes at most, ASCII host); anything else is an unknown client and is never fetched. The response must be a `200` with `application/json` or `application/*+json`, redirects are not followed, the body is capped at 5 KiB and the request times out after 5 seconds. Private, loopback, link-local and metadata addresses are refused when the connection is made. A document is cached for its `Cache-Control` lifetime clamped to between 60 seconds and 24 hours; a failed or invalid fetch is remembered for 5 seconds so the same URL is not refetched on every request. None of these values is an option. `op.WithAllowPrivateNetworkClientIDMetadata` admits private targets and `http` for development and tests only, and does not affect the document's `jwks_uri`, which stays under `WithAllowPrivateNetworkJWKS`. The reason for a failed fetch goes to the audit stream only; the client sees an unknown client. A registered client with the same ID always wins and nothing is fetched. Implemented in `internal/cimd` and `internal/securefetch`.
+:::
+
+<a class="faq-anchor" id="dj-37"></a>
+
+## 37. Consent shows the redirect host, and warns on loopback
+
+**Spec:** The MCP authorization specification requires showing the redirect URI host on the authorization screen and recommends warning when it is a loopback address. The draft recommends showing the host of the `client_id` URL.
+
+**Conflict:** A URL-identified client has no registration step where an operator reviewed its redirect URIs. Anyone can reuse a well-known `client_id` URL and send the user to a redirect URI the document legitimately lists, such as a loopback address on the attacker's machine. The `client_id` host alone cannot tell the two apart. Showing a logo is the usual way to build trust, but fetching it from the consent page lets the client's host track who is looking.
+
+::: tip Decision
+**The consent screen shows the host of the `client_id` URL, the host of the requested `redirect_uri`, and a warning when that redirect is a loopback address.** The logo is never shown. A URL-identified client is never covered by the first-party consent skip, and putting such a URL in `op.WithFirstPartyClients` is refused at construction. PKCE is required for these clients even with `private_key_jwt`. Custom consent drivers receive the same values in `interaction.ClientView` (`MetadataDocumentHost`, `RedirectHost`, `RedirectLoopback`) and are expected to display them. Implemented in `internal/authorizeendpoint`, `op/interaction` and `internal/authorize`.
+:::
+
+<a class="faq-anchor" id="dj-38"></a>
+
+## 38. A changed document does not revoke outstanding refresh tokens
+
+**Spec:** The draft says an authorization server may need to invalidate existing grants when a client's metadata changes, such as its redirect URIs or keys.
+
+**Conflict:** Revoking on change needs the OP to compare each fresh document with the previous one, keep stale copies, and decide which edits count. Without it, a document whose `jwks` is replaced lets the new key redeem refresh tokens issued before the change.
+
+::: tip Decision
+**A new document applies from the next fetch, and existing grants and refresh tokens are not revoked.** To exploit this, an attacker would have to take over the host that serves the document and also hold a stolen refresh token for that client; both are needed, and the refresh token alone is already a bearer secret for a public client. Redirect URIs and keys are re-read from the latest document on every use, so a removed `redirect_uris` entry stops working as soon as the cache expires. If the document disappears, the next refresh finds an unknown client and fails with `invalid_client`. Revisit this if the draft makes revocation on change mandatory.
+:::
+
+<a class="faq-anchor" id="dj-39"></a>
+
+## 39. Metadata document fetch volume is bounded by the shared gate, and `Allow` is the throttle
+
+**Spec:** The draft warns that an authorization server can be made to fetch many URLs and suggests rate limiting, without prescribing where.
+
+**Conflict:** A per-origin budget would be a second rate limiter inside a library that deliberately leaves generic HTTP rate limiting to the embedder. Having no bound at all would turn the OP into a request amplifier.
+
+::: tip Decision
+**Fetches share the process-wide outbound load gate with JAR and client JWKS fetches (64 concurrent), concurrent requests for one URL are merged into a single fetch, and failures are cached for 5 seconds.** The worst case is therefore 64 concurrent fetches, each capped at 5 seconds and 5 KiB. When the gate is full, the request fails with `server_error` and the failure is not cached. There is no per-origin budget. `ClientIDMetadataDocuments.Allow` receives the `client_id` URL on every resolution, cache hits included, before any fetch, so an embedder narrows exposure there with an allow-list or its own limiter, and a tightened list takes effect immediately. Implemented in `internal/cimd` and `internal/remotecache`.
 :::

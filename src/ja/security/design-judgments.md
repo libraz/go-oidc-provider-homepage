@@ -100,6 +100,10 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
     <a href="#dj-22"><strong>#22</strong><span><code>sector_identifier_uri</code> は上限付き取得、24 時間成功キャッシュ、変更検出を使う。</span></a>
     <a href="#dj-23"><strong>#23</strong><span>custom transport は信頼設定を変えられるが、接続時の SSRF gate は外せない。</span></a>
     <a href="#dj-24"><strong>#24</strong><span>Open DCR で <code>scope</code> 省略なら、設定がない限り登録 scope は空。</span></a>
+    <a href="#dj-36"><strong>#36</strong><span><code>client_id</code> URL は SSRF gate の内側で、変更できない固定の上限付きで取得する。</span></a>
+    <a href="#dj-37"><strong>#37</strong><span>URL で識別されるクライアントでは、consent に redirect host を示し、loopback なら警告する。</span></a>
+    <a href="#dj-38"><strong>#38</strong><span>メタデータ文書が変わっても、発行済みのリフレッシュトークンは失効しない。</span></a>
+    <a href="#dj-39"><strong>#39</strong><span>メタデータ文書の取得量は共有 gate が抑え、絞り込みの場所は <code>Allow</code>。</span></a>
   </section>
   <section class="dj-group">
     <h3>ブラウザ、セッション、UI 境界</h3>
@@ -661,4 +665,52 @@ Grant Management は **既定では無効で、明示的に experimental とし�
 
 ::: tip 選択
 **`jti` は必須で、plain も ID-JAG も、assertion は一度だけ償還できます**。`jti` は専用の名前空間で消費済み `jti` ストアに記録し、リプレイ検査は最後に実行するため、拒否された assertion が `jti` を消費することはありません。受け付ける有効期間は 5 分に 60 秒の leeway を足した値が上限で、どちらも緩める設定はありません。最初のアクセストークンが失効したあとに新しいトークンが必要なクライアントは、新しい assertion を取得します。複数ノード構成ではストアを共有する必要があり、共有しないとリプレイの窓が assertion の有効期間と同じ長さになります。実装は `internal/assertiongrant` と `internal/tokenendpoint` にあります。
+:::
+
+<a class="faq-anchor" id="dj-36"></a>
+
+## 36. `client_id` URL は SSRF gate の内側で、固定の上限付きで取得する
+
+**仕様**: Client ID Metadata Document draft は、任意の HTTPS URL を `client_id` として使えるようにします。認可サーバは、認証されていない相手のリクエストを根拠にその URL を取得することになります。draft は SSRF のリスクに触れて上限を示唆しますが、値は実装に委ねています。
+
+**衝突**: 取得は攻撃者が選んだ URL で起動されるため、上限の値はどれも攻撃面の設定です。上限を設定可能にすると、扱いにくい 1 つのクライアントのために緩めてしまう余地が生まれます。固定にすると、文書が極端に大きい、または遅いクライアントは拒否されます。
+
+::: tip 選択
+**取得は他の外向き fetch と同じ接続時の SSRF gate を通し、上限は固定です**。取得するのは、path を持ち、query・fragment・userinfo・dot segment を含まない `https` URL だけです（255 バイト以内、ホストは ASCII）。それ以外は未知のクライアントとして扱い、取得しません。応答は `200` かつ `application/json` または `application/*+json` で、リダイレクトは追わず、本文は 5 KiB まで、タイムアウトは 5 秒です。private、loopback、link-local、メタデータのアドレスは接続時に拒否します。文書は `Cache-Control` の期間を 60 秒から 24 時間に丸めてキャッシュし、取得失敗や不正な文書は 5 秒だけ記憶して、同じ URL を毎回取得し直さないようにします。これらの値に option はありません。`op.WithAllowPrivateNetworkClientIDMetadata` は private な宛先と `http` を開発とテスト専用で許可しますが、文書内の `jwks_uri` には効かず、そちらは `WithAllowPrivateNetworkJWKS` の管理下にあります。取得失敗の理由は audit にだけ出し、クライアントには未知のクライアントとして見せます。同じ ID の登録済みクライアントがあれば常にそちらが優先され、取得は行いません。実装は `internal/cimd` と `internal/securefetch` にあります。
+:::
+
+<a class="faq-anchor" id="dj-37"></a>
+
+## 37. consent に redirect host を示し、loopback なら警告する
+
+**仕様**: MCP 認可仕様は、認可画面に redirect URI のホストを示すことを求め、loopback の場合は警告することを推奨しています。draft は `client_id` URL のホストの表示を推奨しています。
+
+**衝突**: URL で識別されるクライアントには、運用者が redirect URI を審査する登録の段階がありません。誰でも著名な `client_id` URL を流用し、その文書が正当に列挙している redirect URI、たとえば攻撃者の端末の loopback アドレスへユーザを送れます。`client_id` のホストだけでは両者を見分けられません。信頼を作る定番の方法はロゴの表示ですが、consent 画面から取得するとクライアントのホストに閲覧者を追跡されます。
+
+::: tip 選択
+**consent 画面には `client_id` URL のホスト、要求された `redirect_uri` のホスト、そして redirect が loopback のときの警告を表示します**。ロゴは表示しません。URL で識別されるクライアントには first-party の consent 省略が適用されず、そのような URL を `op.WithFirstPartyClients` に入れると構築時に拒否します。これらのクライアントには `private_key_jwt` でも PKCE を必須にします。独自の consent driver は `interaction.ClientView`（`MetadataDocumentHost`、`RedirectHost`、`RedirectLoopback`）で同じ値を受け取るので、表示することが期待されます。実装は `internal/authorizeendpoint`、`op/interaction`、`internal/authorize` にあります。
+:::
+
+<a class="faq-anchor" id="dj-38"></a>
+
+## 38. 文書が変わっても、発行済みのリフレッシュトークンは失効しない
+
+**仕様**: draft は、redirect URI や鍵などクライアントのメタデータが変わったとき、認可サーバが既存の grant を無効にする必要がありうると述べています。
+
+**衝突**: 変更時に失効させるには、OP が取得した文書を前回のものと比較し、古い写しを保持し、どの変更を対象とするかを決める必要があります。行わない場合、`jwks` を差し替えた文書の新しい鍵で、変更前に発行されたリフレッシュトークンを償還できます。
+
+::: tip 選択
+**新しい文書は次回の取得から効き、既存の grant とリフレッシュトークンは失効させません**。これを悪用するには、攻撃者が文書を配信するホストを乗っ取り、さらにそのクライアントのリフレッシュトークンを盗む必要があります。両方が必要で、しかも public クライアントではリフレッシュトークン単体がすでにベアラーの秘密です。redirect URI と鍵は使うたびに最新の文書から読み直すので、`redirect_uris` から外した entry はキャッシュが切れた時点で使えなくなります。文書が消えた場合は、次のリフレッシュで未知のクライアントとなり `invalid_client` で失敗します。draft が変更時の失効を必須にした場合は、この判断を見直します。
+:::
+
+<a class="faq-anchor" id="dj-39"></a>
+
+## 39. メタデータ文書の取得量は共有 gate が抑え、絞り込みの場所は `Allow`
+
+**仕様**: draft は、認可サーバが多数の URL を取得させられる危険を指摘し、レート制限を示唆していますが、どこで行うかは定めていません。
+
+**衝突**: origin ごとの予算を持つと、汎用の HTTP レート制限を意図的に組み込み側へ委ねているライブラリの内部に、もう 1 つレート制限が生まれます。何の上限もなければ、OP はリクエストの増幅器になります。
+
+::: tip 選択
+**取得は JAR やクライアント JWKS の取得と、プロセス全体の外向き負荷 gate（同時 64）を共有し、同じ URL への同時要求は 1 回の取得にまとめ、失敗は 5 秒キャッシュします**。したがって最悪でも、同時 64 件の取得が、それぞれ 5 秒と 5 KiB で打ち切られます。gate が埋まっているときは `server_error` で失敗し、その失敗はキャッシュしません。origin ごとの予算はありません。`ClientIDMetadataDocuments.Allow` は、取得の前に、キャッシュヒットの場合も含めて毎回 `client_id` URL を受け取るので、組み込み側は許可リストや独自のリミッタでここで絞り込み、絞った内容は即時に効きます。実装は `internal/cimd` と `internal/remotecache` にあります。
 :::

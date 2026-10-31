@@ -106,6 +106,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 |---|---|---|
 | **OAuth 2.0 Grant Management**（`draft-ietf-oauth-grant-management`） | <span class="status-pill partial">partial</span>（`op.WithGrantManagement` で有効化。`grant_management_action` / `grant_id` を処理し、query / revoke エンドポイントをマウントし、token 応答に `grant_id` を載せ、discovery で公開。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/grantmgmtendpoint`、`op/grant_management.go` |
 | **Identity Assertion JWT Authorization Grant (ID-JAG)**（`draft-ietf-oauth-identity-assertion-authz-grant`、draft-06） | <span class="status-pill partial">partial</span>（リソース認可サーバ側: jwt-bearer grant による ID-JAG の償還に対応。IdP 側: token exchange による ID-JAG の発行に対応。ID-JAG の署名は ES256 のみのため、draft が実装必須とする RS256 は満たさず、RS256 しか実装しないリソース AS には拒否される。experimental。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/assertiongrant`、`internal/customgrant/tokenexchange` |
+| **OAuth Client ID Metadata Document**（`draft-ietf-oauth-client-id-metadata-document`、draft-02） | <span class="status-pill partial">partial</span>（`op.WithClientIDMetadataDocuments` で有効化。HTTPS URL の `client_id` を取得したメタデータ文書に解決し、`none` と `private_key_jwt` のクライアントが `authorization_code` と `refresh_token` を使えます。共有秘密を使う confidential クライアントと mTLS クライアントは非対応で、文書が変わっても既存の grant は失効しません。experimental で明示的な opt-in。IETF draft 追跡のため draft 更新で surface が変わり得る。MCP 認可仕様は draft-00 を引用している） | `internal/cimd`、`op/cimd.go` |
 
 ## JOSE 系
 
