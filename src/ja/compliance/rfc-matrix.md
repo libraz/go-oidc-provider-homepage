@@ -74,8 +74,8 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **RFC 6750** Bearer Token Usage | <span class="status-pill partial">partial</span>（OP 発行 bearer token と、UserInfo / introspection など OP が持つ resource endpoint。一般的な RS challenge 挙動はリソースサーバ側の責務） | `internal/tokens`、`internal/userinfo`、`internal/introspectendpoint` |
 | **RFC 6819** Threat Model & Security Considerations | <span class="status-pill partial">partial</span>（OP 全体に適用しているセキュリティ指針。独立したプロトコル surface ではない） | コードベース全体 |
 | **RFC 7009** Token Revocation | <span class="status-pill full">full</span>（`feature.Revoke` で有効化。リフレッシュトークンを失効させると、そのローテーションチェーンは長さに関係なく全体が、加えて grant のアクセストークンが失効する。同じクライアントでのユーザの別のリフレッシュチェーンは引き続き使える） | `internal/revokeendpoint` |
-| **RFC 7521** Assertion Framework | <span class="status-pill partial">partial</span>（`private_key_jwt` クライアント認証のみ。assertion grant と `client_secret_jwt` は意図的に非実装） | `internal/clientauth` |
-| **RFC 7523** JWT Bearer Assertions for Client Auth | <span class="status-pill partial">partial</span>（`private_key_jwt`。`jti` が空または長すぎる assertion は拒否し、クライアントの JWKS 取得で障害が起きたときは `invalid_client` ではなく 503 を返す。JWT bearer authorization grant と `client_secret_jwt` は非実装で、`client_secret_jwt` は登録時点で `invalid_client_metadata` として拒否） | `internal/clientauth` |
+| **RFC 7521** Assertion Framework | <span class="status-pill partial">partial</span>（`private_key_jwt` クライアント認証と JWT bearer authorization grant。SAML bearer grant と `client_secret_jwt` は意図的に非実装） | `internal/clientauth`、`internal/assertiongrant` |
+| **RFC 7523** JWT Bearer Assertions for Client Auth and Authorization Grants | <span class="status-pill partial">partial</span>（`private_key_jwt`。`jti` が空または長すぎる assertion は拒否し、クライアントの JWKS 取得で障害が起きたときは `invalid_client` ではなく 503 を返す。`urn:ietf:params:oauth:grant-type:jwt-bearer` grant は、明示的に信頼した issuer の assertion について実装済みで、assertion はすべて `jti` で単回使用。`client_secret_jwt` は非実装で、登録時点で `invalid_client_metadata` として拒否） | `internal/clientauth`、`internal/assertiongrant`、`internal/tokenendpoint` |
 | **RFC 7591** Dynamic Client Registration | <span class="status-pill partial">partial</span>（`feature.DynamicRegistration` で制限。`software_statement` は `invalid_software_statement` で拒否。`jwks` と `jwks_uri` の両方を持つクライアントレコードは、§2 が併用を禁じているため、あらゆる経路で拒否） | `internal/registrationendpoint` |
 | **RFC 7592** DCR Management | <span class="status-pill partial">partial</span>（read / update / delete を実装。PUT の省略はフィールド削除ではなくサーバの既定値へのリセットとして扱い、応答での `client_secret` 再掲は `none` → confidential への auth method 昇格、または明示的な rotation 要求のいずれかに限定） | `internal/registrationendpoint` |
 | **RFC 7636** PKCE | <span class="status-pill full">full</span>（`S256` のみ。`plain` は拒否） | `internal/pkce` |
@@ -105,6 +105,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | ドラフト | ステータス | 場所 |
 |---|---|---|
 | **OAuth 2.0 Grant Management**（`draft-ietf-oauth-grant-management`） | <span class="status-pill partial">partial</span>（`op.WithGrantManagement` で有効化。`grant_management_action` / `grant_id` を処理し、query / revoke エンドポイントをマウントし、token 応答に `grant_id` を載せ、discovery で公開。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/grantmgmtendpoint`、`op/grant_management.go` |
+| **Identity Assertion JWT Authorization Grant (ID-JAG)**（`draft-ietf-oauth-identity-assertion-authz-grant`、draft-06） | <span class="status-pill partial">partial</span>（リソース認可サーバ側: jwt-bearer grant による ID-JAG の償還に対応。IdP 側: token exchange による ID-JAG の発行に対応。ID-JAG の署名は ES256 のみのため、draft が実装必須とする RS256 は満たさず、RS256 しか実装しないリソース AS には拒否される。experimental。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/assertiongrant`、`internal/customgrant/tokenexchange` |
 
 ## JOSE 系
 

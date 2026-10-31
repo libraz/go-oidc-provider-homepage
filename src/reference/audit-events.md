@@ -352,6 +352,16 @@ Fire from the in-tree `RegisterTokenExchange` handler. `requested` is emitted at
 | `AuditTokenExchangeSubjectTokenRegistryError` | registry lookup observed a non-`NotFound` fault (transient outage); wire stays `invalid_grant` | alert | [Use case: token exchange](/use-cases/token-exchange) |
 | `AuditTokenExchangeRefreshIssued` | exchange opted into refresh issuance (`IssueRefreshToken=op.PtrBool(true)`) and the refresh token was issued | info | [Use case: token exchange](/use-cases/token-exchange) |
 | `AuditTokenExchangeSelfExchange` | no `actor_token` was sent and the subject_token was issued to the calling client itself (a self-exchange; no `act` claim is added) | info | [Use case: token exchange](/use-cases/token-exchange) |
+| `AuditTokenExchangeIDJAGIssued` (`token_exchange.idjag_issued`) | an ID-JAG was issued in answer to an ID-JAG token exchange, recorded once the response is written. `extras` carries `audience`, `aud_client_id`, `granted_scope`, `resource`, `ttl_seconds` and the ID-JAG `jti` | info | [Use case: token exchange](/use-cases/token-exchange) |
+
+### JWT bearer grant (RFC 7523)
+
+These events come from the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant at `/token`, for both the plain and the ID-JAG profile. The rejection `reason` is the verifier stage that failed (`parse`, `issuer`, `typ`, `signature`, `claims`, `idjag`, `replay`) or a token-endpoint check (for example `public_client`, `missing_assertion`, `client_not_allowed`, `scope`, `resource`, `binding`, `unknown_subject`, `key_source_unavailable`, `verifier_fault`).
+
+| Event constant | When it fires | Severity hint | Linked doc |
+|---|---|---|---|
+| `AuditJWTBearerGranted` (`jwt_bearer.granted`) | an assertion was redeemed and an access token issued; `extras` carries the assertion `issuer` and the `profile`, and the actor is the resolved subject | info | [Use case: token exchange](/use-cases/token-exchange) |
+| `AuditJWTBearerRejected` (`jwt_bearer.rejected`) | a redemption was refused; `extras` carries `reason` and, once the assertion's `iss` was read, `issuer` | info | [Use case: token exchange](/use-cases/token-exchange) |
 
 ### Custom Grant
 

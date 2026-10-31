@@ -352,6 +352,16 @@ interaction driver が応答を commit する前に render に失敗した場合
 | `AuditTokenExchangeSubjectTokenRegistryError` | レジストリの参照（lookup）が `NotFound` 以外の障害を観測。通信路上の応答は `invalid_grant` のまま | alert | [ユースケース: token exchange](/ja/use-cases/token-exchange) |
 | `AuditTokenExchangeRefreshIssued` | exchange が refresh 発行を明示し（`IssueRefreshToken=op.PtrBool(true)`）、refresh token を発行した | info | [ユースケース: token exchange](/ja/use-cases/token-exchange) |
 | `AuditTokenExchangeSelfExchange` | `actor_token` なしで、subject_token の発行先が呼び出し client 自身（self-exchange。`act` claim は付かない） | info | [ユースケース: token exchange](/ja/use-cases/token-exchange) |
+| `AuditTokenExchangeIDJAGIssued`（`token_exchange.idjag_issued`） | ID-JAG の token exchange に対して ID-JAG を発行した。応答の書き込み後に 1 回記録する。`extras` は `audience`、`aud_client_id`、`granted_scope`、`resource`、`ttl_seconds`、ID-JAG の `jti` | info | [ユースケース: token exchange](/ja/use-cases/token-exchange) |
+
+### JWT bearer grant (RFC 7523)
+
+`/token` の `urn:ietf:params:oauth:grant-type:jwt-bearer` grant から、plain と ID-JAG の両プロファイルで発火します。拒否の `reason` は、失敗した検証ステージ（`parse`、`issuer`、`typ`、`signature`、`claims`、`idjag`、`replay`）か、token endpoint 側の検査（たとえば `public_client`、`missing_assertion`、`client_not_allowed`、`scope`、`resource`、`binding`、`unknown_subject`、`key_source_unavailable`、`verifier_fault`）です。
+
+| event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
+|---|---|---|---|
+| `AuditJWTBearerGranted`（`jwt_bearer.granted`） | assertion を償還してアクセストークンを発行した。`extras` は assertion の `issuer` と `profile`、actor は解決した subject | info | [ユースケース: token exchange](/ja/use-cases/token-exchange) |
+| `AuditJWTBearerRejected`（`jwt_bearer.rejected`） | 償還を拒否した。`extras` は `reason`、assertion の `iss` を読んだあとなら `issuer` も含む | info | [ユースケース: token exchange](/ja/use-cases/token-exchange) |
 
 ### Custom Grant
 

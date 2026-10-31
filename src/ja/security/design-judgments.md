@@ -88,6 +88,8 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
     <a href="#dj-29"><strong>#29</strong><span><code>devicecodekit.Revoke</code> は連鎖失効と grant レコードの削除まで行う。</span></a>
     <a href="#dj-31"><strong>#31</strong><span>Grant Management は draft が不安定な間、明示的な有効化に限定する。</span></a>
     <a href="#dj-32"><strong>#32</strong><span>認可コード、リフレッシュ chain、アクセストークンは、発行元の認可の状態を自分で持つ。</span></a>
+    <a href="#dj-34"><strong>#34</strong><span>ID-JAG は、draft が RS256 を実装必須としていても ES256 で署名する。</span></a>
+    <a href="#dj-35"><strong>#35</strong><span>assertion は、draft が再提出を許していても <code>jti</code> で単回使用にする。</span></a>
   </section>
   <section class="dj-group">
     <h3>登録、issuer、外向き fetch</h3>
@@ -635,4 +637,28 @@ Grant Management は **既定では無効で、明示的に experimental とし�
 **セッションから発行する前に、ルールと `Decider` を評価します**。chain がちょうど `Primary` を完了したものとして扱います。どれかがステップを要求すれば、`/auth` は発行せず、セッションの subject から chain を実行します。`prompt=none` なら `interaction_required` を返します。セッションの以前のログインで通った factor は、ルールの判定に数えません。同意画面経路と同じ扱いです。リスクに基づくルールは chain の中だけで発火します。
 
 ステップアップ後に発行するトークンは、ステップアップした factor だけでなく、セッションの `acr`、`amr`、`auth_time` を保ちます。リスク評価器は `AMRSoFar` でセッションの認証方式を参照でき、ステップアップの factor は `login.*` ではなく `mfa.*` イベントとして audit されます。評価は拒否側に倒します。`Rule.When` が panic すれば一致とみなし、`Decider` が panic する、nil・nil ポインタ・未知の形を返す場合は拒否します。factor の `interaction.Result` が、先行する factor やアカウントチューザが束縛した subject と別の subject を示した場合は、chain をサーバエラーで終わらせます。この検査は、プロンプトなしで `Begin` の中で完了する factor にも及びます。実装は `internal/authorizeendpoint`、`op/rule.go`、`op/decider.go` にあります。
+:::
+
+<a class="faq-anchor" id="dj-34"></a>
+
+## 34. ID-JAG は ES256 で署名する — draft が RS256 を実装必須としていても
+
+**仕様**: Identity Assertion JWT Authorization Grant draft（draft-06）は、IdP とリソース認可サーバの双方に RS256 の実装を必須とし、リソース側の ES256 は SHOULD にとどめています。
+
+**衝突**: この OP が発行する成果物はすべて ES256 で署名します（[#11](#dj-11)）。draft に文字どおり従うと、1 種類のトークンのために RS256 を足すことになり、まだ動いている draft のために単一アルゴリズム方針を開き直すことになります。ES256 を保つと、必須アルゴリズムしか実装しないリソース認可サーバは、この OP の ID-JAG を検証できません。
+
+::: tip 選択
+**ID-JAG は ES256 で署名し、RS256 の option は足しません**。IdP 側の役割は [RFC 準拠マトリクス](/ja/compliance/rfc-matrix)で partial と明記し、任意項目の discovery メンバー `id_jag_signing_alg_values_supported` は公開しません。公開すれば RS256 を列挙する必要があるためです。受け取る assertion の検証は RS256、PS256、ES256、EdDSA を受け付けるので、リソース認可サーバ側の役割には影響しません。相手が RS256 を要求する組み込み側には、外部署名または複数アルゴリズム署名が必要で、これは別の判断になります。実装は `internal/customgrant/tokenexchange` と `internal/tokens` にあります。
+:::
+
+<a class="faq-anchor" id="dj-35"></a>
+
+## 35. assertion は `jti` で単回使用 — draft が再提出を許していても
+
+**仕様**: RFC 7523 §3 は `jti` を任意とし、単回使用はサーバの選択としています。ID-JAG draft は、クライアントが同じ grant を有効期間内に再提出して、追加のアクセストークンを得ることを許しています。
+
+**衝突**: 再提出を許すと、クライアントは IdP に戻らずにアクセストークンを更新できます。一方で、漏れた assertion が有効期間いっぱい使えるベアラー資格情報になります。assertion の有効期間を短くしても窓は狭まるだけで、閉じません。
+
+::: tip 選択
+**`jti` は必須で、plain も ID-JAG も、assertion は一度だけ償還できます**。`jti` は専用の名前空間で消費済み `jti` ストアに記録し、リプレイ検査は最後に実行するため、拒否された assertion が `jti` を消費することはありません。受け付ける有効期間は 5 分に 60 秒の leeway を足した値が上限で、どちらも緩める設定はありません。最初のアクセストークンが失効したあとに新しいトークンが必要なクライアントは、新しい assertion を取得します。複数ノード構成ではストアを共有する必要があり、共有しないとリプレイの窓が assertion の有効期間と同じ長さになります。実装は `internal/assertiongrant` と `internal/tokenendpoint` にあります。
 :::

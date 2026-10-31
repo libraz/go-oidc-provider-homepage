@@ -88,6 +88,8 @@ Start with the cards for the surface you are changing. Each detailed entry then 
     <a href="#dj-29"><strong>#29</strong><span><code>devicecodekit.Revoke</code> owns the cascade, grant record included.</span></a>
     <a href="#dj-31"><strong>#31</strong><span>Grant Management stays explicit while the draft surface is unstable.</span></a>
     <a href="#dj-32"><strong>#32</strong><span>Codes, refresh chains and access tokens carry the state of the authorization that issued them.</span></a>
+    <a href="#dj-34"><strong>#34</strong><span>ID-JAGs are signed ES256 although the draft makes RS256 mandatory.</span></a>
+    <a href="#dj-35"><strong>#35</strong><span>Assertions are single-use by <code>jti</code>, even where the draft allows resubmission.</span></a>
   </section>
   <section class="dj-group">
     <h3>Registration, issuer, and outbound fetch</h3>
@@ -623,4 +625,28 @@ JWT access tokens issued from a code or its refresh chain also carry a `userinfo
 **Rules and the `Decider` are evaluated before minting from a session**, as if the chain had just completed `Primary`. When one demands a step, `/auth` runs the chain from the session's subject instead of minting, and `prompt=none` answers `interaction_required`. Factors from the session's earlier login do not count toward a rule, matching the consent-screen path; risk-driven rules still fire only inside the chain.
 
 After a step-up, the issued tokens keep the session's `acr`, `amr` and `auth_time` rather than reporting only the step-up factors. Risk assessors see the session's methods in `AMRSoFar`, and step-up factors are audited as `mfa.*` events rather than `login.*`. The evaluation fails closed: a panicking `Rule.When` counts as a match, and a `Decider` that panics, returns nil, a nil pointer or an unknown shape denies. A factor whose `interaction.Result` names a subject other than the one an earlier factor or the account chooser bound ends the chain with a server error, and the same check covers a factor that completes in `Begin` without a prompt. Implemented in `internal/authorizeendpoint`, `op/rule.go` and `op/decider.go`.
+:::
+
+<a class="faq-anchor" id="dj-34"></a>
+
+## 34. ID-JAG signed with ES256 although the draft makes RS256 mandatory
+
+**Spec:** The Identity Assertion JWT Authorization Grant draft (draft-06) makes RS256 mandatory-to-implement for both the identity provider and the resource authorization server, with ES256 only a SHOULD for the resource side.
+
+**Conflict:** This OP signs every artifact it issues with ES256 ([#11](#dj-11)). Following the draft literally would mean adding RS256 for one token type, which reopens the single-algorithm policy for a draft that is still moving. Keeping ES256 means a resource authorization server that implements only the mandatory algorithm cannot verify this OP's ID-JAGs.
+
+::: tip Decision
+**ID-JAGs are signed ES256 and no RS256 option is added.** The identity provider role is reported as partial in the [RFC compliance matrix](/compliance/rfc-matrix), and the optional `id_jag_signing_alg_values_supported` discovery member is not published, because publishing it would have to list RS256. Verification of incoming assertions accepts RS256, PS256, ES256 and EdDSA, so the resource authorization server role is not affected. An embedder whose counterpart requires RS256 needs external or multi-algorithm signing, which is a separate decision. Implemented in `internal/customgrant/tokenexchange` and `internal/tokens`.
+:::
+
+<a class="faq-anchor" id="dj-35"></a>
+
+## 35. Assertions are single-use by `jti`, even where the draft allows resubmission
+
+**Spec:** RFC 7523 §3 makes `jti` optional and treats single use as a server choice. The ID-JAG draft allows a client to submit the same grant again within its lifetime to obtain further access tokens.
+
+**Conflict:** Resubmission lets a client renew an access token without going back to the identity provider, but it also turns a leaked assertion into a bearer credential that works for its whole lifetime. A short assertion lifetime narrows that window without closing it.
+
+::: tip Decision
+**`jti` is mandatory and every assertion is redeemable once, for the plain and the ID-JAG profile alike.** The `jti` is recorded in the consumed-`jti` store under its own namespace, and the replay check runs last so a rejected assertion does not burn its `jti`. The accepted lifetime is capped at five minutes plus a 60 second leeway, and there is no knob to relax either. A client that needs a new access token after the first expires obtains a new assertion. In a multi-node deployment the store must be shared; otherwise the replay window is as long as the assertion lifetime. Implemented in `internal/assertiongrant` and `internal/tokenendpoint`.
 :::
