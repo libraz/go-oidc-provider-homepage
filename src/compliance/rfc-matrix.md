@@ -108,6 +108,20 @@ These labels describe implementation coverage, not OpenID Foundation certificati
 | **Identity Assertion JWT Authorization Grant (ID-JAG)** (`draft-ietf-oauth-identity-assertion-authz-grant`, draft-06) | <span class="status-pill partial">partial</span> (resource authorization server role: redeeming an ID-JAG through the jwt-bearer grant is supported. Identity provider role: issuing an ID-JAG through token exchange is supported. An ID-JAG is signed ES256 only, so the draft's mandatory-to-implement RS256 is not met and a resource AS that implements only RS256 rejects it. Experimental; tracks an IETF draft, so the surface may change on a draft update) | `internal/assertiongrant`, `internal/customgrant/tokenexchange` |
 | **OAuth Client ID Metadata Document** (`draft-ietf-oauth-client-id-metadata-document`, draft-02) | <span class="status-pill partial">partial</span> (gated by `op.WithClientIDMetadataDocuments`; an HTTPS URL `client_id` is resolved to a fetched metadata document, for `none` and `private_key_jwt` clients using `authorization_code` and `refresh_token`. Confidential shared-secret and mTLS clients are not supported, and a changed document does not revoke existing grants. Experimental, opt-in; tracks an IETF draft, so the surface may change on a draft update. The MCP authorization specification cites draft-00) | `internal/cimd`, `op/cimd.go` |
 
+## Shared Signals (transmitter)
+
+All rows describe the transmitter side only; the OP does not receive events from other transmitters. Enable it with `op.WithSharedSignals`; see [Shared Signals](/operations/shared-signals).
+
+| Specification | Status | Where / option |
+|---|---|---|
+| **OpenID Shared Signals Framework 1.0** | <span class="status-pill partial">partial</span> (transmitter metadata, stream create / read / update / replace / delete, stream status, verification, push and poll delivery. `add_subject` / `remove_subject`, `inactivity_timeout` and `min_verification_interval` are not implemented; the metadata advertises `default_subjects: "ALL"`, meaning every subject that holds a grant for the receiver's client) | `internal/ssf`, `op.WithSharedSignals` |
+| **OpenID CAEP 1.0** | <span class="status-pill partial">partial</span> (`session-revoked` and `credential-change` only) | `internal/ssf`, `op.SessionRevoked`, `op.CredentialChange` |
+| **OpenID RISC 1.0** | <span class="status-pill partial">partial</span> (`account-disabled`, `account-enabled`, `account-purged` and `credential-compromise`. Experimental: the published RISC text is still a draft, so this surface may change in a minor release) | `internal/ssf`, `op.AccountDisabled`, `op.AccountEnabled`, `op.AccountPurged`, `op.CredentialCompromise` |
+| **RFC 8417** Security Event Token | <span class="status-pill full">full</span> (issuing side: `typ: secevent+jwt`, one event per token, no `sub` and no `exp`) | `internal/ssf` |
+| **RFC 8935** Push-Based SET Delivery | <span class="status-pill full">full</span> (transmitter side, with retry and SSRF-guarded delivery) | `internal/ssf` |
+| **RFC 8936** Poll-Based SET Delivery | <span class="status-pill full">full</span> (transmitter side, including long polling) | `internal/ssf` |
+| **CAEP Interoperability Profile 1.0** | <span class="status-pill partial">partial</span> (the transmitter requirements are met except §2.6, which asks for RS256 signing. SETs are signed with ES256, in line with the library's single-algorithm signing policy) | `internal/ssf` |
+
 ## JOSE family
 
 | RFC | Status | Where |

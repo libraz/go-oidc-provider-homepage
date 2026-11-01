@@ -108,6 +108,20 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **Identity Assertion JWT Authorization Grant (ID-JAG)**（`draft-ietf-oauth-identity-assertion-authz-grant`、draft-06） | <span class="status-pill partial">partial</span>（リソース認可サーバ側: jwt-bearer grant による ID-JAG の償還に対応。IdP 側: token exchange による ID-JAG の発行に対応。ID-JAG の署名は ES256 のみのため、draft が実装必須とする RS256 は満たさず、RS256 しか実装しないリソース AS には拒否される。experimental。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/assertiongrant`、`internal/customgrant/tokenexchange` |
 | **OAuth Client ID Metadata Document**（`draft-ietf-oauth-client-id-metadata-document`、draft-02） | <span class="status-pill partial">partial</span>（`op.WithClientIDMetadataDocuments` で有効化。HTTPS URL の `client_id` を取得したメタデータ文書に解決し、`none` と `private_key_jwt` のクライアントが `authorization_code` と `refresh_token` を使えます。共有秘密を使う confidential クライアントと mTLS クライアントは非対応で、文書が変わっても既存の grant は失効しません。experimental で明示的な opt-in。IETF draft 追跡のため draft 更新で surface が変わり得る。MCP 認可仕様は draft-00 を引用している） | `internal/cimd`、`op/cimd.go` |
 
+## Shared Signals（transmitter）
+
+以下はすべて transmitter 側の対応です。他の transmitter からイベントを受け取る機能はありません。有効化は `op.WithSharedSignals` で行います。詳しくは [Shared Signals](/ja/operations/shared-signals) を参照してください。
+
+| 仕様 | ステータス | 場所 / オプション |
+|---|---|---|
+| **OpenID Shared Signals Framework 1.0** | <span class="status-pill partial">partial</span>（transmitter メタデータ、stream の作成・取得・更新・置換・削除、stream status、verification、push / poll 配送を実装。`add_subject` / `remove_subject`、`inactivity_timeout`、`min_verification_interval` は未実装。メタデータは `default_subjects: "ALL"` を広告し、これは Receiver のクライアントに対する grant を持つすべての subject を指す） | `internal/ssf`、`op.WithSharedSignals` |
+| **OpenID CAEP 1.0** | <span class="status-pill partial">partial</span>（`session-revoked` と `credential-change` のみ） | `internal/ssf`、`op.SessionRevoked`、`op.CredentialChange` |
+| **OpenID RISC 1.0** | <span class="status-pill partial">partial</span>（`account-disabled`、`account-enabled`、`account-purged`、`credential-compromise`。experimental: 公開されている RISC の本文がまだ draft のため、マイナーリリースで surface が変わり得る） | `internal/ssf`、`op.AccountDisabled`、`op.AccountEnabled`、`op.AccountPurged`、`op.CredentialCompromise` |
+| **RFC 8417** Security Event Token | <span class="status-pill full">full</span>（発行側: `typ: secevent+jwt`、1 トークン 1 イベント、`sub` と `exp` は持たない） | `internal/ssf` |
+| **RFC 8935** Push-Based SET Delivery | <span class="status-pill full">full</span>（transmitter 側。再送と SSRF 防御つきの配送） | `internal/ssf` |
+| **RFC 8936** Poll-Based SET Delivery | <span class="status-pill full">full</span>（transmitter 側。long poll を含む） | `internal/ssf` |
+| **CAEP Interoperability Profile 1.0** | <span class="status-pill partial">partial</span>（transmitter の要件は §2.6 を除いて満たす。§2.6 は RS256 署名を求めるが、SET はライブラリの署名アルゴリズム単一方針に従い ES256 で署名する） | `internal/ssf` |
+
 ## JOSE 系
 
 | RFC | ステータス | 場所 |

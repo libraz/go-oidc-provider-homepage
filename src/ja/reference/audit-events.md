@@ -382,6 +382,23 @@ OAuth 2.0 Grant Management endpoint のイベントです。認証済み revoke 
 | `AuditGrantManagementRevoked` | grant management エンドポイントへの `DELETE` が grant を失効させ、トークンをカスケードした | info | [ユースケース: grant management](/ja/use-cases/grant-management) |
 | `AuditGrantManagementRevokeFailed` | `DELETE` の認証後、grant の失効副作用が失敗した | alert | [ユースケース: grant management](/ja/use-cases/grant-management) |
 
+### Shared Signals
+
+`op.WithSharedSignals` で有効にした Shared Signals transmitter から発火するイベントです（[Shared Signals](/ja/operations/shared-signals) を参照）。いずれも metrics は更新しません。配送系のイベントは `extras` に `stream_id`、`jti`、`kind`、`event_type` を持ちます。
+
+| イベント定数 | 発火タイミング | severity の目安 | リンク先 |
+|---|---|---|---|
+| `AuditSSFStreamCreated`（`ssf.stream.created`） | Receiver が stream を作成した | info | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFStreamUpdated`（`ssf.stream.updated`） | Receiver が stream を更新・置換した、または status を変更した | info | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFStreamDeleted`（`ssf.stream.deleted`） | Receiver が stream を削除した。キューに残っていたイベントはすべて破棄される | info | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFSETEnqueued`（`ssf.set.enqueued`） | Security Event Token を stream のキューに入れた。`extras` は `stream_id`、`jti`、`event_type`、`delivery`、`held` | info | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFEnqueueFailed`（`ssf.enqueue_failed`） | イベントを Receiver のキューに入れられなかった。イベントの発生元の操作（ログアウトや `RevokeSubject`）は失敗させない。`extras["reason"]` が原因を示し、`fanout_capacity` は subject の Receiver 数が 1 回のファンアウトで読める上限を超えたことを表す | alert | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFPushDelivered`（`ssf.push_delivered`） | Receiver が push した SET を 202 で受理した | info | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFPushRejected`（`ssf.push_rejected`） | Receiver が push した SET に 400 を返した。再送せずに破棄する。Receiver がエラーコードを返したときは `extras["err"]` に入る | warn | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFPushRetried`（`ssf.push_retried`） | push が一時的に失敗し（5xx、429、ネットワーク）、再送を予約した。`extras` は `attempts` と `next_attempt_at` | warn | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFPushAbandoned`（`ssf.push_abandoned`） | 最後の再送でも届かず SET を破棄した、または stream の authorization header を復号できなくなった（`extras["reason"] = "seal"`） | alert | [運用: Shared Signals](/ja/operations/shared-signals) |
+| `AuditSSFPollSETError`（`ssf.poll_set_error`） | poll の Receiver が処理できなかった SET を報告した（RFC 8936 の `setErrs`）。その SET は破棄する。`extras` は `err` と `description` | warn | [運用: Shared Signals](/ja/operations/shared-signals) |
+
 ## 安定性
 
 監査イベント名は公開 API 表面の一部です:

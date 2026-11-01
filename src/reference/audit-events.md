@@ -382,6 +382,23 @@ These events come from the OAuth 2.0 Grant Management endpoint. The failure sign
 | `AuditGrantManagementRevoked` | a `DELETE` to the grant management endpoint revoked a grant and cascaded its tokens | info | [Use case: grant management](/use-cases/grant-management) |
 | `AuditGrantManagementRevokeFailed` | a `DELETE` was authenticated but the grant-revoke side effect failed | alert | [Use case: grant management](/use-cases/grant-management) |
 
+### Shared Signals
+
+These events come from the Shared Signals transmitter enabled by `op.WithSharedSignals` (see [Shared Signals](/operations/shared-signals)). None of them updates a metric. Delivery events carry `stream_id`, `jti`, `kind` and `event_type` in `extras`.
+
+| Event constant | When it fires | Severity hint | Linked doc |
+|---|---|---|---|
+| `AuditSSFStreamCreated` (`ssf.stream.created`) | a receiver created its stream | info | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFStreamUpdated` (`ssf.stream.updated`) | a receiver updated or replaced its stream, or changed its status | info | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFStreamDeleted` (`ssf.stream.deleted`) | a receiver deleted its stream; every event still queued for it is dropped | info | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFSETEnqueued` (`ssf.set.enqueued`) | a Security Event Token was queued for a stream. `extras` carry `stream_id`, `jti`, `event_type`, `delivery` and `held` | info | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFEnqueueFailed` (`ssf.enqueue_failed`) | an event could not be queued for its receivers. The operation that raised it (a logout, `RevokeSubject`) is not failed. `extras["reason"]` names the cause; `fanout_capacity` means the subject had more receivers than one fan-out reads | alert | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFPushDelivered` (`ssf.push_delivered`) | a receiver accepted a pushed SET with 202 | info | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFPushRejected` (`ssf.push_rejected`) | a receiver answered a pushed SET with 400; the SET is dropped without a retry. `extras["err"]` carries the receiver's error code when it sent one | warn | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFPushRetried` (`ssf.push_retried`) | a push failed transiently (5xx, 429, network) and was rescheduled. `extras` carry `attempts` and `next_attempt_at` | warn | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFPushAbandoned` (`ssf.push_abandoned`) | a SET was dropped after its last retry, or because the stream's authorization header could no longer be unsealed (`extras["reason"] = "seal"`) | alert | [Operations: Shared Signals](/operations/shared-signals) |
+| `AuditSSFPollSETError` (`ssf.poll_set_error`) | a polling receiver reported a SET it could not process (RFC 8936 `setErrs`); the SET is dropped. `extras` carry `err` and `description` | warn | [Operations: Shared Signals](/operations/shared-signals) |
+
 ## Stability
 
 Audit event names are part of the public API surface:
