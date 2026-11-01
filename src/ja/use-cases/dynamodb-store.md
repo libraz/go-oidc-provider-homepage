@@ -55,6 +55,8 @@ if err := storage.CreateTables(ctx); err != nil {
 
 `CreateTables` は、既存テーブルに足りない global secondary index も `UpdateTable` を 1 回ずつ呼んで追加します。インフラ側で管理しているテーブルには、新しいバイナリを起動する前に、`TableDefinitions()` と同じ index を用意してください。存在しない index へのクエリは即座に失敗するためです。
 
+`op.New` は、構成が使うテーブルを処理を始める前に検査します。テーブルが存在して使える状態にあること、`TableDefinitions()` と同じ key schema を持つこと、adapter がクエリする index がすべて active であることを確かめます。device grant を無効にしたときの device code のテーブルのように、構成が触れないテーブルは作らなくてかまいません。検査は `DescribeTable` を呼ぶので、OP の IAM ポリシーには対象テーブルへの `dynamodb:DescribeTable` が必要です。デプロイ前のゲートや CI では、全テーブルを同じ基準で検査する `storage.ValidateSchema(ctx)` を使えます。期限切れは読み出し時に判定するので、TTL の設定は検査しません。
+
 テーブル定義はストアの形ごとに分かれており、ほとんどのサブストアは 1 つのテーブルを使います。grant revocation と revoked JTI の tombstone は 1 つのテーブルを共有します。adapter はレコードを JSON として保存し、DynamoDB が問い合わせる key、index、condition 属性だけを別に持ちます。この構成ではレコード形状を変えてもテーブル migration は不要です。
 
 ## リフレッシュトークンテーブルの更新

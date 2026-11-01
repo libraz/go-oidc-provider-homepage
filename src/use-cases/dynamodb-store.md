@@ -55,6 +55,8 @@ if err := storage.CreateTables(ctx); err != nil {
 
 `CreateTables` also adds any global secondary index an existing table lacks, one `UpdateTable` call at a time. Infrastructure-managed tables must receive the same indexes from `TableDefinitions()` before the new binary starts, because a query against a missing index fails outright.
 
+`op.New` checks the tables its configuration uses before it serves anything: each must exist and be active, carry the key schema from `TableDefinitions()`, and have every index the adapter queries in the active state. A table the configuration never touches, such as the device-code table when the device grant is off, may stay unprovisioned. The check calls `DescribeTable`, so the OP's IAM policy needs `dynamodb:DescribeTable` on its tables. `storage.ValidateSchema(ctx)` runs the same check on every table for a deploy gate or CI. TTL settings are not checked, since expiry is enforced on read.
+
 Each table definition corresponds to a store shape; most substores have one table, while the grant-revocation and revoked-JTI tombstones share one table. The adapter stores the record as JSON plus the key, index, and condition attributes that DynamoDB must query. This keeps record-shape changes out of the table schema.
 
 ## Refresh-token table upgrades
