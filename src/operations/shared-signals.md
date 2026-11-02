@@ -31,7 +31,7 @@ op.New(
 
 Without a cookie key ring the OP has nothing to seal the header with, which is why the option cannot be enabled without one.
 
-The in-memory, SQL (SQLite, MySQL, PostgreSQL), Redis, DynamoDB and composite adapters all implement the extension. The Redis adapter covers only some substores on its own, so use it through the composite adapter. A composite store that has no route for the SSF substores falls back to the backend serving clients. A store of your own needs the two substores (`SSFStreamStore` and `SSFEventStore`); the contract suite in `op/store/contract` has a `RunSSF` runner for it. The SQL adapter creates the two tables with the rest of its schema, and `ValidateSchema` requires them whether or not you enable the feature.
+The in-memory, SQL (SQLite, MySQL, PostgreSQL), Redis, DynamoDB and composite adapters all implement the extension. The Redis adapter covers only some substores on its own, so use it through the composite adapter. A composite store that has no route for the SSF substores falls back to the backend serving clients. Both substores must live on one backend, because a stream change moves that stream's queued events in the same operation. A store of your own needs the two substores (`SSFStreamStore` and `SSFEventStore`); the contract suite in `op/store/contract` has a `RunSSF` runner for it. The SQL adapter creates the two tables with the rest of its schema, and `ValidateSchema` requires them whether or not you enable the feature.
 
 ## Endpoints
 
@@ -58,14 +58,14 @@ The OP registers the two scopes itself (not public). Which clients may request t
 | `ssf.read` | reading its own stream and status, polling |
 | `ssf.manage` | everything above, plus creating, updating, replacing and deleting the stream, setting the status and requesting verification |
 
-The receiver gets an access token from the token endpoint with the `client_credentials` grant and calls the SSF endpoints with it in the `Authorization` header. JWT and opaque access tokens are both accepted, and DPoP or mTLS binding is checked by the same rules as at `/userinfo`. A token requested with a `resource` is refused, because its audience is no longer the issuer. A missing scope is answered with a standard RFC 6750 challenge, and a token from a different client never sees someone else's stream (the answer is 404).
+The receiver gets an access token from the token endpoint with the `client_credentials` grant and calls the SSF endpoints with it in the `Authorization` header. Only a token the receiver obtained for itself is accepted: a token issued on behalf of a user is refused even if it carries an `ssf.` scope. JWT and opaque access tokens are both accepted, and DPoP or mTLS binding is checked by the same rules as at `/userinfo`. A token requested with a `resource` is refused, because its audience is no longer the issuer. A missing scope is answered with a standard RFC 6750 challenge, and a token from a different client never sees someone else's stream (the answer is 404).
 
 ## Stream lifecycle
 
 A receiver has at most one stream. A second create is answered with 409.
 
 - **Create** (`POST /ssf/streams`): the receiver sends `delivery`, `events_requested` and optionally `description`. With no `delivery` the stream polls. The stream's audience is the receiver's `client_id`. `events_delivered` is the intersection of what the receiver asked for and what the OP supports. Right after creation the OP sends a verification event to the stream.
-- **Read** (`GET`), **update** (`PATCH`), **replace** (`PUT`), **delete** (`DELETE`): `PATCH` changes only the members sent, and keeps the `authorization_header` unless a new one is given. `PUT` drops any member that is left out, including the header. Deleting a stream also deletes its queued events. A read never returns the `authorization_header`.
+- **Read** (`GET`), **update** (`PATCH`), **replace** (`PUT`), **delete** (`DELETE`): `PATCH` changes only the members sent, and keeps the `authorization_header` unless a new one is given. A `PATCH` that moves a push stream to a different `endpoint_url` must send the header again, or it is answered with 400, so a stored credential is never sent to a host it was not given for. `PUT` drops any member that is left out, including the header. Deleting a stream also deletes its queued events. A read never returns the `authorization_header`.
 - **Status** (`/ssf/status`): `enabled`, `paused` or `disabled`.
   - `paused` holds ordinary events in the queue and sends them once the stream is enabled again.
   - `disabled` drops the ordinary events already queued and ignores new ones.
@@ -80,17 +80,17 @@ A receiver has at most one stream. A second create is answered with 409.
 | Acknowledgement | `202` from the receiver | `ack` in the next poll request |
 | Failure | retried on a schedule | stays queued until acknowledged |
 
-**Push.** A background worker, started by `op.New` and stopped by `Provider.Shutdown`, delivers queued SETs every few seconds, several at a time, so one slow receiver does not hold up the others. A `202` completes the delivery. A `400` drops the SET at once (`ssf.push_rejected`). A 5xx, a `429` or a network failure is retried after about 1 minute, 5 minutes, 25 minutes and 2 hours (each with up to 10% jitter); after the fourth retry the SET is dropped and `ssf.push_abandoned` is emitted. A SET that has not been delivered after 7 days is removed from the queue. The receiver's `endpoint_url` must be an `https` URL. Redirects are not followed, and private, loopback and cloud-metadata addresses are refused when the connection is made.
+**Push.** A background worker, started by `op.New` and stopped by `Provider.Shutdown`, claims due SETs every 5 seconds and keeps claiming until the backlog is drained. Each claim takes up to 32 SETs, at most 4 from any one stream. A stream's SETs are pushed one at a time, and up to 8 streams are served in parallel. When a receiver does not take a SET, the rest of that stream's share waits for the next round without counting as a retry, so a slow or stalled receiver does not delay the others. The cost of a claim depends on the batch size and the number of streams with queued push events, not on how far any one stream is behind. A `202` completes the delivery. A `400` drops the SET at once (`ssf.push_rejected`). A 5xx, a `429` or a network failure is retried after about 1 minute, 5 minutes, 25 minutes and 2 hours (each with up to 10% jitter); after the fourth retry the SET is dropped and `ssf.push_abandoned` is emitted. A SET that has not been delivered after 7 days is removed from the queue. The receiver's `endpoint_url` must be an `https` URL. Redirects are not followed, and private, loopback and cloud-metadata addresses are refused when the connection is made.
 
 **Poll.** The receiver posts `{}` and gets the pending SETs; it lists the `jti` values it has processed under `ack` in its next request, and those never come back. Unacknowledged SETs are returned again. `maxEvents` defaults to 32 and is capped at 256; `maxEvents: 0` only acknowledges. When nothing is pending and `returnImmediately` is false or absent, the OP waits up to 10 seconds for something to arrive before answering (long polling). A SET the receiver cannot process can be reported under `setErrs`, which drops it and emits `ssf.poll_set_error`.
 
-**Signing.** A SET is signed when it is sent, not when it is queued, using the active signing key of the OP. A queued event therefore survives a key rotation, and the receiver verifies it against the JWKS the OP publishes now. The `jti` of a retried SET does not change.
+**Signing.** A SET is signed when it is sent, not when it is queued, using the active signing key of the OP. A queued event therefore survives a key rotation, and the receiver verifies it against the JWKS the OP publishes now. The `jti` of a retried SET does not change. Receivers that follow the CAEP Interoperability Profile expect RS256 (section 2.6); configure the OP with `op.WithSigningAlgorithm(op.AlgRS256)` for them.
 
 ### Private networks and development
 
 | Option | Effect |
 |---|---|
-| `op.WithSharedSignalsAllowPrivateNetwork(true)` | allows RFC 1918 and IPv6 ULA push endpoints. Cloud metadata addresses stay refused |
+| `op.WithAllowPrivateNetworkSharedSignals()` | allows RFC 1918 and IPv6 ULA push endpoints. Cloud metadata addresses stay refused |
 | `op.WithAllowInsecureSharedSignalsPushForDev()` | allows `http` and loopback push endpoints. `op.New` refuses it unless the issuer itself is a development host (loopback, `localhost`, or a `.localhost`, `.test`, `.invalid`, `.example` name) |
 
 Use both only for local testing against a receiver on the same machine.
@@ -132,4 +132,4 @@ The transmitter emits ten `ssf.*` events, listed in the [audit event catalog](/r
 
 ## Multiple instances
 
-Any number of OP instances can run the push worker against the same store. The store hands each due event to one worker at a time, so a SET is not pushed twice by different instances. See [multi-instance deployment](/operations/multi-instance) for the shared-store requirements in general.
+Any number of OP instances can run the push worker against the same store. The store hands each due event to one worker at a time, so a SET is not pushed twice by different instances. Changes to one stream arriving at several instances at once also leave its queue consistent: every queued event ends up matching the stream's final status and delivery method. See [multi-instance deployment](/operations/multi-instance) for the shared-store requirements in general.

@@ -31,7 +31,7 @@ op.New(
 
 cookie 鍵のリングが無いとヘッダを封印する鍵がないため、このオプションはリング無しでは有効にできません。
 
-インメモリ、SQL（SQLite、MySQL、PostgreSQL）、Redis、DynamoDB、composite の各アダプタが、この拡張を実装しています。Redis アダプタは単独では一部の substore しか持たないため、composite アダプタ経由で使ってください。SSF の substore に route が無い composite store は、クライアントを扱う backend にフォールバックします。独自の store には 2 つの substore（`SSFStreamStore` と `SSFEventStore`）が必要で、`op/store/contract` の `RunSSF` が契約テストになります。SQL アダプタは 2 つのテーブルをほかのスキーマと同じように作成し、`ValidateSchema` はこの機能を有効にするかどうかにかかわらずそれらを要求します。
+インメモリ、SQL（SQLite、MySQL、PostgreSQL）、Redis、DynamoDB、composite の各アダプタが、この拡張を実装しています。Redis アダプタは単独では一部の substore しか持たないため、composite アダプタ経由で使ってください。SSF の substore に route が無い composite store は、クライアントを扱う backend にフォールバックします。stream を変更すると、その stream のキューにあるイベントも同じ操作で動かすため、2 つの substore は同じ backend に置く必要があります。独自の store には 2 つの substore（`SSFStreamStore` と `SSFEventStore`）が必要で、`op/store/contract` の `RunSSF` が契約テストになります。SQL アダプタは 2 つのテーブルをほかのスキーマと同じように作成し、`ValidateSchema` はこの機能を有効にするかどうかにかかわらずそれらを要求します。
 
 ## エンドポイント
 
@@ -58,14 +58,14 @@ Receiver は、クライアントストアにほかのクライアントと同�
 | `ssf.read` | 自分の stream と status の取得、poll |
 | `ssf.manage` | 上記に加え、stream の作成・更新・置換・削除、status の設定、verification の要求 |
 
-Receiver は token endpoint で `client_credentials` grant によりアクセストークンを取得し、`Authorization` ヘッダに付けて SSF のエンドポイントを呼びます。JWT 形式と opaque 形式のどちらのアクセストークンも受け付け、DPoP や mTLS の束縛は `/userinfo` と同じ規則で検査します。`resource` を付けて取得したトークンは、audience が issuer ではなくなるため拒否します。scope が足りない場合は RFC 6750 の標準的な challenge を返し、別のクライアントのトークンでは他者の stream が見えません（応答は 404 です）。
+Receiver は token endpoint で `client_credentials` grant によりアクセストークンを取得し、`Authorization` ヘッダに付けて SSF のエンドポイントを呼びます。受け付けるのは Receiver が自分のために取得したトークンだけで、ユーザーに代わって発行されたトークンは `ssf.` の scope を持っていても拒否します。JWT 形式と opaque 形式のどちらのアクセストークンも受け付け、DPoP や mTLS の束縛は `/userinfo` と同じ規則で検査します。`resource` を付けて取得したトークンは、audience が issuer ではなくなるため拒否します。scope が足りない場合は RFC 6750 の標準的な challenge を返し、別のクライアントのトークンでは他者の stream が見えません（応答は 404 です）。
 
 ## stream のライフサイクル
 
 Receiver が持てる stream は 1 本までです。2 本目の作成は 409 になります。
 
 - **作成**（`POST /ssf/streams`）: Receiver が `delivery`、`events_requested`、任意で `description` を送ります。`delivery` を省略すると poll の stream になります。stream の audience は Receiver の `client_id` です。`events_delivered` は、Receiver が要求したものと OP が対応するものの共通部分です。作成の直後に、OP がその stream へ verification イベントを送ります。
-- **取得**（`GET`）、**更新**（`PATCH`）、**置換**（`PUT`）、**削除**（`DELETE`）: `PATCH` は送ったメンバーだけを変更し、新しい `authorization_header` を渡さない限り元のヘッダを保持します。`PUT` は省略したメンバーを、ヘッダを含めて削除します。stream を削除すると、キューに残ったイベントも削除されます。取得の応答に `authorization_header` は含まれません。
+- **取得**（`GET`）、**更新**（`PATCH`）、**置換**（`PUT`）、**削除**（`DELETE`）: `PATCH` は送ったメンバーだけを変更し、新しい `authorization_header` を渡さない限り元のヘッダを保持します。ただし push stream の `endpoint_url` を別の URL に変える `PATCH` ではヘッダを送り直す必要があり、送らなければ 400 を返します。保存済みの資格情報が、渡された先とは別のホストに送られることはありません。`PUT` は省略したメンバーを、ヘッダを含めて削除します。stream を削除すると、キューに残ったイベントも削除されます。取得の応答に `authorization_header` は含まれません。
 - **status**（`/ssf/status`）: `enabled`、`paused`、`disabled` のいずれかです。
   - `paused` は通常のイベントをキューに保留し、`enabled` に戻したときに送ります。
   - `disabled` は、キューにある通常のイベントを破棄し、新しいイベントも受け付けません。
@@ -80,17 +80,17 @@ Receiver が持てる stream は 1 本までです。2 本目の作成は 409 �
 | 受領の通知 | Receiver が `202` を返す | 次の poll リクエストの `ack` |
 | 失敗したとき | スケジュールに従って再送する | 受領されるまでキューに残る |
 
-**push。** `op.New` が起動し `Provider.Shutdown` が止める背景 worker が、キューにある SET を数秒おきに複数件ずつ並列で配送します。遅い Receiver が 1 つあっても、ほかの配送は止まりません。`202` で配送完了です。`400` は SET をただちに破棄します（`ssf.push_rejected`）。5xx、`429`、ネットワーク失敗は、約 1 分後、5 分後、25 分後、2 時間後（それぞれ最大 10% の jitter 付き）に再送し、4 回目の再送でも届かなければ SET を破棄して `ssf.push_abandoned` を発火します。7 日たっても配送されていない SET はキューから削除されます。Receiver の `endpoint_url` は `https` の URL でなければなりません。redirect は辿らず、private・loopback・クラウドメタデータのアドレスは接続時に拒否します。
+**push。** `op.New` が起動し `Provider.Shutdown` が止める背景 worker が、5 秒ごとに期限の来た SET を取り出し、バックログがなくなるまで取り出しを続けます。1 回に取り出すのは最大 32 件で、1 つの stream からは最大 4 件です。1 つの stream の SET は 1 件ずつ順に送り、並列に扱う stream は最大 8 つです。Receiver が SET を受け取らなかった場合、その stream の残りは次の回に回り、再送の回数には数えません。遅い Receiver や止まった Receiver があっても、ほかの Receiver への配送は遅れません。取り出しの負荷は、取り出す件数と push 待ちのイベントを持つ stream の数で決まり、特定の stream にどれだけ溜まっているかには左右されません。`202` で配送完了です。`400` は SET をただちに破棄します（`ssf.push_rejected`）。5xx、`429`、ネットワーク失敗は、約 1 分後、5 分後、25 分後、2 時間後（それぞれ最大 10% の jitter 付き）に再送し、4 回目の再送でも届かなければ SET を破棄して `ssf.push_abandoned` を発火します。7 日たっても配送されていない SET はキューから削除されます。Receiver の `endpoint_url` は `https` の URL でなければなりません。redirect は辿らず、private・loopback・クラウドメタデータのアドレスは接続時に拒否します。
 
 **poll。** Receiver は `{}` を POST して保留中の SET を受け取り、処理済みの `jti` を次のリクエストの `ack` に列挙します。`ack` した SET は二度と返りません。`ack` していない SET は再び返ります。`maxEvents` の既定は 32、上限は 256 で、`maxEvents: 0` は `ack` だけを行います。保留中の SET が無く `returnImmediately` が false または省略のときは、OP は SET が届くまで最大 10 秒待ってから応答します（long poll）。処理できなかった SET は `setErrs` で報告でき、その SET は破棄されて `ssf.poll_set_error` が発火します。
 
-**署名。** SET は、キューに入れる時ではなく送る時に、OP のそのときの active な署名鍵で署名します。そのためキューにあるイベントは鍵のローテーションをまたいで生き残り、Receiver は OP がいま公開している JWKS で検証できます。再送しても SET の `jti` は変わりません。
+**署名。** SET は、キューに入れる時ではなく送る時に、OP のそのときの active な署名鍵で署名します。そのためキューにあるイベントは鍵のローテーションをまたいで生き残り、Receiver は OP がいま公開している JWKS で検証できます。再送しても SET の `jti` は変わりません。CAEP Interoperability Profile に従う Receiver は RS256 を前提にしている（section 2.6）ので、その場合は `op.WithSigningAlgorithm(op.AlgRS256)` で OP を設定してください。
 
 ### private ネットワークと開発用のオプション
 
 | オプション | 効果 |
 |---|---|
-| `op.WithSharedSignalsAllowPrivateNetwork(true)` | RFC 1918 と IPv6 ULA の push エンドポイントを許可します。クラウドメタデータのアドレスは引き続き拒否します |
+| `op.WithAllowPrivateNetworkSharedSignals()` | RFC 1918 と IPv6 ULA の push エンドポイントを許可します。クラウドメタデータのアドレスは引き続き拒否します |
 | `op.WithAllowInsecureSharedSignalsPushForDev()` | `http` と loopback の push エンドポイントを許可します。issuer 自体が開発用ホスト（loopback、`localhost`、`.localhost` / `.test` / `.invalid` / `.example` の名前）でなければ、`op.New` は拒否します |
 
 どちらも、同じマシン上の Receiver を相手にしたローカルでの動作確認にだけ使ってください。
@@ -132,4 +132,4 @@ transmitter は 10 種類の `ssf.*` イベントを発火します。一覧は[
 
 ## 複数インスタンス
 
-同じ store に対して、いくつの OP インスタンスでも push worker を動かせます。store は期限の来たイベントを同時に 1 つの worker にしか渡さないため、複数のインスタンスが同じ SET を二重に push することはありません。共有 store の要件全般は[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
+同じ store に対して、いくつの OP インスタンスでも push worker を動かせます。store は期限の来たイベントを同時に 1 つの worker にしか渡さないため、複数のインスタンスが同じ SET を二重に push することはありません。1 つの stream への変更が複数のインスタンスに同時に届いても、キューは整合したまま残り、キューにある各イベントは stream の最終的な status と配送方式に揃います。共有 store の要件全般は[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
