@@ -332,12 +332,11 @@ See [Use case: Custom authenticator](/use-cases/custom-authenticator) for how to
 
 ## Storage seams
 
-The library never reads or writes the embedder's `users` table directly. It talks to the `store.Store` interface, which is the union of small substores:
+The library never reads or writes the embedder's `users` table directly. It talks to the `store.Store` interface, which is the union of small substores. End-user records are not one of them: the user store comes from `op.WithUserStore` or from the `Store` of an `op.PrimaryPassword` in the login flow, and commonly maps to an existing users table (see [Bring your own user store](/use-cases/byo-userstore)).
 
 | Substore | What lives there | Adapter notes |
 |---|---|---|
 | `Clients` | OAuth client registry | typically durable |
-| `Users` | subjects + claims | embedder-implemented; commonly maps to existing users table |
 | `AuthorizationCodes` | one-shot codes (PKCE challenge, scope, per-authorization auth state) | durable |
 | `RefreshTokens` | refresh chains (each with a `ChainID`), rotation history | durable |
 | `AccessTokens` | per-`jti` registry for JWT access tokens, used by `RevocationStrategyJTIRegistry` | durable |
@@ -352,8 +351,9 @@ The library never reads or writes the embedder's `users` table directly. It talk
 | `DeviceCodes` | RFC 8628 device-authorization records | durable |
 | `CIBARequests` | OpenID Connect CIBA backchannel-authentication records | durable |
 | `Metadata` | OP-internal key/value state (e.g. the `subject_mode` marker) | durable, may be absent (nil) |
+| `AuthnLockouts` | per-subject authentication failure counters, resolved through `store.AuthnLockoutProvider` | durable |
 
-Volatile-eligible substores can live in a Redis tier behind the [`composite`](/use-cases/hot-cold-redis) adapter. At construction time, the composite adapter requires every `Kind` to have a route. The seven members of `composite.TxClusterKinds` must all resolve to the same comparable backend, and that backend must implement `store.Transactional`:
+Volatile-eligible substores can live in a Redis tier behind the [`composite`](/use-cases/hot-cold-redis) adapter. At construction time, the composite adapter requires every `Kind` to have a route; the Shared Signals kinds and `AuthnLockouts`, when unrouted, follow `WithDefault` or else the `Clients` backend. The seven members of `composite.TxClusterKinds` must all resolve to the same comparable backend, and that backend must implement `store.Transactional`:
 
 - authorization codes
 - refresh tokens

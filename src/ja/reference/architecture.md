@@ -332,12 +332,11 @@ internal/authn/CompiledLoginFlow
 
 ## ストレージの差し込み口
 
-ライブラリは、組み込み側の `users` テーブルを直接読み書きしません。`store.Store` interface(小さなサブストアの和集合)越しに会話します:
+ライブラリは、組み込み側の `users` テーブルを直接読み書きしません。`store.Store` interface(小さなサブストアの和集合)越しに会話します。エンドユーザ記録はこのサブストアに含まれません。user store は `op.WithUserStore` か、ログインフローの `op.PrimaryPassword` の `Store` から渡され、既存の users テーブルにマッピングすることが多い部分です（[独自の user store を持ち込む](/ja/use-cases/byo-userstore) を参照）:
 
 | サブストア | 何が入るか | 置き場所の目安 |
 |---|---|---|
 | `Clients` | OAuth クライアントレジストリ | 通常は永続 |
-| `Users` | subject + claim | 組み込み側の実装。既存の users テーブルにマッピングすることが多い |
 | `AuthorizationCodes` | one-shot な code(PKCE challenge、scope、認可ごとの認証状態) | 永続 |
 | `RefreshTokens` | リフレッシュトークンの連鎖(それぞれ `ChainID` を持つ)、ローテーション履歴 | 永続 |
 | `AccessTokens` | JWT アクセストークンの `jti` 単位の登録簿。`RevocationStrategyJTIRegistry` が使う | 永続 |
@@ -352,8 +351,9 @@ internal/authn/CompiledLoginFlow
 | `DeviceCodes` | RFC 8628 のデバイス認可レコード | 永続 |
 | `CIBARequests` | OpenID Connect CIBA の backchannel authentication レコード | 永続 |
 | `Metadata` | OP 内部の key/value 状態（例: `subject_mode` マーカー） | 永続（未対応バックエンドは nil 可） |
+| `AuthnLockouts` | subject ごとの認証失敗カウンタ。`store.AuthnLockoutProvider` 経由で解決される | 永続 |
 
-「揮発に置いてもよい」サブストアは [`composite`](/ja/use-cases/hot-cold-redis) アダプタ越しに Redis 層へ置けます。composite アダプタは構築時に、すべての `Kind` に振り分け先があることを要求します。`composite.TxClusterKinds` の 7 要素は、すべて同じ比較可能なバックエンドに解決され、そのバックエンドが `store.Transactional` を実装していなければなりません。
+「揮発に置いてもよい」サブストアは [`composite`](/ja/use-cases/hot-cold-redis) アダプタ越しに Redis 層へ置けます。composite アダプタは構築時に、すべての `Kind` に振り分け先があることを要求します。ただし Shared Signals 系の kind と `AuthnLockouts` は、振り分けがなければ `WithDefault`、それもなければ `Clients` のバックエンドに従います。`composite.TxClusterKinds` の 7 要素は、すべて同じ比較可能なバックエンドに解決され、そのバックエンドが `store.Transactional` を実装していなければなりません。
 
 - 認可コード
 - リフレッシュトークン
