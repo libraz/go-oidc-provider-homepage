@@ -146,7 +146,7 @@ The `FAPI2Baseline` Go identifier retains the former *Baseline* name. The final 
 | **FAPI-CIBA** | <span class="status-pill partial">partial</span> (library preset: poll mode, `JAR`, DPoP or mTLS, a 10-minute access-token TTL ceiling, `requested_expiry` ≤ 600 s, and an access-token revocation path. The historical ID1 plan uses mTLS; the demo selects it explicitly. The 60-minute request-object age limit is a library constraint; see [OFCS](/compliance/ofcs).) | `op.WithProfile(profile.FAPICIBA)` |
 | **OpenID iGov High** | <span class="status-pill out">out</span> | — |
 
-The profile enumeration also carries `profile.OAuth21`, which is not a FAPI profile: it declares the OAuth 2.1 / RFC 9700 posture and adds PKCE on every authorization-code request, including confidential clients. See [Declaring a security profile](/use-cases/security-profile).
+The profile enumeration also carries two profiles that are not FAPI profiles. `profile.OAuth21`, the default when no profile is declared, is the OAuth 2.1 / RFC 9700 posture and adds PKCE on every authorization-code request, including confidential clients. `profile.OIDCCore` declares the OpenID Connect Core 1.0 shape, PKCE optional for confidential clients, for legacy relying parties; it cannot be combined with another profile. See [Declaring a security profile](/use-cases/security-profile).
 
 ## Other RFCs the library cites
 

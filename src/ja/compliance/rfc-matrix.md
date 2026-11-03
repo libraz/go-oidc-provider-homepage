@@ -146,7 +146,7 @@ Go の識別子 `FAPI2Baseline` には旧称の *Baseline* が残っています
 | **FAPI-CIBA** | <span class="status-pill partial">partial</span>（ライブラリの設定: poll モード、`JAR`、DPoP または mTLS、アクセストークンの有効期間の上限 10 分、`requested_expiry` の上限 600 秒、アクセストークンの失効処理。旧 ID1 プランは mTLS を使い、デモも明示的に選びます。リクエストオブジェクトの経過時間 60 分という上限はライブラリの制約です。[OFCS](/ja/compliance/ofcs) を参照） | `op.WithProfile(profile.FAPICIBA)` |
 | **OpenID iGov High** | <span class="status-pill out">out</span> | — |
 
-プロファイル列挙にはもうひとつ `profile.OAuth21` があります。これは FAPI プロファイルではなく、OAuth 2.1 / RFC 9700 の姿勢を宣言し、confidential client も含めたすべての authorization-code request に PKCE を要求します。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照。
+プロファイル列挙には、FAPI プロファイルではないものがさらに 2 つあります。`profile.OAuth21` はプロファイル未宣言時の既定で、OAuth 2.1 / RFC 9700 の姿勢を表し、confidential client も含めたすべての authorization-code request に PKCE を要求します。`profile.OIDCCore` は OpenID Connect Core 1.0 の形（confidential client では PKCE 任意）を、旧来の RP 向けに宣言するもので、他のプロファイルとは組み合わせられません。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照。
 
 ## その他、ライブラリが参照する RFC
 

@@ -335,9 +335,11 @@ OFCS の各テストプランは、それぞれ特定の仕様プロファイル
 
 ### `oidcc-basic-certification-test-plan` — OIDC Core 1.0
 
+Basic プランは PKCE なしで code フローを実行するため、適合性検証用の OP は `op.WithProfile(profile.OIDCCore)` を宣言しています。OAuth 2.1 の既定ではこれらのリクエストを拒否します。
+
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
-| 認可コードフロー + PKCE | 既定で有効 | [/ja/concepts/authorization-code-pkce](/ja/concepts/authorization-code-pkce) |
+| 認可コードフロー（confidential client では PKCE 任意） | `op.WithProfile(profile.OIDCCore)`。PKCE 自体は常にサポート | [/ja/concepts/authorization-code-pkce](/ja/concepts/authorization-code-pkce) |
 | ID トークンの発行と claim | 既定で有効 | [/ja/concepts/tokens](/ja/concepts/tokens) |
 | UserInfo エンドポイント | 既定で有効 | [/ja/concepts/tokens](/ja/concepts/tokens) |
 | Discovery (`/.well-known/openid-configuration`) | 既定で有効 | [/ja/concepts/discovery](/ja/concepts/discovery) |

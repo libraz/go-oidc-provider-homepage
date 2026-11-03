@@ -95,10 +95,10 @@ OFCS テストプランによって検証するライブラリ機能が異なり
 
 | OFCS プラン | `op-demo` 起動 | 該当ソース |
 |---|---|---|
-| `oidcc-basic-certification-test-plan` | `make conformance-op-up`(プロファイル無し) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
-| `oidcc-config-certification-test-plan` | `make conformance-op-up`(プロファイル無し) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
+| `oidcc-basic-certification-test-plan` | `make conformance-op-up`（`basic` プロファイル。`profile.OIDCCore` を宣言） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
+| `oidcc-config-certification-test-plan` | `make conformance-op-up`（`basic` プロファイル。`profile.OIDCCore` を宣言） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
 | `oidcc-dynamic-certification-test-plan` | `make conformance-op-up`（`conformance.sh` では DCR が既定で有効） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `op.WithDynamicRegistration` 分岐 |
-| `oidcc-formpost-basic-certification-test-plan` | `make conformance-op-up`(プロファイル無し) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
+| `oidcc-formpost-basic-certification-test-plan` | `make conformance-op-up`（`basic` プロファイル。`profile.OIDCCore` を宣言） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `oidcc-rp-initiated-logout-certification-test-plan` | `make conformance-op-up`（`conformance.sh` では DCR が既定で有効） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | `make conformance-op-up`（`conformance.sh` では DCR が既定で有効） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `fapi2-security-profile-id2-test-plan` | `OP_PROFILE=fapi2-baseline make conformance-op-up` | [`cmd/op-demo/profile_fapi2.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi2.go) — `fapi2BaselineOptions` |
@@ -117,7 +117,7 @@ OFCS テストプランによって検証するライブラリ機能が異なり
 
 ### OIDC Core 1.0(basic / config / formpost / RP-initiated logout)
 
-vanilla プロファイルは `op.WithProfile` の呼び出しが不要です。基本オプションは `cmd/op-demo/main.go` の `commonOptions` にまとまっており、すべてのプランに共通します。
+vanilla プロファイルは `op.WithProfile(profile.OIDCCore)` を宣言します。OIDC Basic プランは PKCE なしで code フローを実行するため、OAuth 2.1 の既定のままでは拒否されるからです。基本オプションは `cmd/op-demo/main.go` の `commonOptions` にまとまっており、すべてのプランに共通します。
 
 - `op.WithIssuer(...)` — discovery と ID token が広告する issuer URL。
 - `op.WithStore(...)` — ストレージ adapter(demo は `op/storeadapter/inmem`、本番は sql / redis adapter を使う想定)。

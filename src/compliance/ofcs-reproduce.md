@@ -95,10 +95,10 @@ OFCS test plans differ in which library features they exercise. The table below 
 
 | OFCS plan | `op-demo` invocation | Reference wiring |
 |---|---|---|
-| `oidcc-basic-certification-test-plan` | `make conformance-op-up` (no profile) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
-| `oidcc-config-certification-test-plan` | `make conformance-op-up` (no profile) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
+| `oidcc-basic-certification-test-plan` | `make conformance-op-up` (the `basic` profile, which declares `profile.OIDCCore`) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
+| `oidcc-config-certification-test-plan` | `make conformance-op-up` (the `basic` profile, which declares `profile.OIDCCore`) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `commonOptions` |
 | `oidcc-dynamic-certification-test-plan` | `make conformance-op-up` (DCR on by default in `conformance.sh`) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) — `op.WithDynamicRegistration` branch |
-| `oidcc-formpost-basic-certification-test-plan` | `make conformance-op-up` (no profile) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
+| `oidcc-formpost-basic-certification-test-plan` | `make conformance-op-up` (the `basic` profile, which declares `profile.OIDCCore`) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `oidcc-rp-initiated-logout-certification-test-plan` | `make conformance-op-up` (DCR on by default in `conformance.sh`) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | `make conformance-op-up` (DCR on by default in `conformance.sh`) | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `fapi2-security-profile-id2-test-plan` | `OP_PROFILE=fapi2-baseline make conformance-op-up` | [`cmd/op-demo/profile_fapi2.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi2.go) — `fapi2BaselineOptions` |
@@ -117,7 +117,7 @@ The per-profile files in `cmd/op-demo/` are the canonical wiring reference. The 
 
 ### OIDC Core 1.0 (basic, config, formpost, RP-initiated logout)
 
-The vanilla profile needs no `op.WithProfile` call. The base options live in `commonOptions` in `cmd/op-demo/main.go` and apply to every plan:
+The vanilla profile declares `op.WithProfile(profile.OIDCCore)`: the OIDC Basic plan drives the code flow without PKCE, which the OAuth 2.1 default would reject. The base options live in `commonOptions` in `cmd/op-demo/main.go` and apply to every plan:
 
 - `op.WithIssuer(...)` — the issuer URL discovery and ID tokens advertise.
 - `op.WithStore(...)` — the storage adapter (`op/storeadapter/inmem` for the demo; production uses sql / redis adapters).

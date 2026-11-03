@@ -335,9 +335,11 @@ Each OFCS test plan exercises a specific spec profile. The tables below map ever
 
 ### `oidcc-basic-certification-test-plan` — OIDC Core 1.0
 
+The Basic plans drive the code flow without PKCE, so the conformance OP declares `op.WithProfile(profile.OIDCCore)`; the OAuth 2.1 default would refuse those requests.
+
 | What it tests | Library option to enable | Doc page |
 |---|---|---|
-| Authorization Code flow + PKCE | enabled by default | [/concepts/authorization-code-pkce](/concepts/authorization-code-pkce) |
+| Authorization Code flow (PKCE optional for confidential clients) | `op.WithProfile(profile.OIDCCore)`; PKCE itself is always supported | [/concepts/authorization-code-pkce](/concepts/authorization-code-pkce) |
 | ID Token issuance + claims | enabled by default | [/concepts/tokens](/concepts/tokens) |
 | UserInfo endpoint | enabled by default | [/concepts/tokens](/concepts/tokens) |
 | Discovery (`/.well-known/openid-configuration`) | enabled by default | [/concepts/discovery](/concepts/discovery) |
