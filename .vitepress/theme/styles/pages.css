@@ -384,3 +384,299 @@
   font-weight: 600;
   color: var(--vp-c-text-1);
 }
+
+/* pg-security-cve-matrix — rendered by .vitepress/cve-matrix/plugin.ts into
+   src/security/cve-matrix.md + its ja mirror. Entries are a three-column
+   datasheet row (disclosure | defect · spec | test) that stacks below 960px;
+   the dot colour per kind always sits next to its text label. */
+.pg-security-cve-matrix .cvx-kind--covered {
+  --cvx-dot: var(--sem-ok);
+}
+.pg-security-cve-matrix .cvx-kind--class-level {
+  --cvx-dot: var(--sem-warn);
+}
+.pg-security-cve-matrix .cvx-kind--out-of-scope {
+  --cvx-dot: var(--sem-neutral);
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-summary {
+  margin: 24px 0 8px;
+  padding: 20px 22px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: var(--radius-lg);
+  background: var(--vp-c-bg-soft);
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.pg-security-cve-matrix .vp-doc .cvx-total b {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-1);
+}
+.pg-security-cve-matrix .vp-doc .cvx-total span,
+.pg-security-cve-matrix .vp-doc .cvx-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+.pg-security-cve-matrix .vp-doc .cvx-total span::before,
+.pg-security-cve-matrix .vp-doc .cvx-kind::before,
+.pg-security-cve-matrix .vp-doc .cvx-index a::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--cvx-dot);
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0 24px;
+  margin: 18px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+.pg-security-cve-matrix .vp-doc .cvx-index a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--vp-c-text-2);
+  transition: color var(--transition-fast);
+}
+.pg-security-cve-matrix .vp-doc .cvx-index a:hover {
+  color: var(--vp-c-brand-1);
+}
+.pg-security-cve-matrix .vp-doc .cvx-index b {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-3);
+}
+.pg-security-cve-matrix .vp-doc .cvx-index code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.92em;
+  color: inherit;
+}
+
+.pg-security-cve-matrix .cvx-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 18px;
+}
+.pg-security-cve-matrix .cvx-filter input {
+  flex: 1 1 22rem;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--rule-default);
+  border-radius: var(--radius-md);
+  background: var(--vp-c-bg);
+  font-family: var(--font-reading);
+  font-size: 0.9rem;
+  color: var(--vp-c-text-1);
+  transition: border-color var(--transition-fast);
+}
+.pg-security-cve-matrix .cvx-filter input:focus {
+  outline: none;
+  border-color: var(--vp-c-brand-1);
+  box-shadow: 0 0 0 3px var(--vp-c-brand-soft);
+}
+.pg-security-cve-matrix .cvx-filter input::placeholder {
+  color: var(--vp-c-text-3);
+}
+.pg-security-cve-matrix .vp-doc .cvx-filter-status {
+  flex: 0 1 auto;
+  min-height: 1.5em;
+  margin: 0;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-3);
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-group[hidden],
+.pg-security-cve-matrix .vp-doc .cvx-entry[hidden] {
+  display: none;
+}
+.pg-security-cve-matrix .vp-doc .cvx-kind {
+  margin: -0.4rem 0 1rem;
+}
+.pg-security-cve-matrix .vp-doc .cvx-kind b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-1);
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-head,
+.pg-security-cve-matrix .vp-doc .cvx-entry {
+  display: grid;
+  grid-template-columns: minmax(11rem, 0.75fr) minmax(0, 1.25fr) minmax(0, 1.6fr);
+  gap: 0 1.5rem;
+}
+.pg-security-cve-matrix .vp-doc .cvx-head {
+  margin-top: 1.2rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--vp-c-brand-1) 26%, transparent);
+  background: color-mix(in srgb, var(--vp-c-brand-1) 5%, transparent);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--vp-c-brand-1);
+}
+.pg-security-cve-matrix .vp-doc .cvx-entry {
+  padding: 0.8rem 1rem;
+  border-bottom: 1px solid var(--vp-c-divider);
+  font-family: var(--font-reading);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.pg-security-cve-matrix .vp-doc .cvx-entry p {
+  margin: 0;
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-disclosure + .cvx-disclosure {
+  margin-top: 0.5rem;
+}
+.pg-security-cve-matrix .vp-doc .cvx-id {
+  display: block;
+  width: fit-content;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-1);
+  background-image: none;
+}
+.pg-security-cve-matrix .vp-doc .cvx-id:hover {
+  color: var(--vp-c-brand-1);
+}
+.pg-security-cve-matrix .vp-doc .cvx-source {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--vp-c-text-2);
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-defect {
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--vp-c-text-1);
+}
+.pg-security-cve-matrix .vp-doc .cvx-spec {
+  margin-top: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--vp-c-text-3);
+}
+.pg-security-cve-matrix .vp-doc .cvx-spec code {
+  font-size: 1em;
+}
+
+.pg-security-cve-matrix .vp-doc .cvx-tests {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pg-security-cve-matrix .vp-doc .cvx-tests > li {
+  margin: 0;
+  padding: 0;
+}
+.pg-security-cve-matrix .vp-doc .cvx-tests > li::before {
+  content: none;
+}
+.pg-security-cve-matrix .vp-doc .cvx-tests > li + li {
+  margin-top: 0.45rem;
+}
+.pg-security-cve-matrix .vp-doc .cvx-ref {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--vp-c-text-1);
+  overflow-wrap: anywhere;
+}
+.pg-security-cve-matrix .vp-doc .cvx-pkg {
+  color: var(--vp-c-text-3);
+}
+.pg-security-cve-matrix .vp-doc .cvx-note {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: var(--vp-c-text-2);
+}
+.pg-security-cve-matrix .vp-doc .cvx-detail {
+  color: var(--vp-c-text-2);
+}
+
+@media (max-width: 959px) {
+  .pg-security-cve-matrix .vp-doc .cvx-head {
+    display: none;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+    padding: 0.9rem 0;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-disclosure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 10px;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-id,
+  .pg-security-cve-matrix .vp-doc .cvx-source {
+    display: inline;
+  }
+}
+
+/* On a phone the index runs long, so the filter moves above it. */
+@media (max-width: 640px) {
+  .pg-security-cve-matrix .vp-doc .cvx-summary {
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-totals {
+    gap: 10px;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-total b {
+    font-size: 1.5rem;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-total span {
+    align-items: baseline;
+    font-size: 0.74rem;
+  }
+  .pg-security-cve-matrix .cvx-filter {
+    order: 1;
+  }
+  .pg-security-cve-matrix .vp-doc .cvx-index {
+    order: 2;
+  }
+}

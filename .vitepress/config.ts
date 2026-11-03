@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+import { cveMatrixPlugin } from './cve-matrix/plugin'
 import { generateLlmsTxt, type LlmsLocale, llmsDevPlugin } from './llms'
 
 const siteUrl = 'https://go-oidc-provider.libraz.net'
@@ -123,7 +124,10 @@ export default defineConfig({
 
   markdown: {
     theme: { light: 'github-light', dark: 'github-dark' },
-    html: true
+    html: true,
+    config(md) {
+      md.use(cveMatrixPlugin)
+    }
   },
 
   sitemap: { hostname: siteUrl },
@@ -206,32 +210,51 @@ export default defineConfig({
     ]
   },
 
+  // Local search is enabled only from the root themeConfig; the per-locale
+  // strings live under options.locales.
+  themeConfig: {
+    search: {
+      provider: 'local',
+      options: {
+        locales: {
+          root: {
+            translations: {
+              button: { buttonText: 'Search', buttonAriaLabel: 'Search docs' },
+              modal: {
+                noResultsText: 'No results for',
+                resetButtonTitle: 'Reset search',
+                footer: {
+                  selectText: 'to select',
+                  navigateText: 'to navigate',
+                  closeText: 'to close'
+                }
+              }
+            }
+          },
+          ja: {
+            translations: {
+              button: { buttonText: '検索', buttonAriaLabel: 'ドキュメント内検索' },
+              modal: {
+                noResultsText: '一致する結果がありません',
+                resetButtonTitle: '検索をリセット',
+                footer: {
+                  selectText: '選択',
+                  navigateText: '移動',
+                  closeText: '閉じる'
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+
   locales: {
     root: {
       label: 'English',
       lang: 'en',
       themeConfig: {
-        search: {
-          provider: 'local',
-          options: {
-            locales: {
-              root: {
-                translations: {
-                  button: { buttonText: 'Search', buttonAriaLabel: 'Search docs' },
-                  modal: {
-                    noResultsText: 'No results for',
-                    resetButtonTitle: 'Reset search',
-                    footer: {
-                      selectText: 'to select',
-                      navigateText: 'to navigate',
-                      closeText: 'to close'
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
         nav: [
           { text: 'Why', link: '/why' },
           {
@@ -318,7 +341,10 @@ export default defineConfig({
               },
               {
                 text: 'Help',
-                items: [{ text: 'FAQ', link: '/faq' }]
+                items: [
+                  { text: 'Glossary', link: '/concepts/glossary' },
+                  { text: 'FAQ', link: '/faq' }
+                ]
               }
             ]
           },
@@ -329,7 +355,7 @@ export default defineConfig({
               {
                 text: 'Bootstrap',
                 items: [
-                  { text: 'Minimal OP', link: '/use-cases/minimal-op' },
+                  { text: 'Minimal OP and RP pair', link: '/use-cases/minimal-op' },
                   { text: 'Comprehensive bundle', link: '/use-cases/bundle' }
                 ]
               },
@@ -403,7 +429,8 @@ export default defineConfig({
                     text: 'Rich authorization requests (RFC 9396)',
                     link: '/use-cases/authorization-details'
                   },
-                  { text: 'Grant management', link: '/use-cases/grant-management' }
+                  { text: 'Grant management', link: '/use-cases/grant-management' },
+                  { text: 'MCP authorization server', link: '/use-cases/mcp-authorization-server' }
                 ]
               },
               {
@@ -442,12 +469,14 @@ export default defineConfig({
             text: 'Operations',
             items: [
               { text: 'Overview', link: '/operations/' },
+              { text: 'Go-live checklist', link: '/operations/go-live' },
               { text: 'Key rotation', link: '/operations/key-rotation' },
               { text: 'JWKS endpoint', link: '/operations/jwks' },
               { text: 'Multi-instance', link: '/operations/multi-instance' },
               { text: 'Observability', link: '/operations/observability' },
               { text: 'Backup & DR', link: '/operations/backup' },
-              { text: 'Storage maintenance', link: '/operations/storage-maintenance' }
+              { text: 'Storage maintenance', link: '/operations/storage-maintenance' },
+              { text: 'Shared Signals', link: '/operations/shared-signals' }
             ]
           },
           {
@@ -560,7 +589,10 @@ export default defineConfig({
             },
             {
               text: 'Help',
-              items: [{ text: 'FAQ', link: '/faq' }]
+              items: [
+                { text: 'Glossary', link: '/concepts/glossary' },
+                { text: 'FAQ', link: '/faq' }
+              ]
             }
           ],
           '/faq': [
@@ -629,7 +661,10 @@ export default defineConfig({
             },
             {
               text: 'Help',
-              items: [{ text: 'FAQ', link: '/faq' }]
+              items: [
+                { text: 'Glossary', link: '/concepts/glossary' },
+                { text: 'FAQ', link: '/faq' }
+              ]
             }
           ],
           '/why': [
@@ -698,7 +733,10 @@ export default defineConfig({
             },
             {
               text: 'Help',
-              items: [{ text: 'FAQ', link: '/faq' }]
+              items: [
+                { text: 'Glossary', link: '/concepts/glossary' },
+                { text: 'FAQ', link: '/faq' }
+              ]
             }
           ],
           '/getting-started/': [
@@ -721,7 +759,7 @@ export default defineConfig({
             {
               text: 'Bootstrap',
               items: [
-                { text: 'Minimal OP', link: '/use-cases/minimal-op' },
+                { text: 'Minimal OP and RP pair', link: '/use-cases/minimal-op' },
                 { text: 'Comprehensive bundle', link: '/use-cases/bundle' }
               ]
             },
@@ -789,7 +827,8 @@ export default defineConfig({
                   text: 'Rich authorization requests (RFC 9396)',
                   link: '/use-cases/authorization-details'
                 },
-                { text: 'Grant management', link: '/use-cases/grant-management' }
+                { text: 'Grant management', link: '/use-cases/grant-management' },
+                { text: 'MCP authorization server', link: '/use-cases/mcp-authorization-server' }
               ]
             },
             {
@@ -833,12 +872,14 @@ export default defineConfig({
               text: 'Operations',
               items: [
                 { text: 'Overview', link: '/operations/' },
+                { text: 'Go-live checklist', link: '/operations/go-live' },
                 { text: 'Key rotation', link: '/operations/key-rotation' },
                 { text: 'JWKS endpoint', link: '/operations/jwks' },
                 { text: 'Multi-instance deployment', link: '/operations/multi-instance' },
                 { text: 'Observability', link: '/operations/observability' },
                 { text: 'Backup & DR', link: '/operations/backup' },
-                { text: 'Storage maintenance', link: '/operations/storage-maintenance' }
+                { text: 'Storage maintenance', link: '/operations/storage-maintenance' },
+                { text: 'Shared Signals', link: '/operations/shared-signals' }
               ]
             }
           ],
@@ -896,27 +937,6 @@ export default defineConfig({
       description:
         'Go の http.Handler に組み込める OpenID Connect Provider（認可サーバ）ライブラリ。PAR、JAR、DPoP、mTLS と FAPI 用のプロファイル設定を備えます。',
       themeConfig: {
-        search: {
-          provider: 'local',
-          options: {
-            locales: {
-              ja: {
-                translations: {
-                  button: { buttonText: '検索', buttonAriaLabel: 'ドキュメント内検索' },
-                  modal: {
-                    noResultsText: '一致する結果がありません',
-                    resetButtonTitle: '検索をリセット',
-                    footer: {
-                      selectText: '選択',
-                      navigateText: '移動',
-                      closeText: '閉じる'
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
         nav: [
           { text: 'go-oidc-provider とは', link: '/ja/why' },
           {
@@ -1009,7 +1029,10 @@ export default defineConfig({
               },
               {
                 text: 'ヘルプ',
-                items: [{ text: 'FAQ', link: '/ja/faq' }]
+                items: [
+                  { text: '用語集', link: '/ja/concepts/glossary' },
+                  { text: 'FAQ', link: '/ja/faq' }
+                ]
               }
             ]
           },
@@ -1020,7 +1043,7 @@ export default defineConfig({
               {
                 text: '基本構成',
                 items: [
-                  { text: '最小構成 OP', link: '/ja/use-cases/minimal-op' },
+                  { text: '最小構成の OP と RP のペア', link: '/ja/use-cases/minimal-op' },
                   { text: '総合バンドル', link: '/ja/use-cases/bundle' }
                 ]
               },
@@ -1103,7 +1126,8 @@ export default defineConfig({
                     text: 'Rich authorization requests（RFC 9396）',
                     link: '/ja/use-cases/authorization-details'
                   },
-                  { text: 'Grant management', link: '/ja/use-cases/grant-management' }
+                  { text: 'Grant management', link: '/ja/use-cases/grant-management' },
+                  { text: 'MCP 認可サーバ', link: '/ja/use-cases/mcp-authorization-server' }
                 ]
               },
               {
@@ -1157,12 +1181,14 @@ export default defineConfig({
             text: '運用',
             items: [
               { text: '概要', link: '/ja/operations/' },
+              { text: '本番投入チェックリスト', link: '/ja/operations/go-live' },
               { text: '鍵ローテーション', link: '/ja/operations/key-rotation' },
               { text: 'JWKS エンドポイント', link: '/ja/operations/jwks' },
               { text: 'マルチインスタンス展開', link: '/ja/operations/multi-instance' },
               { text: 'observability', link: '/ja/operations/observability' },
               { text: 'バックアップ / DR', link: '/ja/operations/backup' },
-              { text: 'ストレージの保守', link: '/ja/operations/storage-maintenance' }
+              { text: 'ストレージの保守', link: '/ja/operations/storage-maintenance' },
+              { text: 'Shared Signals', link: '/ja/operations/shared-signals' }
             ]
           },
           {
@@ -1287,7 +1313,10 @@ export default defineConfig({
             },
             {
               text: 'ヘルプ',
-              items: [{ text: 'FAQ', link: '/ja/faq' }]
+              items: [
+                { text: '用語集', link: '/ja/concepts/glossary' },
+                { text: 'FAQ', link: '/ja/faq' }
+              ]
             }
           ],
           '/ja/faq': [
@@ -1368,7 +1397,10 @@ export default defineConfig({
             },
             {
               text: 'ヘルプ',
-              items: [{ text: 'FAQ', link: '/ja/faq' }]
+              items: [
+                { text: '用語集', link: '/ja/concepts/glossary' },
+                { text: 'FAQ', link: '/ja/faq' }
+              ]
             }
           ],
           '/ja/why': [
@@ -1449,7 +1481,10 @@ export default defineConfig({
             },
             {
               text: 'ヘルプ',
-              items: [{ text: 'FAQ', link: '/ja/faq' }]
+              items: [
+                { text: '用語集', link: '/ja/concepts/glossary' },
+                { text: 'FAQ', link: '/ja/faq' }
+              ]
             }
           ],
           '/ja/getting-started/': [
@@ -1472,7 +1507,7 @@ export default defineConfig({
             {
               text: '基本構成',
               items: [
-                { text: '最小構成 OP', link: '/ja/use-cases/minimal-op' },
+                { text: '最小構成の OP と RP のペア', link: '/ja/use-cases/minimal-op' },
                 { text: '総合バンドル', link: '/ja/use-cases/bundle' }
               ]
             },
@@ -1546,7 +1581,8 @@ export default defineConfig({
                   text: 'Rich authorization requests（RFC 9396）',
                   link: '/ja/use-cases/authorization-details'
                 },
-                { text: 'Grant management', link: '/ja/use-cases/grant-management' }
+                { text: 'Grant management', link: '/ja/use-cases/grant-management' },
+                { text: 'MCP 認可サーバ', link: '/ja/use-cases/mcp-authorization-server' }
               ]
             },
             {
@@ -1599,12 +1635,14 @@ export default defineConfig({
               text: '運用',
               items: [
                 { text: '概要', link: '/ja/operations/' },
+                { text: '本番投入チェックリスト', link: '/ja/operations/go-live' },
                 { text: '鍵ローテーション', link: '/ja/operations/key-rotation' },
                 { text: 'JWKS エンドポイント', link: '/ja/operations/jwks' },
                 { text: 'マルチインスタンス展開', link: '/ja/operations/multi-instance' },
                 { text: 'observability', link: '/ja/operations/observability' },
                 { text: 'バックアップ / DR', link: '/ja/operations/backup' },
-                { text: 'ストレージの保守', link: '/ja/operations/storage-maintenance' }
+                { text: 'ストレージの保守', link: '/ja/operations/storage-maintenance' },
+                { text: 'Shared Signals', link: '/ja/operations/shared-signals' }
               ]
             }
           ],

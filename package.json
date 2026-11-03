@@ -15,7 +15,8 @@
     "preview": "vitepress preview",
     "lint": "biome check src .vitepress",
     "lint:fix": "biome check --write src .vitepress",
-    "format": "biome format --write src .vitepress"
+    "format": "biome format --write src .vitepress",
+    "check:cve": "node scripts/check-cve-matrix.ts"
   },
   "keywords": [
     "openid-connect",
