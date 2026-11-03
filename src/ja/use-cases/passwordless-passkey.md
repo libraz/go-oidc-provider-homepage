@@ -109,7 +109,7 @@ record, err := registrar.Register(ctx, session, user, responseBytes)
 
 ## passkey ログインの claim
 
-`/userinfo` と ID トークンの claim は user store から読みます。`WithUserStore` を指定しない場合、OP は `Primary`、またはそこに置いた `StepOneOf` の中にある `PrimaryPassword` の `Store` から読みます。フローに `PrimaryPassword` がなければ `Store.Users()` を使います。passkey だけのフローでは、credential が指す subject のユーザレコードを、`Store.Users()` または `op.WithUserStore` が返す必要があります。
+`/userinfo` と ID トークンの claim は user store から読みます。`WithUserStore` を指定しない場合、OP は `Primary`、またはそこに置いた `StepOneOf` の中にある `PrimaryPassword` の `Store` から読みます。`op.WithStore` に渡した store が参照されることはないため、`PrimaryPassword` を持たない passkey だけのフローでは、credential が指す subject のユーザレコードを返す store を `op.WithUserStore` に渡す必要があります。渡さないと `op.New` は起動を拒否します。同梱アダプタなら `op.WithUserStore(st.Users())` で足ります。
 
 ## クローン検知と attestation
 

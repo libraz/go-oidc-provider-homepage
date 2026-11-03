@@ -29,9 +29,14 @@ import (
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
+st := inmem.New()
+
 provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
-  op.WithStore(inmem.New()),
+  op.WithStore(st),
+  // custom grant はエンドユーザを解決しうるものの、user store を推論できる
+  // PrimaryPassword がないため、明示的に渡します。
+  op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 

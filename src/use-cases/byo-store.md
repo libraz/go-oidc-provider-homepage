@@ -59,7 +59,7 @@ Only the `store.*` Go structs and the sentinel errors cross that seam. Everythin
 | Substore | Interface | Methods | Must be non-nil when |
 |---|---|---|---|
 | Clients | `store.ClientStore` | `GetClient` (skip `ClientRegistry` unless you support dynamic registration) | always |
-| Users | `store.UserStore`, or `store.UserPasswordStore` for `op.PrimaryPassword` | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | always. Users come from `op.WithUserStore`, else the `Store` of `PrimaryPassword`, else `Store.Users()`; see [Bring your own user store](/use-cases/byo-userstore) |
+| Users | `store.UserStore`, or `store.UserPasswordStore` for `op.PrimaryPassword` | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | any grant other than `client_credentials`. Not part of `store.Store`: pass it with `op.WithUserStore`, or as the `Store` of `op.PrimaryPassword`; see [Bring your own user store](/use-cases/byo-userstore) |
 | Consumed JTIs | `store.ConsumedJTIStore` | `Mark` / `Has` | always |
 | Authorization codes | `store.AuthorizationCodeStore` | `Save` / `Find` / `Consume` | `grant.AuthorizationCode` |
 | Refresh tokens | `store.RefreshTokenStore` | `Save` / `Find` / `Consume` / `RevokeChain` / `RevokeByGrant` | `grant.RefreshToken` |
@@ -112,7 +112,7 @@ These stay optional, and the OP degrades rather than refusing to start:
 | `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | revoking one refresh token refuses the grant's other refresh chains and unredeemed codes too |
 
 ::: tip Verify the placement, don't infer it
-[`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) runs the core contract against your backend and skips each extension you do not implement, so the suite tells you which capabilities you actually landed.
+[`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) runs the core contract against your backend and skips each extension you do not implement, so the suite tells you which capabilities you actually landed. The user store is not an accessor of `store.Store`, so the suite takes it in the `Backend.Users` field and skips the user cases when it is nil.
 :::
 
 A hand-written wrapper around a bundled store hides these interfaces unless it forwards them: a type assertion on the wrapper fails even though the wrapped store implements the method, and nothing errors. `op.New` logs one INFO line (to the `op.WithLogger` logger, or to `slog.Default()` without one) listing each optional capability the configuration would use but the store does not implement, in the form `<substore>: <interface>`. The list covers `store.IssuanceRevocationChecker` and `store.OpaqueAccessTokenChainRevoker`, and with dynamic registration also `store.GrantSubjectLister` and `store.RevokeByClient`. The OP still starts and uses the fallbacks above, so read that line after introducing a wrapper.
@@ -213,5 +213,5 @@ The example starts the OP on `:8080` and a paired RP on `:9090`. Sign in as `dem
 ## Read next
 
 - [Persistent storage (SQL)](/use-cases/sql-store) — the bundled adapter and `WithNaming` table renaming.
-- [Bring your own user store](/use-cases/byo-userstore) — replace only the `Users()` substore while the bundled adapter keeps the OIDC records.
+- [Bring your own user store](/use-cases/byo-userstore) — supply only the user store while the bundled adapter keeps the OIDC records.
 - [Hot/cold split (Redis volatile)](/use-cases/hot-cold-redis) — route substores to different backends with the composite adapter.

@@ -60,7 +60,7 @@ With `op.WithSPAUI`, `/auth` redirects the browser to `LoginMount/{uid}`. The SP
 | `POST` | `LoginMount/state/{uid}` | the user's submission for the current prompt |
 | `DELETE` | `LoginMount/state/{uid}` | cancel the in-flight interaction |
 
-`LoginMount` is the only routing field of `op.SPAUI`. `ConsentMount` and `LogoutMount` are deprecated and inert: consent goes through the same state route, and the logout confirmation stays on the normal `/end_session` flow, rendered by the server. To restyle the logout pages, use `op.WithLogoutUI`, which composes with `op.WithSPAUI` (see [Brand the logout pages](/concepts/sessions-and-logout#brand-the-logout-pages)).
+`LoginMount` is the only routing field of `op.SPAUI`. Consent goes through the same state route, and the logout confirmation stays on the normal `/end_session` flow, rendered by the server. To restyle the logout pages, use `op.WithLogoutUI`, which composes with `op.WithSPAUI` (see [Brand the logout pages](/concepts/sessions-and-logout#brand-the-logout-pages)).
 
 <figure class="fig">
   <div class="fig-head">The SPA asks for each screen as JSON</div>

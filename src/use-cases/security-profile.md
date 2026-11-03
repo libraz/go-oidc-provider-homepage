@@ -6,36 +6,39 @@ pageClass: pg-use-cases-security-profile
 
 # Use case — Declaring a security profile
 
-`op.WithProfile` makes the OP's intended security posture explicit. Leaving it unset is also a choice: this library's OpenID Connect Core 1.0-compatible shape accepts a confidential authorization-code client without PKCE. Use `profile.OAuth21` when the deployment follows OAuth 2.1 / RFC 9700 and every authorization-code request must carry PKCE.
+`op.WithProfile` makes the OP's intended security posture explicit. Leaving it unset is also a choice: an OP built without it runs `profile.OAuth21`, so every authorization-code request must carry PKCE, confidential clients included. A deployment that must admit relying parties unable to send PKCE declares `profile.OIDCCore`, which keeps the OpenID Connect Core 1.0 shape.
 
 ```go
 provider, err := op.New(
   // issuer, store, keyset, cookie keys, clients, and login flow …
-  op.WithProfile(profile.OAuth21),
+  op.WithProfile(profile.OIDCCore), // opt out of the PKCE-on-every-request default
 )
 ```
 
-`profile.OAuth21` changes that one rule only. It does not require PAR, cap token lifetimes, restrict client-authentication methods, or require sender-constrained tokens. Those controls belong to the applicable FAPI profiles; use [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) when that is the target profile. The older name `profile.Baseline` still compiles as a deprecated alias of `profile.OAuth21`; it is easy to mistake for FAPI 2.0 Baseline, so use `OAuth21`.
+`profile.OAuth21` changes that one rule only. It does not require PAR, cap token lifetimes, restrict client-authentication methods, or require sender-constrained tokens. Those controls belong to the applicable FAPI profiles; use [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) when that is the target profile. Its wire string in discovery and plan slugs is `baseline`, which is easy to mistake for FAPI 2.0 Baseline; the Go identifier is `profile.OAuth21`.
+
+`profile.OIDCCore` adds no requirement of its own: PKCE stays optional for confidential clients. It is for legacy relying parties and the OpenID Connect Basic certification plan. It cannot be combined with any other profile, and `op.New` fails if you try.
 
 At successful construction the OP emits `startup.profile` to its audit logger. The event records the declared profiles, features, and grants, and the resolved policy: `pkce_required`, `par_required`, `sender_constrained`, `client_auth_methods`, the token lifetimes and more. Use it to confirm the deployed posture before the first request.
 
-> **Source:** [`examples/00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) runs an unprofiled OP and a `profile.OAuth21` OP side by side, then sends both the same confidential-client request without a `code_challenge`.
+> **Source:** [`examples/00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) runs a `profile.OIDCCore` OP and a `profile.OAuth21` OP side by side, then sends both the same confidential-client request without a `code_challenge`.
 
 ## Decide deliberately
 
 | Deployment intent | Configuration |
 |---|---|
-| Legacy OIDC clients must remain compatible | no profile declared; plan a PKCE migration |
-| OAuth 2.1 posture | `op.WithProfile(profile.OAuth21)` |
+| OAuth 2.1 posture (the default) | no profile declared, or `op.WithProfile(profile.OAuth21)` to say so |
+| Legacy OIDC clients that cannot send PKCE must remain compatible | `op.WithProfile(profile.OIDCCore)`; plan a PKCE migration |
 | Financial-grade API profile | `op.WithProfile(profile.FAPI2Baseline)` or the applicable FAPI profile |
 
-In this library, public and native clients still require PKCE even without `profile.OAuth21`; the visible difference is the confidential-client compatibility path.
+Public and native clients require PKCE under every profile; the visible difference is the confidential-client path.
 
 ## What each profile requires
 
 | Profile | PKCE | Features switched on | Sender-constrained tokens | Grant required | Other limits |
 |---|---|---|---|---|---|
-| `profile.OAuth21` | Required | none | not required | none | none |
+| `profile.OIDCCore` | Optional for confidential clients | none | not required | none | none; cannot be combined with another profile |
+| `profile.OAuth21` (default) | Required | none | not required | none | none |
 | `profile.FAPI2Baseline` | Required | PAR, JAR | DPoP or mTLS (DPoP if neither is configured) | none | Access token lifetime ≤ 10 minutes; PAR `expires_in` below 600 seconds |
 | `profile.FAPI2MessageSigning` | Required | PAR, JAR, JARM | DPoP or mTLS | none | The `FAPI2Baseline` limits |
 | `profile.FAPICIBA` | Not applicable (no `/auth` redirect) | JAR | DPoP or mTLS | `grant.CIBA` | The `FAPI2Baseline` limits |

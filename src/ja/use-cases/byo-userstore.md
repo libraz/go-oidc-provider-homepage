@@ -52,17 +52,16 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-`oidc_users` も、ほかのテーブルと同じく `v1.sql` から作成してください。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認します。このパターンでは空のままで、自前のユーザストアを渡したときに `op.New` がこのテーブルを要求することはありません。`members` テーブルにカラムは増えません。
+`oidc_users` も、ほかのテーブルと同じく `v1.sql` から作成してください。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認します。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけで、自前のユーザストアを渡したときには確認しません。`members` テーブルにカラムは増えません。
 
-OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。
+OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。`op.WithStore` に渡した `store.Store` がこの取得元になることはなく、3 番目のフォールバックもありません。
 
 | 順位 | claim の取得元 | ログの `claim_source` |
 |---|---|---|
 | 1 | `op.WithUserStore` | `WithUserStore` |
 | 2 | `LoginFlow.Primary` が `op.PrimaryPassword` ならその `Store`。primary が `op.StepOneOf` なら、その中で `Store` が nil でない最初の `op.PrimaryPassword` の `Store` | `LoginFlow.Primary PrimaryPassword.Store` |
-| 3 | `op.WithStore` の `Store.Users()` | `WithStore(...).Users()` |
 
-`op.New` はどれに決まったかを、`op.WithLogger` で設定したロガーに `claim_source` 付きの INFO ログ 1 行で出します（未設定なら `slog.Default()` に出ます）。取得元が `Store.Users()` でない場合は `store_users="not read"` も付きます。`oidc_users` が空のままなのはこのためです。そのため配線は 1 か所で足ります。パスワードを検証する投影が claim も供給し、SQL store をラップする必要はありません。
+`op.New` はどれに決まったかを、`op.WithLogger` で設定したロガーに `claim_source` 付きの INFO ログ 1 行で出します（未設定なら `slog.Default()` に出ます）。どちらの取得元も設定されておらず、有効な grant がエンドユーザを解決しうる場合（`client_credentials` 以外のすべて）、`op.New` は起動を拒否します。そのため設定は 1 か所で足ります。パスワードを検証する投影が claim も供給し、SQL store をラップする必要はありません。
 
 ```go
 members := &MemberUserStore{db: db}
@@ -76,7 +75,7 @@ provider, err := op.New(
 )
 ```
 
-`op.WithUserStore` を足すのは、claim の置き場所がログインで認証するレコードとは別にある場合だけです。たとえば `PrimaryPassword` を持たない passkey のみのフローや、認証情報テーブルとは別のプロフィールサービスがある構成です。指定すると、推論されたストアより優先されます。
+`op.WithUserStore` を足すのは、claim の置き場所がログインで認証するレコードとは別にある場合だけです。たとえば passkey のみのフロー、`PrimaryPassword` を持たない device-code や CIBA の構成、認証情報テーブルとは別のプロフィールサービスがある構成です。指定すると、推論されたストアより優先されます。同梱アダプタ自身のユーザテーブルから claim を読むには、明示的に `op.WithUserStore(st.Users())` を渡します。
 
 ## 投影の契約
 

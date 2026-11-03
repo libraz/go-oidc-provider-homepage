@@ -85,9 +85,14 @@ import (
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
+st := inmem.New()
+
 provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
-  op.WithStore(inmem.New()),
+  op.WithStore(st),
+  // Token exchange resolves end users, and there is no PrimaryPassword to
+  // infer the user store from, so name it.
+  op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 

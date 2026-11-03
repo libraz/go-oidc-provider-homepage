@@ -82,7 +82,8 @@ provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
   op.WithStore(inmem.New()),
   op.WithKeyset(myKeyset),
-  // No browser grant is served, so cookie keys are not needed.
+  // No browser grant is served, so cookie keys are not needed, and no
+  // end user is resolved, so no user store is needed either.
   op.WithGrants(grant.ClientCredentials),
   op.WithFeature(feature.Introspect),
 

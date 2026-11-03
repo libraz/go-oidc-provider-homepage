@@ -52,17 +52,16 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
-Create `oidc_users` from `v1.sql` along with the other tables: the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern, and `op.New` does not require it when your own user store is supplied. Your `members` table gains no column.
+Create `oidc_users` from `v1.sql` along with the other tables: the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`; with your own user store supplied it does not. Your `members` table gains no column.
 
-The OP reads `/userinfo` and ID Token claims from the first source in this list that is set:
+The OP reads `/userinfo` and ID Token claims from the first source in this list that is set. The `store.Store` given to `op.WithStore` is never one of them; there is no third fallback.
 
 | Order | Claim source | `claim_source` in the log |
 |---|---|---|
 | 1 | `op.WithUserStore` | `WithUserStore` |
 | 2 | `Store` of `LoginFlow.Primary` when it is an `op.PrimaryPassword`, or of the first `op.PrimaryPassword` with a non-nil `Store` inside a primary `op.StepOneOf` | `LoginFlow.Primary PrimaryPassword.Store` |
-| 3 | `Store.Users()` of `op.WithStore` | `WithStore(...).Users()` |
 
-`op.New` logs the result as one INFO line with `claim_source` on the logger set with `op.WithLogger` (`slog.Default()` when none is set), and adds `store_users="not read"` when the source is not `Store.Users()`, which is why `oidc_users` stays empty. One wiring therefore suffices: the projection that verifies the password also supplies the claims, without wrapping the SQL store.
+`op.New` logs the result as one INFO line with `claim_source` on the logger set with `op.WithLogger` (`slog.Default()` when none is set). When neither source is set and an enabled grant can resolve an end user (any grant except `client_credentials`), `op.New` refuses to start. One wiring therefore suffices: the projection that verifies the password also supplies the claims, without wrapping the SQL store.
 
 ```go
 members := &MemberUserStore{db: db}
@@ -76,7 +75,7 @@ provider, err := op.New(
 )
 ```
 
-Add `op.WithUserStore` only when the claims live somewhere other than the records the login authenticates against, for example a passkey-only flow that has no `PrimaryPassword`, or a profile service separate from the credential table. It takes precedence over the inferred store.
+Add `op.WithUserStore` only when the claims live somewhere other than the records the login authenticates against, for example a passkey-only flow, a device-code or CIBA deployment that has no `PrimaryPassword`, or a profile service separate from the credential table. It takes precedence over the inferred store. To read claims from a bundled adapter's own user table, pass it explicitly: `op.WithUserStore(st.Users())`.
 
 ## Projection contract
 

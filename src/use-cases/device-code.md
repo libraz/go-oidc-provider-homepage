@@ -76,9 +76,14 @@ import (
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
+st := inmem.New() // ships a DeviceCodeStore substore
+
 provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
-  op.WithStore(inmem.New()), // ships a DeviceCodeStore substore
+  op.WithStore(st),
+  // The grant resolves end users, and there is no PrimaryPassword to infer
+  // the user store from, so name it.
+  op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
@@ -106,6 +111,8 @@ provider, err := op.New(
 1. Mounts `/device_authorization` at the configured endpoint path.
 2. Registers the device-code URN (`urn:ietf:params:oauth:grant-type:device_code`) at `/token`.
 3. Advertises `device_authorization_endpoint` and the URN in `grant_types_supported` in the discovery document.
+
+The grant resolves an end user at approval, so `op.New` fails unless a user store is set: `op.WithUserStore`, or the `Store` of an `op.PrimaryPassword` in `op.WithLoginFlow`.
 
 The device-code substore (`store.DeviceCodeStore`) is required. The in-memory, SQL, and DynamoDB adapters each ship one; the SQL adapter persists to the `oidc_device_codes` table on sqlite, mysql, and postgres. The Redis adapter returns `nil` for this substore, so on a Redis-based deployment route `DeviceCodes` to a durable tier (SQL or in-memory) through the composite adapter.
 

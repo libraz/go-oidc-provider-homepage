@@ -60,7 +60,7 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 | `POST` | `LoginMount/state/{uid}` | 現在の prompt に対するユーザの送信を受ける |
 | `DELETE` | `LoginMount/state/{uid}` | 進行中の interaction をキャンセルする |
 
-`op.SPAUI` のうちルーティングに影響するフィールドは `LoginMount` だけです。`ConsentMount` と `LogoutMount` は非推奨で何もしません。同意は同じ状態ルートを通り、ログアウトの確認は通常の `/end_session` のフローに残り、サーバが描画します。ログアウト画面の見た目を変えるには `op.WithLogoutUI` を使います。`op.WithSPAUI` と併用できます（[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照）。
+`op.SPAUI` のうちルーティングに影響するフィールドは `LoginMount` だけです。同意は同じ状態ルートを通り、ログアウトの確認は通常の `/end_session` のフローに残り、サーバが描画します。ログアウト画面の見た目を変えるには `op.WithLogoutUI` を使います。`op.WithSPAUI` と併用できます（[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照）。
 
 <figure class="fig">
   <div class="fig-head">SPA が各画面を JSON で取りにいく</div>

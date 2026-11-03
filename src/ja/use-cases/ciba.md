@@ -74,9 +74,14 @@ import (
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
+st := inmem.New() // CIBARequestStore サブストアを同梱
+
 provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
-  op.WithStore(inmem.New()), // CIBARequestStore サブストアを同梱
+  op.WithStore(st),
+  // CIBA はエンドユーザを解決しますが、user store を推論できる
+  // PrimaryPassword がないため、明示的に渡します。
+  op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
@@ -108,6 +113,8 @@ provider, err := op.New(
 3. discovery に `backchannel_authentication_endpoint`、`backchannel_token_delivery_modes_supported: ["poll"]`、`backchannel_user_code_parameter_supported: false` を出力。JAR も有効な場合は `backchannel_authentication_request_signing_alg_values_supported` も出力
 
 CIBA サブストア（`store.CIBARequestStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_ciba_requests` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `CIBARequests` を永続的な層（SQL か in-memory）に振り分けてください。`op.WithCIBA(...)` で有効にしても `op.WithGrants(grant.CIBA, ...)` で有効にしても、`op.New` は `Store.CIBARequests()` と `HintResolver` の両方を必須とします。
+
+CIBA は hint からエンドユーザを解決するため、`op.New` にはユーザストアも必要です。`op.WithUserStore` か、`op.WithLoginFlow` 内の `op.PrimaryPassword` の `Store` のどちらかを指定してください。
 
 `op.New` は、負の `WithCIBADefaultExpiresIn` や `WithCIBAPollInterval`、`WithCIBAMaxExpiresIn` を超える `WithCIBADefaultExpiresIn`、そして `profile.FAPICIBA` の下で 10 分を超える既定値や上限値も拒否します。0 は「ライブラリの既定値を使う」の意味です（600 秒と 5 秒）。
 

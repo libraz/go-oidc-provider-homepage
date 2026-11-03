@@ -76,9 +76,14 @@ import (
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
+st := inmem.New() // DeviceCodeStore サブストアを同梱
+
 provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
-  op.WithStore(inmem.New()), // DeviceCodeStore サブストアを同梱
+  op.WithStore(st),
+  // この grant はエンドユーザを解決しますが、user store を推論できる
+  // PrimaryPassword がないため、明示的に渡します。
+  op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
@@ -105,6 +110,8 @@ provider, err := op.New(
 1. `/device_authorization` を設定済 endpoint パスにマウント
 2. device-code URN（`urn:ietf:params:oauth:grant-type:device_code`）を `/token` に登録
 3. discovery 文書に `device_authorization_endpoint` を出し、`grant_types_supported` に URN を追加
+
+この grant は承認時にエンドユーザを解決するため、ユーザストアが設定されていないと `op.New` は失敗します。`op.WithUserStore` か、`op.WithLoginFlow` 内の `op.PrimaryPassword` の `Store` のどちらかを指定してください。
 
 device-code サブストア（`store.DeviceCodeStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_device_codes` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `DeviceCodes` を永続的な層（SQL か in-memory）に振り分けてください。
 

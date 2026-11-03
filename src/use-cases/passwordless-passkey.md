@@ -109,7 +109,7 @@ A user's first login has no passkey to choose, so they sign in with the password
 
 ## Claims for a passkey login
 
-`/userinfo` and the ID token read claims from the user store. When `WithUserStore` is not set, the OP reads them from the `Store` of the `PrimaryPassword` in `Primary` or in the `StepOneOf` there; if the flow has no `PrimaryPassword` it falls back to `Store.Users()`. A passkey-only flow therefore needs `Store.Users()` or `op.WithUserStore` to return the user record for the subject the credential names.
+`/userinfo` and the ID token read claims from the user store. When `WithUserStore` is not set, the OP reads them from the `Store` of the `PrimaryPassword` in `Primary` or in the `StepOneOf` there. The store given to `op.WithStore` is never consulted, so a passkey-only flow, which has no `PrimaryPassword`, must pass `op.WithUserStore` with a store that returns the user record for the subject the credential names; `op.New` refuses to start without one. With a bundled adapter, `op.WithUserStore(st.Users())` does it.
 
 ## Cloning and attestation
 

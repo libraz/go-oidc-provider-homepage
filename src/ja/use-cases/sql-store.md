@@ -64,7 +64,7 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
   <figcaption class="fig-note">テーブル名に <code>oidc_</code> の接頭辞を付けているのは、既存のスキーマにそのまま同居させても衝突しないようにするためです。その上の層はスキーマの存在を知りません。</figcaption>
 </figure>
 
-[サブストア](/ja/concepts/glossary)はそれぞれ 1 つのテーブルに対応し、全部で 25 個です。推奨は、`schema/<dialect>/v1.sql` からすべてのテーブルを作り、使わないものは空のままにしておくことです。`v1.sql` は新規 DB 向けの現行スキーマ全体で、リリースごとの migration は任意のテーブルにも `ALTER` を行い、`Store.ValidateSchema` もすべてのテーブルを検証します。`op.New` 自体が構築時に確認するのは設定が使うテーブルだけで、足りなければその名前を挙げて止まります。そのため、設定していない機能のテーブルは起動時には存在しなくても構いません。既定の構成で必要なのは 13 個で、自前のユーザストアを使えば `op.New` は `oidc_users` を要求せず（それでも `v1.sql` から作成してください。空のままです）、`op.WithAuthnLockoutStore` を使えば `oidc_authn_lockouts` も要求しません。空のデータベースに対して実行すれば、設定に必要なテーブルがエラーに一度に列挙されます。多くのテーブルは、それを使う機能を設定したときにだけ書き込まれますが、失効処理やトークン検査が設定にかかわらず参照する数個は、常に確認され、空のままのこともあります。
+[サブストア](/ja/concepts/glossary)はそれぞれ 1 つのテーブルに対応し、全部で 25 個です。推奨は、`schema/<dialect>/v1.sql` からすべてのテーブルを作り、使わないものは空のままにしておくことです。`v1.sql` は新規 DB 向けの現行スキーマ全体で、リリースごとの migration は任意のテーブルにも `ALTER` を行い、`Store.ValidateSchema` もすべてのテーブルを検証します。`op.New` 自体が構築時に確認するのは設定が使うテーブルだけで、足りなければその名前を挙げて止まります。そのため、設定していない機能のテーブルは起動時には存在しなくても構いません。既定の構成で必要なのは 13 個で、`op.New` が `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけなので、自前のユーザストアを使えば要求せず（それでも `v1.sql` から作成してください。空のままです）、`op.WithAuthnLockoutStore` を使えば `oidc_authn_lockouts` も要求しません。空のデータベースに対して実行すれば、設定に必要なテーブルがエラーに一度に列挙されます。多くのテーブルは、それを使う機能を設定したときにだけ書き込まれますが、失効処理やトークン検査が設定にかかわらず参照する数個は、常に確認され、空のままのこともあります。
 
 [`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) はテーブルごとのリファレンスです。冒頭で最小構成に必要なテーブルを挙げ、続いて各テーブルの `WithNaming` のキー、保持する内容、`op.New` が確認する条件、行が現れる条件、カラムを載せています。アダプタのソースから生成されており、モジュールに含まれるコピーは、実行しているリリースと一致します。組み込み側の `users` テーブルが再利用されない不透明な識別子をすでに持っていれば、カラムは増えません。OP は `store.UserStore` を通じてその subject を読み、その場合 `oidc_users` は空のままです。auto-increment の ID やメールアドレスしか持たないテーブルには、そうした列を 1 つ足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方)を参照してください。
 
@@ -258,7 +258,7 @@ _ = storage.PutUserWithPassword(ctx, &store.User{
 
 `ReadPasswordHash` は subject が未知の場合と、行は存在するが password を持たない場合の両方で `store.ErrNotFound` を返すので、`LoginFlow` 側はどちらの場合も user enumeration 攻撃に対して安全な応答を返せます。
 
-`oidc_users` はアダプタ自身の users テーブルで、ユーザが別の場所にある場合は空のままです。`op.PrimaryPassword{Store: ...}` に自前の `store.UserPasswordStore` を渡せば、claim もそのストアから読まれ、同梱のテーブルには書き込まれません。[自前のユーザストア](/ja/use-cases/byo-userstore) を参照してください。
+`oidc_users` はアダプタ自身の users テーブルで、ユーザが別の場所にある場合は空のままです。`op.WithStore` に渡した `store.Store` がユーザの参照元になることはなく、このアダプタのテーブルが使われるのは、`Users()` を `op.WithUserStore` に渡した場合（passkey のみなど `PrimaryPassword` のないフロー）か、`UserPasswords()` を `op.PrimaryPassword` に渡した場合だけです。`op.PrimaryPassword{Store: ...}` に自前の `store.UserPasswordStore` を渡せば、claim もそのストアから読まれ、同梱のテーブルには書き込まれません。[自前のユーザストア](/ja/use-cases/byo-userstore) を参照してください。
 
 ## session の耐久性
 

@@ -59,7 +59,7 @@ pageClass: pg-use-cases-byo-store
 | サブストア | インターフェース | メソッド | nil 以外が必須になる条件 |
 |---|---|---|---|
 | クライアント | `store.ClientStore` | `GetClient`（動的登録をサポートしない限り `ClientRegistry` は不要） | 常に |
-| ユーザ | `store.UserStore`（`op.PrimaryPassword` を使うなら `store.UserPasswordStore`） | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | 常に。ユーザは `op.WithUserStore`、なければ `PrimaryPassword` の `Store`、それもなければ `Store.Users()` から取得します。[既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照 |
+| ユーザ | `store.UserStore`（`op.PrimaryPassword` を使うなら `store.UserPasswordStore`） | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | `client_credentials` 以外の grant を使うとき。`store.Store` の一部ではなく、`op.WithUserStore` で渡すか、`op.PrimaryPassword` の `Store` として渡します。[既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照 |
 | 消費済み JTI | `store.ConsumedJTIStore` | `Mark` / `Has` | 常に |
 | 認可コード | `store.AuthorizationCodeStore` | `Save` / `Find` / `Consume` | `grant.AuthorizationCode` |
 | リフレッシュトークン | `store.RefreshTokenStore` | `Save` / `Find` / `Consume` / `RevokeChain` / `RevokeByGrant` | `grant.RefreshToken` |
@@ -112,7 +112,7 @@ pageClass: pg-use-cases-byo-store
 | `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | リフレッシュトークン 1 つの失効が、同じ grant の他のリフレッシュ chain と未引き換えの認可コードの発行まで拒否する |
 
 ::: tip 推測せず contract で確かめる
-[`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) は core の契約をバックエンドに対して実行し、未実装の拡張はスキップします。どの capability が実際に揃ったかは、このスイートが教えてくれます。
+[`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) は core の契約をバックエンドに対して実行し、未実装の拡張はスキップします。どの capability が実際に揃ったかは、このスイートが教えてくれます。ユーザストアは `store.Store` のアクセサではないため、スイートは `Backend.Users` フィールドで受け取り、nil ならユーザ関連のケースをスキップします。
 :::
 
 バンドル済みの store を自前のラッパで包むと、ラッパがこれらのインターフェースを転送しない限り、拡張は見えなくなります。ラッパに対する型アサーションは、内側の store がそのメソッドを実装していても失敗し、エラーも出ません。`op.New` は、`op.WithLogger` のロガー（未設定なら `slog.Default()`）に、構成が使おうとしているのに store が実装していない任意 capability を、`<サブストア>: <インターフェース>` の形でまとめた INFO ログを 1 行出します。対象は `store.IssuanceRevocationChecker` と `store.OpaqueAccessTokenChainRevoker` で、動的登録を使う場合は `store.GrantSubjectLister` と `store.RevokeByClient` も加わります。OP は起動し、上の表のフォールバックで動きます。ラッパを導入したら、このログ行を確認してください。
@@ -213,5 +213,5 @@ example は OP を `:8080`、ペアの RP を `:9090` で起動します。`demo
 ## 続きはこちら
 
 - [永続化（SQL）](/ja/use-cases/sql-store) — 同梱アダプタと `WithNaming` によるテーブル名の差し替え。
-- [ユーザストアを自前実装する](/ja/use-cases/byo-userstore) — `Users()` サブストアだけを差し替え、OIDC レコードは同梱アダプタに任せる。
+- [ユーザストアを自前実装する](/ja/use-cases/byo-userstore) — ユーザストアだけを渡し、OIDC レコードは同梱アダプタに任せる。
 - [Hot / Cold 分離（Redis 揮発）](/ja/use-cases/hot-cold-redis) — composite アダプタでサブストアを別々のバックエンドへ振り分ける。

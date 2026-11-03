@@ -82,7 +82,8 @@ provider, err := op.New(
   op.WithIssuer("https://op.example.com"),
   op.WithStore(inmem.New()),
   op.WithKeyset(myKeyset),
-  // ブラウザを使う grant を有効にしないため、cookie key は不要です。
+  // ブラウザを使う grant を有効にしないため cookie key は不要で、
+  // エンドユーザも解決しないため user store も不要です。
   op.WithGrants(grant.ClientCredentials),
   op.WithFeature(feature.Introspect),
 
