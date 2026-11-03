@@ -165,7 +165,7 @@ pageClass: pg-reference-options
 |---|---|---|---|
 | `WithProfile` | `profile.Profile` | 本ライブラリの `profile.OAuth21`（OAuth 2.1: すべての authorization-code request に PKCE。既定）、`profile.OIDCCore`（OpenID Connect Core 1.0 の形: confidential client では PKCE 任意。他のプロファイルとは組み合わせられず、組み合わせると `op.New` が失敗する）、または FAPI プロファイルを宣言。FAPI プロファイルでは mTLS が明示されていない場合に DPoP を既定の送信者制約方式として選択。プロファイルが要求する feature は自動で有効化されるが、**grant** が足りない場合は `op.New` が失敗し、有効化に必要なオプション名をエラーが示す。 | `profile.OAuth21` |
 | `WithFeature` | `feature.Flag`(1 呼び出しで 1 つ、繰り返し可) | PAR / DPoP / mTLS / JAR / JARM / introspect / revoke を個別に有効化 | 控えめな既定 |
-| `WithGrants` | `...grant.Type`(可変長) | `/token` で受け付ける grant を限定。単一値なので、複数の helper から option を合成する場合は渡す前に grant 集合をまとめてください | `authorization_code`、`refresh_token` |
+| `WithGrants` | `...grant.Type`(可変長) | `/token` で受け付ける grant を限定。単一値なので、複数の helper から option を合成する場合は渡す前に grant 集合をまとめてください。既定の集合を置き換えます。`WithLoginFlow`、`WithSPAUI`、`WithConsentUI`、`WithChooserUI`、`WithInteractions`、`WithFirstPartyClients` を明示的に設定したまま `grant.AuthorizationCode` を含めないと、`op.New` は `op.ErrAuthorizationCodeGrantRequired` で失敗します。`device_code` や CIBA の claim の取得元になっている login flow と、`WithDefaults` の中のオプションは数えません | `authorization_code`、`refresh_token` |
 | `WithScope` | `op.Scope`(1 呼び出しで 1 つ。`op.PublicScope` / `op.InternalScope` コンストラクタを利用) | scope カタログを拡張 | `openid`、`profile`、`email`、`address`、`phone`、`offline_access` |
 | `WithOpenIDScopeOptional` | _(引数なし)_ | OAuth 2.0 単独（`scope` に `openid` を含まない）を許容 | `openid` 必須 |
 | `WithStrictOfflineAccess` | _(引数なし)_ | `refresh_token` の発行を `offline_access` の同意取得時に限定 | 緩やかな既定（`openid` が付与されれば発行） |

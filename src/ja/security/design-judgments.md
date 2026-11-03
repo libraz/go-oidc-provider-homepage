@@ -569,7 +569,7 @@ IAT-bound 経路は、operator-trusted な広い既定を維持します。IAT �
 
 発行は 5 つの gate で決まります。provider が `refresh_token` を提供していること、client が登録していること、response の subject（または束縛されたアクセストークンの subject）が空でないこと、response の scope が空でないこと、response の audience が 1 件以下であることです。いずれかに失敗してもアクセストークン応答と、他の発行条件を満たす ID Token は成功し、リフレッシュトークンだけが省略され、`custom_grant.refresh_dropped` が理由を記録します。scope が空の場合も、落ちるのはリフレッシュトークンだけです。実装は `internal/tokenendpoint/customgrant.go` にあり、token-exchange も `TokenExchangeDecision.IssueRefreshToken` で同じ方針を通します。
 
-一般的な custom grant の資格情報について、subject を保証するのは grant レコードではなくハンドラです。そのため、ハンドラが grant を記録しない限り、`Provider.RevokeSubject` はそれらを失効させず、期限切れか個別の失効まで生きたままです。pairwise subject 下の `/userinfo` は、それらに `invalid_token` を返します。アカウント削除時の失効は、ハンドラの責任です。token exchange は違います。その資格情報は `subject_token` の grant 配下に置かれるので、その grant を失効させればまとめて失効し、exchange で得たリフレッシュトークンも、subject の削除後はローテーションされなくなります。
+一般的な custom grant の資格情報について、subject を保証するのは grant レコードではなくハンドラです。そのため、ハンドラが grant を記録しない限り、`Provider.RevokeSubject` はそれらを失効させず、期限切れか個別の失効まで生きたままです。pairwise subject 下の `/userinfo` は、それらに `invalid_token` を返します。アカウント削除時の失効は、ハンドラの責任です。`Provider.ForgetSubject` は `RevokeSubject` に加えて、その subject のブラウザセッション、ロックアウトの記録、認証 factor の記録も削除しますが、これらの資格情報には届きません。token exchange は違います。その資格情報は `subject_token` の grant 配下に置かれるので、その grant を失効させればまとめて失効し、exchange で得たリフレッシュトークンも、subject の削除後はローテーションされなくなります。
 :::
 
 <a class="faq-anchor" id="dj-29"></a>

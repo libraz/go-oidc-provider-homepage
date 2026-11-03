@@ -110,6 +110,8 @@ provider, err := op.New(
 )
 ```
 
+`WithGrants` replaces the default grant set, so `grant.ClientCredentials` alone leaves `authorization_code` off. If you also set a browser sign-in option explicitly (`WithLoginFlow`, `WithSPAUI`, `WithConsentUI`, `WithChooserUI`, `WithInteractions`, or `WithFirstPartyClients`) without listing `grant.AuthorizationCode`, `op.New` fails with `op.ErrAuthorizationCodeGrantRequired` and names the options it found. Either drop those options or add `grant.AuthorizationCode` to the set.
+
 ## Calling the token endpoint
 
 ```sh

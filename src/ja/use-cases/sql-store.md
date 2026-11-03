@@ -64,7 +64,7 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
   <figcaption class="fig-note">テーブル名に <code>oidc_</code> の接頭辞を付けているのは、既存のスキーマにそのまま同居させても衝突しないようにするためです。その上の層はスキーマの存在を知りません。</figcaption>
 </figure>
 
-[サブストア](/ja/concepts/glossary)はそれぞれ 1 つのテーブルに対応し、全部で 25 個です。推奨は、`schema/<dialect>/v1.sql` からすべてのテーブルを作り、使わないものは空のままにしておくことです。`v1.sql` は新規 DB 向けの現行スキーマ全体で、リリースごとの migration は任意のテーブルにも `ALTER` を行い、`Store.ValidateSchema` もすべてのテーブルを検証します。`op.New` 自体が構築時に確認するのは設定が使うテーブルだけで、足りなければその名前を挙げて止まります。そのため、設定していない機能のテーブルは起動時には存在しなくても構いません。既定の構成で必要なのは 13 個で、`op.New` が `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけなので、自前のユーザストアを使えば要求せず（それでも `v1.sql` から作成してください。空のままです）、`op.WithAuthnLockoutStore` を使えば `oidc_authn_lockouts` も要求しません。空のデータベースに対して実行すれば、設定に必要なテーブルがエラーに一度に列挙されます。多くのテーブルは、それを使う機能を設定したときにだけ書き込まれますが、失効処理やトークン検査が設定にかかわらず参照する数個は、常に確認され、空のままのこともあります。
+[サブストア](/ja/concepts/glossary)はそれぞれ 1 つのテーブルに対応し、全部で 25 個です。推奨は、`Store.Migrations()` のファイルを migration ツールで適用してすべてのテーブルを作り（[既存 DB で最初のリクエストを受ける前に](#sql-migration-before-first-request)を参照）、使わないものは空のままにしておくことです。`schema/<dialect>/v1.sql` は同じ現行スキーマ全体を 1 ファイルにしたもので、開発用 DB 向けです。リリースごとの migration は任意のテーブルにも `ALTER` を行い、`Store.ValidateSchema` もすべてのテーブルを検証します。`op.New` 自体が構築時に確認するのは設定が使うテーブルだけで、足りなければその名前を挙げて止まります。そのため、設定していない機能のテーブルは起動時には存在しなくても構いません。既定の構成で必要なのは 13 個で、`op.New` が `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけなので、自前のユーザストアを使えば要求せず（それでも作成してください。空のままです）、`op.WithAuthnLockoutStore` を使えば `oidc_authn_lockouts` も要求しません。空のデータベースに対して実行すれば、設定に必要なテーブルがエラーに一度に列挙されます。多くのテーブルは、それを使う機能を設定したときにだけ書き込まれますが、失効処理やトークン検査が設定にかかわらず参照する数個は、常に確認され、空のままのこともあります。
 
 [`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) はテーブルごとのリファレンスです。冒頭で最小構成に必要なテーブルを挙げ、続いて各テーブルの `WithNaming` のキー、保持する内容、`op.New` が確認する条件、行が現れる条件、カラムを載せています。アダプタのソースから生成されており、モジュールに含まれるコピーは、実行しているリリースと一致します。組み込み側の `users` テーブルが再利用されない不透明な識別子をすでに持っていれば、カラムは増えません。OP は `store.UserStore` を通じてその subject を読み、その場合 `oidc_users` は空のままです。auto-increment の ID やメールアドレスしか持たないテーブルには、そうした列を 1 つ足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方)を参照してください。
 
@@ -92,6 +92,7 @@ if err != nil { /* ... */ }
 storage, err := oidcsql.New(db, oidcsql.SQLite()) // または oidcsql.MySQL() / oidcsql.Postgres()
 if err != nil { /* ... */ }
 
+// 開発用の簡易手段。本番では storage.Migrations() を migration ツールで適用する（後述）。
 if err := storage.Migrate(context.Background()); err != nil {
   /* ... */
 }
@@ -107,14 +108,14 @@ provider, err := op.New(
 )
 ```
 
-上の `Migrate` は開発用の経路です。本番では、migration ファイルを自前の migration ツールで適用すると、プロセスの起動時に `op.New` がスキーマを確認します。設定が使わないテーブルも含めてすべてを検証したい deploy gate や CI では、あわせて `Store.ValidateSchema`（v1.5 以降）を実行してください。
+上の `Migrate` は開発用の簡易手段です。本番では、`Store.Migrations()` のファイルを自前の migration ツールで適用すると、プロセスの起動時に `op.New` がスキーマを確認します。設定が使わないテーブルも含めてすべてを検証したい deploy gate や CI では、あわせて `Store.ValidateSchema`（v1.5 以降）を実行してください。
 
-新しい DB 用の DDL は [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）から取得します。`WithTablePrefix` や `WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。スキーマの確認はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、参照 DDL が定義するカラムが無ければ `... is missing required columns: <names>` で失敗します。後のリリースで追加されたカラムなら、続けて `; apply migration <file>` が付きます。組み込み側が足したカラムは許容され、カラムの型は確認しません。テーブルが無い場合は、作り方を示す 1 行が最後に付き、確認した範囲（PostgreSQL では接続の `search_path` のスキーマ、MySQL では既定のデータベース）も示されます。テーブル名を変えている場合、この行は `Store.Schema()` を案内します。同梱の `v1.sql` が作るのは既定名のテーブルだからです。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。欠落は 1 つのエラーに 1 行ずつすべて並ぶので、1 回の実行で残りの migration 全体が分かります。
+開発用 DB やレビュー用の DDL は [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）から取得します。`WithTablePrefix` や `WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。スキーマの確認はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、参照 DDL が定義するカラムが無ければ `... is missing required columns: <names>` で失敗します。後のリリースで追加されたカラムなら、続けて `; apply migration <file>` が付きます。組み込み側が足したカラムは許容され、カラムの型は確認しません。テーブルが無い場合は、作り方を示す 1 行が最後に付き、確認した範囲（PostgreSQL では接続の `search_path` のスキーマ、MySQL では既定のデータベース）も示されます。テーブル名を変えている場合、この行は `Store.Schema()` を案内します。同梱の `v1.sql` が作るのは既定名のテーブルだからです。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。欠落は 1 つのエラーに 1 行ずつすべて並ぶので、1 回の実行で残りの migration 全体が分かります。
 
 MySQL の DSN には既定のデータベースを含めてください。含めないと、すべてのテーブルが欠けているように見えます。
 
 ::: tip マイグレーション
-`Store.Migrate(ctx)` は、アクティブな dialect 用の同梱 `CREATE TABLE IF NOT EXISTS` を実行したあと、`ValidateSchema` を実行し、テーブルや必須カラムの欠落を検出すると失敗します。既存テーブルは変更しないので、新しい DB や開発環境向けです。既存環境では、先に migration ファイルを自前の migration ツールで適用してください。適用しないと、`Migrate` は不足カラム名を挙げてエラーで止まります。`Schema()` は現在の DDL を文字列で返すので、レビューに使えます。スキーマファイルは [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) に embed されています。
+本番の経路は、`Store.Migrations()` を migration ツールで適用することです。`Migrate` と `Schema()` は開発用の簡易手段です。`Store.Migrate(ctx)` は、アクティブな dialect 用の同梱 `CREATE TABLE IF NOT EXISTS` を実行したあと、`ValidateSchema` を実行し、テーブルや必須カラムの欠落を検出すると失敗します。既存テーブルは変更しないので、新しい開発用 DB 向けです。既存環境では、先に migration ファイルを自前の migration ツールで適用してください。適用しないと、`Migrate` は不足カラム名を挙げてエラーで止まります。`Schema()` は現在の DDL を文字列で返すので、レビューに使えます。スキーマファイルは [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) に embed されています。
 :::
 
 ## 既存 DB で最初のリクエストを受ける前に {#sql-migration-before-first-request}
@@ -140,7 +141,7 @@ OP のファイルとアプリケーション自身の migration は、どちら
 Atlas を含む詳細は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。
 
 - **既存の DB** は、最後に適用したリリースをまず記録し、それより後のファイルだけを適用します。golang-migrate では、v1.3.0 で作成した DB は OP のバージョンテーブルに対して `migrate force 4` を実行してから `migrate up` で v1.4.0 以降を適用します。
-- **`v1.sql`、`Schema()`、`Migrate` で作成した DB** は最新のスキーマを持ちますが、バージョンの記録がありません。migration ツールへ渡す前に、最新の migration（`migrate force N`。N は番号が最大のファイル。OP 専用のバージョンテーブルに対して実行します）として記録してください。記録しないと、ツールが最初のファイルから適用し直します。最初から migration ツールを使う予定なら、`Migrations()` から DB を作成してください。
+- **`v1.sql`、`Schema()`、`Migrate`（開発用の簡易手段）で作成した DB** は最新のスキーマを持ちますが、バージョンの記録がありません。migration ツールへ渡す前に、最新の migration（`migrate force N`。N は番号が最大のファイル。OP 専用のバージョンテーブルに対して実行します）として記録してください。記録しないと、ツールが最初のファイルから適用し直します。最初から migration ツールを使う予定なら、`Migrations()` から DB を作成してください。
 - **MySQL** では、各ファイルが複数の statement を含むため、golang-migrate の DSN に `multiStatements=true` が必要です。
 - **Atlas** は、`atlas migrate hash` で `atlas.sum` を作成したあと、`format=golang-migrate` でファイルを読みます。
 - **goose** は、各ファイルをコピーして先頭に `-- +goose Up` を足します。

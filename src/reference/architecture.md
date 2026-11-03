@@ -384,6 +384,8 @@ The in-memory, SQL and DynamoDB adapters implement both. A bring-your-own store 
 | replayed authorization code | every refresh token of the grant | every access token of the grant | closed |
 | grant revoke (`RevokeSubject`, Grant Management revoke, `/end_session` teardown) | all | all | closed |
 
+`RevokeSubject` retires grants and tokens only. To erase everything the OP holds for a deleted user, including browser sessions, the lockout record and factor records, call `Provider.ForgetSubject` once the user stores no longer resolve the subject.
+
 A SQL deployment applies the migration files from `Store.Migrations()` before upgrading, because `op.New` refuses to start without the new columns.
 
 MFA factor stores (`EmailOTPStore`, `TOTPStore`, `PasskeyStore`, `RecoveryStore`, `AuthnLockoutStore`) are not substores of `store.Store`. They are supplied directly to the matching login-flow values (`StepEmailOTP.Store`, `StepTOTP.Store`, `PrimaryPasskey.Store`, `StepRecoveryCode.Store`, and `WithAuthnLockoutStore`) when the embedder builds the `LoginFlow`; the lockout store is also taken from the `WithStore` value's `AuthnLockouts()` when it has one. In-memory, SQL, and DynamoDB adapters expose these stores with matching accessors. [`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) uses the shipped SQL factor stores with the core OP tables in one database; custom backends implement the same contracts themselves.

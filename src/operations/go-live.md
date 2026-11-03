@@ -15,7 +15,7 @@ Each item states what must be true before production and links to the page that 
 
 ## Storage
 
-- The schema is applied by your own migration tool, not by `Store.Migrate` in production. See [Storage maintenance](/operations/storage-maintenance).
+- The schema is applied by your own migration tool from `Store.Migrations()`, not by the `Store.Migrate` development shortcut. See [Storage maintenance](/operations/storage-maintenance).
 - On MySQL, the indexes and the binary collations of an existing database come from the files in `Store.Migrations()` only; the schema check does not see a missing index. See [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
 - `op.New` checks at startup the schema of the tables the configuration uses, so a missing table or column stops the start-up instead of failing a later request; `Store.ValidateSchema` validates all tables in a deploy gate. See [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
 - A retention sweep (`Store.GC` or `RunGC`) is scheduled on exactly one replica. Nothing else deletes expired rows, so the tables grow without bound until it runs. See [Storage maintenance](/operations/storage-maintenance#schedule-retention-gc).

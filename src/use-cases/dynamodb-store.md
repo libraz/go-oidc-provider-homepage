@@ -59,6 +59,10 @@ if err := storage.CreateTables(ctx); err != nil {
 
 Each table definition corresponds to a store shape; most substores have one table, while the grant-revocation and revoked-JTI tombstones share one table. The adapter stores the record as JSON plus the key, index, and condition attributes that DynamoDB must query. This keeps record-shape changes out of the table schema.
 
+## Sessions table: `by_subject` index
+
+The sessions table carries a `by_subject` global secondary index (partition key `subject`, all attributes projected) next to `by_chooser_group`. `Provider.ForgetSubject` queries it to find every browser session of the subject being erased. `CreateTables` adds the index to an existing sessions table. An infrastructure-managed table must add it from `TableDefinitions()` before you upgrade, and `ValidateSchema`, which `op.New` also runs for the sessions table, refuses a table without it. A session written by an earlier release has no `subject` attribute and so is not in the index until its next `Touch`; it is outside `ForgetSubject` until then and expires on its own TTL.
+
 ## Refresh-token table upgrades
 
 The refresh-token table defines `by_grant`, `by_client`, and `by_parent` indexes and no `by_handle` index. Refresh-token `Find` and `Consume` resolve the presented credential by its primary digest, and chain resolution follows the stored parent relationship. `CreateTables` only adds missing indexes to an existing table, so a table can retain an old `by_handle` index. It is unused by the current adapter, but remove it manually through the normal DynamoDB infrastructure procedure (for example, `UpdateTable`) when you want to reclaim its capacity; do not drop and recreate the table for this change. New provisioning and restores must use the current definitions and must not add `by_handle` back.

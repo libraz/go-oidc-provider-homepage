@@ -18,7 +18,7 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 1. **古い MFA writer を停止します。** TOTP または Email OTP のレコードを書き込む worker を drain します。`row_version` カラムを使う writer と古い writer を同時に動かしてはいけません。古い statement は opaque version protocol に参加しないため、世代を検証せず上書きできます。後述の認可状態と chain のカラムにこの制約はなく、古いバイナリと新しいバイナリが並行して書き込めます。
 2. **バックアップを取得し、migration を記録します。** スキーマのバックアップ、適用した正確な statement、検証結果をデプロイ記録と一緒に保管します。[バックアップ / DR](/ja/operations/backup) にある復旧手順で永続ストアと署名鍵を復元できることも確認します。
-3. **追加型のスキーマ変更を適用します。** `Store.Migrations()`（または `op/storeadapter/sql/schema/migrations/<dialect>/`）の migration ファイルを通常の migration ツールで実行します。既存 DB が適用済みのリリースを先に記録する方法は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。`Store.Migrate` は新しい DB や開発環境で不足するオブジェクトを作りますが、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更しません。新しい形を作るためにプロトコルテーブルを drop / 再作成しないでください。
+3. **追加型のスキーマ変更を適用します。** `Store.Migrations()`（または `op/storeadapter/sql/schema/migrations/<dialect>/`）の migration ファイルを通常の migration ツールで実行します。既存 DB が適用済みのリリースを先に記録する方法は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。本番の経路は `Store.Migrations()` を migration ツールで適用することです。`Store.Migrate` は開発用の簡易手段で、不足するオブジェクトを作りますが、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更しません。新しい形を作るためにプロトコルテーブルを drop / 再作成しないでください。
 4. **writer を起動する前に検証します。** 追加したすべてのカラム、適用したセクションのインデックスと MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには、migration ファイルが持つインデックスと照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。`Store.ValidateSchema` はすべてのテーブル、必須カラム、MySQL では識別子カラムの照合順序に加え、リファレンス DDL のインデックスの先頭カラムを検証するだけで何も作らないため、`CREATE` 権限のないロールでも deploy gate として実行できます。`op.New` は、設定が使うテーブルについて同じ確認を行います。
 5. **version-aware writer を起動し、smoke test を実行します。** TOTP または Email OTP の書き込みと条件付き更新を 1 回確認し、ストアを使うプロトコル経路も検証します。この確認が通ってから OP の replica を起動します。
 6. **retention のスケジュールを有効にします。** GC job は 1 つの replica から実行し、トラフィックを戻す間に件数と遅延を監視します。sweep は 1 テーブルの期限切れ row を 1 文で削除するため、backlog が大きい場合の初回 sweep はオフピークに実行してください。
@@ -29,7 +29,7 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 スキーマの確認は、カラムが欠けていれば適用すべきファイルを示し、リファレンス DDL のインデックスが無いテーブルを `oidcsql: <table> has no index on <column>` の形で報告します。欠けているのが後のリリースで追加されたものだけなら、最後にその DB の `migrate force N` の番号を示します。既存の DB に migration ファイルからしか入らない変更は次の 2 種類です。
 
-- **インデックス。** SQLite と PostgreSQL は、DDL が独立した `CREATE INDEX IF NOT EXISTS` を出すため、`Migrate()` で新しいインデックスを取り込みます。MySQL と MariaDB はインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルには migration ファイルを適用しないと反映されません。
+- **インデックス。** 開発環境では、SQLite と PostgreSQL は、DDL が独立した `CREATE INDEX IF NOT EXISTS` を出すため、`Migrate()` で新しいインデックスを取り込みます。MySQL と MariaDB はインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルには migration ファイルを適用しないと反映されません。
 - **照合順序。** 既存の MySQL / MariaDB には、migration ファイルが持つ、`oidc_users.username`、`oidc_clients.id`、およびすべての `client_id` と `subject` カラムを `utf8mb4_bin` にする `MODIFY` 文が必要です。別の照合順序のままのカラムがあれば、スキーマの確認は失敗します。大文字小文字やアクセント違いだけの識別子が別の row として扱われるようになります。そのような識別子を発行する前に適用してください。`MODIFY` は、バイナリ照合順序で既存の値が衝突すると失敗するため、先にその row を解消します。SQLite と PostgreSQL は、もともとこれらのカラムをバイト単位で比較します。
 
 追加したカラムには、ロールアウトに影響する性質が 2 つあります。

@@ -384,6 +384,8 @@ in-memory、SQL、DynamoDB の adapter は両方を実装しています。ど�
 | 認可コードの再送 | grant のすべての refresh token | grant のすべてのアクセストークン | 不可 |
 | grant の失効(`RevokeSubject`、Grant Management の revoke、`/end_session` の後始末) | すべて | すべて | 不可 |
 
+`RevokeSubject` が失効させるのは grant とトークンだけです。削除したユーザについて、ブラウザセッション、ロックアウトの記録、factor の記録まで OP が持つものをすべて消すには、ユーザストアが subject を解決しなくなってから `Provider.ForgetSubject` を呼びます。
+
 SQL を使う構成では、アップグレード前に `Store.Migrations()` の migration ファイルを適用してください。新しい列がないと `op.New` は起動を拒否します。
 
 MFA factor のストア（`EmailOTPStore`、`TOTPStore`、`PasskeyStore`、`RecoveryStore`、`AuthnLockoutStore`）は `store.Store` のサブストアではありません。`LoginFlow` を組み立てる際に、対応する login-flow 値（`StepEmailOTP.Store`、`StepTOTP.Store`、`PrimaryPasskey.Store`、`StepRecoveryCode.Store`、`WithAuthnLockoutStore`）へ直接渡します。ロックアウトの store は、`WithStore` の値が `AuthnLockouts()` を持っていればそこからも取得されます。in-memory、SQL、DynamoDB adapter は同じ名前の accessor でこれらを公開します。[`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) は、同梱 SQL factor store と OP のコアテーブルを 1 つの DB で使う例です。自前バックエンドでは同じ契約を実装します。
