@@ -76,7 +76,7 @@ Operational logs cover:
 - Endpoint-internal errors (typically `IsServerError(err)` matches — see [Error catalog](/reference/errors)).
 - Store backend failures.
 
-If `WithLogger` is omitted the library discards every record (no fallback to `slog.Default()`). The handler you pass is wrapped with a redaction hook, so attributes named after OAuth/OIDC secrets (`access_token`, `refresh_token`, `id_token`, `code`, `code_verifier`, `client_secret`, `password`, `state`, `nonce`, `dpop`, `authorization`, `cookie`, `set-cookie`) are masked before they reach your handler.
+If `WithLogger` is omitted, construction-time diagnostics (configuration warnings and start-up lines such as `claim_source`) go to `slog.Default()` and request-time records are discarded. The handler you pass is wrapped with a redaction hook, so attributes named after OAuth/OIDC secrets (`access_token`, `refresh_token`, `id_token`, `code`, `code_verifier`, `client_secret`, `password`, `state`, `nonce`, `dpop`, `authorization`, `cookie`, `set-cookie`) are masked before they reach your handler.
 
 ## Audit logging
 
@@ -221,8 +221,8 @@ What the library does emit is a set of audit events that an abuse pipeline can c
 
 | Audit event | Constant | What it tells you |
 |---|---|---|
-| `pkce.violation` | `op.AuditPKCEViolation` (reserved) | The catalog name is reserved; the OP currently reports a PKCE rejection on the wire and does not emit this audit event. |
-| `redirect_uri.mismatch` | `op.AuditRedirectURIMismatch` (reserved) | The catalog name is reserved; the OP currently reports a mismatch on the wire and does not emit this audit event. |
+| `pkce.violation` | `op.AuditPKCEViolation` | A `code_verifier` failed at `/token`. Bursts from one client are a stolen code being tried without its verifier. |
+| `redirect_uri.mismatch` | `op.AuditRedirectURIMismatch` | `/authorize` received an unregistered `redirect_uri`, or `/token` one that differs from the authorization request. Probing shows up as many distinct values; a single repeated value is usually a misconfigured RP. |
 | `client_authn.failure` | `op.AuditClientAuthnFailure` | Client authentication at `/token`, `/par`, `/device_authorization`, or `/bc-authorize` failed. Bursts are credential brute-force. `/introspect` has its separate `op.AuditIntrospectionError` signal; `/revoke` does not use either event. |
 | `client_authn.previous_secret` | `op.AuditClientAuthnPreviousSecret` | A client authenticated with `client_secret_basic` or `client_secret_post` using its previous secret, inside the rotation window of [Rotating a secret without downtime](/use-cases/client-onboarding#rotating-a-secret-without-downtime). Warn level; the attributes are the `client_id` and `method`, never the secret. When it stops arriving for a client, that client has switched and the previous secret can be removed. It has no Prometheus counter. |
 | `device_code.verification.user_code_brute_force` | `op.AuditDeviceCodeUserCodeBruteForce` | The device-code verification page is being walked through user-code guesses. Record-bound helpers use per-record gates; first-entry pages should use `devicecodekit.VerifyUserCodeByAttemptKey` with a shared limiter when deployed across replicas — see [Device Code](/use-cases/device-code) for the verification helper. |

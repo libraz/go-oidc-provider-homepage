@@ -91,10 +91,10 @@ Response body shape:
 }
 ```
 
-Every entry in the signing keyset carries `alg: "ES256"`, `use: "sig"`, `kty: "EC"`, and `crv: "P-256"` — the OP only signs with ES256. If you configure `WithEncryptionKeyset`, the OP additionally appends the encryption keyset's public halves (`use: "enc"`) after the signing keys; see [Key rotation](/operations/key-rotation) for how the two keysets rotate independently.
+Each entry in the signing keyset carries `use: "sig"` and the algorithm of its key: `alg: "ES256"` with `kty: "EC"` and `crv: "P-256"` by default, or `alg: "RS256"` with `kty: "RSA"` when the OP signs with `RS256`. While the OP switches between the two, both key types are listed. If you configure `WithEncryptionKeyset`, the OP additionally appends the encryption keyset's public halves (`use: "enc"`) after the signing keys; see [Key rotation](/operations/key-rotation) for how the two keysets rotate independently.
 
-::: info Why ES256-only on the keyset
-The JOSE allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`) is the set the OP **verifies** — relevant when an RP signs `private_key_jwt` client assertions or JAR request objects with one of those algs. The keys the OP **signs with** are restricted to ES256. See [Required options § WithKeyset](/getting-started/required-options#withkeyset).
+::: info Why the keyset holds one signing algorithm
+The JOSE allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`) is the set the OP **verifies** — relevant when an RP signs `private_key_jwt` client assertions or JAR request objects with one of those algs. The keys the OP **signs with** are of one type, ES256 or RS256; a key of the other type is listed only as a verification-only entry during a switch. See [Required options § WithKeyset](/getting-started/required-options#withkeyset).
 :::
 
 ## HTTP headers

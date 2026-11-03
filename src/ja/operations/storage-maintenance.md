@@ -9,7 +9,7 @@ outline: 2
 OP を安全に再起動できるのは、スキーマ、writer、retention job が同じストレージ契約に従っている場合です。既存環境をアップグレードするときのチェックリストとして、このページを使ってください。SQL アダプタを中心に説明し、DynamoDB と自前ストアで必要な作業も補足します。
 
 ::: info スキーマ変更の手順がある理由
-`Store.Migrate` が実行するのは `CREATE TABLE IF NOT EXISTS` で、既存テーブルは変更されません。カラムが増えるリリースでは、以前のリリースで作った DB に明示的な `ALTER TABLE` が必要です。`Migrate` は実行後にテーブルを読み直し、必須カラムが無ければ失敗します。`ALTER` を忘れても、後からクエリエラーとして現れるのではなく起動時に止まります。`Migrate` を呼ばない構成では、不足したカラムに触れた最初のリクエストが失敗します。
+`Store.Migrate` が実行するのは `CREATE TABLE IF NOT EXISTS` で、既存テーブルは変更されません。カラムが増えるリリースでは、以前のリリースで作った DB に明示的な `ALTER TABLE` が必要です。`Migrate` は実行後にテーブルを読み直し、必須カラムが無ければ失敗します。`ALTER` を忘れても、後からクエリエラーとして現れるのではなく起動時に止まります。`Migrate` を呼ばない構成でも同じです。`op.New` が構築時に同じスキーマ検査を行い、テーブルやカラムが不足していれば起動を拒否します。
 :::
 
 ## 作業の順序
@@ -18,19 +18,19 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 1. **古い MFA writer を停止します。** TOTP または Email OTP のレコードを書き込む worker を drain します。`row_version` カラムを使う writer と古い writer を同時に動かしてはいけません。古い statement は opaque version protocol に参加しないため、世代を検証せず上書きできます。後述の認可状態と chain のカラムにこの制約はなく、古いバイナリと新しいバイナリが並行して書き込めます。
 2. **バックアップを取得し、migration を記録します。** スキーマのバックアップ、適用した正確な statement、検証結果をデプロイ記録と一緒に保管します。[バックアップ / DR](/ja/operations/backup) にある復旧手順で永続ストアと署名鍵を復元できることも確認します。
-3. **追加型のスキーマ変更を適用します。** [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) の dialect 別 statement を通常の migration ツールで実行します。`Store.Migrate` は新しい DB や開発環境で不足するオブジェクトを作りますが、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更しません。新しい形を作るためにプロトコルテーブルを drop / 再作成しないでください。
-4. **writer を起動する前に検証します。** 追加したすべてのカラム、適用したセクションのインデックスと MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには、明示的な `ALTER TABLE ... ADD INDEX` と照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。`Store.ValidateSchema` はテーブルと必須カラムを確認するだけで何も作らないため、`CREATE` 権限のないロールでも実行できます。
+3. **追加型のスキーマ変更を適用します。** `Store.Migrations()`（または `op/storeadapter/sql/schema/migrations/<dialect>/`）の migration ファイルを通常の migration ツールで実行します。既存 DB が適用済みのリリースを先に記録する方法は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。`Store.Migrate` は新しい DB や開発環境で不足するオブジェクトを作りますが、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更しません。新しい形を作るためにプロトコルテーブルを drop / 再作成しないでください。
+4. **writer を起動する前に検証します。** 追加したすべてのカラム、適用したセクションのインデックスと MySQL / MariaDB の照合順序、migration ツールの記録済み状態を確認します。MySQL と MariaDB の既存テーブルには、migration ファイルが持つインデックスと照合順序の変更が必要です。新しい `CREATE TABLE` 定義を実行するだけでは更新されません。`Store.ValidateSchema` はすべてのテーブル、必須カラム、MySQL では識別子カラムの照合順序に加え、リファレンス DDL のインデックスの先頭カラムを検証するだけで何も作らないため、`CREATE` 権限のないロールでも deploy gate として実行できます。`op.New` は、設定が使うテーブルについて同じ確認を行います。
 5. **version-aware writer を起動し、smoke test を実行します。** TOTP または Email OTP の書き込みと条件付き更新を 1 回確認し、ストアを使うプロトコル経路も検証します。この確認が通ってから OP の replica を起動します。
-6. **retention のスケジュールを有効にします。** 1 つの scheduler または leader election した worker から GC job を実行し、トラフィックを戻す間に件数と遅延を監視します。
+6. **retention のスケジュールを有効にします。** GC job は 1 つの replica から実行し、トラフィックを戻す間に件数と遅延を監視します。sweep は 1 テーブルの期限切れ row を 1 文で削除するため、backlog が大きい場合の初回 sweep はオフピークに実行してください。
 
 ### SQL に追加する形
 
-[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) には、スキーマを変更したリリースごとに 1 つのセクションがあります。DB を作成した、または最後に migration したリリースより後のセクションをすべて順番に適用します。お使いのエンジン用の statement と、`WithNaming` で選んだ物理名を使ってください。各セクションが、そのカラムとインデックスの保持する内容を説明しています。
+`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。golang-migrate の MySQL ドライバには DSN の `multiStatements=true` が、Atlas には事前の `atlas migrate hash` が必要です。
 
-カラムが欠けている場合、`ValidateSchema` は適用すべきセクションを示します。インデックスと照合順序は確認しないため、migration ツールの状態に記録してください。
+スキーマの確認は、カラムが欠けていれば適用すべきファイルを示し、リファレンス DDL のインデックスが無いテーブルを `oidcsql: <table> has no index on <column>` の形で報告します。欠けているのが後のリリースで追加されたものだけなら、最後にその DB の `migrate force N` の番号を示します。既存の DB に migration ファイルからしか入らない変更は次の 2 種類です。
 
-- **インデックス。** SQLite と PostgreSQL は、DDL が独立した `CREATE INDEX IF NOT EXISTS` を出すため、`Migrate()` で新しいインデックスを取り込みます。MySQL と MariaDB はインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルには明示的な `ALTER TABLE ... ADD INDEX` を適用しないと反映されません。
-- **照合順序。** 既存の MySQL / MariaDB には、`oidc_users.username`、`oidc_clients.id`、およびすべての `client_id` と `subject` カラムを `utf8mb4_bin` にする `MODIFY` 文が必要です。大文字小文字やアクセント違いだけの識別子が別の row として扱われるようになります。そのような識別子を発行する前に適用してください。`MODIFY` は、バイナリ照合順序で既存の値が衝突すると失敗するため、先にその row を解消します。SQLite と PostgreSQL は、もともとこれらのカラムをバイト単位で比較します。
+- **インデックス。** SQLite と PostgreSQL は、DDL が独立した `CREATE INDEX IF NOT EXISTS` を出すため、`Migrate()` で新しいインデックスを取り込みます。MySQL と MariaDB はインデックスを `CREATE TABLE` の中で宣言するので、既存テーブルには migration ファイルを適用しないと反映されません。
+- **照合順序。** 既存の MySQL / MariaDB には、migration ファイルが持つ、`oidc_users.username`、`oidc_clients.id`、およびすべての `client_id` と `subject` カラムを `utf8mb4_bin` にする `MODIFY` 文が必要です。別の照合順序のままのカラムがあれば、スキーマの確認は失敗します。大文字小文字やアクセント違いだけの識別子が別の row として扱われるようになります。そのような識別子を発行する前に適用してください。`MODIFY` は、バイナリ照合順序で既存の値が衝突すると失敗するため、先にその row を解消します。SQLite と PostgreSQL は、もともとこれらのカラムをバイト単位で比較します。
 
 追加したカラムには、ロールアウトに影響する性質が 2 つあります。
 
@@ -41,7 +41,7 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 ## retention GC をスケジュールする
 
-SQL アダプタは `(*oidcsql.Store).GC(ctx, cutoff) (oidcsql.GCStats, error)` を公開します。バックグラウンド goroutine や timer は起動しないため、組み込み側がスケジュールします。ここでの `storage` は、`op.WithStore` に渡した `*oidcsql.Store` です。
+SQL アダプタは `(*oidcsql.Store).GC(ctx, cutoff) (oidcsql.GCStats, error)` を公開します。バックグラウンド goroutine は起動しないため、組み込み側がスケジュールします。ここでの `storage` は、`op.WithStore` に渡した `*oidcsql.Store` です。
 
 ```go
 cutoff := time.Now().UTC().Add(-15 * time.Minute) // 短い猶予期間を残す
@@ -50,6 +50,23 @@ if err != nil {
   return err
 }
 log.Printf("oidc GC removed %d rows", stats.Total())
+```
+
+自前の scheduler が無ければ、`(*oidcsql.Store).RunGC(ctx, interval, report)`（v1.5 以降）をループとして使えます。起動時に 1 回 sweep し、その後は `ctx` が終わるまで `interval` ごとに sweep します。cutoff は現在時刻で、各 sweep の `GCStats` とエラーを `report` に渡します。呼び出しはブロックするので、1 つの replica の goroutine に載せて実行してください。
+
+```go
+go func() {
+  err := storage.RunGC(ctx, time.Hour, func(stats oidcsql.GCStats, err error) {
+    if err != nil {
+      log.Printf("oidc GC failed after %d rows: %v", stats.Total(), err)
+      return
+    }
+    log.Printf("oidc GC removed %d rows", stats.Total())
+  })
+  if err != nil {
+    log.Print(err) // interval が 0 以下
+  }
+}()
 ```
 
 この 1 回の呼び出しで 9 つのテーブルを sweep し、`GCStats` がそれぞれの件数を返します。
@@ -66,13 +83,13 @@ log.Printf("oidc GC removed %d rows", stats.Total())
 | `GrantRevocations` | 期限切れの grant tombstone と、失効済み `jti` の denylist row（合算） |
 | `ConsumedJTIs` | 期限切れの consumed `jti` の replay マーカー |
 
-`stats.Total()` が全フィールドの合計です。device code と CIBA request に sweep は要りません。SQL アダプタが insert 時に期限切れの row を削除します。後ろの 4 つのサブストアは、単独のテーブルを別のスケジュールで回収したい場合のために、それぞれ独自の `GC` メソッドも持ち続けていますが、`Store.GC` を 1 回呼べばそれらも対象になります。
+`stats.Total()` が全フィールドの合計です。device code と CIBA request に sweep は要りません。SQL アダプタが insert 時に期限切れの row を削除します。アクセストークン、opaque トークン、grant revocation の各サブストアは、単独のテーブルを別のスケジュールで回収したい場合のために、それぞれ独自の `GC` メソッドも持ち続けていますが、`Store.GC` を 1 回呼べばそれらも対象になります。consumed `jti` のマーカーは `Store.GC` からしか回収できません。
 
-どの sweep も `expires_at` が cutoff より厳密に前の row を削除します。grant revocation の tombstone は、対象のアクセストークンより後の期限で書かれます。現在時刻で sweep しても、有効なトークンの失効が取り消されることはなく、期限切れの access token、失効、consumed `jti` の row を消しても replay 検知は弱まりません。`GC` は最初に失敗したテーブルで止まり、そこまでの件数をエラーと一緒に返します。ローテーション履歴は cutoff だけの規則に当てはまらない例外で、その grant に有効な refresh token が残る間は保持します。predecessor が期限切れになれば、アダプタは row 自体を残す場合でも sealed retry-response blob を消します。この blob の消去は row 件数に含めません。猶予期間は cutoff で決めます。過去の cutoff は猶予を残し、`time.Now()` を渡すとすでに期限切れのものをすべて回収します。
+どの sweep も `expires_at` が cutoff より厳密に前の row を削除します。grant revocation の tombstone は、対象のアクセストークンより後の期限で書かれます。現在時刻で sweep しても、有効なトークンの失効が取り消されることはなく、期限切れの access token、失効、consumed `jti` の row を消しても replay 検知は弱まりません。あるテーブルが失敗しても他の sweep は止まらず、`GC` はすべての sweep を実行して、成功した分の件数を結合したエラーと一緒に返します。ローテーション履歴は cutoff だけの規則に当てはまらない例外で、その grant に有効な refresh token が残る間は保持します。predecessor が期限切れになれば、アダプタは row 自体を残す場合でも sealed retry-response blob を消します。この blob の消去は row 件数に含めません。猶予期間は cutoff で決めます。過去の cutoff は猶予を残し、`time.Now()` を渡すとすでに期限切れのものをすべて回収します。
 
 refresh token の sweep は最も重い処理です。範囲スキャンではなく、候補の row ごとに grant を確認するためです。大きなテーブルでは、負荷の低い時間帯に実行してください。途中のテーブルで失敗した場合、`GC` はそこまでの件数をエラーと一緒に返し、sweep を繰り返しても安全です。
 
-DB の容量に対して期限切れ row の増加が収まる頻度で job を実行します。scheduler は各ストアにちょうど 1 つ — cron、leader election した worker、または同等の仕組みを割り当ててください。replica が複数ある場合は、そのうち 1 つだけで実行します。`GC` を HTTP ルートに公開してはいけません。`GCStats`、所要時間、エラー、テーブル残量を記録し、sweep の失敗や backlog の増加を検知します。sweep を落としても失われるのは安全性ではなくテーブル容量です。認可コード、PAR レコード、interaction、session、refresh token は `expires_at` を過ぎていれば、sweep が届いているかどうかに関係なく read 時に拒否されます。
+DB の容量に対して期限切れ row の増加が収まる頻度で job を実行します。実行する replica は 1 つあれば十分です。cron、単一 replica 上の worker、または同等の仕組みを使ってください。並行して sweep が走っても安全です。sweep は期限切れ row を削除する冪等な `DELETE` で、互いの作業を繰り返すだけなので、leader election は要りません。`GC` を HTTP ルートに公開してはいけません。`GCStats`、所要時間、エラー、テーブル残量を記録し、sweep の失敗や backlog の増加を検知します。sweep を落としても失われるのは安全性ではなくテーブル容量です。認可コード、PAR レコード、interaction、session、refresh token は `expires_at` を過ぎていれば、sweep が届いているかどうかに関係なく read 時に拒否されます。
 
 ## job や migration が失敗したとき
 

@@ -15,6 +15,7 @@ description: ライブラリが組み込み側に任せている本番運用上�
 
 | ページ | こういうとき |
 |---|---|
+| [本番投入チェックリスト](/ja/operations/go-live) | 本番トラフィックを受ける前に満たしておく条件を、1 行ずつ確認する |
 | [鍵ローテーション](/ja/operations/key-rotation) | 署名鍵（`Keyset`）と cookie 鍵（`WithCookieKeys`）を、有効なセッションを切らずにローテーションする |
 | [JWKS エンドポイント](/ja/operations/jwks) | `/jwks` がアドバタイズする内容、キャッシュヘッダ、ETag、RP 側のキャッシュ挙動 |
 | [マルチインスタンス展開](/ja/operations/multi-instance) | レプリカが 2 つ以上 — DPoP nonce の共有、session 配置、sticky か round-robin か |

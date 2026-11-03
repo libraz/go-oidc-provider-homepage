@@ -84,7 +84,7 @@ The authn-factor lockout counter is not part of the `store.Store` substore set e
 op.WithAuthnLockoutStore(storage.AuthnLockouts())
 ```
 
-If no store resolves while the login flow has a counter-using step, `op.New` logs one warning that brute-force limiting is disabled. The bundled SQL and DynamoDB adapters provide durable, replica-shared implementations. `inmem.Store.AuthnLockouts()` is process-local: it resets on restart and gives each replica its own guess budget. An embedder using another backend must provide a durable, shared `store.AuthnLockoutStore` when cross-factor brute-force lockout must survive restarts and be consistent across replicas.
+If no store resolves while the login flow has a counter-using step, `op.New` refuses to start with `op.ErrAuthnLockoutStoreRequired`, so brute-force limiting cannot be silently off. The bundled SQL and DynamoDB adapters provide durable, replica-shared implementations. `inmem.Store.AuthnLockouts()` is process-local: it resets on restart and gives each replica its own guess budget. An embedder using another backend must provide a durable, shared `store.AuthnLockoutStore` when cross-factor brute-force lockout must survive restarts and be consistent across replicas.
 
 Device-code verification has the same distinction between record state and attempt state. `devicecodekit.VerifyUserCode` and `VerifyUserCodeByUserCode` use the shared device-code store for record-bound flows. For a first-entry manual page that does not yet know a `device_code`, use `devicecodekit.VerifyUserCodeByAttemptKey` with an opaque, stable ceremony key (for example a browser-session or account-scoped key). Supply a shared `devicecodekit.AttemptLimiter` in `devicecodekit.Deps`; the default `InMemoryAttemptLimiter` is per-process and gives each replica a separate budget. A distributed limiter's `Allow` operation must atomically compare-and-increment; reset the key only from the authenticated ceremony owner.
 
@@ -170,6 +170,12 @@ A rolling deploy makes rotation across N replicas a three-step rollout, because 
 3. After the longest session has ended, deploy `WithCookieKeys(new)`.
 
 See [Key rotation](/operations/key-rotation) for the cadence and the overlap length.
+
+## Static client changes {#static-client-changes}
+
+`op.New` compares the `WithStaticClients` seeds with the stored records at construction and fails with a configuration conflict (`ErrConflict`) when they differ. After `op.SyncStaticClients` writes changed metadata or a new secret, an old-version replica that restarts with the old seeds therefore fails to start, and so does a new-version replica that starts before the sync. Replicas that are already running keep serving.
+
+Run `op.SyncStaticClients` with the new seeds immediately before the rollout, keep old-version replicas from restarting or scaling out until they are replaced, and run the sync with the old seeds first if you roll back. A deploy with unchanged seeds needs no sync. See [Changing a static client](/use-cases/client-onboarding#changing-a-static-client-op-syncstaticclients).
 
 ## Load-balancer affinity
 

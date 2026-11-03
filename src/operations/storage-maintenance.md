@@ -9,7 +9,7 @@ outline: 2
 An OP restart is routine only when the schema, the writers, and the retention jobs agree on the same storage contract. Use this page as the checklist for upgrading an existing deployment. It covers the SQL adapter in detail, then calls out what DynamoDB and custom stores need.
 
 ::: info Why a schema step exists
-`Store.Migrate` runs `CREATE TABLE IF NOT EXISTS`, which leaves an existing table untouched. A release that adds columns therefore needs explicit `ALTER TABLE` statements on a database created by an earlier release. `Migrate` re-reads the tables afterwards and fails when a required column is missing, so a forgotten `ALTER` stops the start-up instead of surfacing later as a query error. If your deployment never calls `Migrate`, the first request that touches a missing column fails instead.
+`Store.Migrate` runs `CREATE TABLE IF NOT EXISTS`, which leaves an existing table untouched. A release that adds columns therefore needs explicit `ALTER TABLE` statements on a database created by an earlier release. `Migrate` re-reads the tables afterwards and fails when a required column is missing, so a forgotten `ALTER` stops the start-up instead of surfacing later as a query error. A deployment that never calls `Migrate` is covered too: `op.New` runs the same schema check at construction and refuses to start on a missing table or column.
 :::
 
 ## The order of work
@@ -18,19 +18,19 @@ Complete these steps before sending traffic to a binary that expects the current
 
 1. **Quiesce old MFA writers.** Drain the workers that write TOTP or Email OTP records. Do not run an old writer beside a writer that uses the `row_version` compare-and-swap columns: the old statements do not participate in the opaque version protocol and can overwrite a generation without checking it. The authorization-state and chain columns below do not need this: older binaries can keep writing alongside newer ones.
 2. **Take a backup and record the migration.** Keep the schema backup, the exact statements applied, and the validation result with the deployment record. Confirm that the recovery procedure in [Backup & disaster recovery](/operations/backup) can restore the durable stores and signing material.
-3. **Apply the additive schema changes.** Run the dialect-specific statements from [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) through the normal migration tool. `Store.Migrate` creates missing objects for a new database or development, but `CREATE TABLE IF NOT EXISTS` does not alter an existing table. Do not drop and recreate protocol tables to make the new shape appear.
-4. **Validate before starting writers.** Check every added column, the indexes and MySQL/MariaDB collations of the sections you applied, and the migration tool's recorded state. On MySQL and MariaDB, existing tables need explicit `ALTER TABLE ... ADD INDEX` statements and the explicit collation changes; a fresh `CREATE TABLE` definition cannot upgrade them. `Store.ValidateSchema` checks the tables and the required columns without creating anything, so a role with no `CREATE` privilege can run it.
+3. **Apply the additive schema changes.** Run the migration files from `Store.Migrations()` (or `op/storeadapter/sql/schema/migrations/<dialect>/`) through the normal migration tool; [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains how to record an existing database's release first. `Store.Migrate` creates missing objects for a new database or development, but `CREATE TABLE IF NOT EXISTS` does not alter an existing table. Do not drop and recreate protocol tables to make the new shape appear.
+4. **Validate before starting writers.** Check every added column, the indexes and MySQL/MariaDB collations of the sections you applied, and the migration tool's recorded state. On MySQL and MariaDB, existing tables need the index and collation changes the migration files carry; a fresh `CREATE TABLE` definition cannot upgrade them. `Store.ValidateSchema` validates all tables, the required columns, the leading columns of the reference indexes and, on MySQL, the identifier-column collations without creating anything, so a role with no `CREATE` privilege can run it as a deploy gate. `op.New` runs the same check for the tables the configuration uses.
 5. **Start the version-aware writers and run a smoke test.** Verify one TOTP or Email OTP write and conditional update, then exercise the protocol path that uses the store. Start the OP replicas only after this check passes.
-6. **Enable the retention schedule.** Run the GC job from one scheduler or a leader-elected worker, then watch its counts and latency as traffic resumes.
+6. **Enable the retention schedule.** Run the GC job from one replica, then watch its counts and latency as traffic resumes. Each sweep deletes a table's expired rows in one statement, so run the first sweep over a large backlog off-peak.
 
 ### Additive SQL shape
 
-[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has one section per release that changed the schema. Apply every section after the release your database was created by or last migrated to, in order, using the statements for your engine and the physical names selected by `WithNaming`. Each section explains what its columns and indexes hold.
+`op/storeadapter/sql/schema/migrations/<dialect>/` holds one file per release that changed the schema, and [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains each. Record the release your database was created by or last migrated to (`migrate force N` in golang-migrate, run against the OP's own version table, separate from your application's; see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request)), then apply the later files in order. `Store.Migrations()` returns them with the physical names selected by `WithTablePrefix` and `WithNaming`. golang-migrate's MySQL driver needs `multiStatements=true` in the DSN, and Atlas needs `atlas migrate hash` first.
 
-`ValidateSchema` names the section to apply when a column is missing. It does not check indexes or collations, so record those in the migration tool's state:
+The schema check names the file to apply when a column is missing, reports each table whose reference index is missing (`oidcsql: <table> has no index on <column>`), and, when only later-release items are missing, ends with the `migrate force N` number for your database. Two kinds of change reach an existing database only through the migration files:
 
-- **Indexes.** SQLite and PostgreSQL pick new indexes up from `Migrate()`, because their DDL emits standalone `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare indexes inside `CREATE TABLE`, so an existing table gains them only from an explicit `ALTER TABLE ... ADD INDEX`.
-- **Collations.** Existing MySQL/MariaDB installs need the `MODIFY` statements that pin `oidc_users.username`, `oidc_clients.id`, and every `client_id` and `subject` column to `utf8mb4_bin`, so identifiers that differ only in case or accents stay distinct rows. Apply them before provisioning such identifiers. A `MODIFY` fails when two existing values collide under the binary collation, and you resolve those rows first. SQLite and PostgreSQL already compare these columns byte for byte.
+- **Indexes.** SQLite and PostgreSQL pick new indexes up from `Migrate()`, because their DDL emits standalone `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare indexes inside `CREATE TABLE`, so an existing table gains them only from the migration files.
+- **Collations.** Existing MySQL/MariaDB installs need the `MODIFY` statements, carried by the migration files, that pin `oidc_users.username`, `oidc_clients.id`, and every `client_id` and `subject` column to `utf8mb4_bin`, so identifiers that differ only in case or accents stay distinct rows. The schema check fails on a column left with another collation. Apply them before provisioning such identifiers. A `MODIFY` fails when two existing values collide under the binary collation, and you resolve those rows first. SQLite and PostgreSQL already compare these columns byte for byte.
 
 Two properties of the added columns shape the rollout:
 
@@ -41,7 +41,7 @@ Two properties of the added columns shape the rollout:
 
 ## Schedule retention GC
 
-The SQL adapter exposes `(*oidcsql.Store).GC(ctx, cutoff) (oidcsql.GCStats, error)`. It does not start a background goroutine or timer, so the application must schedule it. Here `storage` is the `*oidcsql.Store` you passed to `op.WithStore`:
+The SQL adapter exposes `(*oidcsql.Store).GC(ctx, cutoff) (oidcsql.GCStats, error)`. It does not start a background goroutine, so the application must schedule it. Here `storage` is the `*oidcsql.Store` you passed to `op.WithStore`:
 
 ```go
 cutoff := time.Now().UTC().Add(-15 * time.Minute) // keep a short grace window
@@ -50,6 +50,23 @@ if err != nil {
   return err
 }
 log.Printf("oidc GC removed %d rows", stats.Total())
+```
+
+Without a scheduler of your own, `(*oidcsql.Store).RunGC(ctx, interval, report)` (since v1.5) is the loop: it sweeps once at startup and then every `interval` until `ctx` ends, cuts off at the current time, and passes each sweep's `GCStats` and error to `report`. It blocks, so run it on a goroutine of one replica:
+
+```go
+go func() {
+  err := storage.RunGC(ctx, time.Hour, func(stats oidcsql.GCStats, err error) {
+    if err != nil {
+      log.Printf("oidc GC failed after %d rows: %v", stats.Total(), err)
+      return
+    }
+    log.Printf("oidc GC removed %d rows", stats.Total())
+  })
+  if err != nil {
+    log.Print(err) // a non-positive interval
+  }
+}()
 ```
 
 That one call sweeps nine tables, and `GCStats` reports a count for each:
@@ -66,13 +83,13 @@ That one call sweeps nine tables, and `GCStats` reports a count for each:
 | `GrantRevocations` | expired grant tombstones and revoked-`jti` denylist rows, counted together |
 | `ConsumedJTIs` | expired consumed-`jti` replay markers |
 
-`stats.Total()` sums them. Device codes and CIBA requests need no sweep: the SQL adapter deletes expired rows on insert. The substores behind the last four counts also keep their own `GC` methods for a caller who wants to reclaim one table on its own schedule, but the single `Store.GC` call already covers them.
+`stats.Total()` sums them. Device codes and CIBA requests need no sweep: the SQL adapter deletes expired rows on insert. The substores behind the access-token, opaque-token and grant-revocation counts also keep their own `GC` methods for a caller who wants to reclaim one table on its own schedule, but the single `Store.GC` call already covers them. Consumed-`jti` markers are reachable only through `Store.GC`.
 
-Every sweep deletes rows whose `expires_at` is strictly before the cutoff. A grant-revocation tombstone is written with an expiry past the access tokens it covers, so sweeping at the current time never un-revokes a live token, and deleting an expired access-token, revocation, or consumed-`jti` row never weakens replay detection. `GC` stops at the first failing table and returns the counts collected so far with the error. Refresh history is the exception to the plain cutoff rule: a rotation record survives while its grant still has a live refresh token. Once a predecessor has expired, the adapter clears its sealed retry-response blob even when the containing row stays, and that cleanup does not move a row count. The cutoff is how you choose a grace period — a cutoff in the past leaves one, and `time.Now()` reclaims everything already expired.
+Every sweep deletes rows whose `expires_at` is strictly before the cutoff. A grant-revocation tombstone is written with an expiry past the access tokens it covers, so sweeping at the current time never un-revokes a live token, and deleting an expired access-token, revocation, or consumed-`jti` row never weakens replay detection. A failing table does not stop the others: `GC` runs every sweep and returns the counts that landed with the joined errors. Refresh history is the exception to the plain cutoff rule: a rotation record survives while its grant still has a live refresh token. Once a predecessor has expired, the adapter clears its sealed retry-response blob even when the containing row stays, and that cleanup does not move a row count. The cutoff is how you choose a grace period — a cutoff in the past leaves one, and `time.Now()` reclaims everything already expired.
 
 The refresh-token sweep is the expensive one, because it checks each candidate row against its grant instead of scanning a range. On a large table, schedule it off-peak. If a table fails part-way, `GC` returns the counts collected so far with the error, and repeating the sweep is safe.
 
-Run the job at a cadence that keeps expired-row growth within the database's capacity. Give each store exactly one scheduler: a cron entry, a leader-elected worker, or an equivalent. With several replicas, run it on one of them. Never expose `GC` on an HTTP route. Record `GCStats`, duration, errors, and the remaining table sizes, and alert when the sweep fails or the backlog grows. A missed sweep costs table size rather than safety: a code, PAR record, interaction, session, or refresh token that has passed its `expires_at` is refused on read whether or not the sweep has reached it.
+Run the job at a cadence that keeps expired-row growth within the database's capacity. One replica is enough: a cron entry, a worker on a single replica, or an equivalent. Concurrent sweeps are safe, because they are idempotent `DELETE`s of already-expired rows that only repeat each other's work, so no leader election is needed. Never expose `GC` on an HTTP route. Record `GCStats`, duration, errors, and the remaining table sizes, and alert when the sweep fails or the backlog grows. A missed sweep costs table size rather than safety: a code, PAR record, interaction, session, or refresh token that has passed its `expires_at` is refused on read whether or not the sweep has reached it.
 
 ## When the job or migration fails
 

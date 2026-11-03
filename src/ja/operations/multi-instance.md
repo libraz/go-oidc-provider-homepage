@@ -82,7 +82,7 @@ authn-factor 用のロックアウトカウンタも `store.Store` のサブス�
 op.WithAuthnLockoutStore(storage.AuthnLockouts())
 ```
 
-カウンタを使うステップがログインフローにあるのに store が解決できないときは、`op.New` が brute-force 対策が無効であることを警告として 1 回出力します。同梱の SQL / DynamoDB adapter は、永続かつレプリカ間で共有される実装を提供します。`inmem.Store.AuthnLockouts()` は process-local です。再起動でリセットされ、レプリカごとに別の試行回数枠を持ちます。別のバックエンドを使う場合に、cross-factor のブルートフォース対策を再起動後も維持し、全レプリカで一貫させるには、耐久性があり共有される `store.AuthnLockoutStore` を実装してください。
+カウンタを使うステップがログインフローにあるのに store が解決できないときは、`op.New` は `op.ErrAuthnLockoutStoreRequired` で起動を拒否します。brute-force 対策が黙って無効になることはありません。同梱の SQL / DynamoDB adapter は、永続かつレプリカ間で共有される実装を提供します。`inmem.Store.AuthnLockouts()` は process-local です。再起動でリセットされ、レプリカごとに別の試行回数枠を持ちます。別のバックエンドを使う場合に、cross-factor のブルートフォース対策を再起動後も維持し、全レプリカで一貫させるには、耐久性があり共有される `store.AuthnLockoutStore` を実装してください。
 
 device-code の確認でも、レコード状態と試行状態を分けて考えます。レコードに紐付くフローでは `devicecodekit.VerifyUserCode` または `VerifyUserCodeByUserCode` が共有 device-code store を使います。まだ `device_code` が分からない最初の手入力画面では、opaque で安定した ceremony key（ブラウザセッションやアカウント単位の key など）を使って `devicecodekit.VerifyUserCodeByAttemptKey` を呼びます。`devicecodekit.Deps` に共有 `devicecodekit.AttemptLimiter` を渡してください。既定の `InMemoryAttemptLimiter` はプロセス単位なので、レプリカごとに別の予算になります。分散リミッタの `Allow` は compare-and-increment を atomic に実行し、key の reset は認証済み ceremony の所有者だけが行います。
 
@@ -168,6 +168,12 @@ op.WithCookieKeys(key)
 3. 最長のセッションが終わった後に、`WithCookieKeys(new)` をデプロイします。
 
 サイクルと重なり期間の長さは [鍵ローテーション](/ja/operations/key-rotation) を参照してください。
+
+## 静的クライアントの変更 {#static-client-changes}
+
+`op.New` は構築時に、`WithStaticClients` のシードと保存済みのレコードを突き合わせ、食い違えば構成エラー（`ErrConflict`）で失敗します。そのため、`op.SyncStaticClients` がメタデータの変更や新しいシークレットを書き込んだ後は、古いシードで再起動した旧バージョンのレプリカが起動に失敗し、同期の前に起動した新バージョンのレプリカも同様に失敗します。すでに動いているレプリカは、そのまま処理を続けます。
+
+ロールアウトの直前に新しいシードで `op.SyncStaticClients` を実行し、旧バージョンのレプリカが置き換わるまで再起動やスケールアウトをさせないでください。ロールバックする場合は、先に古いシードで同期を実行します。シードを変えないデプロイでは同期は不要です。[静的クライアントを変更する](/ja/use-cases/client-onboarding#静的クライアントを変更する-op-syncstaticclients)を参照してください。
 
 ## LB アフィニティ
 

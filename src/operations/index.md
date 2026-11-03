@@ -15,6 +15,7 @@ The library deliberately stays out of HTTP-lifecycle and infra concerns: there i
 
 | Page | When you need it |
 |---|---|
+| [Go-live checklist](/operations/go-live) | confirming, one line per item, what must hold before the OP takes production traffic |
 | [Key rotation](/operations/key-rotation) | rotating signing keys (`Keyset`) and cookie keys (`WithCookieKeys`) without dropping live sessions |
 | [JWKS endpoint](/operations/jwks) | what `/jwks` advertises, cache headers, ETag, RP cache behaviour |
 | [Multi-instance deployment](/operations/multi-instance) | running more than one OP replica — DPoP nonce sharing, session placement, sticky vs round-robin |

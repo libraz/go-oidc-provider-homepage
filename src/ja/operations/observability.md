@@ -76,7 +76,7 @@ op.New(
 - エンドポイント内部のエラー（典型的には `IsServerError(err)` が一致するもの — [エラーカタログ](/ja/reference/errors) を参照）。
 - ストアバックエンドの障害。
 
-`WithLogger` を渡さない場合、ライブラリはログを破棄します（`slog.Default()` へのフォールバックはしません）。渡したハンドラは redaction フックで自動的にラップされ、OAuth/OIDC のシークレットにちなんだ名前の属性（`access_token`、`refresh_token`、`id_token`、`code`、`code_verifier`、`client_secret`、`password`、`state`、`nonce`、`dpop`、`authorization`、`cookie`、`set-cookie`）は、ハンドラに到達する前にマスクされます。
+`WithLogger` を渡さない場合、構築時の診断（構成の警告や `claim_source` などの起動時のログ行）は `slog.Default()` に出力され、リクエスト時の記録は破棄されます。渡したハンドラは redaction フックで自動的にラップされ、OAuth/OIDC のシークレットにちなんだ名前の属性（`access_token`、`refresh_token`、`id_token`、`code`、`code_verifier`、`client_secret`、`password`、`state`、`nonce`、`dpop`、`authorization`、`cookie`、`set-cookie`）は、ハンドラに到達する前にマスクされます。
 
 ## 監査ログ
 
@@ -221,8 +221,8 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 
 | 監査イベント | 定数 | 何を示すか |
 |---|---|---|
-| `pkce.violation` | `op.AuditPKCEViolation`（予約語） | カタログ名は予約されています。OP は PKCE 拒否を通信路上で返しますが、この監査イベントは発火しません。 |
-| `redirect_uri.mismatch` | `op.AuditRedirectURIMismatch`（予約語） | カタログ名は予約されています。OP は mismatch を通信路上で返しますが、この監査イベントは発火しません。 |
+| `pkce.violation` | `op.AuditPKCEViolation` | `/token` で `code_verifier` の検証に失敗しました。同じクライアントから続く場合は、盗まれたコードを verifier なしで試している兆候です。 |
+| `redirect_uri.mismatch` | `op.AuditRedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来たか、`/token` に認可リクエストと異なる値が来ました。さまざまな値が続く場合は探索、同じ値の繰り返しは多くの場合 RP の設定ミスです。 |
 | `client_authn.failure` | `op.AuditClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。`/introspect` は別の `op.AuditIntrospectionError` を使い、`/revoke` はどちらも使いません。 |
 | `client_authn.previous_secret` | `op.AuditClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。 |
 | `device_code.verification.user_code_brute_force` | `op.AuditDeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。 |

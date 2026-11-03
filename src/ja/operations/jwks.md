@@ -91,10 +91,10 @@ Accept: application/jwk-set+json
 }
 ```
 
-署名鍵のエントリはすべて `alg: "ES256"`、`use: "sig"`、`kty: "EC"`、`crv: "P-256"` です。OP が署名するのは ES256 のみです。`WithEncryptionKeyset` を設定している場合、OP は暗号化鍵の公開鍵（`use: "enc"`）を署名鍵のあとに追加で告知します。両者が別々にローテーションする仕組みは [鍵ローテーション](/ja/operations/key-rotation) を参照してください。
+署名鍵のエントリは `use: "sig"` と、その鍵のアルゴリズムを持ちます。既定では `alg: "ES256"`、`kty: "EC"`、`crv: "P-256"`、OP が `RS256` で署名する場合は `alg: "RS256"`、`kty: "RSA"` です。2 つの間を切り替える期間中は、両方の種類の鍵が載ります。`WithEncryptionKeyset` を設定している場合、OP は暗号化鍵の公開鍵（`use: "enc"`）を署名鍵のあとに追加で告知します。両者が別々にローテーションする仕組みは [鍵ローテーション](/ja/operations/key-rotation) を参照してください。
 
-::: info Keyset が ES256 のみである理由
-JOSE の許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）は OP が **検証**するときの集合です（RP の `private_key_jwt` 署名や JAR request object 署名で意味があります）。OP が **署名**する側の鍵は ES256 のみです。[必須オプション § WithKeyset](/ja/getting-started/required-options#withkeyset) を参照。
+::: info Keyset の署名アルゴリズムが 1 つである理由
+JOSE の許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）は OP が **検証**するときの集合です（RP の `private_key_jwt` 署名や JAR request object 署名で意味があります）。OP が **署名**する側の鍵は ES256 か RS256 の 1 種類で、もう一方の種類の鍵は切り替え期間中に検証専用のエントリとして載るだけです。[必須オプション § WithKeyset](/ja/getting-started/required-options#withkeyset) を参照。
 :::
 
 ## HTTP ヘッダ

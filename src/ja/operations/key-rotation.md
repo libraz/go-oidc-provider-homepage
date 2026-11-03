@@ -9,7 +9,7 @@ pageClass: pg-operations-key-rotation
 
 ローテーションする鍵の役割は 3 種類で、サイクルもそれぞれ違います:
 
-- **署名鍵**（`op.Keyset`） — ID トークン、JWT アクセストークン、JARM、userinfo JWT を署名する ECDSA P-256 秘密鍵。公開側は `/jwks` に載ります。
+- **署名鍵**（`op.Keyset`） — ID トークン、JWT アクセストークン、JARM、userinfo JWT を署名する秘密鍵（既定は ECDSA P-256、OP が `RS256` で署名する場合は RSA）。公開側は `/jwks` に載ります。
 - **Cookie 鍵**（`op.WithCookieKeys`） — session、interaction、CSRF の各 cookie を封緘する 32 byte の AES-256-GCM 鍵。
 - **inbound 暗号化鍵**（`op.EncryptionKeyset`） — クライアントが暗号化した request object を復号する秘密鍵。公開側は `use=enc` 鍵として `/jwks` に載り、outbound 暗号化鍵ではありません。
 
@@ -88,7 +88,7 @@ ks[1].NotAfter = time.Now().Add(2*time.Hour + 5*time.Minute)
 opts := append(baseOptions, op.WithKeyset(ks))
 ```
 
-`op.LoadSigningKey(path)` は 1 本だけを読み込みます。どちらも PKCS#8 PEM、SEC1 PEM、private JWK を受け付け、鍵は ECDSA P-256 に限ります。暗号化された PEM、別の曲線、RSA 鍵、壊れたファイルはエラーになり、エラーにはパスだけを含め、鍵の中身は含めません。`kid` は、JWK に `kid` があればその値、なければ公開鍵の RFC 7638 SHA-256 thumbprint です。同じファイルを mount した全レプリカが同じ `kid` を公開します。`LoadKeyset` は `kid` の重複を拒否し、同じ鍵を 2 つのファイルから読んだ場合も重複として扱います。
+`op.LoadSigningKey(path)` は 1 本だけを読み込みます。どちらも PKCS#8 PEM、SEC1 または PKCS#1 の PEM、private JWK（`kty` が `EC` または `RSA`）を受け付け、鍵は ECDSA P-256 か 2048 bit 以上の RSA に限ります。暗号化された PEM、別の曲線、それより短い RSA 鍵、壊れたファイルはエラーになり、エラーにはパスだけを含め、鍵の中身は含めません。`kid` は、JWK に `kid` があればその値、なければ公開鍵の RFC 7638 SHA-256 thumbprint です。同じファイルを mount した全レプリカが同じ `kid` を公開します。`LoadKeyset` は `kid` の重複を拒否し、同じ鍵を 2 つのファイルから読んだ場合も重複として扱います。
 
 `Keyset` の先頭が常に現行の signer で、それ以降は検証専用として JWKS に載ります。JWKS をキャッシュ済みの RP は、次の更新時か、知らない `kid` に出会った時点で、新しい `kid` を拾います。キャッシュヘッダの挙動は [JWKS エンドポイント](/ja/operations/jwks) を参照してください。
 
@@ -133,6 +133,38 @@ opts := append(baseOptions, op.WithKeyset(ks))
 ::: tip ローテーション中であることのシグナル
 `op.WithJWKSRotationActive(predicate)` で Provider に述語を渡します。述語が true の間、`/jwks` は長い既定キャッシュの代わりに 5 分の `Cache-Control: public, max-age=300, must-revalidate` を返すので、RP のキャッシュが早く更新されます。重なり期間のあいだ true にしておいてください。`op.Reloadable` を使う場合、述語はリロードをまたぐフラグや期限を参照できるので、ローテーション時のリロードと、退役鍵を外す後のリロードを 1 つのクロージャで賄えます。[JWKS エンドポイント § ローテーション中のキャッシュ制御](/ja/operations/jwks#ローテーション中のキャッシュ制御) を参照。
 :::
+
+## 署名アルゴリズムを切り替える
+
+OP が署名に使うアルゴリズムは 1 つです。既定は `ES256` で、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256` になります。アクティブな鍵（`Keyset` の先頭）は、そのアルゴリズムに合う種類でなければなりません。つまりアルゴリズムを変えることは鍵の種類を変えることで、通常のローテーションと同じ重なり期間のルールに従います。切り替え前に発行したトークンが検証できるのは、旧い種類の鍵が `NotAfter` 付きで `Keyset` に残っている間だけです。
+
+1. 2048 bit 以上の RSA 鍵を生成します。例: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`。
+2. `Keyset` の先頭にその鍵を置き、旧い EC 鍵を `NotAfter` 付きで後ろに残します。署名アルゴリズムと種類が違うエントリには `NotAfter` が必須で、なければ `op.New` が失敗します。
+3. `op.WithSigningAlgorithm(op.AlgRS256)` を加えてリロードします。
+4. `NotAfter` を過ぎたら、RSA 鍵だけでもう一度リロードします。
+
+```go
+// 手順 1〜2。RSA 鍵がアクティブで、旧い EC 鍵は検証だけに使います。
+ks, err := op.LoadKeyset("/etc/op/keys/signing-rsa.pem", "/etc/op/keys/signing-ec.pem")
+if err != nil { /* 旧い構成のまま稼働を続け、アラートを上げる */ }
+ks[1].NotAfter = time.Now().Add(2*time.Hour + 5*time.Minute)
+
+// 手順 3。WithKeyset と WithSigningAlgorithm は、1 つのオプションリストに 1 回ずつ渡します。
+opts := append(baseOptions, op.WithKeyset(ks), op.WithSigningAlgorithm(op.AlgRS256))
+if err := r.Reload(ctx, opts...); err != nil { /* 直前の構成が稼働を続ける */ }
+
+// 手順 4。NotAfter の後に、op.Keyset{rsaEntry} だけでリロードします。
+```
+
+`NotAfter` は [退役した鍵を外すタイミング](#退役した鍵を外すタイミング) の計算で決めます。両方のエントリがある間、`/jwks` には 2 種類の鍵が載りますが、discovery が広告するのは OP が発行に使うアルゴリズムだけです。最初のリロード以降、`id_token_signing_alg_values_supported`、`userinfo_signing_alg_values_supported`、`authorization_signing_alg_values_supported`、`introspection_signing_alg_values_supported` は `["RS256"]` になります。
+
+旧いアクティブ鍵を除いた `Reload` は `op.ErrReloadIncompatible` で拒否されるので、重なり期間を飛ばした切り替えはできません。逆向きの手順で、`RS256` の OP を `ES256` に戻せます。署名鍵と暗号化鍵は別のものにしてください。`WithEncryptionKeyset` のエントリが署名鍵と同じ公開鍵を使っていると、`op.New` が拒否します。`RS256` は `profile.FAPI2Baseline`、`profile.FAPI2MessageSigning`、`profile.FAPICIBA` とは併用できません。
+
+RP から見える影響は次のとおりです。
+
+- **`ES256` を固定している RP**は、discovery を読み直して `RS256` を受け付けるようにするまで、切り替え後に発行されたトークンをすべて拒否します。リロードの前に知らせてください。
+- **Dynamic Client Registration で `id_token_signed_response_alg=ES256` を登録した RP**は、OP が実際に発行する alg と食い違う値を持ち続けます。OP はクライアントごとには発行しないため、保存済みの値はそのままですが、その値を変えないメタデータを registration management endpoint へ `PUT` すると `invalid_client_metadata` で拒否されます。RP は `id_token_signed_response_alg=RS256` を送るか、省略してください（省略した場合は OP が `RS256` を補います）。切り替え後の登録は `RS256` が既定になります。
+- **RSA の公開鍵を公開する**と、JOSE ライブラリが RSA の公開鍵を HS256 の秘密鍵として使うことをまだ許している RP が攻撃にさらされます。RP は検証時に期待する `alg` を固定してください。OP 自身の検証は、JWS ヘッダの `alg` が鍵のアルゴリズムと等しいことをすでに要求しています。
 
 ## inbound 暗号化鍵のローテーション
 
@@ -232,7 +264,13 @@ go func() {
 - **同じストアを使う。** セッション、interaction、ロックアウトカウンタなど永続化済みのレコードが引き継がれるのは、新しいプロバイダが旧プロバイダの書いたストアを読むからです。新しいハンドルで同じデータベースに接続し直すのは問題ありませんが、別のバックエンドを指すとこれらの状態は失われます。
 - **issuer とルートは変えられない。** issuer かルート集合が変わると、`op.ErrReloadIncompatible` をラップしたエラーで拒否します（`errors.Is` で判定します）。変更したいときはプロセスを再起動してください。ルート集合の変更で拒否された場合、置き換え用のプロバイダはすでに構築済みなので、新しい `WithStaticClients` の seed はストアに書き込まれています。同じオプションで再起動すれば同じ seed が適用されるため、害はありません。
 - **退役鍵は 2 番目以降に残す。** `op.WithCookieKeys` と `op.WithMFAEncryptionKeys` では、新しい鍵を先頭に置き、退役する鍵を後ろに残します。稼働中のセッションや登録済みの TOTP シークレットを封緘した鍵を外すと、それらが読めなくなり、全ユーザがログアウトされ、TOTP の登録もやり直しになります。署名鍵も、旧鍵が署名したトークンが失効するまで `Keyset` に残してください。
-- **メモリ上の状態は引き継がれない。** オプション組み立ての中で作った DPoP nonce source は作り直され、旧 source が発行した nonce は検証できなくなります。`op.WithJWKSRotationActive` に渡した述語は新しいオプション一式が持つ値になります。リロードをまたぐフラグや期限を参照するクロージャなら、1 つのクロージャが複数回のリロードにまたがって使えます。呼び出しのたびに作り直すクロージャは引き継がれません。
+- **鍵の連続性は強制される。** 新しいオプションが、稼働中のプロバイダが払い出したものを失わせる場合、`Reload` は `op.ErrReloadIncompatible` で拒否し、稼働中のプロバイダが応答を続けます。
+  - `WithCookieKeys` のリストや `WithKeyset` が、稼働中の active（先頭）の鍵を含まない場合。`KeyID` が同じで鍵素材が異なる鍵は、含まれていないものとして扱います。
+  - 稼働中の設定が持つ MFA 暗号鍵を 1 つでも外す場合。`WithMFAEncryptionKeys` で渡した鍵も、`StepTOTP.EncryptionKey` / `EncryptionKeyPrev` で渡した鍵も対象です。MFA 鍵を退役させるときは、すべての TOTP レコードを封緘し直してから、一度再起動してください。
+  - `WithDPoPNonceSource` が、稼働中のものと同じインスタンスでない場合。
+
+  そのため、ローテーションは 2 回のリロードで行います。最初のリロードで `[新, 旧]` を渡し、後のリロードで `[新]` を渡します。cookie 鍵と署名 keyset では、その時点で新しい鍵が稼働中の active の鍵になっているため、2 回目のリロードが通ります。
+- **メモリ上の状態。** DPoP nonce source は、オプション組み立ての外で一度だけ作り、すべてのビルドに同じインスタンスを渡してください。別のインスタンスは、旧 source が発行した nonce が検証できなくなるため拒否されます。`op.WithJWKSRotationActive` に渡した述語は新しいオプション一式が持つ値になります。リロードをまたぐフラグや期限を参照するクロージャなら、1 つのクロージャが複数回のリロードにまたがって使えます。呼び出しのたびに作り直すクロージャは引き継がれません。
 - **Prometheus。** `op.WithPrometheus` を使っている場合は、旧プロバイダの collector を unregister し、同じ registry に新しい collector を登録します。この間の scrape では issuer の series が見えず、カウンタは 0 から再開します。`rate()` はこれをカウンタのリセットとして扱います。リロードが拒否されたときは、旧 collector を登録し直します。
 - **drain。** 差し替えの後、`Reload` は旧プロバイダで処理中のバックチャネルログアウト配送が終わるまで戻りません。遅い RP がいると `Reload` が遅れ、次の `Reload` もその後ろで待ちます。待ち時間は context で区切ってください。旧プロバイダですでに処理中のリクエストは、そのまま旧プロバイダで完了します。
 - **`Reload` を HTTP パスに公開しない。** `Reload` は OP のセキュリティ設定を作り直します。シグナル、ファイル監視、OP のクライアントから届かない管理用プロセスのいずれかから起動してください。
@@ -261,4 +299,4 @@ go func() {
 - 検証パスがアトミックに差し替わります（中途半端なローテーション状態が発生しません）。
 - 監督プロセス側のログ / 監査記録に明示的なイベントが残ります（プロセス内部で暗黙に状態変更が走るのとは違います）。
 
-`op.Reloadable` を使えば、この監督プロセス側の処理は小さく収まります。リロードを直列化し、プロバイダをアトミックに差し替え、issuer やルートの変更は拒否します。
+`op.Reloadable` を使えば、この監督プロセス側の処理は小さく収まります。リロードを直列化し、プロバイダをアトミックに差し替え、issuer やルートの変更、稼働中の cookie 鍵・署名鍵・MFA 鍵の喪失、別の DPoP nonce source への差し替えは拒否します。

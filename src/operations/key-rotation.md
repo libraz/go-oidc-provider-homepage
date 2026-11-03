@@ -9,7 +9,7 @@ pageClass: pg-operations-key-rotation
 
 Three distinct key roles rotate on different cadences:
 
-- **Signing keys** (`op.Keyset`) — the ECDSA P-256 private keys used to sign ID Tokens, JWT access tokens, JARM, and userinfo JWTs. Public half lives in `/jwks`.
+- **Signing keys** (`op.Keyset`) — the private keys (ECDSA P-256 by default, RSA when the OP signs with `RS256`) used to sign ID Tokens, JWT access tokens, JARM, and userinfo JWTs. Public half lives in `/jwks`.
 - **Cookie keys** (`op.WithCookieKeys`) — the 32-byte AES-256-GCM keys used to seal the session, interaction, and CSRF cookies.
 - **Inbound encryption keys** (`op.EncryptionKeyset`) — the private keys used to decrypt client-encrypted request objects. Their public halves are published as `use=enc` keys in `/jwks`; they are not outbound encryption keys.
 
@@ -88,7 +88,7 @@ ks[1].NotAfter = time.Now().Add(2*time.Hour + 5*time.Minute)
 opts := append(baseOptions, op.WithKeyset(ks))
 ```
 
-`op.LoadSigningKey(path)` loads a single key. Both accept a PKCS#8 PEM, a SEC1 PEM, or a private JWK, and only ECDSA P-256: an encrypted PEM, another curve, an RSA key, or a malformed file is an error that names the path and never carries key material. The `kid` is the JWK's `kid` member when it has one, otherwise the RFC 7638 SHA-256 thumbprint of the public key, so every replica that mounts the same file publishes the same `kid`. `LoadKeyset` rejects a `kid` that appears twice, including the same key loaded from two files.
+`op.LoadSigningKey(path)` loads a single key. Both accept a PKCS#8 PEM, a SEC1 or PKCS#1 PEM, or a private JWK (`kty` `EC` or `RSA`), and only ECDSA P-256 or RSA of 2048 bits or more: an encrypted PEM, another curve, a shorter RSA key, or a malformed file is an error that names the path and never carries key material. The `kid` is the JWK's `kid` member when it has one, otherwise the RFC 7638 SHA-256 thumbprint of the public key, so every replica that mounts the same file publishes the same `kid`. `LoadKeyset` rejects a `kid` that appears twice, including the same key loaded from two files.
 
 The first entry in the `Keyset` is always the active signer; the rest are advertised in JWKS for verification only. RPs that have a JWKS already cached pick up the new `kid` on their next refresh, or immediately when they meet a `kid` they do not know. See [JWKS endpoint](/operations/jwks) for the cache headers.
 
@@ -133,6 +133,38 @@ With the defaults that is about **2 hours and 5 minutes** (an ID token that live
 ::: tip Rotation overlap signal
 Pass `op.WithJWKSRotationActive(predicate)` at provider construction. While the predicate returns true, `/jwks` answers with `Cache-Control: public, max-age=300, must-revalidate` (5 minutes) instead of the long-cache default, so RP caches refresh promptly. Hold it true during the overlap window. With `op.Reloadable`, the predicate can read a flag or deadline that outlives each reload, so one closure covers the rotation reload and the later one that drops the retiring key. See [JWKS endpoint](/operations/jwks#rotation-cache-control).
 :::
+
+## Switching the signing algorithm
+
+The OP signs with one algorithm: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. The active key (the first `Keyset` entry) must be of the matching type, so changing the algorithm means changing the key type, and it follows the same overlap rule as a routine rotation. Tokens issued before the switch keep verifying only while the old-type key stays in the `Keyset` with a `NotAfter`.
+
+1. Generate an RSA key of 2048 bits or more, for example `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072`.
+2. Put it first in the `Keyset` and keep the old EC key after it with a `NotAfter`. An entry whose type differs from the signing algorithm must carry one, or `op.New` fails.
+3. Add `op.WithSigningAlgorithm(op.AlgRS256)` and reload.
+4. After `NotAfter`, reload again with the RSA key alone.
+
+```go
+// Steps 1-2. The RSA key is active; the previous EC key verifies only.
+ks, err := op.LoadKeyset("/etc/op/keys/signing-rsa.pem", "/etc/op/keys/signing-ec.pem")
+if err != nil { /* keep serving the old configuration, alert */ }
+ks[1].NotAfter = time.Now().Add(2*time.Hour + 5*time.Minute)
+
+// Step 3. Give WithKeyset and WithSigningAlgorithm once each, in one option list.
+opts := append(baseOptions, op.WithKeyset(ks), op.WithSigningAlgorithm(op.AlgRS256))
+if err := r.Reload(ctx, opts...); err != nil { /* the previous configuration keeps serving */ }
+
+// Step 4, after NotAfter: reload with op.Keyset{rsaEntry} only.
+```
+
+Choose `NotAfter` with the arithmetic in [When to drop the retiring key](#when-to-drop-the-retiring-key). While both entries are present, `/jwks` carries both key types, but discovery advertises only the algorithm the OP issues with: `id_token_signing_alg_values_supported`, `userinfo_signing_alg_values_supported`, `authorization_signing_alg_values_supported` and `introspection_signing_alg_values_supported` read `["RS256"]` from the first reload on.
+
+A `Reload` that leaves out the old active key is refused with `op.ErrReloadIncompatible`, so the switch cannot skip the overlap. The same steps in reverse move an `RS256` OP back to `ES256`. A signing key and an encryption key must be distinct; `op.New` refuses a `WithEncryptionKeyset` entry that reuses the public key of a signing key. `RS256` is refused together with `profile.FAPI2Baseline`, `profile.FAPI2MessageSigning` and `profile.FAPICIBA`.
+
+What relying parties see:
+
+- **RPs that pin `ES256`** reject every token the OP issues after the switch until they re-read discovery and accept `RS256`. Tell them before the reload.
+- **RPs registered through Dynamic Client Registration with `id_token_signed_response_alg=ES256`** hold a value that no longer matches what the OP issues. The OP does not issue per client, so the stored value stays as it is, but a `PUT` of that unchanged metadata to the registration management endpoint is rejected with `invalid_client_metadata`. The RP must send `id_token_signed_response_alg=RS256` (or omit it, in which case the OP fills in `RS256`). Registrations made after the switch default to `RS256`.
+- **Publishing an RSA public key** exposes RPs whose JOSE library still allows an RSA public key to be used as an HS256 secret; RPs should pin the expected `alg` when they verify. The OP's own verifiers already require the JWS header `alg` to equal the key's algorithm.
 
 ## Inbound encryption key rotation
 
@@ -232,7 +264,13 @@ What a reload keeps and what it asks of you:
 - **Same store.** Sessions, interactions, lockout counters, and every other persisted record survive only because the new provider reads the store the old one wrote. Reconnecting to the same database through a new handle is fine; a different backend drops that state.
 - **Issuer and routes are fixed.** A changed issuer or route set is refused with an error that wraps `op.ErrReloadIncompatible` (match it with `errors.Is`); change those by restarting the process. When the route set is what changed, the replacement had already been built, so new `WithStaticClients` seeds are already in the store. Restarting with the same options applies the same seeds.
 - **Retiring keys stay listed second.** Put the new cookie key or MFA key first and keep the retiring one as a later entry in `op.WithCookieKeys` and `op.WithMFAEncryptionKeys`. Dropping a key the running sessions or enrolled TOTP secrets were sealed with makes them unreadable: every user is logged out and TOTP enrolments must be redone. Keep the retiring signing key in the `Keyset` until the tokens it signed have expired.
-- **In-memory state starts afresh.** A DPoP nonce source built inside the option builder restarts (nonces the old one issued stop verifying). A predicate handed to `op.WithJWKSRotationActive` is whatever the new option list carries, so a closure over a flag or timestamp that outlives the reload spans reloads; one rebuilt on each call does not.
+- **Key continuity is enforced.** `Reload` refuses, with `op.ErrReloadIncompatible`, and the running provider keeps serving, when the new options would lose what the running provider handed out:
+  - a `WithCookieKeys` list, or a `WithKeyset`, that does not contain the running active (first) key. A key with the same `KeyID` but different key material counts as missing;
+  - an option list that drops any MFA encryption key the running configuration holds, whether set through `WithMFAEncryptionKeys` or through `StepTOTP.EncryptionKey` / `EncryptionKeyPrev`. Retire an MFA key by restarting once every TOTP record is re-sealed;
+  - a `WithDPoPNonceSource` that is not the same instance as the running one.
+
+  Rotation therefore takes two reloads: first `[new, old]`, later `[new]`. For the cookie key and the signing keyset the second reload is allowed because the new key is by then the running active key.
+- **In-memory state.** Construct the DPoP nonce source once, outside the option builder, and pass the same instance to every build; a different instance is refused, because nonces the old one issued would stop verifying. A predicate handed to `op.WithJWKSRotationActive` is whatever the new option list carries, so a closure over a flag or timestamp that outlives the reload spans reloads; one rebuilt on each call does not.
 - **Prometheus.** With `op.WithPrometheus`, the outgoing provider's collectors are unregistered and the new ones registered on the same registry. A scrape between the two sees no series for the issuer, and the counters restart from zero; `rate()` treats that as a counter reset. If the reload is refused, the old collectors are registered again.
 - **Draining.** After the swap, `Reload` waits for the outgoing provider's in-flight back-channel logout deliveries before it returns, so a slow RP delays `Reload` and the next one waits behind it. Bound the wait with the context. Requests already running on the outgoing provider finish on it.
 - **Never expose `Reload` on an HTTP path.** It rebuilds the OP's security configuration; trigger it from a signal, a file watcher, or an administrative process the OP's clients cannot reach.
@@ -261,4 +299,4 @@ Rotation changes a fundamental security property of the OP. Forcing a fresh `op.
 - Atomically replaces the verification path (no half-rotated state).
 - Surfaces the change as a fresh log line / audit event from the supervisor, not a silent in-process mutation.
 
-`op.Reloadable` keeps that supervisor small: it serializes reloads, swaps the provider atomically, and refuses a change of issuer or routes.
+`op.Reloadable` keeps that supervisor small: it serializes reloads, swaps the provider atomically, and refuses a change of issuer or routes, a loss of the running cookie, signing, or MFA keys, and a different DPoP nonce source.
