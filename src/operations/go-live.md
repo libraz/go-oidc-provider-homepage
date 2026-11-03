@@ -1,0 +1,35 @@
+---
+title: Go-live checklist
+description: One line per condition that must hold before the OP takes production traffic, each linked to the page that explains it.
+outline: 2
+---
+
+# Go-live checklist
+
+Each item states what must be true before production and links to the page that explains it. [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) wires most of them in one program.
+
+## Keys
+
+- Signing keys and cookie keys are loaded from persistent storage with `op.LoadKeyset` and `op.LoadSymmetricKeys`, so every replica publishes the same `kid` and a restart does not log users out. See [Key rotation](/operations/key-rotation).
+- A rotation plan exists: the retiring signing key and the retiring cookie key stay listed until the tokens and sessions they protected have expired. See [Key rotation](/operations/key-rotation#reload-without-a-restart).
+
+## Storage
+
+- The schema is applied by your own migration tool, not by `Store.Migrate` in production. See [Storage maintenance](/operations/storage-maintenance).
+- On MySQL, the indexes and the binary collations of an existing database come from the files in `Store.Migrations()` only; the schema check does not see a missing index. See [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
+- `op.New` checks at startup the schema of the tables the configuration uses, so a missing table or column stops the start-up instead of failing a later request; `Store.ValidateSchema` validates all tables in a deploy gate. See [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
+- A retention sweep (`Store.GC` or `RunGC`) is scheduled on exactly one replica. Nothing else deletes expired rows, so the tables grow without bound until it runs. See [Storage maintenance](/operations/storage-maintenance#schedule-retention-gc).
+- Backups and recovery targets are set for each substore. See [Backup & disaster recovery](/operations/backup).
+
+## Network and clients
+
+- `op.WithTrustedProxies` lists the CIDRs of the reverse proxy or ingress, so the OP sees the real client address and scheme. Without it the `X-Forwarded-*` headers are ignored. See [Mount on your router](/getting-started/mount#client-ip-and-withtrustedproxies).
+- Static clients are synchronised with `op.SyncStaticClients` from a deploy job before the new version starts. A changed definition is refused at startup until then. See [Client onboarding](/use-cases/client-onboarding).
+- The security profile is chosen on purpose, and the `startup.profile` audit event shows the posture you deployed. See [Declaring a security profile](/use-cases/security-profile).
+
+## Running it
+
+- `op.WithLogger` is set. Without it, construction warnings and the line that names optional store capabilities a custom store lacks go to `slog.Default()`, and every request-time record is discarded. See [Observability](/operations/observability).
+- Replicas share the session, grant and replay-set stores. See [Multi-instance deployment](/operations/multi-instance).
+- Shutdown stops the HTTP server first and then calls `Provider.Shutdown`, so queued back-channel logout deliveries finish. See [Multi-instance deployment](/operations/multi-instance#graceful-shutdown-and-detached-logout).
+- If the handler is built with `op.NewReloadable`, a key or option change is applied with `Reload`, and the same option list is used at startup and on every reload. See [Key rotation](/operations/key-rotation#reload-without-a-restart).

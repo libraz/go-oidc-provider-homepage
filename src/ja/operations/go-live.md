@@ -1,0 +1,35 @@
+---
+title: 本番投入チェックリスト
+description: 本番トラフィックを受ける前に満たしておく条件を 1 行ずつ挙げ、それぞれを説明するページへリンクします。
+outline: 2
+---
+
+# 本番投入チェックリスト
+
+各項目は、本番投入前に満たしておく条件と、それを説明するページへのリンクです。[`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、このうち大半を 1 つのプログラムにまとめています。
+
+## 鍵
+
+- 署名鍵と cookie 鍵を `op.LoadKeyset` と `op.LoadSymmetricKeys` で永続的な保管場所から読み込む。どのレプリカも同じ `kid` を公開し、再起動してもユーザがログアウトされません。[鍵ローテーション](/ja/operations/key-rotation)を参照してください。
+- ローテーションの計画がある。退役中の署名鍵と cookie 鍵は、それが保護していたトークンとセッションの期限が切れるまで一覧に残します。[鍵ローテーション](/ja/operations/key-rotation)を参照してください。
+
+## ストレージ
+
+- スキーマは、本番では `Store.Migrate` ではなく自前のマイグレーションツールで適用する。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
+- MySQL では、既存データベースのインデックスとバイナリ照合順序は `Store.Migrations()` のファイルからしか入らない。スキーマの確認はインデックスの欠落を検出しません。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
+- 起動時に `op.New` が、設定が使うテーブルのスキーマを確認する。テーブルやカラムが足りなければ、後続のリクエストが失敗するのではなく起動が止まります。すべてのテーブルを検証するのは、deploy gate での `Store.ValidateSchema` です。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
+- retention sweep（`Store.GC` または `RunGC`）を、ちょうど 1 つのレプリカでスケジュールする。期限切れの行を消す処理はほかにないため、sweep が動くまでテーブルは際限なく増え続けます。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
+- サブストアごとにバックアップと復旧目標を決めてある。[バックアップ / DR](/ja/operations/backup)を参照してください。
+
+## ネットワークとクライアント
+
+- リバースプロキシや ingress の CIDR を `op.WithTrustedProxies` に渡す。OP が実際のクライアントアドレスとスキームを認識します。未設定の間は `X-Forwarded-*` ヘッダを無視します。[ルータへのマウント](/ja/getting-started/mount)を参照してください。
+- static クライアントは、新しいバージョンを起動する前に、デプロイジョブから `op.SyncStaticClients` で同期する。定義を変更したまま同期しないと、起動時に拒否されます。[クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding)を参照してください。
+- セキュリティプロファイルを意図して選んである。`startup.profile` 監査イベントで、デプロイした姿勢を確認できます。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile)を参照してください。
+
+## 運用
+
+- `op.WithLogger` を設定する。未設定だと、構成時の警告や、自前ストアに足りない任意 capability を挙げるログ行は `slog.Default()` に出ますが、リクエスト時の記録はすべて破棄されます。[observability](/ja/operations/observability)を参照してください。
+- すべてのレプリカで、session、grant、replay 防御の集合のストアを共有する。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
+- 停止時は先に HTTP サーバを止め、そのあとで `Provider.Shutdown` を呼ぶ。キューに残った back-channel logout の送信が完了します。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
+- ハンドラを `op.NewReloadable` で作っている場合は、鍵やオプションの変更を `Reload` で反映し、起動時と再読み込みのたびに同じオプション一覧を使う。[鍵ローテーション](/ja/operations/key-rotation)を参照してください。
