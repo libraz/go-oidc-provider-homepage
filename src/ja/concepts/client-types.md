@@ -77,6 +77,7 @@ confidential client は、シークレットや秘密鍵をユーザの手が届
 confidential client には次の扱いが加わります。
 
 - **token endpoint での認証**。すべての `POST /token` でクレデンシャルを送り、OP は何かを発行する前にそれを検証します。検証メソッドは下表のいずれかです。
+- **code フローでの PKCE**。既定プロファイルの `profile.OAuth21` は confidential client にも PKCE を要求します。任意になるのは、旧来の RP 向けに `op.WithProfile(profile.OIDCCore)` を宣言した場合だけです。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照してください。
 - **緩めのリフレッシュトークンポリシー**。他のクライアントと同様にローテーションされますが、連鎖自体は既定では DPoP に結び付けられません — 各リフレッシュで発行されるアクセストークンは提示された鍵に結び付けられますが、リフレッシュトークンの連鎖そのものはリフレッシュごとに鍵を切り替えられます。詳細は[設計判断 #15](/ja/security/design-judgments#dj-15)。
 - **first-party 自動同意の対象になり得る**。`op.WithFirstPartyClients(...)` で、審査済みの社内クライアントの同意画面をスキップできます。対象は静的シード由来と admin プロビジョン由来のクライアントだけで、DCR 由来は意図的に除外されます。FAPI 2.0 プロファイルとの併用は `op.New` が拒否します。
 

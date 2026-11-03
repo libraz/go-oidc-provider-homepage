@@ -162,7 +162,7 @@ op.New(
 - **CSP はヘッダ全体を置き換えます。** `ContentSecurityPolicy` が空なら既定の `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin` が残ります。宣言した値は `sandbox` を含めてすべてを置き換えるので、`sandbox allow-forms allow-same-origin` を残すかどうかは宣言する側の判断です。`allow-forms` がないと、確認の form は送信できません。値は `op.New` のときに `interaction.NormalizeCSP` を通り、組み込み側が緩めてはならない directive は拒否されます。描画時にもう一度通り、そこで失敗した場合は厳格な既定が残ります。
 - **失敗時は閉じる側に倒れます。** テンプレートはまず buffer に描画されます。実行に失敗すると、OP は固定のエラーページを `500` で返し、途中までの出力は送りません。
 - **変わらないもの。** `Referrer-Policy` は `same-origin` のままです。確認の POST が同一 origin の `Origin` に依存するためです。エラーページはテンプレート化されません。
-- **`op.WithSPAUI` と併用できます。** SPA モードでもログアウトはサーバが描画し、`op.SPAUI.LogoutMount` は何もしません。
+- **`op.WithSPAUI` と併用できます。** SPA モードでもログアウトはサーバが描画し、`op.SPAUI` にログアウト用の route はありません。
 
 ## SPA でのセッション
 

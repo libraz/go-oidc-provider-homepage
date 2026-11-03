@@ -33,7 +33,7 @@ description: ストレージ、トークン、クライアント登録まわり�
 | PAR / `request_uri` | Pushed Authorization Requests(RFC 9126)です。クライアントが認可リクエストを `/par` に送り、代わりに `/authorize` へ渡す短命で 1 回限りの `request_uri` を受け取ります。[認可コード + PKCE](/ja/concepts/authorization-code-pkce) を参照してください。 |
 | 送信者制約付きトークン | クライアントが鍵を保有していることを証明しなければ使えない、アクセストークンです。漏れても単独では使えません。結び付けには DPoP か mTLS を使います。[送信者制約 — DPoP と mTLS の選び方](/ja/concepts/sender-constraint) を参照してください。 |
 | DPoP | Demonstrating Proof-of-Possession(RFC 9449)です。クライアントがリクエストごとに自分の鍵で proof に署名し、トークンはその鍵のサムプリントに結び付きます。[DPoP](/ja/concepts/dpop) を参照してください。 |
-| profile(プロファイル) | `WithProfile` に渡す、名前の付いたセキュリティ姿勢です。`profile.OAuth21` や `profile.FAPI2Baseline` があります。必要な feature を有効にし、禁じられた設定を `op.New` が拒否します。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照してください。 |
+| profile(プロファイル) | `WithProfile` に渡す、名前の付いたセキュリティ姿勢です。`profile.OAuth21`（既定）、`profile.OIDCCore`、`profile.FAPI2Baseline` があります。必要な feature を有効にし、禁じられた設定を `op.New` が拒否します。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照してください。 |
 | ネットワーク到達性(プライベートネットワーク系オプション) | `WithAllowPrivateNetwork*` 系のオプションです。既定では、OP は RP に代わって loopback・link-local・プライベートアドレスから取得したり、そこへ配送したりしません(SSRF の境界)。各オプションは、取得処理ごとにこの制限を外します。プライベートネットワーク上に RP がある構成向けで、本番でも正当に使え、`op.New` が起動時にログへ出します。[mTLS / プロキシ / ネットワーク](/ja/reference/options#mtls-プロキシ-ネットワーク) を参照してください。 |
 
 ## 動的クライアント登録

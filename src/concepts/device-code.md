@@ -130,7 +130,9 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // or devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-`op.WithDeviceCodeExpiry` and `op.WithDeviceCodePollInterval`, passed to `op.WithDeviceCodeGrant`, set the `expires_in` and `interval` the device is told; both must be positive.
+`op.WithDeviceCodeExpiry` and `op.WithDeviceCodePollInterval`, passed to `op.WithDeviceCodeGrant`, set the `expires_in` and `interval` the device is told; both must be positive. They are `op.DeviceCodeOption` values and are accepted only inside `op.WithDeviceCodeGrant(...)`.
+
+The grant resolves an end user when the device is approved, so `op.New` requires a user store: `op.WithUserStore` or an `op.PrimaryPassword` store in the login flow.
 
 Redeeming an approval records a consent grant for that client, so tokens from the device flow are covered by `RevokeSubject` and grant management, and report the public (pairwise) subject at introspection and `/userinfo`. A later `/auth` request from the same client for the same scopes skips the consent screen. `devicecodekit.Revoke(ctx, deps, deviceCode, reason)` cascades to the access and refresh tokens issued under that grant, through whichever token stores you set on `Deps` (`AccessTokens` or `GrantRevocations`, `OpaqueAccessTokens`, `RefreshTokens`). Set `Deps.Grants` as well, or the grant record itself stays behind.
 

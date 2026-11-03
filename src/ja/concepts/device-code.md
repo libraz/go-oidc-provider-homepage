@@ -130,7 +130,9 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // 拒否なら devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-デバイスに伝える `expires_in` と `interval` は、`op.WithDeviceCodeGrant` に渡す `op.WithDeviceCodeExpiry` と `op.WithDeviceCodePollInterval` で設定します。どちらも正の値が必要です。
+デバイスに伝える `expires_in` と `interval` は、`op.WithDeviceCodeGrant` に渡す `op.WithDeviceCodeExpiry` と `op.WithDeviceCodePollInterval` で設定します。どちらも正の値が必要です。これらは `op.DeviceCodeOption` で、`op.WithDeviceCodeGrant(...)` の中でしか受け付けられません。
+
+この grant は承認時にエンドユーザを解決するため、`op.New` にはユーザストアが必要です。`op.WithUserStore` か、ログインフローの `op.PrimaryPassword` の store のどちらかを指定してください。
 
 承認の引き換え時に、そのクライアントに対する同意の grant が記録されます。このため device flow のトークンは `RevokeSubject` や grant management の対象になり、introspection と `/userinfo` では公開（pairwise）subject を返します。同じクライアントが同じ scope で後から `/auth` を呼ぶと、同意画面は省略されます。`devicecodekit.Revoke(ctx, deps, deviceCode, reason)` は、その grant の下に発行されたアクセストークンとリフレッシュトークンへ、`Deps` に設定したトークンストア（`AccessTokens` または `GrantRevocations`、`OpaqueAccessTokens`、`RefreshTokens`）を通じて連鎖して失効させます。`Deps.Grants` も設定しないと、grant レコード自体が残ります。
 

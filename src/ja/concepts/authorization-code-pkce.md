@@ -8,7 +8,7 @@ pageClass: pg-concepts-authorization-code-pkce
 
 Web アプリ、モバイルアプリ、SPA、デスクトップアプリで人がログインするときの標準フローです。RP がブラウザを OP に向かわせ、ユーザは OP 上でサインインして同意し、戻ってきた 1 回限りの `code` を RP が `/token` でトークンに交換します。
 
-PKCE（Proof Key for Code Exchange、RFC 7636）は、その `code` をフローを始めたクライアントに結び付けます。本ライブラリは、公開クライアント（public client）とネイティブアプリ、および `OAuth21`・`FAPI2Baseline`・`FAPI2MessageSigning` プロファイル下のすべてのクライアントに PKCE を必須としています。公開クライアントが `code_challenge` を省略すると、`/auth` で `invalid_request` になります。`/token` でクライアント認証できない以上、verifier が唯一の本人証明だからです。既定プロファイルの confidential client は PKCE を省略できますが、新規構築では常に `S256` を送ってください。
+PKCE（Proof Key for Code Exchange、RFC 7636）は、その `code` をフローを始めたクライアントに結び付けます。本ライブラリは、公開クライアント（public client）とネイティブアプリ、および `OAuth21`（プロファイル未宣言時の既定）・`FAPI2Baseline`・`FAPI2MessageSigning` プロファイル下のすべてのクライアントに PKCE を必須としています。公開クライアントが `code_challenge` を省略すると、`/auth` で `invalid_request` になります。`/token` でクライアント認証できない以上、verifier が唯一の本人証明だからです。confidential client が PKCE を省略できるのは、旧来の RP 向けに `op.WithProfile(profile.OIDCCore)` を宣言した場合だけです。新規構築では常に `S256` を送ってください。
 
 ::: details このページで触れる仕様
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework（§5.2 エラーコード）
@@ -217,7 +217,7 @@ PKCE はコードを **正規 RP のみが知る秘密** にバインドしま�
 | 挙動 | 場所 |
 |---|---|
 | `code_challenge_method=plain` は **拒否**（`S256` のみ受理）。 | `internal/pkce` |
-| `code_challenge` が無い認可要求は、公開クライアントとネイティブアプリ、および `OAuth21`・`FAPI2Baseline`・`FAPI2MessageSigning` 下のすべてのクライアントについて `invalid_request` で拒否。 | `internal/authorize` |
+| `code_challenge` が無い認可要求は、公開クライアントとネイティブアプリ、および `OAuth21`（既定）・`FAPI2Baseline`・`FAPI2MessageSigning` 下のすべてのクライアントについて `invalid_request` で拒否。confidential client が省略できるのは `OIDCCore` だけ。 | `internal/authorize` |
 | `code_verifier` の長さ / 文字集合は RFC 7636 §4.1 に対して検証。 | `internal/pkce` |
 | ミスマッチは `/token` で RFC 6749 §5.2 の `invalid_grant` を返す（`/auth` ではなく）。 | `internal/tokenendpoint/authcode.go` |
 | challenge 無しで発行された公開クライアントの code は、verifier が付いていても `/token` で `invalid_grant` として拒否。 | `internal/tokenendpoint/authcode_enforce.go` |

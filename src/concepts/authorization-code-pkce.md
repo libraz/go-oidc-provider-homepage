@@ -8,7 +8,7 @@ pageClass: pg-concepts-authorization-code-pkce
 
 The flow every web app, mobile app, SPA, and desktop app uses to log a human in. The RP sends the browser to the OP, the user signs in and consents there, and the RP trades the one-time `code` that comes back for tokens at `/token`.
 
-PKCE (Proof Key for Code Exchange, RFC 7636) ties that code to the client that started the flow. This library requires it for public and native clients, and for every client under the `OAuth21`, `FAPI2Baseline`, and `FAPI2MessageSigning` profiles. A public client that omits `code_challenge` gets `invalid_request` at `/auth`, because it cannot authenticate at `/token` and the verifier is its only proof of identity. Confidential clients under the default profile may still skip PKCE, but new integrations should send `S256` everywhere.
+PKCE (Proof Key for Code Exchange, RFC 7636) ties that code to the client that started the flow. This library requires it for public and native clients, and for every client under the `OAuth21` (the default when no profile is declared), `FAPI2Baseline`, and `FAPI2MessageSigning` profiles. A public client that omits `code_challenge` gets `invalid_request` at `/auth`, because it cannot authenticate at `/token` and the verifier is its only proof of identity. Confidential clients may skip PKCE only when the deployment declares `op.WithProfile(profile.OIDCCore)` for legacy relying parties; new integrations should send `S256` everywhere.
 
 ::: details Specs referenced on this page
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework (§5.2 error codes)
@@ -217,7 +217,7 @@ This works even when the RP can't store a client secret (SPA / native).
 | Behaviour | Where |
 |---|---|
 | `code_challenge_method=plain` is **rejected** — only `S256` accepted. | `internal/pkce` |
-| An authorization request without `code_challenge` is rejected with `invalid_request` for public and native clients, and for every client under `OAuth21`, `FAPI2Baseline`, and `FAPI2MessageSigning`. | `internal/authorize` |
+| An authorization request without `code_challenge` is rejected with `invalid_request` for public and native clients, and for every client under `OAuth21` (the default), `FAPI2Baseline`, and `FAPI2MessageSigning`; only `OIDCCore` lets a confidential client omit it. | `internal/authorize` |
 | `code_verifier` length and char-set are validated against RFC 7636 §4.1. | `internal/pkce` |
 | A mismatch returns RFC 6749 §5.2 `invalid_grant` at `/token` (not `/auth`). | `internal/tokenendpoint/authcode.go` |
 | A public client's code that was issued without a challenge is refused at `/token` with `invalid_grant`, even if the request carries a verifier. | `internal/tokenendpoint/authcode_enforce.go` |

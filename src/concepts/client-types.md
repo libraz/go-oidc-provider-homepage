@@ -77,6 +77,7 @@ Confidential clients are backend services that keep a secret or a private key ou
 A confidential client gets:
 
 - **Authentication at the token endpoint.** Every `POST /token` carries credentials; the OP verifies them before issuing anything. The verifier is one of the methods listed below.
+- **PKCE on the code flow.** The default profile, `profile.OAuth21`, requires PKCE from confidential clients too. It is optional for them only when the deployment declares `op.WithProfile(profile.OIDCCore)` for legacy relying parties; see [Declaring a security profile](/use-cases/security-profile).
 - **Looser refresh-token policy.** Refresh tokens are rotated like every other client, but the chain is **not** DPoP-bound by default — the access tokens minted on each refresh are still bound to whatever key was presented, but the refresh chain itself can rotate keys. See [Design judgments #15](/security/design-judgments#dj-15).
 - **Eligibility for first-party auto-consent.** `op.WithFirstPartyClients(...)` lets the consent prompt be skipped for vetted internal clients. Only statically seeded and admin-provisioned clients are eligible (DCR-registered clients are excluded by design), and `op.New` refuses the option together with a FAPI 2.0 profile.
 
