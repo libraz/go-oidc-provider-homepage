@@ -237,14 +237,14 @@ This event is emitted only when `Notice.SessionID` is present and grant-based au
 
 ### Defensive signals
 
-The OP emits the CORS, DPoP (when the opt-in loose verifier is used), and retired-key signals below. Rate-limit names are **Reserved for the embedder**. PKCE, redirect-mismatch, and legacy-algorithm names are **Reserved catalog vocabulary**: the OP rejects those requests but does not emit these audit events.
+The OP emits the PKCE, redirect-mismatch, CORS, DPoP (when the opt-in loose verifier is used), and retired-key signals below. Rate-limit names are **Reserved for the embedder**. The legacy-algorithm name is **Reserved catalog vocabulary**: the OP rejects those requests but does not emit the audit event.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
 | `AuditRateLimitExceeded` | request rejected by rate limiter — **embedder-emitted** vocabulary; the library does not implement a generic per-IP / per-endpoint HTTP throttle | warn | — |
 | `AuditRateLimitBypassed` | rate-limit bypass token consumed (operator override) — **embedder-emitted** vocabulary; same scoping as `AuditRateLimitExceeded` | warn | — |
-| `AuditPKCEViolation` | **Reserved** — PKCE rejection is returned on the wire; no OP audit event is emitted | alert | [Concepts: authorization code + PKCE](/concepts/authorization-code-pkce) |
-| `AuditRedirectURIMismatch` | **Reserved** — redirect rejection is returned on the wire; no OP audit event is emitted | warn | [Concepts: redirect URI](/concepts/redirect-uri) |
+| `AuditPKCEViolation` | a `code_verifier` failed at `/token`; extras carry `endpoint` and `reason` (`verifier_mismatch`, `verifier_format`, `challenge_method_unsupported`), never the verifier | warn | [Concepts: authorization code + PKCE](/concepts/authorization-code-pkce) |
+| `AuditRedirectURIMismatch` | `/authorize` received an unregistered `redirect_uri`, or `/token` received one that differs from the authorization request; extras carry `endpoint` and the presented `redirect_uri`. The `/token` answer stays a generic `invalid_grant`, so this event is where the cause shows | warn | [Concepts: redirect URI](/concepts/redirect-uri) |
 | `AuditAlgLegacyUsed` | **Reserved** — no OP path emits a legacy-algorithm telemetry event | warn | [Concepts: JOSE basics](/concepts/jose-basics) |
 | `AuditCORSPreflightAllowed` | a CORS preflight matched the strict allow-list | info | [Use case: CORS for SPA](/use-cases/cors-spa) |
 | `AuditDPoPLooseMethodCaseAdmitted` | **Conditional** — emitted only by a verifier configured with the loose method-case bridge; the standard `op.New` path is strict | info | [Concepts: DPoP](/concepts/dpop) |

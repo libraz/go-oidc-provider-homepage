@@ -118,7 +118,7 @@ go-oidc-provider は個人開発者が空き時間で維持している OSS ラ�
 | 防御 | ソース | 仕様 |
 |---|---|---|
 | `__Host-` cookie、AES-256-GCM、double-submit CSRF、Origin/Referer チェック | `internal/cookie`、`internal/csrf` | OWASP ASVS L1 / RFC 6265bis |
-| public / native の authorization-code client、および `Baseline` と FAPI 2.0 プロファイル下の全 authorization-code client に PKCE 必須。`plain` は拒否 | `internal/authorize`、`internal/pkce` | RFC 7636、RFC 9700 |
+| public / native の authorization-code client、および `OAuth21` と FAPI 2.0 プロファイル下の全 authorization-code client に PKCE 必須。`plain` は拒否 | `internal/authorize`、`internal/pkce` | RFC 7636、RFC 9700 |
 | リフレッシュトークンのローテーション + 再利用検知。replay は chain と grant のアクセストークンを失効させ、ローテーションと `/revoke` は自分の chain に範囲を限るため、同じ client 上の他のセッションには触れない | `internal/grants/refresh`、`internal/grants/teardown` | RFC 9700 §4.14.2 |
 | 送信者制約付きトークン（DPoP `cnf.jkt`、mTLS `cnf.x5t#S256`） | `internal/dpop`、`internal/mtls`、`internal/tokens` | RFC 9449、RFC 8705 |
 | 認可応答に `iss` を付与 | `internal/authorize` | RFC 9207 |

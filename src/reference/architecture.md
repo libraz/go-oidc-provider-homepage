@@ -15,7 +15,7 @@ The RP in the sequence below is a separate application. The OP application embed
 
 ```
 op/                         ← public API surface (this is what you import)
-op/profile/                 ← Baseline / FAPI 2.0 / FAPI-CIBA profiles
+op/profile/                 ← OAuth 2.1 / FAPI 2.0 / FAPI-CIBA profiles
 op/feature/                 ← PAR / JAR / JARM / DPoP / mTLS / introspect / revoke / DCR / RAR / Grant Management
 op/grant/                   ← authorization_code, refresh_token, client_credentials, device_code, CIBA
 op/store/                   ← Store interface (substores) + contract test suite
@@ -45,7 +45,7 @@ The boundary is enforced structurally: external code cannot reach into `internal
 | Path | Handler package | What it serves | Mounted |
 |---|---|---|---|
 | `/.well-known/openid-configuration` | `internal/discovery` | the OP's effective configuration as a discovery document | always |
-| `/jwks` | `internal/jwks` | the public half of the signing keyset (plus `use=enc` keys when configured) | always |
+| `/jwks` | `internal/jwks` | the public half of the signing keyset: ECDSA P-256 by default, RSA with `RS256`, and both while switching (plus `use=enc` keys when configured) | always |
 | `/.well-known/oauth-protected-resource` (+ path suffix) | `internal/protectedresource` | RFC 9728 metadata for each declared protected resource | `WithProtectedResources` |
 | `/auth` | `internal/authorizeendpoint` | request parsing, client and `redirect_uri` validation, the redirect into interaction | when the `authorization_code` grant is enabled |
 | `/interaction/{uid}` | `internal/authorizeendpoint` + the `op/interaction` driver | the login and consent ceremony, rendered as HTML or served as JSON to an SPA. With `WithSPAUI` the route moves to `LoginMount` | with `/auth` |
@@ -384,7 +384,7 @@ The in-memory, SQL and DynamoDB adapters implement both. A bring-your-own store 
 | replayed authorization code | every refresh token of the grant | every access token of the grant | closed |
 | grant revoke (`RevokeSubject`, Grant Management revoke, `/end_session` teardown) | all | all | closed |
 
-A SQL deployment applies the `ALTER TABLE` statements in `op/storeadapter/sql/schema/MIGRATIONS.md` before upgrading, because `Store.Migrate` refuses to start without the new columns.
+A SQL deployment applies the migration files from `Store.Migrations()` before upgrading, because `op.New` refuses to start without the new columns.
 
 MFA factor stores (`EmailOTPStore`, `TOTPStore`, `PasskeyStore`, `RecoveryStore`, `AuthnLockoutStore`) are not substores of `store.Store`. They are supplied directly to the matching login-flow values (`StepEmailOTP.Store`, `StepTOTP.Store`, `PrimaryPasskey.Store`, `StepRecoveryCode.Store`, and `WithAuthnLockoutStore`) when the embedder builds the `LoginFlow`; the lockout store is also taken from the `WithStore` value's `AuthnLockouts()` when it has one. In-memory, SQL, and DynamoDB adapters expose these stores with matching accessors. [`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) uses the shipped SQL factor stores with the core OP tables in one database; custom backends implement the same contracts themselves.
 
@@ -399,6 +399,7 @@ The discovery handler at `/.well-known/openid-configuration` builds its document
 - **`scopes_supported`** is the union of built-in scopes and `WithScope` registrations.
 - **`ui_locales_supported`** is auto-derived from the runtime locale resolver (seed bundles plus `WithLocale` additions) unless `WithDiscoveryMetadata(...).UILocalesSupported` supplies an explicit non-empty override.
 - **`code_challenge_methods_supported`** is always `["S256"]` — `plain` is structurally absent.
+- **`id_token_signing_alg_values_supported`**, **`userinfo_signing_alg_values_supported`**, **`authorization_signing_alg_values_supported`** and **`introspection_signing_alg_values_supported`** each list only the OP's issuing algorithm: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. `/jwks` may carry both key types while an OP is switching between them, but discovery names only the algorithm in use.
 - **`request_object_signing_alg_values_supported`** is the JOSE allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`).
 - **`dpop_signing_alg_values_supported`** is narrower (`ES256`, `EdDSA`, `PS256`) — see [FAQ § DPoP discovery](/faq#dpop-sender-constraint).
 

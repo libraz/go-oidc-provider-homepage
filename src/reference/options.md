@@ -13,9 +13,19 @@ Every public option accepted by `op.New`, grouped by what it touches. `WithIssue
 Click the option name for the deep-dive page. The "Section" column tells you which discovery / endpoint surface the option moves. "Default" is empty when the option has no built-in default — supplying it is the only way to enable the behaviour.
 :::
 
+## Which options to read first
+
+The options fall into three tiers. Read them in this order.
+
+| Tier | Options | Where |
+|---|---|---|
+| Start here | `WithIssuer`, `WithStore`, `WithKeyset`; `WithCookieKeys` and `WithLoginFlow` while `authorization_code` is enabled; `WithProfile`; then usually `WithStaticClients`, `WithLogger`, `WithMountPrefix`, `WithTrustedProxies`, `WithSPAUI` or `WithConsentUI`, `WithPrometheus`, `WithAuditLogger` | [Required and conditionally required](#required-and-conditionally-required), [Profile, features, grants](#profile-features-grants), [Clients & registration](#clients-registration), [Observability](#observability) |
+| By use case | Pick the section that matches the feature you are adding: sign-in, UI, tokens, discovery and endpoints, subject strategy, extra grants, RAR and Grant Management, JWE, mTLS and proxies | [Authentication & login flow](#authentication-login-flow), [UI](#ui), [Tokens](#tokens), [Discovery & endpoints](#discovery-endpoints), [Subject strategy](#subject-strategy), [Grants](#grants-device-code-ciba-custom-token-exchange), [Authorization features](#authorization-features-rar-grant-management-protected-resource-metadata), [Encryption (JWE)](#encryption-jwe), [mTLS / proxy / network](#mtls-proxy-network) |
+| Rarely needed | Development and test switches (`WithAllowInsecureBackchannelLogoutForDev`, `WithAllowLocalhostLoopback`) and test injection (`WithClock`). Leave them off in production. The `WithAllowPrivateNetwork*` family is separate: it is network reach for relying parties on a private network, legitimate in production | [mTLS / proxy / network](#mtls-proxy-network), [Operational posture](#operational-posture) |
+
 ## What option do I need?
 
-This page is a flat reference of the public `op.New` options. With 70+ options the table can be hard to scan when you arrive with a specific goal in mind. Use the decision tree below to find the relevant area, then jump into the matching section of the table.
+This page is a flat reference of the public `op.New` options. With 80+ options the table can be hard to scan when you arrive with a specific goal in mind. Use the decision tree below to find the relevant area, then jump into the matching section of the table.
 
 <figure class="fig">
   <div class="fig-head">Start with the options that shape everything else</div>
@@ -106,13 +116,13 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 </figure>
 
 - **You're booting a fresh OP for the first time** → start with [`WithIssuer`](/getting-started/required-options#withissuer), [`WithStore`](/getting-started/required-options#withstore), [`WithKeyset`](/getting-started/required-options#withkeyset), [`WithCookieKeys`](/getting-started/required-options#withcookiekeys), and [`WithLoginFlow`](/getting-started/required-options#withloginflow). The last two are required when `authorization_code` is enabled, which is the default grant set. See [Required options](/getting-started/required-options) and the [minimal OP walkthrough](/use-cases/minimal-op).
-- **You want to declare OAuth 2.1 posture without adopting FAPI** → this library's `WithProfile(profile.Baseline)` requires PKCE on every authorization-code request and otherwise keeps the OIDC Core defaults. For this library's FAPI 2.0 profiles, use `profile.FAPI2Baseline` (or `profile.FAPI2MessageSigning`, `profile.FAPICIBA`); these profiles auto-select DPoP unless you explicitly enable mTLS. A profile that needs a grant you did not wire fails `op.New` rather than mounting the endpoint for you — `profile.FAPICIBA` requires `grant.CIBA`. See [Declaring a security profile](/use-cases/security-profile), [Use case: FAPI 2.0 Baseline](/use-cases/fapi2-baseline) and [Concepts: FAPI](/concepts/fapi).
+- **You want to declare OAuth 2.1 posture without adopting FAPI** → this library's `WithProfile(profile.OAuth21)` requires PKCE on every authorization-code request and otherwise keeps the OIDC Core defaults. For this library's FAPI 2.0 profiles, use `profile.FAPI2Baseline` (or `profile.FAPI2MessageSigning`, `profile.FAPICIBA`); these profiles auto-select DPoP unless you explicitly enable mTLS. A profile that needs a grant you did not wire fails `op.New` rather than mounting the endpoint for you — `profile.FAPICIBA` requires `grant.CIBA`. See [Declaring a security profile](/use-cases/security-profile), [Use case: FAPI 2.0 Baseline](/use-cases/fapi2-baseline) and [Concepts: FAPI](/concepts/fapi).
 - **You want a single feature without committing to a profile** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`. Public and native clients always require PKCE; this library's FAPI profiles require it for every authorization-code client. Dynamic Registration, RAR, and Grant Management are enabled through their dedicated options because they need extra configuration.
 - **You want to restrict the grant types accepted at `/token`** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode, grant.CIBA)`. The convenience options `WithDeviceCodeGrant()`, `WithCIBA(...)`, `WithCustomGrant(...)`, and `RegisterTokenExchange(...)` mount the additional endpoints those grants need.
 - **You want sender-constrained access tokens** → DPoP path: `WithFeature(feature.DPoP)` plus optional `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`. mTLS path: `WithFeature(feature.MTLS)` plus optional `WithMTLSProxy(headerName, trustedCIDRs)`. See [Concepts: sender-constrained tokens](/concepts/sender-constraint), [DPoP](/concepts/dpop), [mTLS](/concepts/mtls), and [Use case: DPoP nonce](/use-cases/dpop-nonce).
 - **You want JWT versus opaque access tokens** → `WithAccessTokenFormat(...)` for the OP-wide default and `WithAccessTokenFormatPerAudience(...)` for RFC 8707 resource-scoped overrides. See [Concepts: access-token format](/concepts/access-token-format).
 - **You want pairwise `sub` per sector** → `WithPairwiseSubject(salt)` (32-byte salt minimum). See [Use case: pairwise subject](/use-cases/pairwise-subject).
-- **You want to seed clients statically at boot** → `WithStaticClients(op.PublicClient(...), op.ConfidentialClient(...), op.PrivateKeyJWTClient(...))`. See [Concepts: client types](/concepts/client-types).
+- **You want to seed clients statically at boot** → `WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...}, op.PrivateKeyJWTClient{...})` (struct literals). See [Concepts: client types](/concepts/client-types).
 - **You want Dynamic Client Registration** → `WithDynamicRegistration(...)`. See [Use case: Dynamic Client Registration](/use-cases/dynamic-registration).
 - **You want token introspection or revocation endpoints** → `WithFeature(feature.Introspect)` and / or `WithFeature(feature.Revoke)`. The "Profile, features, grants" table below covers fine-tuning.
 - **You want to extend the scope catalog** → `WithScope(op.PublicScope("name", "label"))` for OIDC-discovery-visible scopes, `WithScope(op.InternalScope("name"))` for internal-only ones. See [Concepts: scopes and claims](/concepts/scopes-and-claims) and [Use case: scopes](/use-cases/scopes).
@@ -122,7 +132,21 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 - **You want CORS for SPA clients** → `WithCORSOrigins(...)`. See [Use case: CORS for SPA](/use-cases/cors-spa).
 - **You want Prometheus metrics** → `WithPrometheus(registry)`. The library does not mount `/metrics`; expose the registry from your own router. See [Use case: Prometheus metrics](/use-cases/prometheus).
 - **You want audit logging on a separate sink from app logs** → `WithAuditLogger(*slog.Logger)`. See [Audit event catalog](/reference/audit-events).
-- **You want to swap the entire interaction surface for a SPA** → `WithInteractionDriver(interaction.Driver)`. See [Use case: SPA custom interaction](/use-cases/spa-custom-interaction).
+- **You want a browser SPA to own the login screens** → `WithSPAUI(op.SPAUI{LoginMount: ...})`. Keep `WithInteractionDriver(interaction.Driver)` for a non-browser front end or a driver that renders something other than HTML. Under `WithSPAUI` the SPA owns the login, consent and chooser screens, and the configured driver renders and parses the prompts the SPA fetches from `<LoginMount>/state` (`interaction.JSONDriver` when none is set). `op.New` refuses `WithSPAUI` together with a bundled HTML driver (`interaction.HTMLDriver` or `interaction.TemplateOverlayDriver`), and a custom driver combined with `WithSPAUI` must emit the JSON prompt envelope. See [Use case: SPA custom interaction](/use-cases/spa-custom-interaction).
+
+## How options compose
+
+Every option is one of three kinds.
+
+- **Single-valued.** An option that takes an argument sets one setting, unless its row below says it is additive. `op.New` fails when it is supplied twice (`<Name> may be called at most once`) or when two options set the same setting (`WithSubjectGenerator conflicts with prior WithPairwiseSubject`), so a later call never silently replaces an earlier one.
+- **Additive.** Repeated calls accumulate entries: `WithStaticClients`, `WithCORSOrigins`, `WithTrustedProxies`, `WithTrustedProxyHosts`, `WithScope`, `WithFeature`, `WithProfile`, `WithInteractions`, `WithLoginAttemptObserver`, `WithFirstPartyClients`, `WithCustomGrant`, `WithAuthorizationDetailTypes`, and `WithProtectedResources`.
+- **Flag.** An option with no argument is idempotent; repeating it changes nothing.
+
+Three options are repeatable with a narrower rule. `WithEndpoints` may be called more than once, but each path field is single-valued. Each key of a `WithLocale` locale is single-valued, so two calls may supply different keys of one locale but not the same key. `WithCIBA` may be repeated, and each `CIBAOption` is single-valued.
+
+| Option | Value | Section | Default |
+|---|---|---|---|
+| `WithDefaults` | `...op.Option` | marks the wrapped options as defaults. A single-valued option inside gives way when an option outside `WithDefaults` sets the same setting, whatever the order; additive and flag options inside apply as usual. Two defaults that set the same setting still fail `op.New`. Use it to layer deployment overrides on a shared base option list: `op.New(op.WithDefaults(baseOptions()...), op.WithAccessTokenTTL(5*time.Minute))`. `op/testkit` passes its own settings through `WithDefaults`, so `testkit.WithOptions(...)` still replaces the testkit defaults. | none |
 
 ## Required and conditionally required
 
@@ -130,8 +154,8 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 |---|---|---|---|
 | [`WithIssuer`](/getting-started/required-options#withissuer) | `string` | discovery `issuer`, JWT `iss`, cookie scope | — |
 | [`WithStore`](/getting-started/required-options#withstore) | `store.Store` | every protocol-state substore | — |
-| `WithUserStore` | `store.UserStore` | reads ID Token and `/userinfo` claims from an application-owned user store without wrapping the `WithStore` backend | `WithStore(...).Users()` |
-| [`WithKeyset`](/getting-started/required-options#withkeyset) | `op.Keyset` (P-256 / ES256) | JWKS, JWS signing | — |
+| `WithUserStore` | `store.UserStore` | reads ID Token and `/userinfo` claims from an application-owned user store without wrapping the `WithStore` backend | the `Store` of `LoginFlow.Primary` when it is an `op.PrimaryPassword` (or of the first `op.PrimaryPassword` inside a primary `op.StepOneOf`); otherwise `WithStore(...).Users()` |
+| [`WithKeyset`](/getting-started/required-options#withkeyset) | `op.Keyset` (an ECDSA P-256 key for ES256, the default; an RSA key of 2048 bits or more when `WithSigningAlgorithm(op.AlgRS256)` is set) | JWKS, JWS signing | — |
 | [`WithCookieKeys`](/getting-started/required-options#withcookiekeys) | 32-byte key(s) | session / CSRF cookie AES-256-GCM | required when `authorization_code` is enabled |
 | [`WithLoginFlow`](/getting-started/required-options#withloginflow) | `op.LoginFlow` | how a user signs in | required when `authorization_code` is enabled |
 
@@ -139,12 +163,29 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithProfile` | `profile.Profile` | declares this library's `profile.Baseline` (OAuth 2.1: PKCE on every authorization-code request) or a FAPI profile. FAPI profiles select DPoP when they require DPoP-or-mTLS and mTLS was not explicitly enabled. Missing features a profile requires are switched on for you; a missing **grant** fails `op.New` instead, with the error naming the option that activates it. | none |
+| `WithProfile` | `profile.Profile` | declares this library's `profile.OAuth21` (OAuth 2.1: PKCE on every authorization-code request) or a FAPI profile. FAPI profiles select DPoP when they require DPoP-or-mTLS and mTLS was not explicitly enabled. Missing features a profile requires are switched on for you; a missing **grant** fails `op.New` instead, with the error naming the option that activates it. | none |
 | `WithFeature` | `feature.Flag` (one per call; repeatable) | enables PAR / DPoP / mTLS / JAR / JARM / introspect / revoke individually | conservative defaults |
-| `WithGrants` | `...grant.Type` (variadic) | restricts the grant types accepted at `/token`; may be called at most once, so compose the full set before passing options to `op.New` | `authorization_code`, `refresh_token` |
+| `WithGrants` | `...grant.Type` (variadic) | restricts the grant types accepted at `/token`; single-valued, so compose the full set before passing options to `op.New` | `authorization_code`, `refresh_token` |
 | `WithScope` | `op.Scope` (one per call; use the `op.PublicScope` / `op.InternalScope` constructors) | extends the scope catalog | `openid`, `profile`, `email`, `address`, `phone`, `offline_access` |
 | `WithOpenIDScopeOptional` | _(no args)_ | makes pure OAuth 2.0 (`scope` without `openid`) acceptable | `openid` required |
 | `WithStrictOfflineAccess` | _(no args)_ | gates `refresh_token` issuance behind explicit `offline_access` consent | lax (refresh on any `openid` grant) |
+
+### How each grant and feature is enabled
+
+Three mechanisms exist, and each capability uses exactly one of them.
+
+| Capability | Enabled by |
+|---|---|
+| `authorization_code`, `refresh_token` | on by default; `WithGrants` replaces the set |
+| `client_credentials` | `WithGrants(grant.ClientCredentials)` |
+| Device code (RFC 8628) | `WithDeviceCodeGrant`; it adds `grant.DeviceCode` to whatever `WithGrants` selected, in either order |
+| CIBA poll mode | `WithCIBA`, with the same composition rule |
+| JWT bearer (RFC 7523) | `WithJWTBearerGrant`; `grant.JWTBearer` in `WithGrants` without it fails `op.New` |
+| Token exchange (RFC 8693) | `RegisterTokenExchange` (`WithIDJAGIssuance` also enables the grant) |
+| Your own `grant_type` | `WithCustomGrant` |
+| PAR, JAR, JARM, DPoP, mTLS, introspection, revocation | `WithFeature(feature.X)`, or switched on by the profile that requires it |
+| Dynamic registration, RAR, Grant Management | their own options (`WithDynamicRegistration`, `WithAuthorizationDetailTypes`, `WithGrantManagement`); do not pass the flag to `WithFeature` |
+| PKCE | always supported. `feature.PKCE` has no effect and `op.New` logs a startup warning when it is passed; make `code_challenge` mandatory for every client with `WithProfile` |
 
 ## Clients & registration
 
@@ -154,6 +195,7 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 | `WithHighEntropyClientSecrets` | _(no args)_ | switches the OP-wide client-secret verifier to the high-entropy keyed-hash format. Existing Argon2 client hashes cannot be retrofitted; reprovision every client before enabling it. | Argon2-compatible client secrets |
 | `WithFirstPartyClients` | `...string` (client IDs) | grants first-party consent skip | none |
 | `WithDynamicRegistration` | `op.RegistrationOption` | mounts `/register` (RFC 7591/7592) | disabled |
+| `WithClientIDMetadataDocuments` | `op.ClientIDMetadataDocuments` (struct: optional `Allow func(ctx, clientID string) bool`, consulted on every resolution before any fetch; `nil` admits every URL that passes the draft's URL rules) | enables client ID metadata documents (draft-ietf-oauth-client-id-metadata-document), the registration path MCP authorization clients use: a URL `client_id` resolves to a fetched document. Documents may declare only the `authorization_code` and `refresh_token` grants and the `none` or `private_key_jwt` authentication methods; PKCE is always required and these clients never get first-party auto-consent. Registered clients take precedence over a URL of the same value. Callable once. Experimental, tracks an IETF draft; discovery advertises `client_id_metadata_document_supported` | disabled |
 
 ## Authentication & login flow
 
@@ -169,7 +211,7 @@ This page is a flat reference of the public `op.New` options. With 70+ options t
 
 `WithAuthnLockoutStore` feeds one rolling 24-hour counter per subject: a 1-hour lock at 30 cumulative failures, a 24-hour lock at 90. The built-in `PrimaryPassword`, `StepTOTP`, `StepEmailOTP` and `StepRecoveryCode` steps all count against it, so an attacker cannot double the guess budget by switching factors. A wrong password is counted; once the subject is locked even the correct password is refused with the same response as a wrong one, and a successful password login does not reset the counter. Unknown usernames and accounts without a password hash never touch it. `PrimaryPasskey` is not attached; the passkey ceremony owns its own limits. An `ExternalStep` after `Primary` joins the counter when it sets `CountFailures`; at `Primary` no subject is bound, so `op.New` rejects the flag there and the remote verifier keeps its own lockout. A newly engaged lock emits `lockout.engaged` ([Audit events](/reference/audit-events)).
 
-When the option is not set, `op.New` uses the `AuthnLockouts()` of the `WithStore` value if it has one. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards its Users backend's. An explicit option always wins. If no store resolves while the login flow has a counter-using step, `op.New` logs one warning that brute-force limiting is disabled. The SQL and DynamoDB stores are durable and shared across replicas; `inmem.Store.AuthnLockouts()` is process-local and resets on restart.
+When the option is not set, `op.New` uses the `AuthnLockouts()` of the `WithStore` value if it has one. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards its Users backend's. An explicit option always wins. If no store resolves while the login flow has a counter-using step (a password or second-factor step, or an `ExternalStep` with `CountFailures`), `op.New` refuses to start and returns `op.ErrAuthnLockoutStoreRequired`; match it with `errors.Is`. The SQL and DynamoDB stores are durable and shared across replicas; `inmem.Store.AuthnLockouts()` is process-local and resets on restart.
 
 `WithACRPolicy` takes any `op.ACRPolicy`; `op.ACRLevels` is the map form for custom acr values (see [MFA / step-up](/use-cases/mfa-step-up#custom-acr-values)). When `Resolve` returns `ok=false`, an essential acr request is refused with `unmet_authentication_requirements` and a voluntary one reports the canonical URI of the level the login reached.
 
@@ -206,6 +248,7 @@ Ceremony origins must be same-site with the issuer. An issuer sibling such as `l
 | `WithAccessTokenFormatPerAudience` | `map[string]op.AccessTokenFormat` (RFC 8707 resource → format) | mixed format by audience | OP-wide value |
 | `WithAccessTokenRevocationStrategy` | `op.AccessTokenRevocationStrategy` (`RevocationStrategyGrantTombstone` / `RevocationStrategyJTIRegistry` / `RevocationStrategyNone`) | revocation policy for issued JWT access tokens; `GrantTombstone` (default) needs `Store.GrantRevocations()`, `JTIRegistry` needs `Store.AccessTokens()` — both checked at `op.New` | grant tombstone |
 | `WithAccessTokenTTL` | `time.Duration` | access token lifetime | 5 min |
+| `WithSigningAlgorithm` | `op.SigningAlgorithm` (`op.AlgES256` / `op.AlgRS256`) | the one algorithm the OP issues every JWS with; fixes what the active `WithKeyset` entry must be (ECDSA P-256 for `ES256`, an RSA key of 2048 bits or more for `RS256`) and what discovery and dynamic registration advertise. Keyset entries behind the active one may be of the other algorithm's key type while an OP moves between algorithms, provided each sets `NotAfter`. `AlgRS256` is refused under `profile.FAPI2Baseline`, `profile.FAPI2MessageSigning` and `profile.FAPICIBA`; any other value fails `op.New`. Callable once | `ES256` |
 | `WithRefreshTokenTTL` | `time.Duration` | refresh token lifetime (non-offline) | 30 days |
 | `WithRefreshTokenOfflineTTL` | `time.Duration` | refresh token lifetime when `offline_access` granted | inherits `WithRefreshTokenTTL` (zero value defers) |
 | `WithRefreshGracePeriod` | `time.Duration` (zero disables; negative rejected; this library's FAPI 2.0 profiles accept 0–60 s) | rotation grace window | 60 s |
@@ -246,17 +289,17 @@ See [Use case: pairwise subject](/use-cases/pairwise-subject).
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithDeviceCodeGrant` | _(no args)_ | enables the RFC 8628 device-authorization grant; mounts `/device_authorization` and registers the URN at `/token` | disabled |
-| `WithDeviceVerificationURI` | `string` (absolute URL) | overrides the verification URI advertised on the device's display (default `<issuer>/device`) | derived |
-| `WithDeviceCodeExpiry` | `time.Duration` | overrides the `expires_in` lifetime for newly issued `device_code` records; independent of the access-token TTL | 10 min |
-| `WithDeviceCodePollInterval` | `time.Duration` | overrides the advertised polling `interval`; clients polling faster receive `slow_down` | 5 s |
+| `WithDeviceCodeGrant` | `...op.DeviceCodeOption` | enables the RFC 8628 device-authorization grant; mounts `/device_authorization` and registers the URN at `/token`. Sub-options: `WithDeviceVerificationURI`, `WithDeviceCodeExpiry`, `WithDeviceCodePollInterval`. Passing a sub-option straight to `op.New` is deprecated | disabled |
+| `WithDeviceVerificationURI` | `string` (absolute URL) | sub-option of `WithDeviceCodeGrant`; overrides the verification URI advertised on the device's display (default `<issuer>/device`) | derived |
+| `WithDeviceCodeExpiry` | `time.Duration` | sub-option of `WithDeviceCodeGrant`; overrides the `expires_in` lifetime for newly issued `device_code` records, independent of the access-token TTL | 10 min |
+| `WithDeviceCodePollInterval` | `time.Duration` | sub-option of `WithDeviceCodeGrant`; overrides the advertised polling `interval`, and clients polling faster receive `slow_down` | 5 s |
 | `WithCIBA` | `...op.CIBAOption` | enables CIBA poll mode; mounts `/bc-authorize` and registers the CIBA URN. Sub-options: `WithCIBAHintResolver` (required), `WithCIBADefaultExpiresIn`, `WithCIBAMaxExpiresIn`, `WithCIBAPollInterval`, `WithCIBAMaxPollViolations`. Negative expiry or interval values fail `op.New`; under `profile.FAPICIBA` the default and maximum expiry are capped at 10 minutes | disabled |
 | `WithCustomGrant` | `op.CustomGrantHandler` | registers an embedder-defined `grant_type` URN at `/token`; duplicate custom names and collisions with every built-in grant type are rejected at construction. The handler returns a verbatim access token or a `BoundAccessToken` request the OP signs | none |
 | `RegisterTokenExchange` | `op.TokenExchangePolicy` | enables the RFC 8693 token-exchange grant; the policy decides admission per request and may narrow OP-computed defaults | disabled |
 
 Credentials from the device-code, CIBA and token-exchange grants sit under a recorded grant, so grant revocation, user deletion and pairwise `sub` resolution reach them. A custom grant is bound to a grant only when its handler records one, and a custom grant's own refresh rotations always mint JWT access tokens.
 
-`WithDeviceCodeExpiry` and `WithDeviceCodePollInterval` are intentionally not derived from `WithAccessTokenTTL`; short-lived access tokens should not make a TV / CLI pairing ceremony expire before the user can reach the second screen. See [Use case: device code](/use-cases/device-code), [CIBA](/use-cases/ciba), [Custom grant](/use-cases/custom-grant), [Token exchange](/use-cases/token-exchange).
+`WithDeviceCodeExpiry` and `WithDeviceCodePollInterval` (both passed to `WithDeviceCodeGrant`) are intentionally not derived from `WithAccessTokenTTL`; short-lived access tokens should not make a TV / CLI pairing ceremony expire before the user can reach the second screen. See [Use case: device code](/use-cases/device-code), [CIBA](/use-cases/ciba), [Custom grant](/use-cases/custom-grant), [Token exchange](/use-cases/token-exchange).
 
 ## Authorization features — RAR, Grant Management, Protected Resource Metadata
 
@@ -285,24 +328,29 @@ See [Use case: JWE encryption](/use-cases/jwe-encryption).
 |---|---|---|---|
 | `WithMTLSRootCAs` | `*x509.CertPool` | optional public trust pool for OP-side validation of direct or forwarded client certificates; nil is rejected | unset (terminator validates) |
 | `WithMTLSProxy` | `(headerName string, trustedCIDRs []string)` | header-based mTLS termination at edge. The forwarded certificate is authoritative only for requests from the trusted CIDRs; `op.MTLSProxy` / `op.MTLSProxyConfig` are the public projection seams. | none |
-| `WithTrustedProxies` | `...string` (CIDRs) | resolves `X-Forwarded-For` / `-Proto` / `-Host` from the listed proxies to the real client IP, scheme and host. Without it the headers are ignored, and the first request carrying one logs a single warning | none |
+| `WithTrustedProxies` | `...string` (CIDRs; additive, repeated calls accumulate) | resolves `X-Forwarded-For` / `-Proto` / `-Host` from the listed proxies to the real client IP, scheme and host. Without it the headers are ignored, and the first request carrying one logs a single warning (to `slog.Default()` when `WithLogger` is not set) | none |
 | `WithTrustedProxyHosts` | `...string` (hostnames) | extends the `X-Forwarded-Host` allow-list beyond the canonical issuer host when trusted proxy CIDRs are configured | issuer host only |
 | `WithAllowLocalhostLoopback` | _(no args)_ | admits textual `localhost` in the RFC 8252 loopback carve-out for dev / native-app demos, **and in the issuer itself**; literal `127.0.0.1` / `[::1]` remain the strict defaults | strict literal loopback only |
-| `WithAllowPrivateNetworkJWKS` | _(no args)_ | permits client JWKS hosted on RFC 1918 (test only) | denied |
-| `WithAllowPrivateNetworkJAR` | _(no args)_ | permits `request_uri` hosted on RFC 1918 (test only) | denied |
-| `WithAllowPrivateNetworkSector` | _(no args)_ | permits `sector_identifier_uri` hosted on RFC 1918 during dynamic registration (test / private RP networks only) | denied |
+| `WithAllowPrivateNetworkJWKS` | _(no args)_ | network reach: permits client JWKS hosted on a private network (RFC 1918, loopback, link-local, ULA) | denied |
+| `WithAllowPrivateNetworkJAR` | _(no args)_ | network reach: permits `request_uri` hosted on a private network | denied |
+| `WithAllowPrivateNetworkSector` | _(no args)_ | network reach: permits `sector_identifier_uri` hosted on a private network during dynamic registration | denied |
+| `WithAllowPrivateNetworkClientIDMetadata` | _(no args)_ | network reach: admits private, loopback and link-local targets and the `http` scheme for Client ID Metadata Document `client_id` URLs. Experimental, like the feature | denied |
 | `WithJWKSHTTPTransport` | `http.RoundTripper` | custom transport for RP-controlled JWKS fetches used by JAR and `private_key_jwt`, while preserving the dial-time SSRF gate | system-trust transport |
-| `WithBackchannelAllowPrivateNetwork` | `bool` | explicitly permits delivery to RFC1918, loopback, link-local, or ULA `backchannel_logout_uri` destinations. Default deny is a production SSRF boundary; opt in only with a deliberate network policy. | false (deny) |
-| `WithAllowInsecureBackchannelLogoutForDev` | _(no args)_ | admits plain-HTTP loopback `backchannel_logout_uri` values and delivery only for dev / CI fixtures | denied |
+| `WithAllowPrivateNetworkBackchannel` | _(no args)_ | network reach: permits delivery to RFC1918, loopback, link-local, or ULA `backchannel_logout_uri` destinations. Default deny is a production SSRF boundary; opt in only with a deliberate network policy. The older `WithBackchannelAllowPrivateNetwork(bool)` is deprecated | denied |
+| `WithAllowPrivateNetworkSharedSignals` | _(no args)_ | network reach: permits Shared Signals push endpoints on RFC 1918 and IPv6 ULA addresses. Cloud metadata addresses stay refused. See [Shared Signals](/operations/shared-signals) | denied |
+| `WithAllowInsecureBackchannelLogoutForDev` | _(no args)_ | admits plain-HTTP loopback `backchannel_logout_uri` values and delivery only for dev / CI fixtures. `op.New` refuses it unless the issuer is a development host: a loopback IP literal, `localhost`, or a name under `.localhost`, `.test`, `.invalid`, or `.example` (RFC 6761) | denied |
+| `WithAllowInsecureSharedSignalsPushForDev` | _(no args)_ | admits `http://` and loopback Shared Signals push endpoints for dev / CI fixtures. `op.New` refuses it unless the issuer is a development host, by the same rule as `WithAllowInsecureBackchannelLogoutForDev`. See [Shared Signals](/operations/shared-signals) | denied |
 | `WithBackchannelLogoutHTTPClient` | `*http.Client` | HTTP client for back-channel logout fan-out | default |
 | `WithBackchannelLogoutTimeout` | `time.Duration` | per-RP fan-out timeout | 5 s |
 | `WithBackchannelFanOutBudget` | `time.Duration` (positive) | whole-event budget for back-channel logout fan-out, independent of each RP timeout | 30 s |
+
+The `WithAllowPrivateNetwork*` options are network reach for relying parties that live on a private network (on-prem, service mesh, internal RPs). They are legitimate in production, and each one widens only the fetcher it names. `op.New` logs one line per enabled option naming what it widens: INFO, or WARN when open dynamic registration or Client ID Metadata Documents is enabled too. That applies to the JWKS, JAR, sector, Client ID Metadata and back-channel logout options, whose target URL a relying party chooses: an unauthenticated caller can then aim the fetch or delivery at internal services (SSRF exposure). `WithAllowPrivateNetworkSharedSignals` always logs INFO.
 
 ## Observability
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithLogger` | `*slog.Logger` | structured operational log sink (handler is wrapped with the redaction middleware) | discard |
+| `WithLogger` | `*slog.Logger` | structured operational log sink (handler is wrapped with the redaction middleware) | construction-time diagnostics to `slog.Default()`; request-time records discarded |
 | `WithAuditLogger` | `*slog.Logger` | dedicated audit-event log sink for OIDC-domain business events; it is not an HTTP access log | inherits `WithLogger` |
 | `WithPrometheus` | `*prometheus.Registry` | registers the curated OP counters on the caller's registry (no `/metrics` route, HTTP lifecycle metrics, or health endpoint is mounted) | none |
 
@@ -310,7 +358,8 @@ See [Use case: JWE encryption](/use-cases/jwe-encryption).
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithSessionDurabilityPosture` | `op.SessionDurabilityPosture` | annotates back-channel logout audit events for SOC | volatile |
+| `WithSessionDurabilityPosture` | `op.SessionDurabilityPosture` | annotates back-channel logout audit events for SOC; it changes no runtime gate. Declare it to override the derived value, for example for Redis with AOF persistence. `op.New` logs one warning when `SessionDurabilityDurable` is declared and the session store reports that its sessions are not durable | derived from the session store: durable when it implements `store.SessionDurabilityReporter` and reports `Durable()` true (the SQL and DynamoDB adapters do), otherwise volatile |
+| `WithSharedSignals` | _(no args)_ | turns the OP into a Shared Signals Framework 1.0 transmitter: receivers are OAuth clients that obtain a `client_credentials` token with the `ssf.read` or `ssf.manage` scope, configure a stream, and receive CAEP / RISC events by push or poll. Needs a store implementing `store.SharedSignalsStore`, `Grants()` implementing `store.GrantClientLister`, and `WithCookieKeys`; scope names starting with `ssf.` are reserved. A push worker runs from `op.New` until `Provider.Shutdown`. See [Shared Signals](/operations/shared-signals) | disabled |
 | `WithClock` | `op.Clock` | time source for token expiry, audit record timestamps, and rate-limit windows (test injection) | `time.Now` |
 
 ## What `op.New` refuses
@@ -323,8 +372,9 @@ Beyond a missing required option, `op.New` returns a configuration error for the
 | a second `WithLoginFlow` | one login model per provider |
 | `LoginFlow.Primary` that needs an already-bound subject | there is no subject yet when the primary step runs |
 | `WithInteractions` entry named `consent` or `chooser` | reserved for the built-in prompts |
-| a second `WithGrantManagement`, or a second narrowing of the same half by `WithSupportedEncryptionAlgs` | the later call would silently replace the earlier one |
+| a single-valued option supplied twice, or two options that set the same setting (see [How options compose](#how-options-compose)) | the later call would silently replace the earlier one |
 | `WithSPAUI` together with `WithConsentUI` | both own the consent screen |
+| `WithSPAUI` together with the bundled HTML interaction driver (`interaction.HTMLDriver` or `interaction.TemplateOverlayDriver`, by value or pointer) | the SPA fetches the JSON prompt envelope from `<LoginMount>/state/{uid}` and would receive HTML; drop `WithInteractionDriver`, or use a driver that emits the JSON envelope |
 | a second `WithLogoutUI`; a nil `ConfirmTemplate` or `SignedOutTemplate`; a `ContentSecurityPolicy` that `interaction.NormalizeCSP` rejects; a confirmation template that does not render every `Fields` entry | a logout page that fails at request time, or a policy the OP cannot send |
 | a second `WithIDTokenScopeClaims`; no arguments; an empty name, `openid`, `offline_access` or an unregistered name; a custom scope whose `Claims` contain a claim the ID Token reserves | a scope that releases no claims, or one that would collide with a claim the OP signs itself |
 | a `ConfidentialClient` seed with both `PreviousSecret` and `PreviousSecretHash`, or either without `PreviousSecretExpiresAt`; under `WithHighEntropyClientSecrets`, a plaintext `PreviousSecret` (it hashes with Argon2id) or an Argon2id `PreviousSecretHash` | a previous secret that could never be accepted, or a hash the high-entropy verifier cannot read |
@@ -336,11 +386,25 @@ Beyond a missing required option, `op.New` returns a configuration error for the
 
 A `StepEmailOTP` with a nil or typed-nil `Store`, `Sender` or `Users` likewise fails `op.New`. None of these waits for the first request to fail.
 
+## Startup diagnostics
+
+Some configurations are accepted but almost certainly not what you meant. `op.New` logs a warning for each of them once, at construction, to the logger set with `WithLogger` (`slog.Default()` when none is set):
+
+| Configuration | What the warning says |
+|---|---|
+| neither `WithLogger` nor `WithAuditLogger` | request-time operational logs and audit records are discarded |
+| a `WithStaticClients` entry lists a `grant_types` value the OP has not enabled; a seed that leaves `GrantTypes` empty receives `authorization_code` and `refresh_token`, so it is warned when either is not enabled | token requests with that grant are refused with `unsupported_grant_type`; the message names the option that enables it |
+| `feature.PKCE` passed | the feature has no effect; see the PKCE row above |
+| `WithTrustedProxies` unset and a request carries `X-Forwarded-*` | the headers are ignored |
+| any `WithAllowPrivateNetwork*` option | one line naming what it widens: INFO, or WARN (SSRF exposure) for the JWKS, JAR, sector, Client ID Metadata and back-channel logout options when open dynamic registration or Client ID Metadata Documents is enabled; see [mTLS / proxy / network](#mtls-proxy-network) |
+
+A `WithKeyset` whose active key does not fit the signing algorithm is an error, not a warning. An RSA key of 2048 bits or more with the default `ES256` fails `op.New` with a message that ends with `to sign with this key, add WithSigningAlgorithm(op.AlgRS256)`.
+
 ## What you do *not* configure here
 
 These are deliberate non-options — see the linked design rationale for why each is fixed:
 
-- **JOSE verification allow-list** — incoming client assertions, JAR request objects, and DPoP proofs use the fixed `RS256` / `PS256` / `ES256` / `EdDSA` verification set. This library's OP-issued JWTs are signed with `ES256` only. No flag widens either surface. See [Security posture §2](/security/posture#_2-the-jose-alg-list-is-a-closed-type).
+- **JOSE verification allow-list** — incoming client assertions, JAR request objects, and DPoP proofs use the fixed `RS256` / `PS256` / `ES256` / `EdDSA` verification set. This library's OP-issued JWTs are signed with one algorithm per OP, `ES256` by default or `RS256` through `op.WithSigningAlgorithm`. No flag widens the verification surface or makes the issuing algorithm per client. See [Security posture §2](/security/posture#_2-the-jose-alg-list-is-a-closed-type).
 - **PKCE method** — `S256` only. `plain` is structurally rejected.
 - **Cookie scheme** — `__Host-` prefix, AES-256-GCM, double-submit CSRF always on. See [Required options §WithCookieKeys](/getting-started/required-options#withcookiekeys).
 - **Random source** — `crypto/rand` only; `math/rand` is forbidden by lint.

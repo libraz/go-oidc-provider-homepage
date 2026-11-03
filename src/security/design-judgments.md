@@ -88,7 +88,7 @@ Start with the cards for the surface you are changing. Each detailed entry then 
     <a href="#dj-29"><strong>#29</strong><span><code>devicecodekit.Revoke</code> owns the cascade, grant record included.</span></a>
     <a href="#dj-31"><strong>#31</strong><span>Grant Management stays explicit while the draft surface is unstable.</span></a>
     <a href="#dj-32"><strong>#32</strong><span>Codes, refresh chains and access tokens carry the state of the authorization that issued them.</span></a>
-    <a href="#dj-34"><strong>#34</strong><span>ID-JAGs are signed ES256 although the draft makes RS256 mandatory.</span></a>
+    <a href="#dj-34"><strong>#34</strong><span>ID-JAGs follow the OP's single signing algorithm; RS256 is available, but only as the whole OP's choice.</span></a>
     <a href="#dj-35"><strong>#35</strong><span>Assertions are single-use by <code>jti</code>, even where the draft allows resubmission.</span></a>
   </section>
   <section class="dj-group">
@@ -116,7 +116,7 @@ Start with the cards for the surface you are changing. Each detailed entry then 
     <h3>JOSE and request objects</h3>
     <a href="#dj-1"><strong>#1</strong><span>PAR <code>request_uri</code> is looked up at entry and consumed when a code is emitted.</span></a>
     <a href="#dj-6"><strong>#6</strong><span>JAR <code>request=</code> objects that carry a <code>jti</code> are deduplicated by an OP-side cache.</span></a>
-    <a href="#dj-11"><strong>#11</strong><span><code>none</code> and <code>HS*</code> are excluded; OP-issued artifacts are ES256 only.</span></a>
+    <a href="#dj-11"><strong>#11</strong><span><code>none</code> and <code>HS*</code> are excluded; OP-issued artifacts use one algorithm per OP: ES256 by default, RS256 on request.</span></a>
     <a href="#dj-14"><strong>#14</strong><span>PKCE is <code>S256</code> only across all profiles.</span></a>
     <a href="#dj-27"><strong>#27</strong><span>JWE algorithms are allow-listed and JOSE nesting is capped.</span></a>
   </section>
@@ -221,7 +221,7 @@ A request object without `jti` is accepted at `/auth` and `/par`: RFC 9101 §6.1
 **Conflict:** Open-coded `switch profile` blocks in handlers silently diverge. Auto-enabling every requirement is also wrong: a missing feature can be selected safely, but mounting a grant without its store and resolver collaborators creates a half-wired endpoint.
 
 ::: tip Decision
-**Profiles accumulate their policy, but features and grants resolve differently.** `WithProfile` auto-enables required features. Thus FAPI 2.0 Baseline selects PAR and JAR, Message Signing also selects JARM, and a FAPI profile selects DPoP unless the embedder explicitly chose mTLS. `profile.Baseline` has no routable feature. The library's `profile.Baseline`, `profile.FAPI2Baseline`, and `profile.FAPI2MessageSigning` policies make PKCE mandatory for every authorization-code request, including confidential clients.
+**Profiles accumulate their policy, but features and grants resolve differently.** `WithProfile` auto-enables required features. Thus FAPI 2.0 Baseline selects PAR and JAR, Message Signing also selects JARM, and a FAPI profile selects DPoP unless the embedder explicitly chose mTLS. `profile.OAuth21` has no routable feature. The library's `profile.OAuth21`, `profile.FAPI2Baseline`, and `profile.FAPI2MessageSigning` policies make PKCE mandatory for every authorization-code request, including confidential clients.
 
 Required grants are never auto-enabled. `profile.FAPICIBA` without the CIBA grant fails `op.New` and names `WithCIBA(WithCIBAHintResolver(...))` as the wiring path. This preserves a useful construction error instead of mounting `/bc-authorize` without its collaborators. The resolved profiles, features, grants, and policy are emitted once as the `startup.profile` audit event, so operators can verify the actual posture before the first request. The constraint functions live in `op/profile/constraints.go`; `WithProfile` and construction validation apply them centrally.
 :::
@@ -274,7 +274,7 @@ Sessions are routed through a separate substore (`store.SessionStore`) that the 
 
 <a class="faq-anchor" id="dj-11"></a>
 
-## 11. JOSE allow-list and ES256-only issuance
+## 11. JOSE allow-list and a single issuing algorithm
 
 **Spec:** RFC 8725 ("JWT BCP") §3.1 requires libraries to let the caller specify an algorithm allow-list and to reject algorithms outside it. Section 3.2 makes algorithm selection an application decision, warns about HMAC/public-key confusion, and does not categorically prohibit `none` when another end-to-end protection exists; libraries SHOULD consume or generate it only when explicitly requested.
 
@@ -283,7 +283,11 @@ Sessions are routed through a separate substore (`store.SessionStore`) that the 
 ::: tip Decision
 `internal/jose.Algorithm` is a closed enum: `RS256`, `PS256`, `ES256`, `EdDSA`. `none` and `HS*` are **not in the type at all**. `depguard` (lint) forbids importing the underlying JOSE package outside a short list of `internal/` packages that already hold raw handles (`jose`, `keys`, `dpop`, `jar`, `jarm`, `mtls`, `clientauth`, and a few more), so a new code path has to be added to that list on purpose.
 
-The verification allow-list is deliberately wider than the issuing policy. Client assertions and request objects may use the accepted asymmetric algorithms, but every artifact the OP signs — ID Tokens, JWT access tokens, signed UserInfo, and JARM responses — uses ES256 with a P-256 key. This issuing policy is fixed: an RP that requires RS256 or PS256 for OP-issued tokens is unsupported. Keeping issuance to one vetted curve removes algorithm negotiation and its downgrade paths without making the OP reject standards-compliant client assertions.
+The verification allow-list is deliberately wider than the issuing policy. Client assertions and request objects may use the accepted asymmetric algorithms, but every artifact the OP signs — ID Tokens, JWT access tokens, signed UserInfo, JARM responses, logout tokens, introspection JWTs, ID-JAGs and Security Event Tokens — uses one algorithm per OP. The default is ES256 with a P-256 key; `op.WithSigningAlgorithm(op.AlgRS256)` selects RS256 with an RSA key of 2048 bits or more. These are the only two values the option accepts, and a mismatch between the option and the active key makes `op.New` fail.
+
+The choice is made once for the whole OP. There is no per-client or negotiated algorithm: `*_signed_response_alg` client metadata must equal the OP's algorithm (or `none` where the surface allows it), and dynamic registration fills `id_token_signed_response_alg` with the OP's algorithm. RS256 is refused together with `FAPI2Baseline`, `FAPI2MessageSigning` and `FAPICIBA`, because FAPI 2.0 Security Profile §5.4.1 permits only `PS256`, `ES256` and `EdDSA`. An RP that requires `PS256` for OP-issued tokens is unsupported.
+
+The OP's own verifiers (access tokens, `id_token_hint`, token-exchange subject tokens) require the JWS header `alg` to equal the algorithm of the key that matched, in line with RFC 8725 §3.1. Keeping issuance to one algorithm removes algorithm negotiation and its downgrade paths without making the OP reject standards-compliant client assertions. To move an existing OP between the two, see [Switching the signing algorithm](/operations/key-rotation#switching-the-signing-algorithm).
 :::
 
 <a class="faq-anchor" id="dj-12"></a>
@@ -633,14 +637,14 @@ After a step-up, the issued tokens keep the session's `acr`, `amr` and `auth_tim
 
 <a class="faq-anchor" id="dj-34"></a>
 
-## 34. ID-JAG signed with ES256 although the draft makes RS256 mandatory
+## 34. ID-JAG follows the OP's signing algorithm although the draft makes RS256 mandatory
 
-**Spec:** The Identity Assertion JWT Authorization Grant draft (draft-06) makes RS256 mandatory-to-implement for both the identity provider and the resource authorization server, with ES256 only a SHOULD for the resource side.
+**Spec:** The Identity Assertion JWT Authorization Grant draft (draft-06) makes RS256 mandatory-to-implement for both the identity provider and the resource authorization server, with ES256 a SHOULD for the resource side.
 
-**Conflict:** This OP signs every artifact it issues with ES256 ([#11](#dj-11)). Following the draft literally would mean adding RS256 for one token type, which reopens the single-algorithm policy for a draft that is still moving. Keeping ES256 means a resource authorization server that implements only the mandatory algorithm cannot verify this OP's ID-JAGs.
+**Conflict:** This OP signs every artifact it issues with one algorithm ([#11](#dj-11)). Adding a separate algorithm for one token type would reopen the single-algorithm policy for a draft that is still moving. With the default ES256, a resource authorization server that implements only the mandatory algorithm cannot verify this OP's ID-JAGs.
 
 ::: tip Decision
-**ID-JAGs are signed ES256 and no RS256 option is added.** The identity provider role is reported as partial in the [RFC compliance matrix](/compliance/rfc-matrix), and the optional `id_jag_signing_alg_values_supported` discovery member is not published, because publishing it would have to list RS256. Verification of incoming assertions accepts RS256, PS256, ES256 and EdDSA, so the resource authorization server role is not affected. An embedder whose counterpart requires RS256 needs external or multi-algorithm signing, which is a separate decision. Implemented in `internal/customgrant/tokenexchange` and `internal/tokens`.
+**An ID-JAG is signed with the OP's issuing algorithm, and there is no separate ID-JAG setting.** With the default ES256 the identity provider role is reported as partial in the [RFC compliance matrix](/compliance/rfc-matrix). An OP built with `op.WithSigningAlgorithm(op.AlgRS256)` signs its ID-JAGs with RS256, the draft's mandatory algorithm, and the same switch moves every other issued token to RS256 as well. The optional `id_jag_signing_alg_values_supported` discovery member is not published under either algorithm. Verification of incoming assertions accepts RS256, PS256, ES256 and EdDSA, so the resource authorization server role is not affected. An embedder whose counterpart requires RS256 for ID-JAGs while other relying parties require ES256 needs external or multi-algorithm signing, which is a separate decision. Implemented in `internal/customgrant/tokenexchange` and `internal/tokens`.
 :::
 
 <a class="faq-anchor" id="dj-35"></a>
@@ -664,7 +668,7 @@ After a step-up, the issued tokens keep the session's `acr`, `amr` and `auth_tim
 **Conflict:** The fetch is triggered by an attacker-chosen URL, so every limit is an attack-surface setting. Making the limits configurable invites a deployment to loosen them for one awkward client. Fixed limits can refuse a client whose document is unusually large or slow.
 
 ::: tip Decision
-**The fetch uses the same dial-time SSRF gate as the other outbound fetches, and its limits are fixed.** Only `https` URLs with a path and no query, fragment, userinfo or dot segments are fetched (255 bytes at most, ASCII host); anything else is an unknown client and is never fetched. The response must be a `200` with `application/json` or `application/*+json`, redirects are not followed, the body is capped at 5 KiB and the request times out after 5 seconds. Private, loopback, link-local and metadata addresses are refused when the connection is made. A document is cached for its `Cache-Control` lifetime clamped to between 60 seconds and 24 hours; a failed or invalid fetch is remembered for 5 seconds so the same URL is not refetched on every request. None of these values is an option. `op.WithAllowPrivateNetworkClientIDMetadata` admits private targets and `http` for development and tests only, and does not affect the document's `jwks_uri`, which stays under `WithAllowPrivateNetworkJWKS`. The reason for a failed fetch goes to the audit stream only; the client sees an unknown client. A registered client with the same ID always wins and nothing is fetched. Implemented in `internal/cimd` and `internal/securefetch`.
+**The fetch uses the same dial-time SSRF gate as the other outbound fetches, and its limits are fixed.** Only `https` URLs with a path and no query, fragment, userinfo or dot segments are fetched (255 bytes at most, ASCII host); anything else is an unknown client and is never fetched. The response must be a `200` with `application/json` or `application/*+json`, redirects are not followed, the body is capped at 5 KiB and the request times out after 5 seconds. Private, loopback, link-local and metadata addresses are refused when the connection is made. A document is cached for its `Cache-Control` lifetime clamped to between 60 seconds and 24 hours; a failed or invalid fetch is remembered for 5 seconds so the same URL is not refetched on every request. None of these values is an option. `op.WithAllowPrivateNetworkClientIDMetadata` admits private targets and `http` for relying parties on a private network, and does not affect the document's `jwks_uri`, which stays under `WithAllowPrivateNetworkJWKS`. The reason for a failed fetch goes to the audit stream only; the client sees an unknown client. A registered client with the same ID always wins and nothing is fetched. Implemented in `internal/cimd` and `internal/securefetch`.
 :::
 
 <a class="faq-anchor" id="dj-37"></a>

@@ -15,7 +15,7 @@ pageClass: pg-reference-architecture
 
 ```
 op/                         ← 公開 API（組み込み側はここを import）
-op/profile/                 ← Baseline / FAPI 2.0 / FAPI-CIBA プロファイル
+op/profile/                 ← OAuth 2.1 / FAPI 2.0 / FAPI-CIBA プロファイル
 op/feature/                 ← PAR / JAR / JARM / DPoP / mTLS / introspect / revoke / DCR / RAR / Grant Management
 op/grant/                   ← authorization_code、refresh_token、client_credentials、device_code、CIBA
 op/store/                   ← Store interface(サブストアの集合)+ contract test suite
@@ -45,7 +45,7 @@ internal/                   ← 外部からは import 不可(Go の可視性)
 | パス | ハンドラのパッケージ | 何を返すか | 公開条件 |
 |---|---|---|---|
 | `/.well-known/openid-configuration` | `internal/discovery` | OP の実効設定を discovery 文書として返す | 常時 |
-| `/jwks` | `internal/jwks` | 署名鍵セットの公開側（設定時は `use=enc` 鍵も） | 常時 |
+| `/jwks` | `internal/jwks` | 署名鍵セットの公開側（既定は ECDSA P-256、`RS256` なら RSA、切り替え中は両方。設定時は `use=enc` 鍵も） | 常時 |
 | `/.well-known/oauth-protected-resource`(+ パスのサフィックス) | `internal/protectedresource` | 宣言した保護リソースごとの RFC 9728 メタデータ | `WithProtectedResources` |
 | `/auth` | `internal/authorizeendpoint` | リクエストの解析、クライアントと `redirect_uri` の検証、interaction へのリダイレクト | `authorization_code` grant が有効な場合 |
 | `/interaction/{uid}` | `internal/authorizeendpoint` + `op/interaction` ドライバ | ログインと同意の手続き。HTML で描画するか、SPA へ JSON で返す。`WithSPAUI` を使うとルートは `LoginMount` に移る | `/auth` と同時 |
@@ -384,7 +384,7 @@ in-memory、SQL、DynamoDB の adapter は両方を実装しています。ど�
 | 認可コードの再送 | grant のすべての refresh token | grant のすべてのアクセストークン | 不可 |
 | grant の失効(`RevokeSubject`、Grant Management の revoke、`/end_session` の後始末) | すべて | すべて | 不可 |
 
-SQL を使う構成では、アップグレード前に `op/storeadapter/sql/schema/MIGRATIONS.md` の `ALTER TABLE` を適用してください。新しい列がないと `Store.Migrate` は起動を拒否します。
+SQL を使う構成では、アップグレード前に `Store.Migrations()` の migration ファイルを適用してください。新しい列がないと `op.New` は起動を拒否します。
 
 MFA factor のストア（`EmailOTPStore`、`TOTPStore`、`PasskeyStore`、`RecoveryStore`、`AuthnLockoutStore`）は `store.Store` のサブストアではありません。`LoginFlow` を組み立てる際に、対応する login-flow 値（`StepEmailOTP.Store`、`StepTOTP.Store`、`PrimaryPasskey.Store`、`StepRecoveryCode.Store`、`WithAuthnLockoutStore`）へ直接渡します。ロックアウトの store は、`WithStore` の値が `AuthnLockouts()` を持っていればそこからも取得されます。in-memory、SQL、DynamoDB adapter は同じ名前の accessor でこれらを公開します。[`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) は、同梱 SQL factor store と OP のコアテーブルを 1 つの DB で使う例です。自前バックエンドでは同じ契約を実装します。
 
@@ -399,6 +399,7 @@ MFA factor のストア（`EmailOTPStore`、`TOTPStore`、`PasskeyStore`、`Reco
 - **`scopes_supported`** は組み込みの scope と `WithScope` で登録された scope の和集合です。
 - **`ui_locales_supported`** は runtime locale resolver（seed bundle + `WithLocale` 追加分）から自動導出されます。`WithDiscoveryMetadata(...).UILocalesSupported` に非空の明示リストを渡した場合だけ、それが優先されます。
 - **`code_challenge_methods_supported`** は常に `["S256"]` です。`plain` は構造的に存在しません。
+- **`id_token_signing_alg_values_supported`**、**`userinfo_signing_alg_values_supported`**、**`authorization_signing_alg_values_supported`**、**`introspection_signing_alg_values_supported`** は、いずれも OP が発行に使うアルゴリズムだけを列挙します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256` です。切り替え中は `/jwks` に 2 種類の鍵が載ることがありますが、discovery が示すのは使用中のアルゴリズムだけです。
 - **`request_object_signing_alg_values_supported`** は JOSE の許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）です。
 - **`dpop_signing_alg_values_supported`** はそれより狭い集合（`ES256`、`EdDSA`、`PS256`）です。理由は [FAQ § DPoP discovery](/ja/faq#dpop-sender-constraint) を参照。
 

@@ -88,7 +88,7 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
     <a href="#dj-29"><strong>#29</strong><span><code>devicecodekit.Revoke</code> は連鎖失効と grant レコードの削除まで行う。</span></a>
     <a href="#dj-31"><strong>#31</strong><span>Grant Management は draft が不安定な間、明示的な有効化に限定する。</span></a>
     <a href="#dj-32"><strong>#32</strong><span>認可コード、リフレッシュ chain、アクセストークンは、発行元の認可の状態を自分で持つ。</span></a>
-    <a href="#dj-34"><strong>#34</strong><span>ID-JAG は、draft が RS256 を実装必須としていても ES256 で署名する。</span></a>
+    <a href="#dj-34"><strong>#34</strong><span>ID-JAG は OP の署名アルゴリズムに従う。RS256 は選べるが、OP 全体の選択としてだけ。</span></a>
     <a href="#dj-35"><strong>#35</strong><span>assertion は、draft が再提出を許していても <code>jti</code> で単回使用にする。</span></a>
   </section>
   <section class="dj-group">
@@ -116,7 +116,7 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
     <h3>JOSE と request object</h3>
     <a href="#dj-1"><strong>#1</strong><span>PAR <code>request_uri</code> は入口で参照し、認可コード発行時に消費する。</span></a>
     <a href="#dj-6"><strong>#6</strong><span>JAR <code>request=</code> は、<code>jti</code> を持つものを OP 側のキャッシュで重複排除する。</span></a>
-    <a href="#dj-11"><strong>#11</strong><span><code>none</code> と <code>HS*</code> を除外し、OP 発行の成果物は ES256 のみ。</span></a>
+    <a href="#dj-11"><strong>#11</strong><span><code>none</code> と <code>HS*</code> を除外し、OP 発行の成果物は OP ごとに 1 つのアルゴリズム（既定は ES256、指定すれば RS256）。</span></a>
     <a href="#dj-14"><strong>#14</strong><span>PKCE は全プロファイルで <code>S256</code> のみ。</span></a>
     <a href="#dj-27"><strong>#27</strong><span>JWE alg は許可リスト、JOSE nesting は上限付き。</span></a>
   </section>
@@ -219,7 +219,7 @@ OIDC Core §11 を厳格に読みたい組み込み側は、`op.WithStrictOfflin
 **衝突**: ハンドラごとに `switch profile` を書くと差分が出ます。すべての要件を自動有効化するのも誤りです。feature は安全に選べますが、store や resolver が設定されていない grant を mount すれば、endpoint だけが生えた中途半端な構成になります。
 
 ::: tip 選択
-**profile はポリシーを重ねますが、feature と grant の扱いを分けます**。`WithProfile` は必要な feature を自動有効化します。FAPI 2.0 Baseline は PAR / JAR を、Message Signing はさらに JARM を選び、FAPI profile は組み込み側が mTLS を明示しない限り DPoP を選びます。`profile.Baseline` は route に関わる feature を追加しません。`profile.Baseline`、`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning` は、confidential client を含むすべての authorization-code request で PKCE を必須にします。
+**profile はポリシーを重ねますが、feature と grant の扱いを分けます**。`WithProfile` は必要な feature を自動有効化します。FAPI 2.0 Baseline は PAR / JAR を、Message Signing はさらに JARM を選び、FAPI profile は組み込み側が mTLS を明示しない限り DPoP を選びます。`profile.OAuth21` は route に関わる feature を追加しません。`profile.OAuth21`、`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning` は、confidential client を含むすべての authorization-code request で PKCE を必須にします。
 
 必要な grant は自動有効化しません。`profile.FAPICIBA` で CIBA grant がなければ `op.New` は失敗し、`WithCIBA(WithCIBAHintResolver(...))` を設定経路として示します。これにより collaborator のない `/bc-authorize` を mount せず、構築時に意味のあるエラーを返せます。解決後の profile、feature、grant、policy は `startup.profile` audit event として 1 回出力されるため、運用者は最初の request より前に実際の posture を確認できます。制約関数は `op/profile/constraints.go`、その適用は `WithProfile` と構築時 validation に集約しています。
 :::
@@ -272,7 +272,7 @@ query / fragment の拒否は issuer の仕様要件に従いますが、大文�
 
 <a class="faq-anchor" id="dj-11"></a>
 
-## 11. JOSE の許可リストと ES256 専用の発行
+## 11. JOSE の許可リストと単一の発行アルゴリズム
 
 **仕様**: RFC 8725（JWT BCP）§3.1 は、ライブラリが呼び出し側に許可アルゴリズム集合を指定させ、その集合以外を使わないよう求めています。§3.2 は採用アルゴリズムをアプリケーションが決めるものとし、HMAC 鍵と公開鍵の混同を警告します。別の end-to-end 保護がある場合の `none` を一律には禁止しておらず、ライブラリが `none` を生成・消費するのは明示指定がある場合に限るべきだとしています。
 
@@ -281,7 +281,11 @@ query / fragment の拒否は issuer の仕様要件に従いますが、大文�
 ::: tip 選択
 `internal/jose.Algorithm` を閉じた列挙型（`RS256`、`PS256`、`ES256`、`EdDSA`）とします。`none` と `HS*` は **そもそも型に存在しません**。`depguard`(lint)は、生のハンドルをすでに扱っている少数の `internal/` パッケージ（`jose`、`keys`、`dpop`、`jar`、`jarm`、`mtls`、`clientauth` など）以外から JOSE パッケージを直接 import することを禁止しています。新しいコードが使うには、このリストへ意図して追加する必要があります。
 
-検証側の許可リストと発行側の方針は意図的に異なります。client assertion と request object は許可された非対称アルゴリズムを受け取れますが、OP が署名する成果物 — ID Token、JWT access token、署名付き UserInfo、JARM response — は P-256 鍵による ES256 だけを使います。この発行方針は固定です。OP 発行 token に RS256 / PS256 を求める RP は対象外です。発行を検証済みの 1 曲線に絞ることで、client assertion を標準どおり受けつつ、alg 交渉と downgrade path をなくします。
+検証側の許可リストと発行側の方針は意図的に異なります。client assertion と request object は許可された非対称アルゴリズムを受け取れますが、OP が署名する成果物 — ID Token、JWT access token、署名付き UserInfo、JARM response、logout token、introspection JWT、ID-JAG、Security Event Token — は、OP ごとに 1 つのアルゴリズムだけを使います。既定は P-256 鍵による ES256 で、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると 2048 bit 以上の RSA 鍵による RS256 になります。オプションが受け付ける値はこの 2 つだけで、オプションとアクティブ鍵が食い違うと `op.New` が失敗します。
+
+選択は OP 全体で 1 回です。クライアントごとの選択や交渉はありません。`*_signed_response_alg` のクライアントメタデータは OP のアルゴリズムと一致する必要があり（`none` を許す面では `none` でも可）、動的登録は `id_token_signed_response_alg` を OP のアルゴリズムで補います。RS256 は `FAPI2Baseline`、`FAPI2MessageSigning`、`FAPICIBA` と同時に指定できません。FAPI 2.0 Security Profile §5.4.1 が許可するのは `PS256`、`ES256`、`EdDSA` だけだからです。OP 発行 token に `PS256` を求める RP は対象外です。
+
+OP 自身の検証（アクセストークン、`id_token_hint`、token exchange の subject token）は、JWS ヘッダの `alg` が一致した鍵のアルゴリズムと等しいことを求めます（RFC 8725 §3.1）。発行を 1 つのアルゴリズムに絞ることで、client assertion を標準どおり受けつつ、alg 交渉と downgrade path をなくします。既存の OP を切り替える手順は [署名アルゴリズムを切り替える](/ja/operations/key-rotation#署名アルゴリズムを切り替える) を参照してください。
 :::
 
 <a class="faq-anchor" id="dj-12"></a>
@@ -645,14 +649,14 @@ Grant Management は **既定では無効で、明示的に experimental とし�
 
 <a class="faq-anchor" id="dj-34"></a>
 
-## 34. ID-JAG は ES256 で署名する — draft が RS256 を実装必須としていても
+## 34. ID-JAG は OP の署名アルゴリズムに従う — draft が RS256 を実装必須としていても
 
 **仕様**: Identity Assertion JWT Authorization Grant draft（draft-06）は、IdP とリソース認可サーバの双方に RS256 の実装を必須とし、リソース側の ES256 は SHOULD にとどめています。
 
-**衝突**: この OP が発行する成果物はすべて ES256 で署名します（[#11](#dj-11)）。draft に文字どおり従うと、1 種類のトークンのために RS256 を足すことになり、まだ動いている draft のために単一アルゴリズム方針を開き直すことになります。ES256 を保つと、必須アルゴリズムしか実装しないリソース認可サーバは、この OP の ID-JAG を検証できません。
+**衝突**: この OP が発行する成果物はすべて 1 つのアルゴリズムで署名します（[#11](#dj-11)）。1 種類のトークンのために別のアルゴリズムを足すと、まだ動いている draft のために単一アルゴリズム方針を開き直すことになります。既定の ES256 のままでは、必須アルゴリズムしか実装しないリソース認可サーバは、この OP の ID-JAG を検証できません。
 
 ::: tip 選択
-**ID-JAG は ES256 で署名し、RS256 の option は足しません**。IdP 側の役割は [RFC 準拠マトリクス](/ja/compliance/rfc-matrix)で partial と明記し、任意項目の discovery メンバー `id_jag_signing_alg_values_supported` は公開しません。公開すれば RS256 を列挙する必要があるためです。受け取る assertion の検証は RS256、PS256、ES256、EdDSA を受け付けるので、リソース認可サーバ側の役割には影響しません。相手が RS256 を要求する組み込み側には、外部署名または複数アルゴリズム署名が必要で、これは別の判断になります。実装は `internal/customgrant/tokenexchange` と `internal/tokens` にあります。
+**ID-JAG は OP の発行アルゴリズムで署名し、ID-JAG 専用の設定はありません**。既定の ES256 では、IdP 側の役割は [RFC 準拠マトリクス](/ja/compliance/rfc-matrix)で partial と明記します。`op.WithSigningAlgorithm(op.AlgRS256)` で構築した OP は ID-JAG を draft の必須アルゴリズムである RS256 で署名しますが、同じ切り替えで他のすべての発行トークンも RS256 になります。任意項目の discovery メンバー `id_jag_signing_alg_values_supported` は、どちらのアルゴリズムでも公開しません。受け取る assertion の検証は RS256、PS256、ES256、EdDSA を受け付けるので、リソース認可サーバ側の役割には影響しません。ID-JAG の相手が RS256 を要求する一方で他の RP が ES256 を要求する組み込み側には、外部署名または複数アルゴリズム署名が必要で、これは別の判断になります。実装は `internal/customgrant/tokenexchange` と `internal/tokens` にあります。
 :::
 
 <a class="faq-anchor" id="dj-35"></a>
@@ -676,7 +680,7 @@ Grant Management は **既定では無効で、明示的に experimental とし�
 **衝突**: 取得は攻撃者が選んだ URL で起動されるため、上限の値はどれも攻撃面の設定です。上限を設定可能にすると、扱いにくい 1 つのクライアントのために緩めてしまう余地が生まれます。固定にすると、文書が極端に大きい、または遅いクライアントは拒否されます。
 
 ::: tip 選択
-**取得は他の外向き fetch と同じ接続時の SSRF gate を通し、上限は固定です**。取得するのは、path を持ち、query・fragment・userinfo・dot segment を含まない `https` URL だけです（255 バイト以内、ホストは ASCII）。それ以外は未知のクライアントとして扱い、取得しません。応答は `200` かつ `application/json` または `application/*+json` で、リダイレクトは追わず、本文は 5 KiB まで、タイムアウトは 5 秒です。private、loopback、link-local、メタデータのアドレスは接続時に拒否します。文書は `Cache-Control` の期間を 60 秒から 24 時間に丸めてキャッシュし、取得失敗や不正な文書は 5 秒だけ記憶して、同じ URL を毎回取得し直さないようにします。これらの値に option はありません。`op.WithAllowPrivateNetworkClientIDMetadata` は private な宛先と `http` を開発とテスト専用で許可しますが、文書内の `jwks_uri` には効かず、そちらは `WithAllowPrivateNetworkJWKS` の管理下にあります。取得失敗の理由は audit にだけ出し、クライアントには未知のクライアントとして見せます。同じ ID の登録済みクライアントがあれば常にそちらが優先され、取得は行いません。実装は `internal/cimd` と `internal/securefetch` にあります。
+**取得は他の外向き fetch と同じ接続時の SSRF gate を通し、上限は固定です**。取得するのは、path を持ち、query・fragment・userinfo・dot segment を含まない `https` URL だけです（255 バイト以内、ホストは ASCII）。それ以外は未知のクライアントとして扱い、取得しません。応答は `200` かつ `application/json` または `application/*+json` で、リダイレクトは追わず、本文は 5 KiB まで、タイムアウトは 5 秒です。private、loopback、link-local、メタデータのアドレスは接続時に拒否します。文書は `Cache-Control` の期間を 60 秒から 24 時間に丸めてキャッシュし、取得失敗や不正な文書は 5 秒だけ記憶して、同じ URL を毎回取得し直さないようにします。これらの値に option はありません。`op.WithAllowPrivateNetworkClientIDMetadata` は private な宛先と `http` を、プライベートネットワーク上の RP 向けに許可しますが、文書内の `jwks_uri` には効かず、そちらは `WithAllowPrivateNetworkJWKS` の管理下にあります。取得失敗の理由は audit にだけ出し、クライアントには未知のクライアントとして見せます。同じ ID の登録済みクライアントがあれば常にそちらが優先され、取得は行いません。実装は `internal/cimd` と `internal/securefetch` にあります。
 :::
 
 <a class="faq-anchor" id="dj-37"></a>

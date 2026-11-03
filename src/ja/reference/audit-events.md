@@ -237,14 +237,14 @@ login/MFA イベントは `aal`、`acr`、`amr_values` を持ちません。
 
 ### 防御シグナル
 
-下記では CORS、（loose verifier の opt-in 時の）DPoP、retired key のシグナルを OP が発火します。rate-limit は **組み込み側向け予約語** です。PKCE、redirect mismatch、legacy algorithm の定数も **予約語** であり、OP は拒否を返しますが監査イベントは発火しません。
+下記では PKCE、redirect mismatch、CORS、（loose verifier の opt-in 時の）DPoP、retired key のシグナルを OP が発火します。rate-limit は **組み込み側向け予約語** です。legacy algorithm の定数は **予約語** であり、OP は拒否を返しますが監査イベントは発火しません。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
 | `AuditRateLimitExceeded` | レートリミッタがリクエストを拒否した — **組み込み側が発火** する語彙。本ライブラリは汎用の per-IP / per-endpoint HTTP throttle を実装しません | warn | — |
 | `AuditRateLimitBypassed` | bypass トークンを消費した（運用者による上書き） — **組み込み側が発火** する語彙。スコープは `AuditRateLimitExceeded` と同じ | warn | — |
-| `AuditPKCEViolation` | **予約** — PKCE 拒否は通信路上で返し、OP 監査イベントは発火しない | alert | [ガイド: 認可コード + PKCE](/ja/concepts/authorization-code-pkce) |
-| `AuditRedirectURIMismatch` | **予約** — redirect 拒否は通信路上で返し、OP 監査イベントは発火しない | warn | [ガイド: redirect URI](/ja/concepts/redirect-uri) |
+| `AuditPKCEViolation` | `/token` で `code_verifier` の検証に失敗した。extras には `endpoint` と `reason`（`verifier_mismatch`、`verifier_format`、`challenge_method_unsupported`）が入り、verifier そのものは入らない | warn | [ガイド: 認可コード + PKCE](/ja/concepts/authorization-code-pkce) |
+| `AuditRedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来た、または `/token` に認可リクエストと異なる値が来た。extras には `endpoint` と受け取った `redirect_uri` が入る。`/token` の応答は汎用の `invalid_grant` のままなので、原因はこのイベントで確認する | warn | [ガイド: redirect URI](/ja/concepts/redirect-uri) |
 | `AuditAlgLegacyUsed` | **予約** — 旧 alg の telemetry を発火する OP パスはない | warn | [ガイド: JOSE basics](/ja/concepts/jose-basics) |
 | `AuditCORSPreflightAllowed` | CORS preflight が厳格な許可リストに合致した | info | [ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) |
 | `AuditDPoPLooseMethodCaseAdmitted` | **条件付き** — loose method-case bridge を設定した verifier のみ発火。標準 `op.New` は strict | info | [ガイド: DPoP](/ja/concepts/dpop) |

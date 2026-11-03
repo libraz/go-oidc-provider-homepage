@@ -118,7 +118,7 @@ The library never embeds an ORM (no GORM, no ent, no xo). Storage is through sma
 | Defence | Source of truth | Spec |
 |---|---|---|
 | `__Host-` cookies, AES-256-GCM, double-submit CSRF, Origin/Referer check | `internal/cookie`, `internal/csrf` | OWASP ASVS L1 / RFC 6265bis |
-| PKCE required for public / native authorization-code clients and for every authorization-code client under the `Baseline` and FAPI 2.0 profiles; `plain` refused | `internal/authorize`, `internal/pkce` | RFC 7636, RFC 9700 |
+| PKCE required for public / native authorization-code clients and for every authorization-code client under the `OAuth21` and FAPI 2.0 profiles; `plain` refused | `internal/authorize`, `internal/pkce` | RFC 7636, RFC 9700 |
 | Refresh-token rotation + reuse detection: a replay retires the chain and the grant's access tokens, while a rotation or `/revoke` stays scoped to its own chain so the user's other sessions on the same client are untouched | `internal/grants/refresh`, `internal/grants/teardown` | RFC 9700 §4.14.2 |
 | Sender-constrained tokens (DPoP `cnf.jkt`, mTLS `cnf.x5t#S256`) | `internal/dpop`, `internal/mtls`, `internal/tokens` | RFC 9449, RFC 8705 |
 | `iss` in authorization response | `internal/authorize` | RFC 9207 |
