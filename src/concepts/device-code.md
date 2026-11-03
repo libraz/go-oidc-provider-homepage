@@ -119,7 +119,7 @@ The `user_code` is short on purpose — long codes are unusable. That makes it b
 
 ## What the OP serves and what you build
 
-`op.WithDeviceCodeGrant()` mounts `/device_authorization`, advertises `device_authorization_endpoint` in discovery, and adds the device grant to the enabled set. It does **not** serve the verification page. You host that page (default URL `<issuer>/device`, override with `op.WithDeviceVerificationURI`), authenticate the user, and call the `devicecodekit` helpers:
+`op.WithDeviceCodeGrant()` mounts `/device_authorization`, advertises `device_authorization_endpoint` in discovery, and adds the device grant to the enabled set. It does **not** serve the verification page. You host that page (default URL `<issuer>/device`, override by passing `op.WithDeviceVerificationURI` to `op.WithDeviceCodeGrant`), authenticate the user, and call the `devicecodekit` helpers:
 
 ```go
 deps := &devicecodekit.Deps{DeviceCodes: st.DeviceCodes(), Grants: st.Grants()} // keep one, pass the pointer
@@ -130,7 +130,7 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // or devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-`op.WithDeviceCodeExpiry` and `op.WithDeviceCodePollInterval` set the `expires_in` and `interval` the device is told; both must be positive.
+`op.WithDeviceCodeExpiry` and `op.WithDeviceCodePollInterval`, passed to `op.WithDeviceCodeGrant`, set the `expires_in` and `interval` the device is told; both must be positive.
 
 Redeeming an approval records a consent grant for that client, so tokens from the device flow are covered by `RevokeSubject` and grant management, and report the public (pairwise) subject at introspection and `/userinfo`. A later `/auth` request from the same client for the same scopes skips the consent screen. `devicecodekit.Revoke(ctx, deps, deviceCode, reason)` cascades to the access and refresh tokens issued under that grant, through whichever token stores you set on `Deps` (`AccessTokens` or `GrantRevocations`, `OpaqueAccessTokens`, `RefreshTokens`). Set `Deps.Grants` as well, or the grant record itself stays behind.
 

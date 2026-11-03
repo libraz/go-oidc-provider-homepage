@@ -34,7 +34,7 @@ OIDC uses three identity-related artefacts. They look interchangeable at a glanc
 ::: details JWT — what's that?
 A **signed compact JWT** (JSON Web Token, RFC 7519) is a string of three base64url-encoded parts joined by dots: `header.payload.signature`. The header and payload are JSON; the signature is a cryptographic check that the token came from the holder of the matching private key. An encrypted JWT uses compact JWE serialization with five parts and can carry a signed JWT inside it.
 
-In OIDC, **ID Tokens are always JWTs**. Access tokens issued by `go-oidc-provider` are JWTs by default, using the RFC 9068 shape, but you can opt into opaque access tokens globally or per audience. The library's ES256-only issuance and permissive inbound `jti` check mean its RFC 9068 support is [partial](/compliance/rfc-matrix). UserInfo is JSON by default, but this library can return a signed JWT or a signed-and-encrypted nested JWT when the request and client metadata call for it.
+In OIDC, **ID Tokens are always JWTs**. Access tokens issued by `go-oidc-provider` are JWTs by default, using the RFC 9068 shape, but you can opt into opaque access tokens globally or per audience. The library's default ES256 issuance and permissive inbound `jti` check mean its RFC 9068 support is [partial](/compliance/rfc-matrix). UserInfo is JSON by default, but this library can return a signed JWT or a signed-and-encrypted nested JWT when the request and client metadata call for it.
 :::
 
 ## At a glance

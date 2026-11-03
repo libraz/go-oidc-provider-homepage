@@ -144,11 +144,11 @@ JARM は認可 **レスポンス**（`code`、`state`、`iss`、エラーなど�
 :::
 
 ::: details FAPI の JWT アルゴリズム — なぜ RS256 ではないのか
-FAPI 2.0 Security Profile は JWT の処理に `PS256`、`ES256`、`EdDSA`（Ed25519）を要求し、`none` を禁じています。そのため `RS256` はプロファイルの許可リストに含まれません。`go-oidc-provider` は OP 発行 JWT を ES256 で署名する、より狭い実装方針を採用し、クライアントが署名するオブジェクトでは `PS256`、`ES256`、`EdDSA` を受け付けます。Final Security Profile が ES256 だけを要求しているわけではありません。
+FAPI 2.0 Security Profile は JWT の処理に `PS256`、`ES256`、`EdDSA`（Ed25519）を要求し、`none` を禁じています。そのため `RS256` はプロファイルの許可リストに含まれません。`go-oidc-provider` は OP 発行 JWT を OP ごとに 1 つのアルゴリズム（既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` で `RS256`）で署名し、クライアントが署名するオブジェクトでは `PS256`、`ES256`、`EdDSA` を受け付けます。`RS256` はプロファイルの集合の外なので、`op.New` は `profile.FAPI2Baseline`、`profile.FAPI2MessageSigning`、`profile.FAPICIBA` との組み合わせを拒否します。これらのプロファイルでは OP は `ES256` で署名します。発行を `ES256` に限ることは、Final Security Profile の要件ではありません。
 :::
 
 ::: details アルゴリズム許可リスト — なぜ「交渉」ではなく「固定」なのか
-FAPI 2.0 Security Profile は JWT のアルゴリズムを `PS256`、`ES256`、`EdDSA` に固定し、`none` を禁じています。Discovery 文書で受け付けるアルゴリズムを広告できても、**サーバ側は許可リスト外を受理してはいけません**。本ライブラリも各 JOSE 処理で独自の許可リストを適用します。OP 発行 JWT を ES256 に限定するのはライブラリの実装方針です。
+FAPI 2.0 Security Profile は JWT のアルゴリズムを `PS256`、`ES256`、`EdDSA` に固定し、`none` を禁じています。Discovery 文書で受け付けるアルゴリズムを広告できても、**サーバ側は許可リスト外を受理してはいけません**。本ライブラリも各 JOSE 処理で独自の許可リストを適用します。OP ごとに発行アルゴリズムを 1 つ（`ES256` か `RS256`）にするのはライブラリの実装方針です。
 :::
 
 ::: details `private_key_jwt` — FAPI クライアント認証
@@ -226,7 +226,7 @@ op.New(
 1. ライブラリ設定として `feature.PAR` / `feature.JAR` を自動有効化します。JAR は Final Security Profile では任意です。
 2. `token_endpoint_auth_methods_supported` をライブラリの FAPI 許可リストに絞り込みます。token endpoint のクライアント認証経路には `private_key_jwt` を使い、mTLS は送信者制約付きアクセストークンに使います。
 3. 送信者制約 feature として、明示された `feature.MTLS` を尊重し、未指定なら `feature.DPoP` を既定として選びます。
-4. OP 発行 ID トークンを `ES256` にロックし、P-256 でない OP 署名鍵を拒否します。これはライブラリの方針であり、Final Security Profile は `PS256`、`ES256`、`EdDSA` を許可します。
+4. `op.New` で `op.WithSigningAlgorithm(op.AlgRS256)` を拒否し、OP 発行 ID トークンを `ES256` に保ちます。`RS256` は Final Security Profile の集合（`PS256`、`ES256`、`EdDSA`）の外にあるためです。ライブラリはそれ以外のアルゴリズムでは発行しないので、このプロファイルでは常に `ES256` で署名します。
 5. `redirect_uri` の完全一致をライブラリの方針として強制します。
 
 本ライブラリのリフレッシュ処理は通常の利用でもリフレッシュトークンをローテーションします。Final Security Profile は通常のローテーションを禁止するため、この設定だけでは Final への適合を示せません。

@@ -101,22 +101,24 @@ OP が返すパラメータは `response` 1 個だけで、その値が JWT で�
 
 ## 署名
 
-OP は JARM の署名に、ID トークンと JWT 形式アクセストークンで使うものと同じ鍵を使います。利用可能な署名アルゴリズムは閉じたリストです:
+OP は JARM の署名に、ID トークンと JWT 形式アクセストークンで使うものと同じ鍵を使います。署名アルゴリズムは OP が発行に使う単一のアルゴリズムで、2 つだけの閉じたリストから選びます:
 
-> **ソース:** `internal/jarm/encode.go` — `deriveJWSAlgorithm` は ECDSA P-256 以外の鍵形状をすべて `jose.ErrUnsupportedKeyShape` で拒否します。したがって署名アルゴリズムは常に `ES256` です。
+> **ソース:** `internal/jarm/encode.go` — 署名器はアクティブな鍵からアルゴリズムを決めます。受け付けるのは ECDSA P-256（`ES256`）と 2048 bit 以上の RSA（`RS256`）だけで、それ以外の鍵形状は `jose.ErrUnsupportedKeyShape` で拒否します。どちらになるかは `op.WithSigningAlgorithm` に従い、既定は `ES256` です。
 
-クライアント単位の `authorization_signed_response_alg` 上書きはありません。Discovery が広告する値はひとつだけです:
+クライアント単位の `authorization_signed_response_alg` 上書きはありません。Discovery が広告する値は OP のアルゴリズムひとつだけです:
 
 ```json
 "authorization_signing_alg_values_supported": ["ES256"]
 ```
 
-`alg=none` / `RS256` / `HS*` ファミリは型レベルで存在しません — 本ライブラリのあらゆる JOSE 接面に共通する閉じた enum 方針については [設計判断 #11](/ja/security/design-judgments#dj-11) を参照してください。
+`op.WithSigningAlgorithm(op.AlgRS256)` を指定した OP では `["RS256"]` になります。`RS256` は `profile.FAPI2MessageSigning` と併用できないため、そのプロファイルを使う OP の JARM は常に `ES256` で署名されます。
 
-この ES256 限定はライブラリの実装方針です。Final の FAPI 2.0 Security Profile と Message Signing は、JWT 署名を使う各オブジェクトについて FAPI の JWT アルゴリズム集合（`PS256`、`ES256`、`EdDSA`）を許可しており、ES256 だけを要求しているわけではありません。
+`alg=none` と `HS*` ファミリは型レベルで存在しません — 本ライブラリのあらゆる JOSE 接面に共通する閉じた enum 方針については [設計判断 #11](/ja/security/design-judgments#dj-11) を参照してください。
+
+`ES256` と `RS256` に絞るのはライブラリの実装方針です。Final の FAPI 2.0 Security Profile と Message Signing は、JWT 署名を使う各オブジェクトについて FAPI の JWT アルゴリズム集合（`PS256`、`ES256`、`EdDSA`）を許可しており、ES256 だけを要求しているわけではありません。
 
 ::: details なぜ alg を 1 つに絞り、交渉可能なリストにしないのか
-JOSE alg 交渉は、歴史的に `alg=none` と HMAC 鍵を公開鍵と取り違える（"alg confusion"）バグを生んできた経路です。本ライブラリは交渉を行わず、通信路上の許可リストと型レベルの enum を一致させ、リスト外の alg を名乗る入力は検証器に到達する前に拒否します。JARM 署名を ES256 だけに限定するのはライブラリの実装方針であり、FAPI 仕様の ES256 限定要件ではありません。
+JOSE alg 交渉は、歴史的に `alg=none` と HMAC 鍵を公開鍵と取り違える（"alg confusion"）バグを生んできた経路です。本ライブラリは交渉を行わず、通信路上の許可リストと型レベルの enum を一致させ、リスト外の alg を名乗る入力は検証器に到達する前に拒否します。OP ごとに 1 つのアルゴリズムを使うのは実装上の判断であり、FAPI 仕様の要件ではありません。
 :::
 
 ## 暗号化
@@ -196,7 +198,7 @@ JARM signer は `op.New` の段階で OP の現用署名鍵を使って 1 度だ
 | `authorization_encrypted_response_alg` | 指定した JWE `alg` で JWE 包装された JARM 応答を要求する。`op.SupportedEncryptionAlgs` の中の値であること。 |
 | `authorization_encrypted_response_enc` | `authorization_encrypted_response_alg` と対で指定する。`op.SupportedEncryptionEncs` の中の値であること。 |
 
-両フィールドは、自前のクライアントストアの `store.Client` レコードに設定するか、Dynamic Client Registration（`POST /register`）でクライアントに登録させます。登録時には同じ許可リストで検証されます。型付きの静的シード（`op.ConfidentialClient` など）にはこれらのフィールドがありません。クライアント単位の `authorization_signed_response_alg` 上書きは実装しておらず、OP 全体の ES256 設定がすべての JARM 利用クライアントに適用されます。
+両フィールドは、自前のクライアントストアの `store.Client` レコードに設定するか、Dynamic Client Registration（`POST /register`）でクライアントに登録させます。登録時には同じ許可リストで検証されます。型付きの静的シード（`op.ConfidentialClient` など）にはこれらのフィールドがありません。クライアント単位の `authorization_signed_response_alg` 上書きは実装しておらず、OP 全体の署名アルゴリズムがすべての JARM 利用クライアントに適用されます。
 
 ## JARM と DPoP / mTLS の関係
 

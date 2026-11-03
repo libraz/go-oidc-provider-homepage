@@ -101,22 +101,24 @@ Two request-time refusals to know about, both `unsupported_response_mode`, and b
 
 ## Signing
 
-The OP signs JARM with the same key it uses for ID Tokens and JWT access tokens. The supported signing algorithm is a closed list:
+The OP signs JARM with the same key it uses for ID Tokens and JWT access tokens. The signing algorithm is the OP's single issuing algorithm, from a closed list of two:
 
-> **Source:** `internal/jarm/encode.go` — `deriveJWSAlgorithm` rejects every key shape other than ECDSA P-256 with `jose.ErrUnsupportedKeyShape`. The signature algorithm is therefore always `ES256`.
+> **Source:** `internal/jarm/encode.go` — the signer resolves the algorithm from the active key and accepts only ECDSA P-256 (`ES256`) or RSA of 2048 bits or more (`RS256`), and rejects every other key shape with `jose.ErrUnsupportedKeyShape`. Which of the two is used follows `op.WithSigningAlgorithm`; the default is `ES256`.
 
-There is no `authorization_signed_response_alg` per-client override. Discovery advertises a single value:
+There is no `authorization_signed_response_alg` per-client override. Discovery advertises a single value, the OP's algorithm:
 
 ```json
 "authorization_signing_alg_values_supported": ["ES256"]
 ```
 
-`alg=none`, `RS256`, and the `HS*` family are structurally absent from the type — see [Design judgments #11](/security/design-judgments#dj-11) for the closed-enum rationale that applies uniformly to every JOSE surface in the library.
+With `op.WithSigningAlgorithm(op.AlgRS256)` the value is `["RS256"]`. `RS256` is refused together with `profile.FAPI2MessageSigning`, so an OP that applies that profile always signs JARM with `ES256`.
 
-This ES256-only behavior is a library choice. The Final FAPI 2.0 Security Profile and Message Signing specification allow the FAPI JWT algorithm set (`PS256`, `ES256`, and `EdDSA`) where their respective signed objects use JWT signatures.
+`alg=none` and the `HS*` family are structurally absent from the type — see [Design judgments #11](/security/design-judgments#dj-11) for the closed-enum rationale that applies uniformly to every JOSE surface in the library.
+
+The restriction to `ES256` or `RS256` is a library choice. The Final FAPI 2.0 Security Profile and Message Signing specification allow the FAPI JWT algorithm set (`PS256`, `ES256`, and `EdDSA`) where their respective signed objects use JWT signatures.
 
 ::: details Why a single alg and not a negotiable list?
-JOSE alg negotiation is the historical source of `alg=none` and the HMAC-with-public-key ("alg confusion") class of bugs. The library refuses to negotiate: the wire-side allow-list and the type-level enum agree, and any input naming an alg outside the list is rejected before the bytes reach a verifier. Its ES256-only JARM signer is an implementation choice, not an ES256-only requirement of the FAPI specifications.
+JOSE alg negotiation is the historical source of `alg=none` and the HMAC-with-public-key ("alg confusion") class of bugs. The library refuses to negotiate: the wire-side allow-list and the type-level enum agree, and any input naming an alg outside the list is rejected before the bytes reach a verifier. The choice of one algorithm per OP is an implementation decision, not a requirement of the FAPI specifications.
 :::
 
 ## Encryption
@@ -196,7 +198,7 @@ The signer is constructed once at `op.New` (see `op/op_builders.go` — `buildJA
 | `authorization_encrypted_response_alg` | Request a JWE-wrapped JARM response with the named JWE `alg`. Must be on `op.SupportedEncryptionAlgs`. |
 | `authorization_encrypted_response_enc` | Pair with `authorization_encrypted_response_alg`. Must be on `op.SupportedEncryptionEncs`. |
 
-Set both on the `store.Client` records of your own client store, or let clients register them through Dynamic Client Registration (`POST /register`), which validates them against the same allow-list. The typed static seeds (`op.ConfidentialClient` and friends) do not carry these fields. The library does not implement an `authorization_signed_response_alg` per-client override; the OP-wide ES256 setting applies to every JARM-using client.
+Set both on the `store.Client` records of your own client store, or let clients register them through Dynamic Client Registration (`POST /register`), which validates them against the same allow-list. The typed static seeds (`op.ConfidentialClient` and friends) do not carry these fields. The library does not implement an `authorization_signed_response_alg` per-client override; the OP-wide signing algorithm applies to every JARM-using client.
 
 ## JARM and DPoP / mTLS
 

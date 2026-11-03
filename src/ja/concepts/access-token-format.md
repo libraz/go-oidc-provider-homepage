@@ -8,7 +8,7 @@ pageClass: pg-concepts-access-token-format
 
 `go-oidc-provider` は **RFC 9068 に沿った形の JWT アクセストークンを既定で発行** し、**opaque 形式は明示時のみ** 選べます。形式によって **検証する主体** と **失効の伝わり方** が変わります。提示方法は送信者制約によって決まり、制約なし・mTLS バインドでは `Authorization: Bearer`、DPoP バインドでは `Authorization: DPoP` と DPoP proof ヘッダを使います。
 
-本ライブラリは JWT アクセストークンを ES256 のみで署名しますが、RFC 9068 §2.1 は RS256 対応を求めます。また、検証側は §2.2 で必須の `jti` がなくても受け付けます。完全適合を判断する際は [RFC 対応表](/ja/compliance/rfc-matrix) を参照してください。
+本ライブラリは JWT アクセストークンを OP の単一のアルゴリズム（既定は ES256）で署名します。RFC 9068 §2.1 は RS256 対応を求めており、これを満たすのは `op.WithSigningAlgorithm(op.AlgRS256)` で構築した OP だけです。また、検証側は §2.2 で必須の `jti` がなくても受け付けます。完全適合を判断する際は [RFC 対応表](/ja/compliance/rfc-matrix) を参照してください。
 
 形式はライブラリ側では決められず、組み込み側が選びます。RS（リソースサーバ）が OP に対してどの位置にいるか、失効をどれだけ速く反映させる必要があるか、負荷をどこに置きたいかで答えが変わります。OP・RP・RS といった役割から確認したい場合は、先に [OAuth 2.0 / OIDC 入門](/ja/concepts/oauth2-oidc-primer) を読んでください。
 

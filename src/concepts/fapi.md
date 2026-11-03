@@ -144,11 +144,11 @@ Both bind the issued access token to a key the legitimate client holds, so a lea
 :::
 
 ::: details FAPI JWT algorithms — why not RS256?
-The FAPI 2.0 Security Profile requires `PS256`, `ES256`, or `EdDSA` (Ed25519) for JWT processing and forbids `none`; `RS256` is therefore outside the profile's set. The library makes a narrower implementation choice for OP-issued JWTs and uses ES256, while accepting `PS256`, `ES256`, and `EdDSA` for client-signed objects. The library choice is not an ES256-only requirement of the Final Security Profile.
+The FAPI 2.0 Security Profile requires `PS256`, `ES256`, or `EdDSA` (Ed25519) for JWT processing and forbids `none`; `RS256` is therefore outside the profile's set. The library issues JWTs with one algorithm per OP, `ES256` by default or `RS256` through `op.WithSigningAlgorithm(op.AlgRS256)`, and accepts `PS256`, `ES256`, and `EdDSA` for client-signed objects. Because `RS256` is outside the profile's set, `op.New` refuses it together with `profile.FAPI2Baseline`, `profile.FAPI2MessageSigning` and `profile.FAPICIBA`; under those profiles the OP signs with `ES256`. Limiting issuance to `ES256` is not a requirement of the Final Security Profile.
 :::
 
 ::: details Algorithm allow-list — why a list and not "negotiate"?
-The FAPI 2.0 Security Profile fixes the JWT algorithm set in advance: `PS256`, `ES256`, or `EdDSA`, and no `none`. Discovery can advertise the algorithms a deployment accepts, but the **server** must enforce its allow-list when it verifies a JWT. The library applies its own closed allow-lists at each JOSE surface; its ES256-only OP signing policy is an implementation choice.
+The FAPI 2.0 Security Profile fixes the JWT algorithm set in advance: `PS256`, `ES256`, or `EdDSA`, and no `none`. Discovery can advertise the algorithms a deployment accepts, but the **server** must enforce its allow-list when it verifies a JWT. The library applies its own closed allow-lists at each JOSE surface; its single issuing algorithm per OP (`ES256` or `RS256`) is an implementation choice.
 :::
 
 ::: details `private_key_jwt` — FAPI client authentication
@@ -226,7 +226,7 @@ The profile call:
 1. Auto-enables `feature.PAR` and `feature.JAR` as library settings. JAR is optional in the Final Security Profile.
 2. Intersects `token_endpoint_auth_methods_supported` with the library's FAPI allow-list. Use `private_key_jwt` for the token-endpoint client-auth path; mTLS remains available for sender-constrained access tokens.
 3. Requires at least one sender-constraint feature: explicit `feature.MTLS` is preserved, otherwise `feature.DPoP` is selected as the canonical default.
-4. Locks OP-issued ID Tokens to `ES256`; this is a library policy, while the Final Security Profile allows `PS256`, `ES256`, or `EdDSA`.
+4. Keeps OP-issued ID Tokens on `ES256` by refusing `op.WithSigningAlgorithm(op.AlgRS256)` at `op.New`, since `RS256` is outside the Final Security Profile's set (`PS256`, `ES256`, or `EdDSA`). The library issues no other algorithm, so the profile always signs with `ES256`.
 5. Forces exact-match `redirect_uri` comparison as a library policy.
 
 The library's refresh flow also rotates refresh tokens during normal use. The Final Security Profile prohibits routine refresh-token rotation, so this setting alone is not evidence of Final conformance.

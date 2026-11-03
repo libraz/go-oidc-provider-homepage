@@ -125,8 +125,8 @@ Every failing and no-verdict module traces back to one of three causes. Two are 
 <div class="ofcs-causes">
   <div class="ofcs-cause">
     <div class="ofcs-cause-main">
-      <strong>ES256-only signing — permanent, not a staged rollout</strong>
-      <p>Discovery advertises <code>ES256</code> and nothing else, so the modules that assert the OIDC Core 1.0 §15.1 <code>RS256</code> requirement fail, and a dynamic registration asking for an <code>RS256</code>-signed ID Token or UserInfo response is refused before it reaches its assertions. Supporting one algorithm removes algorithm negotiation — and the downgrade guard negotiation would need — and FAPI 2.0 forbids <code>RS256</code> outright. <a href="/security/design-judgments">Why the alg list is closed</a></p>
+      <strong>One signing algorithm per OP — the snapshot ran the ES256 default</strong>
+      <p>The OP issues with a single algorithm, <code>ES256</code> unless <code>op.WithSigningAlgorithm(op.AlgRS256)</code> is set. This snapshot ran against the default, so discovery advertises <code>ES256</code> and nothing else: the modules that assert the OIDC Core 1.0 §15.1 <code>RS256</code> requirement fail, and a dynamic registration asking for an <code>RS256</code>-signed ID Token or UserInfo response is refused before it reaches its assertions. An OP built with <code>RS256</code> advertises it and accepts those registrations; the snapshot has no run against such an OP. One algorithm per OP removes algorithm negotiation — and the downgrade guard negotiation would need — and FAPI 2.0 forbids <code>RS256</code>, so <code>op.New</code> refuses it together with the FAPI profiles. <a href="/security/design-judgments">Why the alg list is closed</a></p>
     </div>
     <div class="ofcs-plan-counts">
       <span><span class="ofcs-dot fail"></span><b>4</b> FAILED</span>
@@ -354,8 +354,8 @@ Each OFCS test plan exercises a specific spec profile. The tables below map ever
 | JAR (RFC 9101) | profile implies `feature.JAR` | [/concepts/fapi](/concepts/fapi) |
 | `S256` PKCE enforcement | profile-enforced | [/concepts/authorization-code-pkce](/concepts/authorization-code-pkce) |
 | `iss` in authorization response (RFC 9207) | profile-enforced | [/concepts/issuer](/concepts/issuer) |
-| `ES256` for ID Token signing | profile-enforced; OP-issued ID Tokens are never signed with `PS256` or `RS256` | [/concepts/jose-basics](/concepts/jose-basics) |
-| Refusal of `RS256` (FAPI), `HS*`, `none` | closed alg type at `internal/jose/alg.go` | [/security/design-judgments](/security/design-judgments) |
+| `ES256` for ID Token signing | the default; OP-issued ID Tokens are never signed with `PS256`, and `op.New` refuses `op.WithSigningAlgorithm(op.AlgRS256)` together with the FAPI profiles | [/concepts/jose-basics](/concepts/jose-basics) |
+| Refusal of `RS256` (FAPI), `HS*`, `none` | `RS256` with a FAPI profile is a build-time error; `HS*` and `none` are absent from the closed alg type at `internal/jose/alg.go` | [/security/design-judgments](/security/design-judgments) |
 | `private_key_jwt` | profile-enforced | [/concepts/client-types](/concepts/client-types) |
 | DPoP or mTLS sender constraint | `op.WithFeature(feature.DPoP)` or `op.WithFeature(feature.MTLS)` (at least one is mandatory under FAPI 2.0) | [/concepts/sender-constraint](/concepts/sender-constraint), [/concepts/dpop](/concepts/dpop), [/concepts/mtls](/concepts/mtls) |
 | `redirect_uri` exact match | profile-enforced | [/concepts/redirect-uri](/concepts/redirect-uri) |
@@ -389,9 +389,9 @@ The CIBA plan exercises the OpenID Connect Client-Initiated Backchannel Authenti
 ### How REVIEW, SKIPPED, WARNING, and FAILED categorize
 
 - <span class="ofcs-dot review"></span>**REVIEW** — the test ran, but a person has to confirm something the harness cannot see, such as the error page the OP rendered or whether a login screen appeared again. The suite uploads a screenshot placeholder and waits in `WAITING` until someone marks it reviewed in the OFCS UI; the headless runner records `REVIEW` as-is. Not a failure.
-- <span class="ofcs-dot skip"></span>**SKIPPED** — the test depends on something this OP does not advertise in discovery or per-client metadata, so the suite does not run it. For example, the `RS256` negative tests skip because the OP signs with `ES256` only and the FAPI plans register `PS256` clients. Not a failure.
+- <span class="ofcs-dot skip"></span>**SKIPPED** — the test depends on something this OP does not advertise in discovery or per-client metadata, so the suite does not run it. For example, the `RS256` negative tests skip because the FAPI plans register `PS256` clients, so the probe has no `RS256` configuration to exercise. Not a failure.
 - <span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>**WARNING** — the test reached a terminal PASS but logged an advisory. The current snapshot has **0 warnings**.
-- <span class="ofcs-dot fail"></span>**FAILED** — a module did not reach the result the suite expects. In this run, six failures are reviewed release exclusions: four from the permanent ES256-only signing policy and two from the deliberately subject-scoped back-channel logout metadata. The release verifier fails unless each one is listed and unexpired.
+- <span class="ofcs-dot fail"></span>**FAILED** — a module did not reach the result the suite expects. In this run, six failures are reviewed release exclusions: four from running the plans against an OP that signs with the `ES256` default and two from the deliberately subject-scoped back-channel logout metadata. The release verifier fails unless each one is listed and unexpired.
 - <span class="ofcs-dot noverdict"></span>**No verdict** — the harness could not drive the module to a terminal result. One needs a signing-key rotation in the middle of the module; the other pushes an `RS256`-signed request object, which the OP refuses before redirecting, so the suite waits for a callback that never comes. Both are reviewed release exclusions with evidence from a standalone run.
 
 ::: details Why REVIEW modules are not auto-passed
@@ -404,7 +404,7 @@ Six modules across three plans. Each row is a reviewed, expiry-bound entry in `c
 
 | Module | Plan | Why it fails |
 |---|---|---|
-| `oidcc-discovery-endpoint-verification` | `oidcc-config` | `id_token_signing_alg_values_supported` lists `ES256` only; the module asserts the OIDC Core 1.0 §15.1 `RS256` requirement. |
+| `oidcc-discovery-endpoint-verification` | `oidcc-config` | `id_token_signing_alg_values_supported` lists just `ES256`, the OP's issuing algorithm in this run; the module asserts the OIDC Core 1.0 §15.1 `RS256` requirement. |
 | `oidcc-discovery-endpoint-verification` | `oidcc-dynamic` | Same assertion, same cause, on the dynamic plan. |
 | `oidcc-idtoken-rs256` | `oidcc-dynamic` | Registration requests `id_token_signed_response_alg=RS256`; dynamic client registration answers `invalid_client_metadata`, so the module never reaches its assertions. |
 | `oidcc-userinfo-rs256` | `oidcc-dynamic` | Same, for `userinfo_signed_response_alg=RS256`. |
@@ -418,7 +418,7 @@ Two modules the harness could not drive to a terminal result. Both are recorded 
 | Module | Plan | Why there is no verdict |
 |---|---|---|
 | `oidcc-server-rotate-keys` | `oidcc-dynamic` | The module waits for an operator to rotate the signing keys and press Start. The keyset is fixed at `op.New`, and rebuilding the provider mid-plan would drop the in-memory store holding the plan's registered client. The module stays `CONFIGURED` until the runner's idle bound. |
-| `oidcc-request-uri-signed-rs256` | `oidcc-dynamic` | The module pushes an `RS256`-signed request object and waits for a successful authorization response. Signing is `ES256` only, so `/auth` refuses with a pre-redirect error page and the suite is left `WAITING` for a callback the OP must not send. This is the same policy as the `oidcc-idtoken-rs256` exclusion, reaching the suite at request time instead of at registration. |
+| `oidcc-request-uri-signed-rs256` | `oidcc-dynamic` | The module pushes an `RS256`-signed request object and waits for a successful authorization response. In this run `/auth` refuses with a pre-redirect error page and the suite is left `WAITING` for a callback the OP must not send. The cause has not been attributed to the OP's signing algorithm. |
 
 ## Modules currently in REVIEW
 
@@ -451,7 +451,7 @@ Fourteen modules. The suite decides to skip from what discovery and per-client m
 
 | Module | Plan | Reason |
 |---|---|---|
-| `fapi2-security-profile-id2-ensure-signed-client-assertion-with-RS256-fails` | both `fapi2-*` plans | The OP signs with `ES256` only and the plan's FAPI client registers `token_endpoint_auth_signing_alg=PS256`, so the `RS256` negative probe has nothing to exercise. |
+| `fapi2-security-profile-id2-ensure-signed-client-assertion-with-RS256-fails` | both `fapi2-*` plans | The plan's FAPI client registers `token_endpoint_auth_signing_alg=PS256`, so the `RS256` negative probe has nothing to exercise. |
 | `fapi2-security-profile-id2-ensure-signed-request-object-with-RS256-fails` | `fapi2-message-signing-id1` | Same, for `request_object_signing_alg=PS256`. (The Message Signing plan reuses the security-profile module names.) |
 | `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | The CIBA client registers `request_object_signing_alg=PS256`. |
 | `fapi-ciba-id1-ensure-client-assertion-signature-algorithm-in-token-endpoint-request-is-RS256-fails` | `fapi-ciba-id1` | Same, for `token_endpoint_auth_signing_alg=PS256`. |

@@ -34,7 +34,7 @@ OIDC は 3 種の ID 関連データを扱います。同じ OP のフローで�
 ::: details JWT とは
 **署名付き compact JWT**（JSON Web Token、RFC 7519）は、3 つの base64url エンコード部分を `.` で繋いだ文字列です（`header.payload.signature`）。header と payload は JSON で、signature は対応する秘密鍵の保有者から来たものであることを暗号学的に検証する部分です。暗号化された JWT は 5 つの部分を持つ compact JWE で、署名済み JWT をその中に包むこともできます。
 
-OIDC では **ID トークンは常に JWT** です。本ライブラリのアクセストークンは既定では RFC 9068 に沿った形の JWT ですが、OP 全体または audience ごとに opaque 形式へ切り替えられます。発行時の ES256 限定と入力での `jti` 検査の緩さにより、RFC 9068 への対応は [一部](/ja/compliance/rfc-matrix) です。UserInfo は既定では JSON ですが、要求とクライアント登録に応じて、署名付き JWT または署名後に暗号化した nested JWT を返せます。
+OIDC では **ID トークンは常に JWT** です。本ライブラリのアクセストークンは既定では RFC 9068 に沿った形の JWT ですが、OP 全体または audience ごとに opaque 形式へ切り替えられます。既定の ES256 での発行と入力での `jti` 検査の緩さにより、RFC 9068 への対応は [一部](/ja/compliance/rfc-matrix) です。UserInfo は既定では JSON ですが、要求とクライアント登録に応じて、署名付き JWT または署名後に暗号化した nested JWT を返せます。
 :::
 
 ## 一覧

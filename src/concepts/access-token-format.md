@@ -8,7 +8,7 @@ pageClass: pg-concepts-access-token-format
 
 `go-oidc-provider` issues **RFC 9068-shaped JWT access tokens by default**, with **opaque access tokens as an opt-in**. Token format determines **who validates the token** and **how revocation propagates**. Presentation depends on sender constraint: unbound and mTLS-bound tokens use `Authorization: Bearer`, while DPoP-bound tokens use `Authorization: DPoP` with a DPoP proof header.
 
-The library signs JWT access tokens with ES256 only, while RFC 9068 §2.1 requires RS256 support; its verifier also accepts a missing `jti` even though §2.2 requires it. See the [RFC status matrix](/compliance/rfc-matrix) before claiming full RFC 9068 conformance.
+The library signs JWT access tokens with the OP's single algorithm, ES256 by default, while RFC 9068 §2.1 requires RS256 support, which only an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` meets; its verifier also accepts a missing `jti` even though §2.2 requires it. See the [RFC status matrix](/compliance/rfc-matrix) before claiming full RFC 9068 conformance.
 
 The library cannot choose the format for you. The right answer depends on where the resource server (RS) sits relative to the OP, how quickly a revocation has to take effect, and where you want the load to land. New to the roles (OP, RP, RS)? Start with the [OAuth 2.0 / OIDC primer](/concepts/oauth2-oidc-primer).
 

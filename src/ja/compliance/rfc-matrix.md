@@ -57,7 +57,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | 仕様 | ステータス | 場所 |
 |---|---|---|
 | **OpenID Connect Core 1.0** | <span class="status-pill partial">partial</span>（`response_type` は `code` のみ。Aggregated / Distributed claim types §5.6.2 は emit せず、pairwise sub §8.1 は `op.WithPairwiseSubject` で対応。詳細は下の「設計上の対象外」セクション） | `op/`、`internal/authorize`、`internal/tokenendpoint`、`internal/userinfo`、`internal/sector` |
-| **OpenID Connect Discovery 1.0** | <span class="status-pill partial">partial</span>（メタデータエンドポイントを実装。ただし Discovery が必須とする `RS256` を `id_token_signing_alg_values_supported` に含めない） | `internal/discovery` |
+| **OpenID Connect Discovery 1.0** | <span class="status-pill partial">partial</span>（メタデータエンドポイントを実装。既定の ES256 では、Discovery が必須とする `RS256` を `id_token_signing_alg_values_supported` に含めません。`op.WithSigningAlgorithm(op.AlgRS256)` で構築した OP は `RS256` を広告します） | `internal/discovery` |
 | **OpenID Connect Dynamic Client Registration 1.0** | <span class="status-pill partial">partial</span>（主要フロー、`sector_identifier_uri` の取得、`application_type=web` / `=native` ごとの redirect URI 規則、JWKs / pairwise / response_type のクロスチェック、PUT の予約フィールド拒否、`post_logout_redirect_uris` の往復、5 種の JWE alg/enc encrypted-response メタデータまでを強制。`GET /register/{id}` の応答からは `client_secret` を意図的に除外、`software_statement` も非対応） | `internal/registrationendpoint` |
 | **OpenID Connect RP-Initiated Logout 1.0** | <span class="status-pill full">full</span> | `internal/endsession` |
 | **OpenID Connect Back-Channel Logout 1.0** | <span class="status-pill full">full</span> | `internal/backchannel` |
@@ -89,7 +89,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **RFC 8705** OAuth 2.0 mTLS Client Auth & Cert-Bound Tokens | <span class="status-pill partial">partial</span>（`feature.MTLS` は証明書バインドアクセストークンと `mtls_endpoint_aliases` を接続。token endpoint の `tls_client_auth` / `self_signed_tls_client_auth` 振り分けは未接続） | `internal/mtls` |
 | **RFC 8707** Resource Indicators | <span class="status-pill partial">partial</span>（authorize / token / device / CIBA での正規化と client 許可リスト検証を実装。組み込み grant は現在、多くの発行経路を単一 resource 値に絞る） | `internal/resourceindicator`、`internal/authorize`、`internal/tokenendpoint`、`internal/devicecodeendpoint`、`internal/cibaendpoint` |
 | **RFC 8725** JWT Best Current Practices | <span class="status-pill full">full</span>（alg 許可リスト、typ チェック） | `internal/jose` |
-| **RFC 9068** JWT Profile for Access Tokens | <span class="status-pill partial">partial</span>（JWT の発行は ES256 のみですが、§2.1 は RS256 対応を求めます。また、検証側が `jti` を要求するのは失効戦略が `jti` を使う場合だけで、戦略が `None` なら §2.2 で必須の `jti` を持たないトークンも受け付けます） | `internal/tokens` |
+| **RFC 9068** JWT Profile for Access Tokens | <span class="status-pill partial">partial</span>（JWT の発行は OP の単一アルゴリズム（既定は ES256）で行います。§2.1 は RS256 対応を求めており、`op.WithSigningAlgorithm(op.AlgRS256)` で構築した OP はこれを満たします。また、検証側が `jti` を要求するのは失効戦略が `jti` を使う場合だけで、戦略が `None` なら §2.2 で必須の `jti` を持たないトークンも受け付けます） | `internal/tokens` |
 | **RFC 9101** JAR (JWT-Secured Authorization Request) | <span class="status-pill full">full</span>（`feature.JAR` で有効化） | `internal/jar` |
 | **RFC 9126** PAR (Pushed Authorization Requests) | <span class="status-pill full">full</span>（`feature.PAR` で有効化） | `internal/parendpoint` |
 | **RFC 9207** OAuth 2.0 Authorization Server Issuer Identifier | <span class="status-pill full">full</span> | `internal/authorize`（応答に `iss` パラメータを付与） |
@@ -105,7 +105,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | ドラフト | ステータス | 場所 |
 |---|---|---|
 | **OAuth 2.0 Grant Management**（`draft-ietf-oauth-grant-management`） | <span class="status-pill partial">partial</span>（`op.WithGrantManagement` で有効化。`grant_management_action` / `grant_id` を処理し、query / revoke エンドポイントをマウントし、token 応答に `grant_id` を載せ、discovery で公開。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/grantmgmtendpoint`、`op/grant_management.go` |
-| **Identity Assertion JWT Authorization Grant (ID-JAG)**（`draft-ietf-oauth-identity-assertion-authz-grant`、draft-06） | <span class="status-pill partial">partial</span>（リソース認可サーバ側: jwt-bearer grant による ID-JAG の償還に対応。IdP 側: token exchange による ID-JAG の発行に対応。ID-JAG の署名は ES256 のみのため、draft が実装必須とする RS256 は満たさず、RS256 しか実装しないリソース AS には拒否される。experimental。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/assertiongrant`、`internal/customgrant/tokenexchange` |
+| **Identity Assertion JWT Authorization Grant (ID-JAG)**（`draft-ietf-oauth-identity-assertion-authz-grant`、draft-06） | <span class="status-pill partial">partial</span>（リソース認可サーバ側: jwt-bearer grant による ID-JAG の償還に対応。IdP 側: token exchange による ID-JAG の発行に対応。ID-JAG は OP の発行アルゴリズムで署名する。既定の ES256 では、draft が実装必須とする RS256 は満たさず、RS256 しか実装しないリソース AS には拒否される。`op.WithSigningAlgorithm(op.AlgRS256)` で構築した OP は ID-JAG を RS256 で署名する。experimental。IETF draft 追跡のため draft 更新で surface が変わり得る） | `internal/assertiongrant`、`internal/customgrant/tokenexchange` |
 | **OAuth Client ID Metadata Document**（`draft-ietf-oauth-client-id-metadata-document`、draft-02） | <span class="status-pill partial">partial</span>（`op.WithClientIDMetadataDocuments` で有効化。HTTPS URL の `client_id` を取得したメタデータ文書に解決し、`none` と `private_key_jwt` のクライアントが `authorization_code` と `refresh_token` を使えます。共有秘密を使う confidential クライアントと mTLS クライアントは非対応で、文書が変わっても既存の grant は失効しません。experimental で明示的な opt-in。IETF draft 追跡のため draft 更新で surface が変わり得る。MCP 認可仕様は draft-00 を引用している） | `internal/cimd`、`op/cimd.go` |
 
 ## Shared Signals（transmitter）
@@ -120,7 +120,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **RFC 8417** Security Event Token | <span class="status-pill full">full</span>（発行側: `typ: secevent+jwt`、1 トークン 1 イベント、`sub` と `exp` は持たない） | `internal/ssf` |
 | **RFC 8935** Push-Based SET Delivery | <span class="status-pill full">full</span>（transmitter 側。再送と SSRF 防御つきの配送） | `internal/ssf` |
 | **RFC 8936** Poll-Based SET Delivery | <span class="status-pill full">full</span>（transmitter 側。long poll を含む） | `internal/ssf` |
-| **CAEP Interoperability Profile 1.0** | <span class="status-pill partial">partial</span>（transmitter の要件は §2.6 を除いて満たす。§2.6 は RS256 署名を求めるが、SET はライブラリの署名アルゴリズム単一方針に従い ES256 で署名する） | `internal/ssf` |
+| **CAEP Interoperability Profile 1.0** | <span class="status-pill partial">partial</span>（transmitter の要件は §2.6 を除いて満たす。§2.6 は RS256 署名を求める。SET は OP の単一の発行アルゴリズムで署名し、既定の ES256 では §2.6 を満たさず、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すれば RS256 になる） | `internal/ssf` |
 
 ## JOSE 系
 
@@ -129,7 +129,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **RFC 7515** JWS | <span class="status-pill partial">partial</span>（JWT / JAR / JARM / DPoP / client assertion で使う compact JWS surface。general JSON serialization は公開しない） | `internal/jose` |
 | **RFC 7516** JWE | <span class="status-pill partial">partial</span> — 閉じた許可リスト（`RSA-OAEP-256` / `ECDH-ES{,+A128KW,+A256KW}` × `A{128,256}GCM`）。inbound JWE request_object（JAR / PAR §6.1）、outbound JWE id_token、JWT-shape userinfo、JARM authorization 応答、RFC 9701 introspection 応答を実装済み。`RSA1_5` は <span class="status-pill refused">refused</span>（CVE-2017-11424 padding oracle）。`RSA-OAEP-384/512`、`dir`、対称鍵のみの `A*KW` は v2+ で対応 | `internal/jose`、`op.WithEncryptionKeyset` |
 | **RFC 7517** JWK | <span class="status-pill partial">partial</span>（対応済み非対称鍵種の JWK Set 公開と client JWKS 消費。署名用途の対称 `oct` 鍵は受理しない） | `internal/jwks` |
-| **RFC 7518** JWA | <span class="status-pill partial">partial</span> — 発行は `ES256` のみ。検証は `RS256`、`PS256`、`ES256`、`EdDSA` を受理。`HS*` と `none` は <span class="status-pill refused">refused</span> | `internal/jose` |
+| **RFC 7518** JWA | <span class="status-pill partial">partial</span> — 発行は OP ごとに 1 つのアルゴリズムで、既定は `ES256`、`op.WithSigningAlgorithm` で `RS256`。検証は `RS256`、`PS256`、`ES256`、`EdDSA` を受理。`HS*` と `none` は <span class="status-pill refused">refused</span> | `internal/jose` |
 | **RFC 7519** JWT | <span class="status-pill partial">partial</span>（OIDC / OAuth 拡張で使う signed / encrypted JWT surface。unsecured JWT は拒否） | `internal/jose` |
 | **RFC 7638** JWK Thumbprint | <span class="status-pill full">full</span>（DPoP `cnf.jkt` で使用） | `internal/dpop` |
 | **RFC 8037** Edwards-curve DSA / `EdDSA` | <span class="status-pill partial">partial</span>（Ed25519。Ed448 は無効） | `internal/jose` |
@@ -146,7 +146,7 @@ Go の識別子 `FAPI2Baseline` には旧称の *Baseline* が残っています
 | **FAPI-CIBA** | <span class="status-pill partial">partial</span>（ライブラリの設定: poll モード、`JAR`、DPoP または mTLS、アクセストークンの有効期間の上限 10 分、`requested_expiry` の上限 600 秒、アクセストークンの失効処理。旧 ID1 プランは mTLS を使い、デモも明示的に選びます。リクエストオブジェクトの経過時間 60 分という上限はライブラリの制約です。[OFCS](/ja/compliance/ofcs) を参照） | `op.WithProfile(profile.FAPICIBA)` |
 | **OpenID iGov High** | <span class="status-pill out">out</span> | — |
 
-プロファイル列挙にはもうひとつ `profile.Baseline` があります。これは FAPI プロファイルではなく、OAuth 2.1 / RFC 9700 の姿勢を宣言し、confidential client も含めたすべての authorization-code request に PKCE を要求します。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照。
+プロファイル列挙にはもうひとつ `profile.OAuth21` があります。これは FAPI プロファイルではなく、OAuth 2.1 / RFC 9700 の姿勢を宣言し、confidential client も含めたすべての authorization-code request に PKCE を要求します。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照。
 
 ## その他、ライブラリが参照する RFC
 

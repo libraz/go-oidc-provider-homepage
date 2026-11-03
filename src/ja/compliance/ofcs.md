@@ -125,8 +125,8 @@ FAILED と未判定の module は、すべて 3 つの原因のいずれかに�
 <div class="ofcs-causes">
   <div class="ofcs-cause">
     <div class="ofcs-cause-main">
-      <strong>署名は ES256 のみ — 段階的移行ではなく恒久的な方針</strong>
-      <p>discovery が広告する署名 alg は <code>ES256</code> だけです。そのため OIDC Core 1.0 §15.1 の <code>RS256</code> 必須要件を検証する module は失敗し、<code>RS256</code> 署名の ID トークンや UserInfo 応答を求める動的登録は assertion に到達する前に拒否されます。alg を 1 つに絞ることで alg ネゴシエーションと、それに伴うダウングレード対策そのものが不要になります。FAPI 2.0 も <code>RS256</code> を明確に禁じています。<a href="/ja/security/design-judgments">alg list を閉じている理由</a></p>
+      <strong>署名アルゴリズムは OP ごとに 1 つ — このスナップショットは ES256 の既定で実行</strong>
+      <p>OP は 1 つのアルゴリズムで発行します。<code>op.WithSigningAlgorithm(op.AlgRS256)</code> を指定しなければ <code>ES256</code> です。このスナップショットは既定のまま実行したため、discovery が広告する署名 alg は <code>ES256</code> だけです。そのため OIDC Core 1.0 §15.1 の <code>RS256</code> 必須要件を検証する module は失敗し、<code>RS256</code> 署名の ID トークンや UserInfo 応答を求める動的登録は assertion に到達する前に拒否されます。<code>RS256</code> で構築した OP は <code>RS256</code> を広告してその登録を受け付けますが、そのような OP に対する実行はこのスナップショットに含まれていません。alg を OP ごとに 1 つに絞ることで alg ネゴシエーションと、それに伴うダウングレード対策そのものが不要になります。FAPI 2.0 は <code>RS256</code> を許可しないため、<code>op.New</code> は FAPI プロファイルと <code>RS256</code> の組み合わせを拒否します。<a href="/ja/security/design-judgments">alg list を閉じている理由</a></p>
     </div>
     <div class="ofcs-plan-counts">
       <span><span class="ofcs-dot fail"></span><b>4</b> FAILED</span>
@@ -354,8 +354,8 @@ OFCS の各テストプランは、それぞれ特定の仕様プロファイル
 | JAR (RFC 9101) | プロファイルが `feature.JAR` を有効化 | [/ja/concepts/fapi](/ja/concepts/fapi) |
 | `S256` PKCE の強制 | プロファイルが強制 | [/ja/concepts/authorization-code-pkce](/ja/concepts/authorization-code-pkce) |
 | 認可レスポンスの `iss` (RFC 9207) | プロファイルが強制 | [/ja/concepts/issuer](/ja/concepts/issuer) |
-| ID トークン署名アルゴリズム `ES256` | プロファイルが強制。OP 発行 ID トークンは `PS256` / `RS256` では署名しない | [/ja/concepts/jose-basics](/ja/concepts/jose-basics) |
-| `RS256`(FAPI 文脈)・`HS*`・`none` の拒否 | `internal/jose/alg.go` の closed enum で禁止 | [/ja/security/design-judgments](/ja/security/design-judgments) |
+| ID トークン署名アルゴリズム `ES256` | 既定。OP 発行 ID トークンは `PS256` では署名せず、`op.New` は FAPI プロファイルと `op.WithSigningAlgorithm(op.AlgRS256)` の組み合わせを拒否する | [/ja/concepts/jose-basics](/ja/concepts/jose-basics) |
+| `RS256`(FAPI 文脈)・`HS*`・`none` の拒否 | FAPI プロファイルと `RS256` の組み合わせは構築時エラー。`HS*` と `none` は `internal/jose/alg.go` の closed enum に存在しない | [/ja/security/design-judgments](/ja/security/design-judgments) |
 | `private_key_jwt` | profile が強制 | [/ja/concepts/client-types](/ja/concepts/client-types) |
 | DPoP または mTLS による送信者制約 | `op.WithFeature(feature.DPoP)` か `op.WithFeature(feature.MTLS)` のいずれか（FAPI 2.0 では少なくとも一方が必須） | [/ja/concepts/sender-constraint](/ja/concepts/sender-constraint)、[/ja/concepts/dpop](/ja/concepts/dpop)、[/ja/concepts/mtls](/ja/concepts/mtls) |
 | `redirect_uri` 完全一致 | プロファイルが強制 | [/ja/concepts/redirect-uri](/ja/concepts/redirect-uri) |
@@ -389,9 +389,9 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 ### REVIEW / SKIPPED / WARNING / FAILED の意味
 
 - <span class="ofcs-dot review"></span>**REVIEW** — テストは実行されましたが、OP が描画したエラー画面や、ログイン画面が再表示されたかどうかなど、ハーネスからは見えない点を人間が確認する必要があります。スイートはスクリーンショットの提出段階で `WAITING` のまま待ち、OFCS の UI で誰かが「review 済み」にするまで進みません。ヘッドレス実行では `REVIEW` をそのまま記録します。失敗ではありません。
-- <span class="ofcs-dot skip"></span>**SKIPPED** — テストが依存する機能を、この OP が discovery やクライアントメタデータで宣言していないため、スイートが実行しません。例えば `RS256` 負例テストは、OP が `ES256` だけで署名し、FAPI プランのクライアントが `PS256` を登録しているためスキップされます。失敗ではありません。
+- <span class="ofcs-dot skip"></span>**SKIPPED** — テストが依存する機能を、この OP が discovery やクライアントメタデータで宣言していないため、スイートが実行しません。例えば `RS256` 負例テストは、FAPI プランのクライアントが `PS256` を登録しており、プローブが使う `RS256` の設定がないためスキップされます。失敗ではありません。
 - <span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>**WARNING** — テストは終端の PASS に到達しましたが、advisory がログに残った状態です。現在の snapshot では **0 件** です。
-- <span class="ofcs-dot fail"></span>**FAILED** — module がスイートの期待する結果に到達しませんでした。この run の 6 件は、恒久的な ES256-only 署名方針による 4 件と、back-channel logout を意図的に subject 単位に留めていることによる 2 件です。いずれもレビュー済みの release exclusion で、明示的かつ期限内の記録がなければ release verifier は失敗します。
+- <span class="ofcs-dot fail"></span>**FAILED** — module がスイートの期待する結果に到達しませんでした。この run の 6 件は、既定の `ES256` で署名する OP に対してプランを実行したことによる 4 件と、back-channel logout を意図的に subject 単位に留めていることによる 2 件です。いずれもレビュー済みの release exclusion で、明示的かつ期限内の記録がなければ release verifier は失敗します。
 - <span class="ofcs-dot noverdict"></span>**未判定** — ハーネスが module を終端結果まで駆動できなかった状態です。1 件は module の途中で署名鍵のローテーションを要求します。もう 1 件は `RS256` 署名の request object を push しますが、OP は redirect 前に拒否するため、スイートは来ないコールバックを待ち続けます。どちらも、実稼働中の suite に対する単体実行の証跡付きで、レビュー済みの release exclusion に記録しています。
 
 ::: details なぜ REVIEW を auto-pass しないか
@@ -404,7 +404,7 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 
 | Module | Plan | 失敗する理由 |
 |---|---|---|
-| `oidcc-discovery-endpoint-verification` | `oidcc-config` | `id_token_signing_alg_values_supported` が `ES256` しか列挙しておらず、この module は OIDC Core 1.0 §15.1 の `RS256` 必須要件を検証するため。 |
+| `oidcc-discovery-endpoint-verification` | `oidcc-config` | `id_token_signing_alg_values_supported` が、この run で OP が発行に使う `ES256` しか列挙しておらず、この module は OIDC Core 1.0 §15.1 の `RS256` 必須要件を検証するため。 |
 | `oidcc-discovery-endpoint-verification` | `oidcc-dynamic` | 同じ assertion、同じ原因が dynamic プランでも発生。 |
 | `oidcc-idtoken-rs256` | `oidcc-dynamic` | `id_token_signed_response_alg=RS256` で登録を要求するが、動的クライアント登録が `invalid_client_metadata` を返すため assertion まで到達しない。 |
 | `oidcc-userinfo-rs256` | `oidcc-dynamic` | `userinfo_signed_response_alg=RS256` について同様。 |
@@ -418,7 +418,7 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 | Module | Plan | 判定が出ない理由 |
 |---|---|---|
 | `oidcc-server-rotate-keys` | `oidcc-dynamic` | 運用者が署名鍵をローテーションして Start を押すのを待つ module です。鍵束は `op.New` で確定し、プラン実行中に provider を作り直すと登録済みクライアントを保持する in-memory store が失われます。module は runner の idle 上限まで `CONFIGURED` のまま留まります。 |
-| `oidcc-request-uri-signed-rs256` | `oidcc-dynamic` | `RS256` 署名の request object を push し、認可レスポンスの成功を待つ module です。署名は `ES256` のみなので、`/auth` は redirect 前のエラーページで拒否し、スイートは OP が送ってはならないコールバックを待って `WAITING` のままになります。`oidcc-idtoken-rs256` の exclusion と同じ方針が、登録時ではなくリクエスト時にスイートへ現れたものです。 |
+| `oidcc-request-uri-signed-rs256` | `oidcc-dynamic` | `RS256` 署名の request object を push し、認可レスポンスの成功を待つ module です。この run では `/auth` が redirect 前のエラーページで拒否し、スイートは OP が送ってはならないコールバックを待って `WAITING` のままになります。原因が OP の署名アルゴリズムにあるとは確認できていません。 |
 
 ## 現在 REVIEW の module
 
@@ -451,7 +451,7 @@ FAPI 2.0 の 9 module です（2 つのプランに同じ名前が並ぶため�
 
 | Module | Plan | 理由 |
 |---|---|---|
-| `fapi2-security-profile-id2-ensure-signed-client-assertion-with-RS256-fails` | `fapi2-*` の両プラン | OP は `ES256` のみで署名し、プランの FAPI クライアントは `token_endpoint_auth_signing_alg=PS256` を登録しているため、`RS256` の負例プローブが検証する対象がない。 |
+| `fapi2-security-profile-id2-ensure-signed-client-assertion-with-RS256-fails` | `fapi2-*` の両プラン | プランの FAPI クライアントは `token_endpoint_auth_signing_alg=PS256` を登録しているため、`RS256` の負例プローブが検証する対象がない。 |
 | `fapi2-security-profile-id2-ensure-signed-request-object-with-RS256-fails` | `fapi2-message-signing-id1` | 同様。`request_object_signing_alg=PS256` が理由。（Message Signing プランは security-profile の module 名を流用している。） |
 | `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | CIBA クライアントが `request_object_signing_alg=PS256` を登録している。 |
 | `fapi-ciba-id1-ensure-client-assertion-signature-algorithm-in-token-endpoint-request-is-RS256-fails` | `fapi-ciba-id1` | 同様。`token_endpoint_auth_signing_alg=PS256` が理由。 |

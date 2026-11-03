@@ -119,7 +119,7 @@ device-authorization grant — 通称「device code」「device flow」 — は�
 
 ## OP が提供するものと自前で作るもの
 
-`op.WithDeviceCodeGrant()` は `/device_authorization` をマウントし、discovery に `device_authorization_endpoint` を載せ、device grant を有効な集合に加えます。verification ページは**提供しません**。このページは自前でホストし（既定の URL は `<issuer>/device`、変更は `op.WithDeviceVerificationURI`）、ユーザを認証したうえで `devicecodekit` のヘルパを呼びます。
+`op.WithDeviceCodeGrant()` は `/device_authorization` をマウントし、discovery に `device_authorization_endpoint` を載せ、device grant を有効な集合に加えます。verification ページは**提供しません**。このページは自前でホストし（既定の URL は `<issuer>/device`、変更は `op.WithDeviceCodeGrant` に `op.WithDeviceVerificationURI` を渡します）、ユーザを認証したうえで `devicecodekit` のヘルパを呼びます。
 
 ```go
 deps := &devicecodekit.Deps{DeviceCodes: st.DeviceCodes(), Grants: st.Grants()} // 1 つ保持し、pointer で渡す
@@ -130,7 +130,7 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // 拒否なら devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-デバイスに伝える `expires_in` と `interval` は `op.WithDeviceCodeExpiry` と `op.WithDeviceCodePollInterval` で設定します。どちらも正の値が必要です。
+デバイスに伝える `expires_in` と `interval` は、`op.WithDeviceCodeGrant` に渡す `op.WithDeviceCodeExpiry` と `op.WithDeviceCodePollInterval` で設定します。どちらも正の値が必要です。
 
 承認の引き換え時に、そのクライアントに対する同意の grant が記録されます。このため device flow のトークンは `RevokeSubject` や grant management の対象になり、introspection と `/userinfo` では公開（pairwise）subject を返します。同じクライアントが同じ scope で後から `/auth` を呼ぶと、同意画面は省略されます。`devicecodekit.Revoke(ctx, deps, deviceCode, reason)` は、その grant の下に発行されたアクセストークンとリフレッシュトークンへ、`Deps` に設定したトークンストア（`AccessTokens` または `GrantRevocations`、`OpaqueAccessTokens`、`RefreshTokens`）を通じて連鎖して失効させます。`Deps.Grants` も設定しないと、grant レコード自体が残ります。
 
