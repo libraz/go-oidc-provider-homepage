@@ -231,7 +231,7 @@ Correct. The DPoP discovery list is `ES256, EdDSA, PS256` — narrower than the 
 
 ### Do I need to migrate my users table?
 
-No. The library never reads or writes your `users` table directly and does not care about its column names. You implement a `store.UserStore` (a `store.UserPasswordStore` for password login) over the schema you already have and hand it to `op.PrimaryPassword`. The OP asks "is this credential valid?" and "what claims does this subject have?" — that's the only contact surface.
+No. The library never reads or writes your `users` table directly and does not care about its column names. You implement a `store.UserStore` (a `store.UserPasswordStore` for password login) over the schema you already have and hand it to `op.PrimaryPassword` (or to `op.WithUserStore` when the flow has no password step or the claims live elsewhere). The OP asks "is this credential valid?" and "what claims does this subject have?" — that's the only contact surface.
 
 The one column it may ask for is the subject: an opaque value assigned once per user and never reused. A table keyed only by an auto-increment id or an email address adds one; see [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject).
 

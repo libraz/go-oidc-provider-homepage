@@ -6,7 +6,7 @@ pageClass: pg-getting-started-minimal
 
 # Minimal OP
 
-This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` to say how users sign in. An OP that serves only `client_credentials` needs the first three alone. The snippets also set `WithProfile(profile.OAuth21)`, which declares the security profile the OP runs under, and `WithLogger`, without which the OP discards its request-time logs and audit records and warns about it at start-up.
+This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` to say how users sign in. An OP that serves only `client_credentials` needs the first three alone. The snippets also set `WithLogger`, without which the OP discards its request-time logs and audit records and warns about it at start-up. They declare no security profile: an OP built without `WithProfile` runs `profile.OAuth21`, so every authorization-code request needs PKCE (see [Declaring a security profile](/use-cases/security-profile)).
 
 <figure class="fig">
   <div class="fig-head">Five values in, one handler out</div>
@@ -60,7 +60,6 @@ import (
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -76,7 +75,6 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
-    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
@@ -105,7 +103,6 @@ import (
 
   "github.com/go-chi/chi/v5"
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -119,7 +116,6 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
-    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
@@ -151,7 +147,6 @@ import (
 
   "github.com/gin-gonic/gin"
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -165,7 +160,6 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
-    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),

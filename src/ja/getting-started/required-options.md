@@ -138,6 +138,7 @@ op.WithLoginFlow(op.LoginFlow{
 - `Primary`（またはそこに置いた `StepOneOf`）の `PrimaryPasskey` に `RequireUserVerification` がない場合。そこではパスワードレスのログインとなり、唯一の認証要素になるためです。
 - 失敗を数えるステップ(`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`、`CountFailures` を持つ `ExternalStep`)があるのに、ロックアウト store が解決できない場合。`op.New` は `op.ErrAuthnLockoutStoreRequired` を返します。`AuthnLockouts()` を持つ `WithStore` のバックエンド(in-memory、SQL、DynamoDB、composite は持っています)を使うか、`op.WithAuthnLockoutStore(...)` を渡してください。
 - `WithLoginFlow` を 2 回指定した場合。1 つのプロバイダが持つ login flow は 1 つです。
+- エンドユーザを解決しうる grant（`client_credentials` 以外のすべて）があるのに、エンドユーザ記録の供給元がない場合。記録は、このフローの `op.PrimaryPassword` の `Store`（ID トークンと `/userinfo` の claim もここから出ます）か、`op.WithUserStore` から取られ、両方あれば `op.WithUserStore` が優先されます。`PrimaryPassword` を持たないフロー（passkey のみ）や、device-code / CIBA だけを提供する OP は `op.WithUserStore` が必須で、同梱アダプタなら `op.WithUserStore(st.Users())` です。`op.WithStore` に渡した `store.Store` がユーザの参照元になることはありません。
 
 ライブラリにない認証要素は、自前の `op.Authenticator` を `op.ExternalStep` で包んで、`Primary` か `Rules` に置きます。[多要素認証](/ja/use-cases/mfa-step-up)はこのオプションの上に組み立てます。
 
@@ -147,6 +148,6 @@ op.WithLoginFlow(op.LoginFlow{
 
 - `op.WithStaticClients(...)` または `op.WithDynamicRegistration(...)`: どちらかがないと、クライアントは認証できません。静的に登録する confidential client が `client_secret_basic` または `client_secret_post` を使う場合は、シークレットが必要です。ないと `op.New` が拒否します。
 - `op.WithScope(...)`: `api:read` のような独自の scope を登録します。標準の OIDC scope は登録不要です。
-- `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。`op.WithLogger` を設定しない場合、`op.New` が構成について出す起動時の診断（プロファイル未宣言の警告や、claim をどの user store から読むか など）は `slog.Default()` に出ますが、型が違うため外した claim の WARN のようなリクエスト時の記録は破棄されます。最初の起動から `op.WithLogger` を設定してください。
+- `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。`op.WithLogger` を設定しない場合、`op.New` が構成について出す起動時の診断（claim をどの user store から読むかを示す `claim_source` の行 など）は `slog.Default()` に出ますが、型が違うため外した claim の WARN のようなリクエスト時の記録は破棄されます。最初の起動から `op.WithLogger` を設定してください。
 
 本番に近い構成例は [ユースケース](/ja/use-cases/) を参照してください。

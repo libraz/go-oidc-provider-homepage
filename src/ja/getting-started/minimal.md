@@ -6,7 +6,7 @@ pageClass: pg-getting-started-minimal
 
 # 最小構成 OP
 
-OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow` も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。下のコードでは、OP が従うセキュリティプロファイルを宣言する `WithProfile(profile.OAuth21)` と `WithLogger` も渡しています。`WithLogger` を渡さないと、リクエスト処理中のログと監査レコードは破棄され、起動時にその旨の警告が出ます。
+OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow` も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。下のコードでは `WithLogger` も渡しています。`WithLogger` を渡さないと、リクエスト処理中のログと監査レコードは破棄され、起動時にその旨の警告が出ます。セキュリティプロファイルは宣言していません。`WithProfile` なしで構築した OP は `profile.OAuth21` で動くため、すべての authorization-code request に PKCE が必要です（[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照）。
 
 <figure class="fig">
   <div class="fig-head">5 つの値を渡すと handler が 1 つ返る</div>
@@ -60,7 +60,6 @@ import (
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -76,7 +75,6 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
-    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
@@ -105,7 +103,6 @@ import (
 
   "github.com/go-chi/chi/v5"
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -119,7 +116,6 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
-    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
@@ -151,7 +147,6 @@ import (
 
   "github.com/gin-gonic/gin"
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -165,7 +160,6 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
-    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),

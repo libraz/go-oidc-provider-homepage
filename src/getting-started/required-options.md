@@ -138,6 +138,7 @@ A `LoginFlow` declares how a user signs in: one `Primary` step that identifies t
 - A `PrimaryPasskey` at `Primary` (or in a `StepOneOf` there) without `RequireUserVerification`. There it runs a passwordless login and is the only factor.
 - A step that counts failures (`PrimaryPassword`, `StepTOTP`, `StepEmailOTP`, `StepRecoveryCode`, or an `ExternalStep` with `CountFailures`) when no lockout store resolves. `op.New` returns `op.ErrAuthnLockoutStoreRequired`. Use a `WithStore` backend that provides `AuthnLockouts()` (the in-memory, SQL, DynamoDB and composite stores do), or pass `op.WithAuthnLockoutStore(...)`.
 - A second `WithLoginFlow`. One provider has one login flow.
+- No source of end-user records while a grant can resolve an end user (any grant except `client_credentials`). The records come from the `Store` of an `op.PrimaryPassword` in this flow, which also supplies the ID Token and `/userinfo` claims, or from `op.WithUserStore`, which wins when both are set. A flow with no `PrimaryPassword` (passkey-only), or an OP that serves only device-code or CIBA, must pass `op.WithUserStore`; with a bundled adapter that is `op.WithUserStore(st.Users())`. The `store.Store` given to `op.WithStore` is never consulted for users.
 
 A factor the library does not ship plugs in as an `op.ExternalStep` wrapping your `op.Authenticator`, as `Primary` or inside `Rules`. [Multi-factor authentication](/use-cases/mfa-step-up) builds on this option.
 
@@ -147,6 +148,6 @@ Starting is not the same as being usable. These options are not required to boot
 
 - `op.WithStaticClients(...)` or `op.WithDynamicRegistration(...)`: without one of them no client can authenticate. A statically seeded confidential client using `client_secret_basic` or `client_secret_post` must carry a secret, or `op.New` refuses it.
 - `op.WithScope(...)`: registers a custom scope such as `api:read`. The standard OIDC scopes need no registration.
-- `op.WithAuditLogger(...)` and `op.WithLogger(...)`: send audit events and logs to your own pipeline. Without `op.WithLogger`, the start-up diagnostics `op.New` writes about your configuration (for example the no-security-profile warning and which user store the claims are read from) go to `slog.Default()`, and request-time records such as the WARN for a claim dropped for having the wrong type are discarded, so set `op.WithLogger` from the first run.
+- `op.WithAuditLogger(...)` and `op.WithLogger(...)`: send audit events and logs to your own pipeline. Without `op.WithLogger`, the start-up diagnostics `op.New` writes about your configuration (for example the `claim_source` line naming which user store the claims are read from) go to `slog.Default()`, and request-time records such as the WARN for a claim dropped for having the wrong type are discarded, so set `op.WithLogger` from the first run.
 
 See the [Use cases](/use-cases/) for production-shaped setups.
