@@ -111,6 +111,17 @@ These stay optional, and the OP degrades rather than refusing to start:
 | `store.OpaqueAccessTokenChainRevoker` | `Store.OpaqueAccessTokens()` | a refresh rotation retires the opaque access tokens of the whole grant, not only its own chain |
 | `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | revoking one refresh token refuses the grant's other refresh chains and unredeemed codes too |
 
+### Extensions a Provider method requires {#extensions-a-provider-method-requires}
+
+A method on the provider is a call, not a configuration, so `op.New` does not check what it needs. The method verifies it before its first write instead:
+
+| Extension | Asserted on | Required by | Result when absent |
+|---|---|---|---|
+| `store.SessionSubjectDeleter` | `Store.Sessions()` | `Provider.ForgetSubject` | `configuration_error`, nothing is changed |
+| `store.AuthnLockoutDeleter` | the lockout store | `Provider.ForgetSubject` | `configuration_error`, nothing is changed |
+
+`SessionSubjectDeleter` adds `DeleteBySubject(ctx, subject)`, which removes every session of the subject, expired or not, and keeps the sessions of other subjects, including those sharing a chooser group. It returns nil when the subject holds none, and an empty subject is an error. `AuthnLockoutDeleter` adds `Delete(ctx, subject)`, which returns `store.ErrNotFound` when no record exists. The bundled in-memory, SQL and DynamoDB adapters implement both, Redis implements the session one because it has no lockout store, and the composite adapter returns its backends' stores unchanged. A backend that never calls `ForgetSubject` can skip them. See [Erasing a user](/use-cases/byo-userstore#erasing-a-user).
+
 ::: tip Verify the placement, don't infer it
 [`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) runs the core contract against your backend and skips each extension you do not implement, so the suite tells you which capabilities you actually landed. The user store is not an accessor of `store.Store`, so the suite takes it in the `Backend.Users` field and skips the user cases when it is nil.
 :::

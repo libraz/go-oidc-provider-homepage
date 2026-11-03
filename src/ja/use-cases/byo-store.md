@@ -111,6 +111,17 @@ pageClass: pg-use-cases-byo-store
 | `store.OpaqueAccessTokenChainRevoker` | `Store.OpaqueAccessTokens()` | リフレッシュのローテーションが、自分の chain だけでなく grant 全体の opaque アクセストークンを失効させる |
 | `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | リフレッシュトークン 1 つの失効が、同じ grant の他のリフレッシュ chain と未引き換えの認可コードの発行まで拒否する |
 
+### Provider のメソッドが要求する拡張 {#extensions-a-provider-method-requires}
+
+Provider のメソッドは設定ではなく呼び出しなので、`op.New` はそのメソッドが必要とするものを確認しません。代わりにメソッドが、最初の書き込みの前に確認します。
+
+| 拡張 | 判定対象 | 要求するメソッド | 欠けたときの結果 |
+|---|---|---|---|
+| `store.SessionSubjectDeleter` | `Store.Sessions()` | `Provider.ForgetSubject` | `configuration_error`。何も変更しない |
+| `store.AuthnLockoutDeleter` | lockout ストア | `Provider.ForgetSubject` | `configuration_error`。何も変更しない |
+
+`SessionSubjectDeleter` が加えるのは `DeleteBySubject(ctx, subject)` です。期限切れかどうかを問わず、その subject のセッションをすべて消し、チューザグループを共有するものを含め、別 subject のセッションは残します。セッションが無ければ nil を返し、空の subject はエラーです。`AuthnLockoutDeleter` が加えるのは `Delete(ctx, subject)` で、記録が無ければ `store.ErrNotFound` を返します。同梱のインメモリ、SQL、DynamoDB アダプタは両方を実装しています。Redis は lockout ストアを持たないため、セッション側だけを実装します。composite アダプタは、バックエンドのストアをそのまま返します。`ForgetSubject` を呼ばないバックエンドは、実装を省けます。[ユーザの消去](/ja/use-cases/byo-userstore#erasing-a-user)を参照してください。
+
 ::: tip 推測せず contract で確かめる
 [`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) は core の契約をバックエンドに対して実行し、未実装の拡張はスキップします。どの capability が実際に揃ったかは、このスイートが教えてくれます。ユーザストアは `store.Store` のアクセサではないため、スイートは `Backend.Users` フィールドで受け取り、nil ならユーザ関連のケースをスキップします。
 :::

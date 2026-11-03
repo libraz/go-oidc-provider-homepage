@@ -52,7 +52,7 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
-Create `oidc_users` from `v1.sql` along with the other tables: the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`; with your own user store supplied it does not. Your `members` table gains no column.
+Apply `Store.Migrations()` with your migration tool; it is the production path, and `Store.Migrate` is for development only. `oidc_users` is created along with the other tables, because the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`; with your own user store supplied it does not. Your `members` table gains no column.
 
 The OP reads `/userinfo` and ID Token claims from the first source in this list that is set. The `store.Store` given to `op.WithStore` is never one of them; there is no third fallback.
 
@@ -89,9 +89,11 @@ Your user-store adapter normally implements:
 
 Only `FindBySubject` belongs to `store.UserStore`; the other two come from `store.UserPasswordStore`, which the built-in password step needs. A passkey-only deployment implements `store.UserStore` alone.
 
+PostgreSQL spells query placeholders `$1`, `$2`; the `?` used with MySQL and SQLite is not valid there.
+
 Column names are irrelevant. In the example, `member_id`, `email_address`, `password_phc`, `full_name`, `locale_pref`, and `tenant_id` are projected onto `store.User.Subject` and `store.User.Claims`.
 
-## Choosing the subject
+## Choosing the subject {#choosing-the-subject}
 
 `store.User.Subject` becomes the `sub` claim, and every RP keys its local account on `sub` (with `iss`). OpenID Connect Core §2 requires that it is never reassigned to another user, and in practice it can never change: a new `sub` is a new account at every RP. Pick the column with that in mind.
 
@@ -146,7 +148,7 @@ If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.Legac
 
 > **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) wraps an existing users table with bcrypt hashes behind `op.PrimaryPassword{LegacySchemes: ...}` and does not call `op.WithUserStore`.
 
-## Deleted and disabled users
+## Deleted and disabled users {#deleted-and-disabled-users}
 
 When your application deletes or disables a member, make the lookups say so: return `store.ErrNotFound` from `FindBySubject` and `FindByUsername`.
 
@@ -157,17 +159,19 @@ When your application deletes or disables a member, make the lookups say so: ret
   - Under `op.RevocationStrategyNone`, JWT access tokens are not checked for revocation and live until `exp`; refresh tokens are still revoked. The default strategy and `RevocationStrategyJTIRegistry` do revoke them.
   - A resource server that verifies JWT access tokens locally, without introspection, never learns of the revocation and accepts the token until `exp`. Use introspection, or keep the access-token lifetime short.
 
-### Erasing a user
+### Erasing a user {#erasing-a-user}
 
-`RevokeSubject` retires grants and tokens. It does not remove everything the OP holds about the subject, so an erasure request also needs:
+`RevokeSubject` retires grants and tokens only. To erase everything the OP holds about a subject, call `Provider.ForgetSubject(ctx, subject)`.
 
-| What remains | How to remove it |
+| Topic | What `ForgetSubject` does |
 |---|---|
-| Consent grants | Nothing to do. They are the grant records, and `RevokeSubject` deletes them. |
-| Browser sessions | There is no API: the session store has no subject index. A leftover session cannot mint tokens once its grants are gone, and it ends at its expiry, which `Store.GC` sweeps. Once your user store no longer finds the subject, the next `/authorize` re-authenticates. |
-| Lockout rows (`oidc_authn_lockouts`) | `Store.GC` never sweeps them and the lockout store has no delete method. Delete the row for the subject with SQL, or from your own store. |
-| MFA records (TOTP, passkeys, recovery codes, email OTPs) | Delete through the factor store: `Delete(ctx, subject)` on `store.TOTPStore`, `store.RecoveryStore` and `store.EmailOTPStore`; `ListBySubject` and `Delete(ctx, credentialID)` per credential on `store.PasskeyStore`. |
-| Audit records | Written to the logger or sink you configured, so removal is yours. |
+| Order | Delete the user first, so that every user store the OP reads (`op.WithUserStore`, `PrimaryPassword.Store`, `StepEmailOTP.Users`) answers `store.ErrNotFound` for the subject, then call `ForgetSubject`. While any of them still resolves the subject it returns a `configuration_error` and changes nothing, because a login running concurrently would otherwise re-create a session after it was deleted. |
+| What it erases | Every grant with its consent record, access tokens and refresh tokens (it calls `RevokeSubject` first). Every browser session of the subject; sessions of other subjects stay, even when they share a browser's account chooser. The lockout record. The TOTP enrolment, recovery codes, pending email OTP challenge and registered passkeys held in the stores your login flow references. Your user stores are never written. |
+| What it does not reach | Tokens issued by a custom grant handler or the jwt-bearer grant, and device-code or CIBA requests approved but not yet redeemed; they run until they expire. Interactions, pushed authorization requests and consumed JTIs, which are short-lived and not keyed by subject. Audit sinks, the Shared Signals queue, the data behind `WithPreferredLocaleStore` and the state of an `ExternalStep`, which are yours to remove. On Redis and DynamoDB, a session written before the subject index existed and not touched since stays until it expires; it cannot mint tokens once the grants are gone. |
+| Notifications | No Back-Channel Logout reaches relying parties and no audit event is emitted, as with `RevokeSubject`. Under `op.WithSharedSignals`, the `RevokeSubject` step queues a CAEP session-revoked event for each receiver the subject holds a grant with. |
+| Failure | A session store or lockout store that lacks `store.SessionSubjectDeleter` or `store.AuthnLockoutDeleter` is a `configuration_error` that names every missing interface and changes nothing; see [the extensions a Provider method requires](/use-cases/byo-store#extensions-a-provider-method-requires). Once the preconditions hold, a failing step does not stop the others, and the failures come back as one `server_error`. A record that is already gone counts as deleted, so repeating the call completes what is left and returns nil after success. |
+
+`ForgetSubject` cannot serve an application that keeps the user row, for example under a legal hold or with a soft-delete flag that `FindBySubject` ignores, because it refuses while the subject resolves. Call `RevokeSubject` and the factor stores' own `Delete` methods instead: `Delete(ctx, subject)` on `store.TOTPStore`, `store.RecoveryStore` and `store.EmailOTPStore`, and `ListBySubject` then `Delete(ctx, credentialID)` per credential on `store.PasskeyStore`. The lockout record is removed with `Delete(ctx, subject)` on the lockout store (`store.AuthnLockoutDeleter`).
 
 ## Application-owned reauthentication
 

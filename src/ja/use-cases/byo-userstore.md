@@ -52,7 +52,7 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-`oidc_users` も、ほかのテーブルと同じく `v1.sql` から作成してください。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認します。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけで、自前のユーザストアを渡したときには確認しません。`members` テーブルにカラムは増えません。
+migration ツールで `Store.Migrations()` を適用してください。これが本番での経路で、`Store.Migrate` は開発用です。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけで、自前のユーザストアを渡したときには確認しません。`members` テーブルにカラムは増えません。
 
 OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。`op.WithStore` に渡した `store.Store` がこの取得元になることはなく、3 番目のフォールバックもありません。
 
@@ -89,9 +89,11 @@ provider, err := op.New(
 
 `store.UserStore` に属するのは `FindBySubject` だけで、残り 2 つは組み込みパスワードステップが必要とする `store.UserPasswordStore` のメソッドです。パスキーのみの構成なら `store.UserStore` だけを実装すれば足ります。
 
+PostgreSQL ではクエリのプレースホルダが `$1`、`$2` になります。MySQL や SQLite で使う `?` は使えません。
+
 カラム名は自由です。この例では `member_id`、`email_address`、`password_phc`、`full_name`、`locale_pref`、`tenant_id` を `store.User.Subject` と `store.User.Claims` へ投影しています。
 
-## subject の選び方
+## subject の選び方 {#choosing-the-subject}
 
 `store.User.Subject` は `sub` クレームになり、RP は `sub`（と `iss`）でローカルのアカウントを識別します。OpenID Connect Core §2 は、別のユーザに再割り当てしないことを求めています。実際には変更もできません。`sub` が変われば、どの RP でも別アカウントとして扱われます。この前提で列を選んでください。
 
@@ -146,7 +148,7 @@ type SchemaValidator interface {
 
 > **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、bcrypt ハッシュを持つ既存の users テーブルを `op.PrimaryPassword{LegacySchemes: ...}` の裏に置き、`op.WithUserStore` を呼びません。
 
-## 削除・無効化したユーザ
+## 削除・無効化したユーザ {#deleted-and-disabled-users}
 
 アプリケーション側でメンバーを削除または無効化したら、ルックアップでそれが分かるようにします。`FindBySubject` と `FindByUsername` から `store.ErrNotFound` を返してください。
 
@@ -157,17 +159,19 @@ type SchemaValidator interface {
   - `op.RevocationStrategyNone` では JWT アクセストークンの失効を確認しないため、`exp` まで有効です。リフレッシュトークンは失効します。既定の戦略と `RevocationStrategyJTIRegistry` では失効します。
   - JWT アクセストークンをイントロスペクションなしでローカル検証するリソースサーバは、失効を知る手段がなく、`exp` までトークンを受け付けます。イントロスペクションを使うか、アクセストークンの有効期間を短くしてください。
 
-### ユーザの消去
+### ユーザの消去 {#erasing-a-user}
 
-`RevokeSubject` が失効させるのは grant とトークンです。OP が subject について保持するものすべてを消すわけではないため、消去の依頼では次も必要です。
+`RevokeSubject` が失効させるのは grant とトークンだけです。OP が subject について保持するものをすべて消すには、`Provider.ForgetSubject(ctx, subject)` を呼びます。
 
-| 残るもの | 消し方 |
+| 項目 | `ForgetSubject` の動作 |
 |---|---|
-| 同意（consent grant） | 対応は不要です。grant レコードそのもので、`RevokeSubject` が削除します。 |
-| ブラウザのセッション | API はありません。セッションストアに subject のインデックスがないためです。残ったセッションは、grant がなくなればトークンを発行できず、有効期限で終わります。期限切れは `Store.GC` が回収します。ユーザストアがその subject を返さなくなれば、次の `/authorize` で再認証になります。 |
-| lockout の行（`oidc_authn_lockouts`） | `Store.GC` は回収せず、lockout ストアに削除メソッドもありません。subject の行を SQL で、または自前のストアから削除してください。 |
-| MFA のレコード（TOTP、passkey、リカバリコード、メール OTP） | factor ストアで削除します。`store.TOTPStore`、`store.RecoveryStore`、`store.EmailOTPStore` は `Delete(ctx, subject)`、`store.PasskeyStore` は `ListBySubject` の後に credential ごとの `Delete(ctx, credentialID)` です。 |
-| 監査レコード | 設定したロガーやシンクに書き出されているため、削除は組み込み側の責任です。 |
+| 順序 | 先にユーザを削除し、OP が読むすべてのユーザストア（`op.WithUserStore`、`PrimaryPassword.Store`、`StepEmailOTP.Users`）がその subject に `store.ErrNotFound` を返す状態にしてから、`ForgetSubject` を呼びます。どれかがまだ subject を解決する間は `configuration_error` を返し、何も変更しません。並行して進むログインが、削除したセッションを作り直してしまうためです。 |
+| 消すもの | すべての grant（同意の記録、アクセストークン、リフレッシュトークンを含む。最初に `RevokeSubject` を呼びます）。その subject のブラウザセッションすべて。ブラウザのアカウントチューザを共有する別 subject のセッションは残ります。lockout の記録。ログインフローが参照するストアにある TOTP の登録、リカバリコード、保留中のメール OTP チャレンジ、登録済みの passkey。ユーザストアへの書き込みは行いません。 |
+| 届かないもの | custom grant のハンドラや jwt-bearer grant が発行したトークン、承認済みで未償還の device code と CIBA のリクエスト。これらは有効期限まで残ります。interactions、PAR、消費済み JTI は短命で、subject をキーに持ちません。監査シンク、Shared Signals のキュー、`WithPreferredLocaleStore` のデータ、`ExternalStep` の状態は組み込み側の持ち物なので、組み込み側で削除してください。Redis と DynamoDB では、subject のインデックスができる前に書かれ、その後 Touch されていないセッションが有効期限まで残ります。grant がなくなればトークンは発行できません。 |
+| 通知 | `RevokeSubject` と同じく、RP へ Back-Channel Logout は送られず、監査イベントも出ません。`op.WithSharedSignals` を使う場合は、`RevokeSubject` の段階で、その subject の grant を持つ受信者ごとに CAEP の session-revoked イベントがキューに入ります。 |
+| 失敗 | セッションストアか lockout ストアが `store.SessionSubjectDeleter` または `store.AuthnLockoutDeleter` を実装していないと、足りないインターフェースをすべて挙げた `configuration_error` を返し、何も変更しません（[Provider のメソッドが要求する拡張](/ja/use-cases/byo-store#extensions-a-provider-method-requires)を参照）。前提を満たした後は、途中の段階が失敗しても残りを実行し、失敗は 1 つの `server_error` にまとめて返ります。すでに無いレコードは削除済みとして扱うため、呼び直せば残りが完了し、成功後に呼び直すと nil を返します。 |
+
+ユーザ行を残すアプリケーション（法的保全や、`FindBySubject` が見ない論理削除フラグなど）では、subject が解決される間は拒否されるため、`ForgetSubject` は使えません。代わりに `RevokeSubject` と、factor ストア自身の `Delete` を呼びます。`store.TOTPStore`、`store.RecoveryStore`、`store.EmailOTPStore` は `Delete(ctx, subject)`、`store.PasskeyStore` は `ListBySubject` の後に credential ごとの `Delete(ctx, credentialID)` です。lockout の記録は、lockout ストア（`store.AuthnLockoutDeleter`）の `Delete(ctx, subject)` で消せます。
 
 ## アプリケーション側の再認証
 

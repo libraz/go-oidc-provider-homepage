@@ -744,6 +744,10 @@ export default defineConfig({
               text: 'Getting started',
               items: [
                 { text: 'Start here', link: '/getting-started/start-here' },
+                {
+                  text: 'Integrate with an existing database',
+                  link: '/getting-started/existing-db'
+                },
                 { text: 'Install', link: '/getting-started/install' },
                 { text: 'Minimal OP', link: '/getting-started/minimal' },
                 { text: 'Required options', link: '/getting-started/required-options' },
@@ -1492,6 +1496,7 @@ export default defineConfig({
               text: 'クイックスタート',
               items: [
                 { text: 'ここから始める', link: '/ja/getting-started/start-here' },
+                { text: '既存のデータベースに組み込む', link: '/ja/getting-started/existing-db' },
                 { text: 'インストール', link: '/ja/getting-started/install' },
                 { text: '最小構成 OP', link: '/ja/getting-started/minimal' },
                 { text: '必須オプション', link: '/ja/getting-started/required-options' },
