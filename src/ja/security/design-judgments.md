@@ -214,12 +214,12 @@ OIDC Core §11 を厳格に読みたい組み込み側は、`op.WithStrictOfflin
 
 ## 7. プロファイルの宣言 — feature は自動化し、必要な設定のない grant は拒否する
 
-**仕様**: FAPI profile の要件には、PAR / JAR / JARM のように route へ追加できる feature と、デプロイ側が用意する collaborator を必要とするものがあります。RFC 9700 §2.1.1 は public client に PKCE を要求し、confidential client には推奨します。本ライブラリは Baseline と FAPI profile で、これより厳しい「すべての client に適用する」ルールを採用します。互換性が必要な配備では OIDC Core の形も残します。
+**仕様**: FAPI profile の要件には、PAR / JAR / JARM のように route へ追加できる feature と、デプロイ側が用意する collaborator を必要とするものがあります。RFC 9700 §2.1.1 は public client に PKCE を要求し、confidential client には推奨します。本ライブラリは既定の `profile.OAuth21` と FAPI profile で、これより厳しい「すべての client に適用する」ルールを採用します。互換性が必要な配備では、`profile.OIDCCore` を宣言して OIDC Core の形を残せます。
 
 **衝突**: ハンドラごとに `switch profile` を書くと差分が出ます。すべての要件を自動有効化するのも誤りです。feature は安全に選べますが、store や resolver が設定されていない grant を mount すれば、endpoint だけが生えた中途半端な構成になります。
 
 ::: tip 選択
-**profile はポリシーを重ねますが、feature と grant の扱いを分けます**。`WithProfile` は必要な feature を自動有効化します。FAPI 2.0 Baseline は PAR / JAR を、Message Signing はさらに JARM を選び、FAPI profile は組み込み側が mTLS を明示しない限り DPoP を選びます。`profile.OAuth21` は route に関わる feature を追加しません。`profile.OAuth21`、`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning` は、confidential client を含むすべての authorization-code request で PKCE を必須にします。
+**profile はポリシーを重ねますが、feature と grant の扱いを分けます**。`WithProfile` は必要な feature を自動有効化します。FAPI 2.0 Baseline は PAR / JAR を、Message Signing はさらに JARM を選び、FAPI profile は組み込み側が mTLS を明示しない限り DPoP を選びます。`profile.OAuth21` は route に関わる feature を追加しません。`profile.OAuth21`、`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning` は、confidential client を含むすべての authorization-code request で PKCE を必須にし、`WithProfile` なしの OP は `profile.OAuth21` で動きます。緩める場合は明示が必要です。`profile.OIDCCore` は confidential client の PKCE を任意のままにし、他のプロファイルとは組み合わせられないため、オプションの書き忘れが副作用として弱い姿勢を生むことはありません。
 
 必要な grant は自動有効化しません。`profile.FAPICIBA` で CIBA grant がなければ `op.New` は失敗し、`WithCIBA(WithCIBAHintResolver(...))` を設定経路として示します。これにより collaborator のない `/bc-authorize` を mount せず、構築時に意味のあるエラーを返せます。解決後の profile、feature、grant、policy は `startup.profile` audit event として 1 回出力されるため、運用者は最初の request より前に実際の posture を確認できます。制約関数は `op/profile/constraints.go`、その適用は `WithProfile` と構築時 validation に集約しています。
 :::
