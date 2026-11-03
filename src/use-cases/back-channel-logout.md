@@ -117,7 +117,7 @@ Local demos and CI fixtures that bind a stub RP on loopback can opt into plain H
 op.WithAllowInsecureBackchannelLogoutForDev()
 ```
 
-That option widens both the registration-time URL validator and the runtime SSRF gate for `127.0.0.1`, `[::1]`, and `localhost` only. It is not a production shortcut; public hosts and non-loopback private networks still require the explicit production posture below.
+That option widens both the registration-time URL validator and the runtime SSRF gate for `127.0.0.1`, `[::1]`, and `localhost` only. `op.New` refuses the option unless the issuer is a development host: a loopback IP literal, `localhost`, or a name under the RFC 6761 special-use TLDs `.localhost`, `.test`, `.invalid`, or `.example`. It is not a production shortcut; public hosts and non-loopback private networks still require the explicit production posture below.
 
 ## SSRF defense
 
@@ -129,7 +129,7 @@ The dial-time deny-list is layered on a URL-shape gate at registration time: `ba
 Embedders fronting their RPs with private DNS opt in:
 
 ```go
-op.WithBackchannelAllowPrivateNetwork(true)
+op.WithAllowPrivateNetworkBackchannel()
 ```
 
 This must be a deliberate choice — the option is the visible site for the security trade-off.

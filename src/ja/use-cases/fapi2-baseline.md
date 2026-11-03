@@ -1,6 +1,6 @@
 ---
 title: FAPI 2.0 Baseline
-description: 本ライブラリの FAPI2Baseline プロファイルで、PAR、JAR のサポート、DPoP / mTLS、private_key_jwt、ES256 のみの ID Token、アクセストークン 10 分上限、request object の 60 分上限を有効化します。
+description: 本ライブラリの FAPI2Baseline プロファイルで、PAR、JAR のサポート、DPoP / mTLS、private_key_jwt、ES256 の ID Token、アクセストークン 10 分上限、request object の 60 分上限を有効化します。
 pageClass: pg-use-cases-fapi2-baseline
 ---
 
@@ -8,7 +8,7 @@ pageClass: pg-use-cases-fapi2-baseline
 
 ## FAPI 2.0 とは
 
-**FAPI**（"Financial-grade API"）は OpenID Foundation が策定する OAuth 2.0 のセキュリティプロファイル群です。現行の FAPI 2.0 Security Profile は、PAR、`S256` の PKCE、送信者制約付きトークン（DPoP **または** mTLS）、confidential クライアント、`PS256` / `ES256` / `EdDSA` の JWT alg を要求します。JAR は要件に含まれず、ID Token の署名を `ES256` だけに限定してもいません。また OAuth のプロファイルなので、認証済みユーザの識別子が必要なときに OIDC を併用します。本ライブラリの `profile.FAPI2Baseline` は、次の 3 点でそれより踏み込んでいます。JAR のサポートを有効にし、クライアント認証に `private_key_jwt` を使い、ID Token を `ES256` のみで署名します。認可エンドポイントは mount prefix 配下の `/auth` で、既定の `/oidc` なら `/oidc/auth` になります。
+**FAPI**（"Financial-grade API"）は OpenID Foundation が策定する OAuth 2.0 のセキュリティプロファイル群です。現行の FAPI 2.0 Security Profile は、PAR、`S256` の PKCE、送信者制約付きトークン（DPoP **または** mTLS）、confidential クライアント、`PS256` / `ES256` / `EdDSA` の JWT alg を要求します。JAR は要件に含まれず、ID Token の署名を `ES256` だけに限定してもいません。また OAuth のプロファイルなので、認証済みユーザの識別子が必要なときに OIDC を併用します。本ライブラリの `profile.FAPI2Baseline` は、次の 3 点でそれより踏み込んでいます。JAR のサポートを有効にし、クライアント認証に `private_key_jwt` を使い、ID Token を `ES256` で署名し、`op.WithSigningAlgorithm(op.AlgRS256)` を `op.New` で拒否します。認可エンドポイントは mount prefix 配下の `/auth` で、既定の `/oidc` なら `/oidc/auth` になります。
 
 銀行・医療・行政の運用では、「安全なオプションを全部覚えているか」ではなく「決まったチェックリストに対して監査できるか」が問われます。FAPI 2.0 は、いまも使われている FAPI 1.0 の後継です。最終版の文書名は Security Profile で、本ライブラリはその設定を `profile.FAPI2Baseline` と呼びます。別の設定 `profile.FAPI2MessageSigning` は、JARM、DPoP nonce source の制約、応答署名を追加します。これらは本ライブラリの設定の挙動であり、最終版の Security Profile の要件ではありません。
 
@@ -35,7 +35,7 @@ PAR / JAR / JARM / DPoP / mTLS / ES256 など各略号の解説は [FAPI 2.0 入
 | Pushed Authorization Requests | RFC 9126 | プロファイルが `feature.PAR` を自動有効化。`/par` で得た `request_uri` を authorize の入口にする。 |
 | Proof Key for Code Exchange | RFC 7636 | `code_challenge_method=S256` 必須、`plain` 拒否。 |
 | 送信者制約付きトークン（DPoP **または** mTLS） | RFC 9449 / RFC 8705 | このプロファイルでは `profile.RequiredAnyOf` が `{DPoP, MTLS}` を返すため、どちらか一方を満たせばよい。どちらも指定されていなければ、コンストラクタがインフラ前提の少ない DPoP を既定として選ぶ。 |
-| JWT alg | FAPI 2.0 §5.4.1 | プロファイルが許可するのは `PS256`、`ES256`、`EdDSA` です。本ライブラリの `id_token_signing_alg_values_supported` は `["ES256"]` のままで、`RS256` / `none` / `HS*` は公告しません。 |
+| JWT alg | FAPI 2.0 §5.4.1 | プロファイルが許可するのは `PS256`、`ES256`、`EdDSA` です。本ライブラリの `id_token_signing_alg_values_supported` はプロファイル下で `["ES256"]` です。`op.New` は `RS256` との併用を拒否し、`none` / `HS*` は公告しません。 |
 | 短命なアクセストークン | ライブラリのポリシー | アクセストークンの有効期間が 10 分を超える設定は `op.New` が拒否する（`profile.MaxAccessTokenTTL`）。 |
 | PAR の有効期間 | FAPI 2.0 §5.3.2.2 | `op.WithPARLifetime` が 600 秒以上なら `op.New` が拒否する。 |
 | 署名付き request object | RFC 9101 | `feature.JAR` が自動で有効になり、`/par` と `/auth` は `request` を受け付ける。ただし必須ではない（必須にするのは `profile.FAPI2MessageSigning`）。request object を使う場合は、署名されていない query / form パラメータとマージせず、request object が置き換える。request object とクライアントアサーションの `RS256` は拒否する。 |
@@ -121,7 +121,7 @@ provider, err := op.New(
   op.WithCookieKeys(opKeys.CookieKey),
   op.WithLoginFlow(loginFlow),
   op.WithProfile(profile.FAPI2Baseline), // <--- プロファイル切り替え
-  op.WithFeature(feature.DPoP),
+  op.WithFeature(feature.DPoP), // 省略可: プロファイルが DPoP をすでに有効にします
   op.WithStaticClients(op.PrivateKeyJWTClient{
     ID:            demoClientID,
     JWKS:          clientJWKs, // 公開 JWK Set を JSON バイト列で
@@ -141,7 +141,7 @@ example の RP（`rpkit.NewFAPI2`）は、`private_key_jwt` のアサーショ�
 
 1. `feature.PAR` と `feature.JAR` を自動で有効にします。
 2. `token_endpoint_auth_methods_supported` を FAPI 2.0 §5.3.2.1 の許可リストと突き合わせて絞り込みます。token endpoint 用のクライアントは `private_key_jwt` で構成してください。
-3. `id_token_signing_alg_values_supported = ["ES256"]` を維持します。OP は ES256 でしか ID Token を署名・広告しません。これは本ライブラリの現在の鍵セットポリシーであり、FAPI 2.0 Security Profile は `PS256` と `EdDSA` も許可します。
+3. `id_token_signing_alg_values_supported = ["ES256"]` を維持します。OP は ES256 の ID Token を署名・広告します。FAPI 2.0 Security Profile §5.4.1 は `RS256` を許可しないため、プロファイルは `op.WithSigningAlgorithm(op.AlgRS256)` を拒否します。プロファイルは `PS256` と `EdDSA` も許可しますが、ライブラリにはその発行オプションがありません。
 4. `redirect_uri` の完全一致を強制します。ワイルドカードはどこにも許しません。
 5. DPoP または mTLS の送信者制約要件を満たします。`feature.MTLS` が明示されていればそれを尊重し、どちらも選ばれていなければ `feature.DPoP` を追加します。
 
@@ -177,7 +177,7 @@ curl -s http://localhost:8080/.well-known/openid-configuration | jq '{
 }
 ```
 
-`id_token_signing_alg_values_supported` はプロファイルに関係なく `["ES256"]` のみで、OP が発行する ID Token はすべて `ES256` 署名です。現行の FAPI 2.0 Security Profile は JWT alg として `PS256`、`ES256`、`EdDSA` を許可します（§5.4.1）。本ライブラリの ID Token を ES256 のみにするポリシーは、これより厳しい設定です。`dpop_signing_alg_values_supported` は DPoP proof 受理用で `["ES256", "EdDSA", "PS256"]` です。
+`profile.FAPI2Baseline` 下では `id_token_signing_alg_values_supported` は `["ES256"]` で、OP が発行する ID Token はすべて `ES256` 署名です。FAPI プロファイルを使わない OP は自身の発行アルゴリズムを公開し、`op.WithSigningAlgorithm(op.AlgRS256)` の後は `["RS256"]` になります。現行の FAPI 2.0 Security Profile は JWT alg として `PS256`、`ES256`、`EdDSA` を許可します（§5.4.1）。本ライブラリの発行アルゴリズムの選択肢（`ES256` か `RS256`）はこれより狭く、`RS256` はプロファイル下では拒否されます。`dpop_signing_alg_values_supported` は DPoP proof 受理用で `["ES256", "EdDSA", "PS256"]` です。
 
 ## 適合状況
 

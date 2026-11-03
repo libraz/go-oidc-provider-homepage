@@ -86,7 +86,7 @@ URL で識別されるクライアントには first-party の consent 省略が
 
 ## ローカル開発
 
-`op.WithAllowPrivateNetworkClientIDMetadata()` は、`client_id` URL について private と loopback の宛先および `http` スキームを許可するので、テストで `httptest` から文書を配信できます。本番では有効にしないでください。文書内の `jwks_uri` は別の取得で、`op.WithAllowPrivateNetworkJWKS` の管理下にあります。
+`op.WithAllowPrivateNetworkClientIDMetadata()` は、`client_id` URL について private と loopback の宛先および `http` スキームを許可するので、テストで `httptest` から文書を配信できるほか、クライアントがプライベートネットワーク上にある構成でも使えます。Client ID Metadata Documents は認証されていない呼び出し元が URL を決められるため、`op.New` は SSRF の露出として警告を出します。有効にする場合は `ClientIDMetadataDocuments.Allow` で対象を絞ってください。文書内の `jwks_uri` は別の取得で、`op.WithAllowPrivateNetworkJWKS` の管理下にあります。
 
 ## 次に読む
 

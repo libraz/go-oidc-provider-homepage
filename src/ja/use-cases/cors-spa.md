@@ -93,7 +93,7 @@ OP は 3 つの CORS プロファイルを使い、それぞれ別の許可リ�
 
 1. issuer 自身の origin。
 2. `op.WithCORSOrigins("https://app.example.com", ...)` に渡した origin。
-3. `op.WithStaticClients` で登録したクライアントの、すべての `redirect_uri` の origin。動的クライアント登録で作ったクライアントや、自前のクライアントストアにあるクライアントは何も加えないので、その origin は `WithCORSOrigins` に列挙します。
+3. `op.WithStaticClients` で登録したクライアントの、すべての `redirect_uri` の origin。origin が自動で導かれるのは `WithStaticClients` の redirect URI だけです。動的クライアント登録で作ったクライアントや、クライアントストアへ直接投入したクライアントは何も加えないので、その origin は `WithCORSOrigins` に列挙します。
 
 **ceremony の許可リスト**は、意図的に狭くしてあります。issuer の origin と `WithCORSOrigins` の項目だけで、`redirect_uri` から導いた origin は入りません。あるクライアントがコールバックとして登録したというだけで API の許可リストに入ったページが、別のクライアントの CSRF トークン、アカウント一覧、ログアウトの確認を読めてはいけないためです。ceremony の origin は、issuer と same-site でなければなりません（たとえば `op.example.com` と並べた `login.example.com`）。明示的に列挙した、本当に cross-site な origin は、preflight を通過して CORS ヘッダを受け取ることはありますが、ブラウザが `__Host-` の ceremony cookie を送りません。`__Host-oidc_interaction`（`SameSite=Lax`）、`__Host-oidc_csrf` と `__Host-oidc_logout_csrf`（どちらも `SameSite=Strict`）です。その結果、interaction と end-session のリクエストは `404` になります。
 

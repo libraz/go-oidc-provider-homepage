@@ -1,6 +1,6 @@
 ---
 title: FAPI 2.0 Baseline
-description: Enable this library's FAPI2Baseline profile with PAR, JAR support, DPoP-or-mTLS, private_key_jwt, ES256-only ID Tokens, a 10-minute access token cap and the 60-minute request-object age bound.
+description: Enable this library's FAPI2Baseline profile with PAR, JAR support, DPoP-or-mTLS, private_key_jwt, ES256 ID Tokens, a 10-minute access token cap and the 60-minute request-object age bound.
 pageClass: pg-use-cases-fapi2-baseline
 ---
 
@@ -8,7 +8,7 @@ pageClass: pg-use-cases-fapi2-baseline
 
 ## What is FAPI 2.0?
 
-**FAPI** ("Financial-grade API") is a family of OAuth 2.0 security profiles maintained by the OpenID Foundation. The current FAPI 2.0 Security Profile requires PAR, PKCE with `S256`, sender-constrained tokens (DPoP **or** mTLS), confidential clients, and JWT algorithms from `PS256`, `ES256`, or `EdDSA`. It does not require JAR or restrict ID Token signing to `ES256`, and it is an OAuth profile: OIDC applies when the client needs an authenticated user's identifier. This library's `profile.FAPI2Baseline` goes further in three places. It switches on JAR support, it uses `private_key_jwt` for client authentication, and it signs ID Tokens with `ES256` only. The authorization endpoint is `/auth` under the mount prefix, so the default `/oidc` mount serves it at `/oidc/auth`.
+**FAPI** ("Financial-grade API") is a family of OAuth 2.0 security profiles maintained by the OpenID Foundation. The current FAPI 2.0 Security Profile requires PAR, PKCE with `S256`, sender-constrained tokens (DPoP **or** mTLS), confidential clients, and JWT algorithms from `PS256`, `ES256`, or `EdDSA`. It does not require JAR or restrict ID Token signing to `ES256`, and it is an OAuth profile: OIDC applies when the client needs an authenticated user's identifier. This library's `profile.FAPI2Baseline` goes further in three places. It switches on JAR support, it uses `private_key_jwt` for client authentication, and it signs ID Tokens with `ES256` and refuses `op.WithSigningAlgorithm(op.AlgRS256)` at `op.New`. The authorization endpoint is `/auth` under the mount prefix, so the default `/oidc` mount serves it at `/oidc/auth`.
 
 The bar exists because banking, healthcare, and government deployments need a profile that can be audited against a checklist instead of "did you remember to set every flag?". FAPI 2.0 supersedes FAPI 1.0, which is still in use. The final document is titled Security Profile; this library names its preset `profile.FAPI2Baseline`. The separate `profile.FAPI2MessageSigning` preset adds JARM, a DPoP nonce-source constraint and response signing; those are library preset behaviours, not requirements of the final Security Profile.
 
@@ -35,7 +35,7 @@ A primer with each acronym (PAR, JAR, JARM, DPoP, mTLS, ES256) walked through is
 | Pushed Authorization Requests | RFC 9126 | `feature.PAR` auto-enabled by the profile. `request_uri` returned from `/par` is the only authorize entry. |
 | Proof Key for Code Exchange | RFC 7636 | `code_challenge_method=S256` required; `plain` rejected. |
 | Sender-constrained tokens (DPoP **or** mTLS) | RFC 9449 / RFC 8705 | `profile.RequiredAnyOf` returns `{DPoP, MTLS}` for this profile, so either one satisfies the requirement; if neither is configured, the constructor auto-selects DPoP as the no-infrastructure default. |
-| JWT algorithms | FAPI 2.0 §5.4.1 | The profile permits `PS256`, `ES256`, and `EdDSA`. This library's `id_token_signing_alg_values_supported` remains `["ES256"]`; `RS256` / `none` / HS* are never advertised. |
+| JWT algorithms | FAPI 2.0 §5.4.1 | The profile permits `PS256`, `ES256`, and `EdDSA`. This library's `id_token_signing_alg_values_supported` is `["ES256"]` under the profile; `op.New` refuses `RS256` together with it, and `none` / HS* are never advertised. |
 | Short-lived access tokens | Library policy | `op.New` rejects an access token lifetime above 10 minutes (`profile.MaxAccessTokenTTL`). |
 | PAR lifetime | FAPI 2.0 §5.3.2.2 | `op.New` rejects `op.WithPARLifetime` at or above 600 seconds. |
 | Signed request objects | RFC 9101 | `feature.JAR` is auto-enabled, so `request` is accepted at `/par` and `/auth` but not mandatory (`profile.FAPI2MessageSigning` makes it so). When a request object is used, it replaces the unsigned query or form parameters instead of being merged with them. `RS256` is rejected for request objects and client assertions. |
@@ -121,7 +121,7 @@ provider, err := op.New(
   op.WithCookieKeys(opKeys.CookieKey),
   op.WithLoginFlow(loginFlow),
   op.WithProfile(profile.FAPI2Baseline), // <--- the profile switch
-  op.WithFeature(feature.DPoP),
+  op.WithFeature(feature.DPoP), // optional: the profile already enables DPoP
   op.WithStaticClients(op.PrivateKeyJWTClient{
     ID:            demoClientID,
     JWKS:          clientJWKs, // public JWK Set as JSON bytes
@@ -141,7 +141,7 @@ The library's `WithProfile` call:
 
 1. Enables `feature.PAR` and `feature.JAR` automatically.
 2. Intersects `token_endpoint_auth_methods_supported` with the FAPI 2.0 §5.3.2.1 allow-list; configure clients with `private_key_jwt` for the token endpoint.
-3. Keeps `id_token_signing_alg_values_supported = ["ES256"]` (the OP only ever advertises and signs `ES256` ID Tokens). This is the library's current keyset policy; the FAPI 2.0 Security Profile also permits `PS256` and `EdDSA`.
+3. Keeps `id_token_signing_alg_values_supported = ["ES256"]` (the OP advertises and signs `ES256` ID Tokens). The profile refuses `op.WithSigningAlgorithm(op.AlgRS256)`, because FAPI 2.0 Security Profile §5.4.1 does not permit `RS256`; the library has no `PS256` or `EdDSA` issuing option, although the profile permits both.
 4. Forces `redirect_uri` exact match (no wildcards anywhere).
 5. Satisfies the DPoP-or-mTLS sender-constraint requirement by preserving an explicit `feature.MTLS` opt-in when present, or by adding `feature.DPoP` when neither binding was selected.
 
@@ -177,7 +177,7 @@ Expected:
 }
 ```
 
-The library publishes `["ES256"]` for `id_token_signing_alg_values_supported` regardless of profile (every issued ID Token is signed `ES256`). The live FAPI 2.0 Security Profile allows `PS256`, `ES256`, and `EdDSA` for JWT algorithms (§5.4.1); the library's ES256-only ID Token policy is stricter. `dpop_signing_alg_values_supported` covers DPoP proof acceptance and is `["ES256", "EdDSA", "PS256"]`.
+Under `profile.FAPI2Baseline` the library publishes `["ES256"]` for `id_token_signing_alg_values_supported` (every issued ID Token is signed `ES256`); an OP without a FAPI profile publishes its own issuing algorithm, which is `["RS256"]` after `op.WithSigningAlgorithm(op.AlgRS256)`. The live FAPI 2.0 Security Profile allows `PS256`, `ES256`, and `EdDSA` for JWT algorithms (§5.4.1); the library's issuing choice of `ES256` or `RS256` is narrower, and `RS256` is refused under the profile. `dpop_signing_alg_values_supported` covers DPoP proof acceptance and is `["ES256", "EdDSA", "PS256"]`.
 
 ## Conformance
 

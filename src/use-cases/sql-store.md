@@ -16,12 +16,16 @@ The OP holds rows the OAuth/OIDC specs require to be **persistent across restart
 - **Consent grants** (OIDC Core 1.0 §3.1.2.4) — losing them re-prompts every user on every restart.
 - **Audit / introspection / revocation shadow rows** — the access-token registry described in [Tokens](/concepts/tokens).
 
-The default `inmem` store loses everything on restart, which is fine for tests and demos but unsafe for production. The library ships [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql), a `database/sql` adapter that targets **SQLite, MySQL 8.0+, and PostgreSQL 14+**.
+The default `inmem` store loses everything on restart, which is fine for tests and demos but unsafe for production. The library ships [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql), a `database/sql` adapter that targets **SQLite, MySQL 8.0+, and PostgreSQL 14+**. CI tests run against MySQL 8.4 and PostgreSQL 16. MariaDB 10.5+ is expected to work through the MySQL dialect but is not covered by CI tests.
 
 > **Sources:**
 > - [`examples/06-sql-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/06-sql-store) — SQLite quick start (CGO-free).
 > - [`examples/07-mysql-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/07-mysql-store) — MySQL with a production-shaped pool, paired with an in-process RP and shipped as a docker-compose stack.
 > - [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) — the production wiring in one place: schema validation at start-up, key files, reload on SIGHUP, scheduled GC, static-client sync, and an existing users table.
+
+::: tip Already have a users table?
+The adapter's tables hold protocol records only. Keep your users where they are and hand the OP a projection of them; [Bring your own user store](/use-cases/byo-userstore) shows the wiring, and the code below then passes that projection where it passes `storage.UserPasswords()`.
+:::
 
 ## Why a sub-module
 
@@ -60,13 +64,9 @@ The Redis and DynamoDB adapters are separate modules for the same reason.
   <figcaption class="fig-note">The tables carry an <code>oidc_</code> prefix so they can sit in a schema you already own without colliding with anything. Nothing above them knows the schema exists.</figcaption>
 </figure>
 
-Each substore maps to one table, 23 in all. Every one of them must exist, because `ValidateSchema` checks all of them at start-up, but most fill only when the feature that uses them is configured. A table your configuration never touches stays empty: create it and leave it.
+Each [substore](/concepts/glossary) maps to one table, 25 in all. Create all of them from `schema/<dialect>/v1.sql` and leave the unused ones empty. `v1.sql` is the complete current schema for a fresh database, the release migrations `ALTER` the optional tables too, and `Store.ValidateSchema` checks every table. `op.New` itself checks, at construction, only the tables your configuration uses and names any that is missing, so a table for a feature you have not configured need not exist at start-up: the default configuration needs 13, `op.New` does not require `oidc_users` when you supply your own user store (create it from `v1.sql` anyway; it stays empty), and it does not require `oidc_authn_lockouts` with `op.WithAuthnLockoutStore`. Run against an empty database, its error names every table your configuration needs in one pass. Most tables fill only when the feature that uses them is configured, but a few are checked whatever you configure and may stay empty, because revocation and token checks reach them regardless.
 
-| Fills in every deployment that issues codes | Fills only when you configure it, or when it happens |
-|---|---|
-| `oidc_clients`, `oidc_op_metadata`, `oidc_grants`, `oidc_authorization_codes`, `oidc_sessions`, `oidc_interactions` | refresh tokens, revocation tombstones (when a token or grant is revoked), opaque access tokens, the JTI registry, PAR, the replay set (JAR, `private_key_jwt`, DPoP), dynamic registration, device flow, CIBA, `oidc_users`, and the authenticator tables |
-
-[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) is the per-table reference: the `WithNaming` key, what the table holds, the option or step that makes the OP use it, and its columns. It is generated from the adapter source, and the copy inside the module matches the release you run. Your own `users` table gains no column: the OP reads a stable subject from it through a `store.UserStore`, and `oidc_users` stays empty in that case.
+[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) is the per-table reference. It opens with the tables a minimal deployment needs, then gives each table's `WithNaming` key, what it holds, the condition under which `op.New` checks it, when rows appear, and its columns. It is generated from the adapter source, and the copy inside the module matches the release you run. Your own `users` table gains no column when it already has an opaque, never-reused identifier: the OP reads that subject through a `store.UserStore`, and `oidc_users` stays empty in that case. A table keyed only by an auto-increment id or an email address adds one such column; see [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject).
 
 ::: info Revocation writes share the grant's transaction
 `oidc_grant_revocations` and `oidc_revoked_jtis` back the default `RevocationStrategyGrantTombstone`, and `oidc_opaque_access_tokens` fills only when an opaque access-token format is configured. Both groups commit in the same transaction as the grant or refresh write that triggers them, so a half-committed cascade cannot leave a revoked grant next to a still-redeemable token.
@@ -102,33 +102,54 @@ provider, err := op.New(
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
   op.WithLoginFlow(op.LoginFlow{
-    Primary: op.PrimaryPassword{Store: storage.UserPasswords()},
+    Primary: op.PrimaryPassword{Store: storage.UserPasswords()}, // users in oidc_users; or your own projection
   }),
 )
 ```
 
-`Migrate` above is the development path. In production, apply the DDL through your own migration tool and have the process only check it at start-up:
+`Migrate` above is the development path. In production, apply the migration files through your own migration tool; `op.New` then checks the schema when the process starts. Run `Store.ValidateSchema` (since v1.5) as well in a deploy gate or CI to validate all tables, including those your configuration does not use.
 
-```go
-if err := storage.ValidateSchema(ctx); err != nil {
-  log.Fatal(err) // a table or column is missing: the migration has not run
-}
-```
+The DDL for a new database comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or from `storage.Schema()` when `WithTablePrefix` or `WithNaming` renames tables. The schema check reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table lacks a column the reference DDL declares (`... is missing required columns: <names>`, followed by `; apply migration <file>` when a later release added the column). Columns you added yourself are allowed, and column types are not checked. A missing table also adds one closing line on how to create the tables, and it names where the check looked: the schemas of the connection's `search_path` on PostgreSQL, the default database on MySQL. When table names are customised, that line points at `Store.Schema()`, because the stock `v1.sql` creates the default names. So a skipped migration stops the start-up instead of surfacing as a query error under load. One error lists every gap, a line each, so a single run shows the whole migration still to apply.
 
-The DDL comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or from `storage.Schema()` when `WithNaming` renames tables. `ValidateSchema` reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table whose shape has changed across releases lacks a required column (`... is missing required columns: <names>; apply the <release> section of schema/MIGRATIONS.md`), so a skipped migration stops the start-up instead of surfacing as a query error under load.
+A MySQL DSN must name a default database; without one every table looks missing.
 
 ::: tip Migrations
-`Store.Migrate(ctx)` runs the bundled `CREATE TABLE IF NOT EXISTS` statements for the active dialect, then runs `ValidateSchema` and fails when a table or required column is missing. It never alters an existing table, so it suits a fresh database or development. For an existing installation, apply the `ALTER` statements in [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) with your own migration tool first; otherwise `Migrate` stops with an error naming the missing columns. `Schema()` returns the current DDL as a string for review or for that tool.
+`Store.Migrate(ctx)` runs the bundled `CREATE TABLE IF NOT EXISTS` statements for the active dialect, then runs `ValidateSchema` and fails when a table or required column is missing. It never alters an existing table, so it suits a fresh database or development. For an existing installation, apply the migration files with your own migration tool first; otherwise `Migrate` stops with an error naming the missing columns. `Schema()` returns the current DDL as a string for review.
 :::
 
 ## Before the first request on an existing database {#sql-migration-before-first-request}
 
-[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has one section per release that changed the schema, each with the statements for SQLite, MySQL/MariaDB and PostgreSQL. Find the release that created your database, or that you last migrated to, and apply every later section in order, for your engine, before starting the new binary. Column types differ per engine, so copy the statements rather than writing them by hand, and substitute the physical names selected by `WithNaming`.
+The SQL lives in `op/storeadapter/sql/schema/migrations/<dialect>/`, one file per release in golang-migrate's form: `000001_v1.0.0.up.sql` creates the schema v1.0.0 shipped and each later file up to `000006_v1.5.0.up.sql` applies one release's changes. [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains what each release changes. `Store.Migrations()` (since v1.5) returns the files for the configured dialect as an `fs.FS`, with the `WithTablePrefix` / `WithNaming` table names applied:
 
-`ValidateSchema` names the section to apply when it finds a column missing. It does not check indexes or collations, and those are the parts an existing MySQL or MariaDB database cannot pick up on its own:
+```go
+src, err := iofs.New(storage.Migrations(), ".")
+if err != nil { /* ... */ }
+// x-migrations-table keeps the OP's version history apart from the application's.
+databaseURL := "postgres://user:pass@db/app?x-migrations-table=oidc_schema_migrations"
+m, err := migrate.NewWithSourceInstance("iofs", src, databaseURL)
+if err != nil { /* ... */ }
+err = m.Up()
+```
 
-- **Indexes.** SQLite and PostgreSQL acquire new indexes through `Migrate()`, because their DDL uses standalone `CREATE INDEX IF NOT EXISTS` statements. MySQL and MariaDB declare indexes inside `CREATE TABLE`, so an existing table gains them only from the `ALTER TABLE ... ADD INDEX` statements in `MIGRATIONS.md`.
-- **Collations.** MySQL and MariaDB need the `MODIFY ... COLLATE utf8mb4_bin` statements for `oidc_users.username`, `oidc_clients.id`, and every `client_id` and `subject` column. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. Apply them before provisioning identifiers that differ only by case or accent; a `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
+The OP's files and your application's migrations are both numbered from 1, so a tool that records them in one table sees the second set as already applied or out of order. Give the OP its own version table (and its own directory, for tools that read files from disk):
+
+- **golang-migrate**: the `x-migrations-table` URL parameter above, or `Config.MigrationsTable` when you build the driver with `WithInstance`. `migrate force N` then targets that table only and leaves the application's history alone.
+- **goose**: keep the OP's files in a directory of their own and run `goose -table oidc_goose_db_version ...`.
+- **Flyway**: a separate `table` and separate `locations` for the OP's files.
+
+[`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has the details, including Atlas.
+
+- **An existing database** is first recorded at the last release it applied, then takes only the later files. With golang-migrate, a database created by v1.3.0 runs `migrate force 4` against the OP's version table, after which `migrate up` applies v1.4.0 onwards.
+- **A database created from `v1.sql`, `Schema()` or `Migrate`** carries the newest schema but no version record. Before handing it to a migration tool, record it at the newest migration (`migrate force N`, where N is the highest file number, on the OP's own version table). Otherwise the tool replays the files from the first one. If you will use a migration tool from the start, create the database from `Migrations()` instead.
+- **MySQL** needs `multiStatements=true` in golang-migrate's DSN, because each file holds several statements.
+- **Atlas** reads the files with `format=golang-migrate` once `atlas migrate hash` has written `atlas.sum`.
+- **goose**: copy each file and add `-- +goose Up` at the top.
+- **Flyway**: rename each file to `V<N>__vX_Y_Z.sql`.
+- **Any other tool**: apply the files in numeric order. There are no down files.
+
+On PostgreSQL in a schema other than `public`, the adapter resolves tables through the connection's `search_path`, and the schema check follows the same path as the queries. Put the OP's schema in `search_path` on the DSN or connection (for example `search_path=oidc`). Names passed to `WithTablePrefix` and `WithNaming` are plain identifiers, never schema-qualified. Index names embed the table name, so a long prefix or name that pushes an index name past the identifier length limit fails at construction.
+
+The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
 
 Do not rely on a fresh `v1.sql` run to upgrade an existing database.
 
@@ -141,7 +162,16 @@ The [storage-maintenance](/operations/storage-maintenance) page gives the full r
 
 ## Renaming the tables
 
-The adapter's bundled tables are named `oidc_clients`, `oidc_refresh_tokens`, and so on. If you are grafting the OP onto a database that already owns a `clients` table — or your house style forbids the `oidc_` prefix — `oidcsql.WithNaming` rewrites the physical table name for any of the OP-internal record kinds. The adapter validates every physical name against the SQL standard identifier grammar, rewrites the embedded DDL, and builds every query against the renamed tables, so `Schema()` / `Migrate()` and the runtime queries stay in lockstep.
+The adapter's bundled tables are named `oidc_clients`, `oidc_refresh_tokens`, and so on. If you are grafting the OP onto a database that already owns a `clients` table — or your house style forbids the `oidc_` prefix — `oidcsql.WithTablePrefix` and `oidcsql.WithNaming` rewrite the physical table names of the OP-internal record kinds. The adapter validates every physical name against the SQL standard identifier grammar, rewrites the embedded DDL, and builds every query against the renamed tables, so `Schema()` / `Migrate()` and the runtime queries stay in lockstep.
+
+To replace the `oidc_` prefix on every table at once, use `oidcsql.WithTablePrefix`:
+
+```go
+storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithTablePrefix("auth_"))
+// oidc_clients becomes auth_clients, oidc_refresh_tokens becomes auth_refresh_tokens, ...
+```
+
+To rename individual tables, pass `WithNaming`, which overrides the prefixed default for the kinds it lists:
 
 ```go
 storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithNaming(map[string]string{
@@ -152,7 +182,7 @@ storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithNaming(map[strin
 }))
 ```
 
-The map keys are logical record kinds, not physical names. `oidcsql.New` accepts these 23 keys:
+The map keys are logical record kinds, not physical names. `oidcsql.New` accepts these 25 keys:
 
 | Area | Logical keys |
 |---|---|
@@ -166,15 +196,16 @@ The map keys are logical record kinds, not physical names. `oidcsql.New` accepts
 | Provider metadata | `op_metadata` |
 | Device flow and CIBA | `device_codes`, `ciba_requests` |
 | Authenticator factors | `totp_secrets`, `passkeys`, `recovery_codes`, `email_otps`, `authn_lockouts` |
+| Shared Signals | `ssf_streams`, `ssf_events` |
 
 An unknown key makes `oidcsql.New` fail fast, so a typo is caught at construction time rather than at the first query.
 
-Every resolved physical table name must be distinct. If two logical stores map to the same table, or an override collides with an unlisted default table name, `oidcsql.New` fails at construction time. The schema rewrite is exact-name based, so overriding `clients` cannot accidentally rewrite `client_secrets`-style substrings in the embedded DDL.
+Every resolved physical table name must be distinct. If two logical stores map to the same table, or an override collides with an unlisted default table name, `oidcsql.New` fails at construction time. The schema rewrite replaces the default `oidc_` table names in the embedded DDL as substrings, longest name first, in a single pass. That is how the index names, which embed the table name (`idx_oidc_access_tokens_expires_at`), follow a renamed table.
 
-> **Source:** [`examples/25-byo-table-names`](https://github.com/libraz/go-oidc-provider/tree/main/examples/25-byo-table-names) renames all 23 tables under an `auth_` prefix and logs them back from `sqlite_master` to prove the rewrite took effect.
+> **Source:** [`examples/25-byo-table-names`](https://github.com/libraz/go-oidc-provider/tree/main/examples/25-byo-table-names) renames all 25 tables under an `auth_` prefix and logs them back from `sqlite_master` to prove the rewrite took effect.
 
 ::: warning Table names only, not column names
-`WithNaming` rewrites table names. The column layout is fixed — the adapter owns it. If you need custom **column** names too (an existing schema you cannot reshape, encrypted columns, a shared table), implement the `store` interfaces yourself instead of using the bundled adapter. See [Bring your own store backend](/use-cases/byo-store).
+`WithTablePrefix` and `WithNaming` rewrite table names. The column layout is fixed — the adapter owns it. If you need custom **column** names too (an existing schema you cannot reshape, encrypted columns, a shared table), implement the `store` interfaces yourself instead of using the bundled adapter. See [Bring your own store backend](/use-cases/byo-store).
 :::
 
 ## MySQL pool sizing
@@ -246,7 +277,7 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-One `GC` call sweeps nine tables and returns an `oidcsql.GCStats` value with a count for each: expired authorization codes, PAR records, interactions, sessions, refresh-token rotation history, access-token registry rows, opaque access tokens, grant revocations (tombstones and the revoked-`jti` denylist), and consumed `jti` markers (`ConsumedJTIs`). Run it on exactly one replica, and never behind an HTTP route. The refresh sweep retains history until no refresh token under the grant is live (a per-grant anti-join, so it is the expensive one on a large table), and clears sealed retry-response blobs once the predecessor's own expiry has passed even when the row itself is retained; clearing a blob does not increase a row count. A cutoff in the past keeps a grace window, while `time.Now()` reclaims everything already expired. The adapter starts no background GC goroutine and owns no timer, so schedule and monitor the call yourself. Publish `GCStats`, duration, errors, and remaining table sizes so a stalled sweep is visible. The access-token, opaque-token, and grant-revocation substores keep their own `GC` methods for a caller who wants one table on its own schedule; device-code and CIBA rows are evicted on their insert paths.
+One `GC` call sweeps nine tables and returns an `oidcsql.GCStats` value with a count for each: expired authorization codes, PAR records, interactions, sessions, refresh-token rotation history, access-token registry rows, opaque access tokens, grant revocations (tombstones and the revoked-`jti` denylist), and consumed `jti` markers (`ConsumedJTIs`). One replica is enough; sweeps running concurrently on several are safe because the `DELETE`s are idempotent and only repeat each other's work. Never put it behind an HTTP route. Each sweep deletes a table's expired rows in one statement, so run the first sweep over a large backlog off-peak. The refresh sweep retains history until no refresh token under the grant is live (a per-grant anti-join, so it is the expensive one on a large table), and clears sealed retry-response blobs once the predecessor's own expiry has passed even when the row itself is retained; clearing a blob does not increase a row count. A cutoff in the past keeps a grace window, while `time.Now()` reclaims everything already expired. The adapter starts no background GC goroutine and owns no timer, so schedule and monitor the call yourself. To loop on a goroutine of your own, `storage.RunGC(ctx, time.Hour, report)` (since v1.5) sweeps once immediately, then every interval until `ctx` ends, and hands each sweep's `GCStats` and error to `report`. Publish `GCStats`, duration, errors, and remaining table sizes so a stalled sweep is visible. The access-token, opaque-token, and grant-revocation substores keep their own `GC` methods for a caller who wants one table on its own schedule; device-code and CIBA rows are evicted on their insert paths. The other tables are not swept: email OTP codes are overwritten per subject, Shared Signals events are deleted by that feature's worker, and clients, users, factor records, lockout counters and registration tokens end through their store's own delete.
 
 ## When to add Redis on top
 

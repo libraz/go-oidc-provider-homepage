@@ -1,41 +1,41 @@
 ---
 title: セキュリティプロファイルの宣言
-description: Provider 構築時に OIDC Core、OAuth 2.1 Baseline、FAPI を明示 — profile は feature を補うが grant は補わない。
+description: Provider 構築時に OIDC Core、OAuth 2.1、FAPI を明示 — profile は feature を補うが grant は補わない。
 pageClass: pg-use-cases-security-profile
 ---
 
 # ユースケース — セキュリティプロファイルの宣言
 
-`op.WithProfile` は OP のセキュリティ姿勢を明示します。未指定も 1 つの選択です。本ライブラリの OpenID Connect Core 1.0 互換の形では、confidential な認可コードクライアントが PKCE なしで要求できます。OAuth 2.1 / RFC 9700 に従い、すべての認可コードリクエストに PKCE を求めるなら `profile.Baseline` を使います。
+`op.WithProfile` は OP のセキュリティ姿勢を明示します。未指定も 1 つの選択です。本ライブラリの OpenID Connect Core 1.0 互換の形では、confidential な認可コードクライアントが PKCE なしで要求できます。OAuth 2.1 / RFC 9700 に従い、すべての認可コードリクエストに PKCE を求めるなら `profile.OAuth21` を使います。
 
 ```go
 provider, err := op.New(
   // issuer、store、keyset、cookie key、client、login flow …
-  op.WithProfile(profile.Baseline),
+  op.WithProfile(profile.OAuth21),
 )
 ```
 
-`profile.Baseline` が変えるのはこの 1 つの規則だけです。PAR を必須にせず、アクセストークンの有効期間やクライアント認証方式を制限せず、送信者制約付きアクセストークンも要求しません。これらは対象とする FAPI プロファイルの要件であり、本ライブラリの `profile.Baseline` が追加する規則ではありません。対象が FAPI なら [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を使ってください。
+`profile.OAuth21` が変えるのはこの 1 つの規則だけです。PAR を必須にせず、アクセストークンの有効期間やクライアント認証方式を制限せず、送信者制約付きアクセストークンも要求しません。これらは対象とする FAPI プロファイルの要件であり、本ライブラリの `profile.OAuth21` が追加する規則ではありません。対象が FAPI なら [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を使ってください。以前の名前 `profile.Baseline` は非推奨の別名として今もコンパイルできますが、FAPI 2.0 Baseline と取り違えやすいため、`OAuth21` を使ってください。
 
 構築に成功すると、OP は audit logger へ `startup.profile` を 1 回出力します。宣言した profile、feature、grant と、解決後のポリシー（`pkce_required`、`par_required`、`sender_constrained`、`client_auth_methods`、トークンの有効期間など）が入ります。最初の request を受ける前に、配備した姿勢を確認できます。
 
-> **ソース:** [`examples/00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) は、profile 未指定の OP と `profile.Baseline` の OP を並べ、同じ confidential client の PKCE 無し request を送ります。
+> **ソース:** [`examples/00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) は、profile 未指定の OP と `profile.OAuth21` の OP を並べ、同じ confidential client の PKCE 無し request を送ります。
 
 ## 意図して選ぶ
 
 | デプロイの意図 | 設定 |
 |---|---|
 | 既存の OIDC client との互換性を保つ | profile を宣言しない。PKCE 移行を計画する |
-| OAuth 2.1 の姿勢を取る | `op.WithProfile(profile.Baseline)` |
+| OAuth 2.1 の姿勢を取る | `op.WithProfile(profile.OAuth21)` |
 | Financial-grade API のプロファイルを取る | `op.WithProfile(profile.FAPI2Baseline)` または該当する FAPI profile |
 
-本ライブラリでは public / native client は `profile.Baseline` を指定しなくても PKCE 必須です。違いが現れるのは confidential client の互換経路です。
+本ライブラリでは public / native client は `profile.OAuth21` を指定しなくても PKCE 必須です。違いが現れるのは confidential client の互換経路です。
 
 ## 各プロファイルの要件
 
 | プロファイル | PKCE | 自動で有効になる feature | 送信者制約付きトークン | 必須の grant | その他の上限 |
 |---|---|---|---|---|---|
-| `profile.Baseline` | 必須 | なし | 要求しない | なし | なし |
+| `profile.OAuth21` | 必須 | なし | 要求しない | なし | なし |
 | `profile.FAPI2Baseline` | 必須 | PAR、JAR | DPoP または mTLS（どちらも未設定なら DPoP） | なし | アクセストークンの有効期間は 10 分以内。PAR の `expires_in` は 600 秒未満 |
 | `profile.FAPI2MessageSigning` | 必須 | PAR、JAR、JARM | DPoP または mTLS | なし | `FAPI2Baseline` と同じ上限 |
 | `profile.FAPICIBA` | 対象外（`/auth` へのリダイレクトがない） | JAR | DPoP または mTLS | `grant.CIBA` | `FAPI2Baseline` と同じ上限 |

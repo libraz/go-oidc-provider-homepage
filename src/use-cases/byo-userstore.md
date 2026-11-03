@@ -38,7 +38,7 @@ The seam runs between the OAuth records and the end-user records. The library ke
     <text class="fg-m fg-accent" x="48" y="310">ReadPasswordHash</text>
     <text class="fg-s" x="256" y="310">returns password_phc for op.PrimaryPassword to verify</text>
   </svg>
-  <figcaption class="fig-note">All three are reads. The library never writes a member row, never invents one, and never needs your schema to look a particular way — only for those three questions to have answers.</figcaption>
+  <figcaption class="fig-note">All three are reads. The library never creates a member row, never invents one, and never needs your schema to look a particular way — only for those three questions to have answers. The single write is the optional rehash of a legacy password hash, described under <a href="#legacy-password-hashes">Legacy password hashes</a>.</figcaption>
 </figure>
 
 > **Source:** [`examples/24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore)
@@ -52,9 +52,17 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
-The bundled schema still creates `oidc_users`, because the adapter checks that every table exists, but with this pattern the table stays empty. Your `members` table gains no column.
+Create `oidc_users` from `v1.sql` along with the other tables: the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern, and `op.New` does not require it when your own user store is supplied. Your `members` table gains no column.
 
-Without `op.WithUserStore`, the OP reads `/userinfo` and ID Token claims from the store of the login flow's primary step: `LoginFlow.Primary` when it is an `op.PrimaryPassword`, or the first `op.PrimaryPassword` inside a primary `op.StepOneOf`. A `PrimaryPassword` whose `Store` is nil is skipped, and the claims then come from `Store.Users()` of `op.WithStore`. One wiring therefore suffices: the projection that verifies the password also supplies the claims, without wrapping the SQL store.
+The OP reads `/userinfo` and ID Token claims from the first source in this list that is set:
+
+| Order | Claim source | `claim_source` in the log |
+|---|---|---|
+| 1 | `op.WithUserStore` | `WithUserStore` |
+| 2 | `Store` of `LoginFlow.Primary` when it is an `op.PrimaryPassword`, or of the first `op.PrimaryPassword` with a non-nil `Store` inside a primary `op.StepOneOf` | `LoginFlow.Primary PrimaryPassword.Store` |
+| 3 | `Store.Users()` of `op.WithStore` | `WithStore(...).Users()` |
+
+`op.New` logs the result as one INFO line with `claim_source` on the logger set with `op.WithLogger` (`slog.Default()` when none is set), and adds `store_users="not read"` when the source is not `Store.Users()`, which is why `oidc_users` stays empty. One wiring therefore suffices: the projection that verifies the password also supplies the claims, without wrapping the SQL store.
 
 ```go
 members := &MemberUserStore{db: db}
@@ -84,13 +92,83 @@ Only `FindBySubject` belongs to `store.UserStore`; the other two come from `stor
 
 Column names are irrelevant. In the example, `member_id`, `email_address`, `password_phc`, `full_name`, `locale_pref`, and `tenant_id` are projected onto `store.User.Subject` and `store.User.Claims`.
 
-When you do set `op.WithUserStore`, pass the same value you gave `op.PrimaryPassword` unless the split is deliberate. When they differ by accident nothing fails: the login succeeds, resolves a subject from one set of records, and the ID token and `/userinfo` are then built from another. `op.New` logs a warning when the two values differ. When the claims are inferred from `PrimaryPassword.Store` and `Store.Users()` is a different store, `op.New` logs one info line saying so.
+## Choosing the subject
+
+`store.User.Subject` becomes the `sub` claim, and every RP keys its local account on `sub` (with `iss`). OpenID Connect Core §2 requires that it is never reassigned to another user, and in practice it can never change: a new `sub` is a new account at every RP. Pick the column with that in mind.
+
+| Candidate | Use it? |
+|---|---|
+| An opaque value assigned once per user and never reused (random UUID, random hex) | Yes. |
+| Email address or username | No. Users change them, and the RP then sees a different person. |
+| Auto-increment row id | No. RPs can read the user count and the sign-up order from it, and some engines reissue the highest id after the row is deleted. |
+
+If the table has no such column, add one and backfill it once; that column is the only change the OP asks of your users table. Add it as nullable, fill it, then make it unique, because most engines refuse to add a unique column to a table that already has rows:
+
+```sql
+-- PostgreSQL 14+
+ALTER TABLE members ADD COLUMN subject text;
+UPDATE members SET subject = gen_random_uuid()::text WHERE subject IS NULL;
+ALTER TABLE members ALTER COLUMN subject SET NOT NULL;
+CREATE UNIQUE INDEX members_subject ON members (subject);
+
+-- MySQL 8.0
+ALTER TABLE members ADD COLUMN subject VARCHAR(64) COLLATE utf8mb4_bin NULL;
+UPDATE members SET subject = LOWER(HEX(RANDOM_BYTES(16))) WHERE subject IS NULL;
+ALTER TABLE members MODIFY subject VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+  ADD UNIQUE KEY members_subject (subject);
+
+-- SQLite (cannot add a UNIQUE or NOT NULL column in place)
+ALTER TABLE members ADD COLUMN subject TEXT;
+UPDATE members SET subject = lower(hex(randomblob(16))) WHERE subject IS NULL;
+CREATE UNIQUE INDEX members_subject ON members (subject);
+```
+
+Your sign-up path must now set the column on every new row: generate 16 bytes with `crypto/rand` and hex-encode them. MySQL's `UUID()` is not a substitute, since it is built from the time and the host's MAC address.
+
+Once the column exists, `FindBySubject` looks users up by it, and `FindByUsername` keeps matching on the login name. When RPs must not be able to correlate one user across clients, keep the column and enable [pairwise subjects](/use-cases/pairwise-subject) on top of it.
+
+When you do set `op.WithUserStore`, pass the same value you gave `op.PrimaryPassword` unless the split is deliberate. When they differ by accident nothing fails: the login succeeds, resolves a subject from one set of records, and the ID token and `/userinfo` are then built from another. `op.New` logs a warning when the two values differ.
+
+## Checking your table at startup
+
+`op.New` checks the SQL adapter's tables when it starts, and it does the same for your user store when that implements `store.SchemaValidator`:
+
+```go
+type SchemaValidator interface {
+  ValidateSchema(ctx context.Context) error
+}
+```
+
+`ValidateSchema` must only read the catalog or issue a query that returns no rows, and return nil when the table matches. A failure is joined into the construction error, so a missing `members` table or column stops the start-up instead of the first login. A user store that does not implement it is not checked. [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) does this with `SELECT ... FROM app_users WHERE 1 = 0`.
 
 ## Legacy password hashes
 
-If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store supports rewriting, replaces it with argon2id. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
+If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` (since v1.5) to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store implements `store.UserPasswordHashUpdater`, replaces it with argon2id through `UpdatePasswordHash`. That write-back is the only write the OP makes to your user records. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
 
 > **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) wraps an existing users table with bcrypt hashes behind `op.PrimaryPassword{LegacySchemes: ...}` and does not call `op.WithUserStore`.
+
+## Deleted and disabled users
+
+When your application deletes or disables a member, make the lookups say so: return `store.ErrNotFound` from `FindBySubject` and `FindByUsername`.
+
+- **Login** stops for that user.
+- **Refresh** fails with `invalid_grant` and the OP tears down the grant, so the refresh-token chain cannot be used again.
+- **Tokens already issued** keep working until they expire, unless you revoke them. Call `Provider.RevokeSubject(ctx, subject)` when you disable the account; it revokes every grant of that subject, access and refresh tokens included. Three caveats on "immediately":
+  - Tokens issued without a grant record (a custom grant handler's, and jwt-bearer access tokens) are not reached and run until they expire.
+  - Under `op.RevocationStrategyNone`, JWT access tokens are not checked for revocation and live until `exp`; refresh tokens are still revoked. The default strategy and `RevocationStrategyJTIRegistry` do revoke them.
+  - A resource server that verifies JWT access tokens locally, without introspection, never learns of the revocation and accepts the token until `exp`. Use introspection, or keep the access-token lifetime short.
+
+### Erasing a user
+
+`RevokeSubject` retires grants and tokens. It does not remove everything the OP holds about the subject, so an erasure request also needs:
+
+| What remains | How to remove it |
+|---|---|
+| Consent grants | Nothing to do. They are the grant records, and `RevokeSubject` deletes them. |
+| Browser sessions | There is no API: the session store has no subject index. A leftover session cannot mint tokens once its grants are gone, and it ends at its expiry, which `Store.GC` sweeps. Once your user store no longer finds the subject, the next `/authorize` re-authenticates. |
+| Lockout rows (`oidc_authn_lockouts`) | `Store.GC` never sweeps them and the lockout store has no delete method. Delete the row for the subject with SQL, or from your own store. |
+| MFA records (TOTP, passkeys, recovery codes, email OTPs) | Delete through the factor store: `Delete(ctx, subject)` on `store.TOTPStore`, `store.RecoveryStore` and `store.EmailOTPStore`; `ListBySubject` and `Delete(ctx, credentialID)` per credential on `store.PasskeyStore`. |
+| Audit records | Written to the logger or sink you configured, so removal is yours. |
 
 ## Application-owned reauthentication
 
@@ -98,17 +176,32 @@ Account pages that change a password or enrol a second factor should re-authenti
 
 ```go
 hash, err := members.ReadPasswordHash(ctx, subject)
-if err != nil || !op.VerifyPassword(hash, submittedPassword) {
+if err != nil || !checkPassword(hash, submittedPassword) {
     // Use the same generic response for unknown, malformed, and wrong passwords.
     return ErrReauthenticationFailed
 }
 ```
+
+`op.VerifyPassword` accepts argon2id only. When the table still holds bcrypt hashes that the login has not yet rewritten (see [Legacy password hashes](#legacy-password-hashes)), `checkPassword` must pick the verifier from the stored prefix, as shown in [Migrating bcrypt passwords](/use-cases/legacy-passwords). With argon2id hashes only, call `op.VerifyPassword(hash, submittedPassword)` directly.
 
 `op.VerifyPassword` only performs the comparison. The OP's brute-force gate covers its authentication flow, not an application-owned password-change or factor-enrolment endpoint, so the caller must add its own rate limiting or lockout policy.
 
 ## Claim release
 
 Putting a value in `store.User.Claims` does not automatically release it to every RP. The OP still applies scope and claims-request filtering. The example deliberately loads a custom `tenant` claim from the member row, but the demo RP does not receive it because no granted scope authorises it.
+
+Standard claims must have the JSON type OpenID Connect Core §5.1 gives them: strings, except `email_verified` and `phone_number_verified` (booleans), `address` (an object) and `updated_at` (a number). Convert in `FindBySubject`; a database boolean that the driver scans as an integer is the usual case. Building the map with `store.StandardClaims` (since v1.5) gets the types right by construction: each field has the matching Go type, unset fields are left out, and `email_verified` is released only alongside `email`. Custom claims are added to the map it returns.
+
+```go
+claims := store.StandardClaims{
+  Name:          fullName.String,
+  Email:         email.String,
+  EmailVerified: emailVerified == 1, // a TINYINT column
+}.Map()
+claims["tenant"] = tenantID
+```
+
+A standard claim of another type is left out of the ID Token and `/userinfo`, and the logger set with `op.WithLogger` gets one WARN per claim name, naming the claim and its Go type. Custom claims are released as they are.
 
 Use [Public / internal scopes](/use-cases/scopes) when you want to release application-specific claims through a scope, or [Claims request](/use-cases/claims-request) when an RP needs fine-grained claim selection.
 

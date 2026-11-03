@@ -127,6 +127,10 @@ curl -s -u service-a:<secret> \
 `client_credentials` is restricted to clients with a real authentication credential (`client_secret_basic`, `client_secret_post`, `private_key_jwt`). A public client (`token_endpoint_auth_method=none`) cannot use it. A statically seeded `ConfidentialClient` that uses `client_secret_basic` or `client_secret_post` must carry `Secret` or `SecretHash`; `op.New` refuses an empty one. mTLS sender constraint is separate and does not authenticate the grant by itself.
 :::
 
+::: tip Secret verification cost
+The default verification of a `client_secret` is Argon2id, about 90 ms and 64 MiB per verification, which suits a secret a person typed. A machine-to-machine hot path with machine-generated secrets pays that on every token request. `op.WithHighEntropyClientSecrets` declares that every secret is machine-generated and switches verification to a keyed hash that takes microseconds. In return, `op.New` rejects a static client that still carries an Argon2id hash, such as one seeded with `ConfidentialClient.Secret`. Provision the secrets with `op.NewClientSecret` (or `op.HashHighEntropyClientSecret` for one that already exists and is at least 32 characters), and re-provision existing clients before enabling the option, since a stored record cannot be converted. [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) notes the trade-off in its comments.
+:::
+
 ### What the token contains and how requests fail
 
 | Aspect | Behaviour |

@@ -15,7 +15,7 @@ The library models that UX as a pluggable `interaction.Driver`. The default driv
 ::: info Which option do I use?
 | Goal | Use |
 |---|---|
-| A SPA (React, Vue, Svelte, ...) that handles the whole login | `op.WithSPAUI(op.SPAUI{LoginMount: "/login"})`. The OP mounts the state endpoint `/login/state/{uid}`; with `StaticDir` set it also serves the shell and assets. The OP converts the final redirect into a JSON envelope the SPA can follow. |
+| A SPA (React, Vue, Svelte, ...) that handles the whole login | `op.WithSPAUI(op.SPAUI{LoginMount: "/login"})`. The OP mounts the state endpoint `/login/state/{uid}`; with `StaticDir` set it also serves the shell and assets. The OP converts the final redirect into a JSON envelope the SPA can follow. The configured driver renders and parses the prompts the SPA fetches from `/login/state/{uid}`, `interaction.JSONDriver{}` when none is set. |
 | A non-browser client, or a driver that renders something other than HTML | `op.WithInteractionDriver(...)`, for example `interaction.JSONDriver{}`. The state endpoint is `/interaction/{uid}`, and the final response is the plain `302` to the RP, which `fetch()` cannot follow. |
 
 This page covers the SPA path. [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) shows it end to end; despite the name, its bundle is plain HTML, CSS, and JS.
@@ -36,6 +36,17 @@ This page covers the SPA path. [`examples/10-react-login`](https://github.com/li
 :::
 
 > **Sources:** [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) is the OP-mounted SPA wiring through `op.WithSPAUI`. [`examples/16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction) wraps `JSONDriver` in a custom driver. [`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) is the production-shaped combination: SPA interaction, MySQL for durable state, and Redis for sessions, interactions, and consumed JTIs. The bundle there is hand-rolled so it runs without a build step; the seam is framework-neutral.
+
+## Choosing a UI path {#choosing-a-ui-path}
+
+| You want | Option | Combines with | Conflicts with |
+|---|---|---|---|
+| The OP's own pages as they are | none (the HTML driver is the default) | everything | nothing |
+| The OP's pages in your markup | `op.WithConsentUI`, `op.WithChooserUI`, `op.WithLogoutUI` | each other; locale overlays through `op.WithLocale` | `op.WithConsentUI` fails `op.New` together with `op.WithSPAUI` (unless one of the two is wrapped in `op.WithDefaults`); `op.WithChooserUI` with `op.WithSPAUI` only logs a startup warning, because the SPA shadows the chooser template |
+| A SPA that owns every screen | `op.WithSPAUI` | `op.WithLogoutUI` (the logout pages stay server-rendered); `op.WithInteractionDriver` with a driver that emits the JSON prompt envelope (`interaction.JSONDriver{}` is the default under `WithSPAUI`) | `op.WithConsentUI` (fails), `op.WithChooserUI` (ignored, with a warning), `op.WithInteractionDriver` with a bundled HTML driver (`interaction.HTMLDriver`, `interaction.TemplateOverlayDriver`; fails) |
+| No HTML from the OP, or a front end of your own | `op.WithInteractionDriver`, for example `interaction.JSONDriver{}` | the template options belong to the HTML driver, so they do not apply to a driver that renders something else | a browser SPA should use `op.WithSPAUI` instead, because the driver's terminal response is a `302` that `fetch()` cannot follow |
+
+The built-in HTML driver renders no client-side script, so a `PrimaryPasskey` step needs `op.WithSPAUI` or a driver that runs the ceremony.
 
 ## Architecture
 

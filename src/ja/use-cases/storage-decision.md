@@ -81,15 +81,17 @@ pageClass: pg-use-cases-storage-decision
 - **開発 / examples**: 新しい接続に同梱スキーマを適用するために、ストアの `Migrate(ctx)` を呼びます。これはデモとテストのための便宜であり、既存テーブルの更新経路ではありません。
 - **本番**: ストアの `Schema()` を呼ぶと、dialect 固有の DDL を（`WithNaming` の上書きを適用済みの状態で）得られます。この文字列を既存のマイグレーションツールに流し込んでください。DDL をそのまま公開しているのは、アダプタが前提とするスキーマと本番スキーマをレビューで差分比較できるようにするためです。
 
-以前のリリースで作成した DB では、最初のリクエスト前に、それ以降のリリースすべての [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) のセクションを順番に適用してください。カラムが欠けている場合、`ValidateSchema` は適用すべきセクションを示します。`ValidateSchema` が確認しない MySQL のインデックスと照合順序は [SQL ガイド](/ja/use-cases/sql-store#sql-migration-before-first-request)で扱い、ロールアウトと GC の順序は [ストレージの保守](/ja/operations/storage-maintenance)にまとめています。
+以前のリリースで作成した DB では、最初のリクエスト前に、それ以降のリリースすべての `Store.Migrations()` の migration ファイルを順番に適用してください（内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります）。カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。確認しない MySQL のインデックスは [SQL ガイド](/ja/use-cases/sql-store#sql-migration-before-first-request)で扱い、ロールアウトと GC の順序は [ストレージの保守](/ja/operations/storage-maintenance)にまとめています。
 
 ## 既存データベース
 
 データベースもマイグレーションも組み込み側のまま維持します。アダプタがその隣にどう収まるかは、2 つの事実で決まります。
 
 - **アダプタは形が固定されたテーブルを所有します。** `WithNaming` は *物理テーブル名* を変更します（`oidc_clients` を任意の命名規則へ）が、*列は固定* です — アダプタは既知の列集合に対してクエリを組み立てます。未知の論理キーは `New` を失敗させるので、打ち間違いは最初のクエリ時ではなく構築時に表面化します。
-- **本物の `users` テーブルは組み込み側のもので、カラムは増えません。** OP が必要とするのは、そこから得る安定した subject だけです。*組み込み側の* 列を読んで `store.User` を返す `store.UserStore`（組み込みのパスワードログインを使うなら `store.UserPasswordStore` も）を実装してください。アダプタ自身の `oidc_users` テーブルは、`ValidateSchema` がすべてのテーブルを確認するため存在している必要がありますが、空のままです。ユーザデータをそこへ移行することはありません。
-- **使われないテーブルは空のままです。** アダプタの 23 テーブルはすべて存在している必要があり、それぞれは、そのテーブルを使う機能を設定したときにだけ書き込まれます。[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) に、各テーブルの `WithNaming` キー、保持する内容、OP が使う条件、カラムが一覧されています。
+- **本物の `users` テーブルは組み込み側のものです。** OP が必要とするのは、そこから得る subject だけです。subject はユーザごとに一度だけ割り当て、再利用しない不透明な値です。すでにそうした列があればカラムは増えません。auto-increment の ID やメールアドレスしか持たないテーブルには、その 1 列を足します（[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方)）。*組み込み側の* 列を読んで `store.User` を返す `store.UserStore`（組み込みのパスワードログインを使うなら `store.UserPasswordStore` も）を実装してください。アダプタ自身の `oidc_users` テーブルは、その場合は確認されず、空のままです。ユーザデータをそこへ移行することはありません。
+- **使われないテーブルは存在しなくても構いません。** `op.New` が確認するのは設定が使うテーブルだけで（既定の構成では 13 個）、空のデータベースに対して実行すれば、必要なテーブルがエラーに一度に列挙されます。そのうち数個は、失効処理やトークン検査が設定にかかわらず参照するので、常に確認され、空のままのこともあります。理由はテーブルごとにリファレンスに書いてあります。[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) に、各テーブルの `WithNaming` キー、保持する内容、OP が使う条件、カラムが一覧されています。
+
+- **データアクセス層が `database/sql` である必要はありません。** pgx や sqlc で書かれたアプリケーションでも、アダプタには `*sql.DB` を渡します。`github.com/jackc/pgx/v5/stdlib` が、同じ DSN から、あるいは既存の `pgxpool.Pool` から `stdlib.OpenDBFromPool` で作れます。プロトコル側のサブストアを自前で書くのは遠回りです。下の補足を参照してください。
 
 つまり「既存テーブルを再利用したい」は 2 つに分かれます: OIDC の **プロトコル** テーブル（認可コード、リフレッシュチェーン、grant など）はアダプタのものなので `WithNaming` で名前を合わせてマイグレーションに作らせ、**ID** 情報は自前実装の `UserStore` の背後に置いたままにします。
 

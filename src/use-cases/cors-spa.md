@@ -93,7 +93,7 @@ The **API allow-list** is the union of:
 
 1. the issuer's own origin;
 2. the origins passed to `op.WithCORSOrigins("https://app.example.com", ...)`;
-3. the origin of every `redirect_uri` of a client registered through `op.WithStaticClients`. Clients created by dynamic registration or stored in your own client store contribute nothing, so list their origins with `WithCORSOrigins`.
+3. the origin of every `redirect_uri` of a client registered through `op.WithStaticClients`. Only `WithStaticClients` redirect URIs are derived. Clients created by dynamic registration, or provisioned directly into the client store, contribute nothing, so list their origins with `WithCORSOrigins`.
 
 The **ceremony allow-list** is narrower on purpose: the issuer origin plus `WithCORSOrigins` entries, and nothing derived from `redirect_uri`. A page that is on the API list only because some client registered it as a callback must not be able to read another client's CSRF token, account list, or logout confirmation. Each ceremony origin must also be same-site with the issuer (for example `login.example.com` beside `op.example.com`). A genuinely cross-site origin you list explicitly may pass the preflight and receive CORS headers, but the browser withholds the `__Host-` ceremony cookies: `__Host-oidc_interaction` (`SameSite=Lax`), `__Host-oidc_csrf` and `__Host-oidc_logout_csrf` (`SameSite=Strict`). The interaction and end-session requests then return `404`.
 

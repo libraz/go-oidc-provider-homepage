@@ -6,7 +6,7 @@ pageClass: pg-use-cases-byo-store
 
 # Use case — Bring your own store backend
 
-The bundled [SQL adapter](/use-cases/sql-store) lets you rename tables with `WithNaming`, but it owns the column layout. When you need custom **column** names too — an existing schema you cannot reshape, encrypted columns, a table shared with other systems, or a non-SQL backend entirely — you implement the `store` substore interfaces yourself and pass your aggregate to `op.WithStore`. The library observes none of the physical names; it only sees the `store.*` Go structs your code maps rows onto.
+The bundled [SQL adapter](/use-cases/sql-store) lets you rename tables with `WithNaming`, but it owns the column layout. When you need custom **column** names too — an existing schema you cannot reshape, encrypted columns, a table shared with other systems, or a non-SQL backend entirely — you implement the `store` [substore](/concepts/glossary) interfaces yourself and pass your aggregate to `op.WithStore`. The library observes none of the physical names; it only sees the `store.*` Go structs your code maps rows onto.
 
 Choose this path only when the SQL adapter cannot represent your persistence boundary. It gives maximum control, but it also makes you responsible for bearer-secret hashing, sentinel errors, concurrency, and transactions. If default columns are acceptable, use the SQL adapter; if only user lookup is custom, replace only the user store.
 
@@ -54,12 +54,12 @@ Only the `store.*` Go structs and the sentinel errors cross that seam. Everythin
 
 ## What you implement
 
-`store.Store` is an aggregate of small substore interfaces (each owns one record kind and exposes one to six methods). Which ones must be non-nil depends on the grants and features you enable; `op.New` checks each against the configuration and names the missing one in its error. A full authorization-code OP needs these:
+`store.Store` is an aggregate of small substore interfaces (each owns one record kind and exposes one to six methods). Which ones must be non-nil depends on the grants and features you enable; `op.New` checks the core substores and those your enabled grants require, and reports every missing one together in a single error. A full authorization-code OP needs these:
 
 | Substore | Interface | Methods | Must be non-nil when |
 |---|---|---|---|
 | Clients | `store.ClientStore` | `GetClient` (skip `ClientRegistry` unless you support dynamic registration) | always |
-| Users | `store.UserStore`, or `store.UserPasswordStore` for `op.PrimaryPassword` | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | always (or supply [`op.WithUserStore`](/use-cases/byo-userstore)) |
+| Users | `store.UserStore`, or `store.UserPasswordStore` for `op.PrimaryPassword` | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | always. Users come from `op.WithUserStore`, else the `Store` of `PrimaryPassword`, else `Store.Users()`; see [Bring your own user store](/use-cases/byo-userstore) |
 | Consumed JTIs | `store.ConsumedJTIStore` | `Mark` / `Has` | always |
 | Authorization codes | `store.AuthorizationCodeStore` | `Save` / `Find` / `Consume` | `grant.AuthorizationCode` |
 | Refresh tokens | `store.RefreshTokenStore` | `Save` / `Find` / `Consume` / `RevokeChain` / `RevokeByGrant` | `grant.RefreshToken` |
@@ -67,9 +67,14 @@ Only the `store.*` Go structs and the sentinel errors cross that seam. Everythin
 | Sessions | `store.SessionStore` | `Save` / `Find` / `Touch` / `Delete` / `ListByChooserGroup` | a grant mounts `/auth` |
 | Interactions | `store.InteractionStoreCAS` | `Save` / `Find` / `Delete` / `CompareAndSwap` / `DeleteIfUnchanged` | a grant mounts `/auth` |
 | PAR | `store.PushedAuthRequestStore` | `Save` / `Find` / `Consume` | `feature.PAR` |
-| Access tokens | `store.AccessTokenRegistry` | `Register` / `Find` / `RevokeByJTI` / `RevokeByGrant` / `GC` | revocation strategy `RevocationStrategyJTIRegistry` |
+| Access tokens | `store.AccessTokenRegistry` | `Register` / `Find` / `RevokeByJTI` / `RevokeByGrant` / `GC` | revocation strategy `RevocationStrategyJTIRegistry` (`op.New` refuses `nil` then); see the note below |
 | Grant revocations | `store.GrantRevocationStore` | `RevokeGrant` / `RevokeJTI` / `IsRevoked` / `GC` | default strategy `RevocationStrategyGrantTombstone` |
+| Authn lockouts | `store.AuthnLockoutStore`, resolved through `store.AuthnLockoutProvider` | see `store.AuthnLockoutStore` | the login flow has a password or second-factor step |
 | Metadata | `store.MetadataStore` | `Get` / `Set` | recommended (see below) |
+
+The [lockout store](/concepts/glossary) holds the failure counters of the brute-force gate. When the login flow has a step that counts failures (password, second factor, or an `ExternalStep` with `CountFailures`) and none resolves, `op.New` fails with `op.ErrAuthnLockoutStoreRequired`. Either have your aggregate implement `store.AuthnLockoutProvider` (`store.Store` plus `AuthnLockouts() store.AuthnLockoutStore`), or pass a store with `op.WithAuthnLockoutStore`. The bundled adapters (inmem, SQL, DynamoDB, composite) provide one.
+
+The access-token and opaque-access-token substores are consulted by revocation and introspection whichever strategy or format is configured, which is why the SQL adapter checks `oidc_access_tokens` and `oidc_opaque_access_tokens` in every configuration even though rows appear only under the JTI registry or an opaque format. `op.New` itself refuses `nil` only in the configurations the table names, but implement both so that tokens issued before a strategy or format change stay revocable.
 
 The other accessors may return `nil` when you do not enable the matching feature: `OpaqueAccessTokens` (only with an opaque access-token format), `InitialAccessTokens` and `RegistrationAccessTokens` (dynamic registration), `DeviceCodes`, and `CIBARequests`. `op.New` detects the `nil` and rejects the option that would have needed it, rather than panicking later. To skip `GrantRevocations` you must also pin `op.WithAccessTokenRevocationStrategy(op.RevocationStrategyNone)` (non-FAPI deployments only).
 
@@ -109,6 +114,8 @@ These stay optional, and the OP degrades rather than refusing to start:
 ::: tip Verify the placement, don't infer it
 [`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) runs the core contract against your backend and skips each extension you do not implement, so the suite tells you which capabilities you actually landed.
 :::
+
+A hand-written wrapper around a bundled store hides these interfaces unless it forwards them: a type assertion on the wrapper fails even though the wrapped store implements the method, and nothing errors. `op.New` logs one INFO line (to the `op.WithLogger` logger, or to `slog.Default()` without one) listing each optional capability the configuration would use but the store does not implement, in the form `<substore>: <interface>`. The list covers `store.IssuanceRevocationChecker` and `store.OpaqueAccessTokenChainRevoker`, and with dynamic registration also `store.GrantSubjectLister` and `store.RevokeByClient`. The OP still starts and uses the fallbacks above, so read that line after introducing a wrapper.
 
 ## Concurrency contracts to implement
 

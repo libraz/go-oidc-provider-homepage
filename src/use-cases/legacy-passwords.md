@@ -59,6 +59,24 @@ The shipped adapters differ:
 
 Check the composite case when you split users from the rest. The conversion only runs if the backend that holds the users can write the hash back, so route the users to a durable backend whose `UserPasswords()` implements the updater, and pass that as the `PrimaryPassword` store, as [`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) does.
 
+::: warning Other login paths must accept argon2id too
+Once `UpdatePasswordHash` has rewritten a user's hash, any other place in your application that checks that user's password with bcrypt directly (a legacy login form, a password-change screen, an API that takes the password) fails for that user. Pick the verifier from the stored prefix, using `op.VerifyPassword` for argon2id:
+
+```go
+func checkPassword(hash []byte, password string) bool {
+  switch {
+  case bytes.HasPrefix(hash, []byte("$argon2id$")):
+    return op.VerifyPassword(hash, password)
+  case bytes.HasPrefix(hash, []byte("$2")):
+    return bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
+  }
+  return false
+}
+```
+
+Alternatively, do not implement `UserPasswordHashUpdater` until every path accepts argon2id; the hashes then stay bcrypt and nothing else changes.
+:::
+
 ## What stays the same
 
 - **Lockout.** A legacy hash goes through the same cross-factor lockout counter as an argon2id one. A locked subject is refused with the response a wrong password gets, and bcrypt verification does not bypass the brute-force gate.

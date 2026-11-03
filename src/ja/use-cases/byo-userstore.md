@@ -38,7 +38,7 @@ pageClass: pg-use-cases-byo-userstore
     <text class="fg-m fg-accent" x="48" y="310">ReadPasswordHash</text>
     <text class="fg-s" x="256" y="310">op.PrimaryPassword が検証できるよう password_phc を返す</text>
   </svg>
-  <figcaption class="fig-note">3 つとも読み取りです。ライブラリが member の行を書き込むことも、作り出すこともありません。スキーマの形を指定することもなく、必要なのはこの 3 つの問いに答えられることだけです。</figcaption>
+  <figcaption class="fig-note">3 つとも読み取りです。ライブラリが member の行を作ることも、作り出すこともありません。スキーマの形を指定することもなく、必要なのはこの 3 つの問いに答えられることだけです。書き込みは、レガシーなパスワードハッシュを任意で再ハッシュするときの 1 回だけです（<a href="#レガシーなパスワードハッシュ">レガシーなパスワードハッシュ</a>を参照）。</figcaption>
 </figure>
 
 > **ソース:** [`examples/24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore)
@@ -52,9 +52,17 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-同梱スキーマは `oidc_users` も作成します。アダプタがすべてのテーブルの存在を確認するためですが、このパターンではそのテーブルは空のままです。`members` テーブルにカラムは増えません。
+`oidc_users` も、ほかのテーブルと同じく `v1.sql` から作成してください。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認します。このパターンでは空のままで、自前のユーザストアを渡したときに `op.New` がこのテーブルを要求することはありません。`members` テーブルにカラムは増えません。
 
-`op.WithUserStore` を指定しない場合、OP は `/userinfo` と ID トークンの claim を、ログインフローの primary ステップが持つストアから読みます。`LoginFlow.Primary` が `op.PrimaryPassword` ならその `Store`、primary が `op.StepOneOf` なら、その中で最初の `op.PrimaryPassword` の `Store` です。`Store` が nil の `PrimaryPassword` は対象外で、その場合は `op.WithStore` の `Store.Users()` から読みます。そのため配線は 1 か所で足ります。パスワードを検証する投影が claim も供給し、SQL store をラップする必要はありません。
+OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。
+
+| 順位 | claim の取得元 | ログの `claim_source` |
+|---|---|---|
+| 1 | `op.WithUserStore` | `WithUserStore` |
+| 2 | `LoginFlow.Primary` が `op.PrimaryPassword` ならその `Store`。primary が `op.StepOneOf` なら、その中で `Store` が nil でない最初の `op.PrimaryPassword` の `Store` | `LoginFlow.Primary PrimaryPassword.Store` |
+| 3 | `op.WithStore` の `Store.Users()` | `WithStore(...).Users()` |
+
+`op.New` はどれに決まったかを、`op.WithLogger` で設定したロガーに `claim_source` 付きの INFO ログ 1 行で出します（未設定なら `slog.Default()` に出ます）。取得元が `Store.Users()` でない場合は `store_users="not read"` も付きます。`oidc_users` が空のままなのはこのためです。そのため配線は 1 か所で足ります。パスワードを検証する投影が claim も供給し、SQL store をラップする必要はありません。
 
 ```go
 members := &MemberUserStore{db: db}
@@ -84,31 +92,116 @@ provider, err := op.New(
 
 カラム名は自由です。この例では `member_id`、`email_address`、`password_phc`、`full_name`、`locale_pref`、`tenant_id` を `store.User.Subject` と `store.User.Claims` へ投影しています。
 
-`op.WithUserStore` を指定するときは、意図した分離でない限り、`op.PrimaryPassword` に渡した値と同じものを渡してください。食い違いに気付かずに別々の値を渡すと何も失敗しません。ログインは成功し、一方のレコードから subject が解決され、ID トークンと `/userinfo` は別のレコードから組み立てられます。2 つの値が異なると `op.New` は警告をログに出します。claim を `PrimaryPassword.Store` から推論していて、`Store.Users()` が別のストアである場合、`op.New` はそのことを info ログに 1 行出します。
+## subject の選び方
+
+`store.User.Subject` は `sub` クレームになり、RP は `sub`（と `iss`）でローカルのアカウントを識別します。OpenID Connect Core §2 は、別のユーザに再割り当てしないことを求めています。実際には変更もできません。`sub` が変われば、どの RP でも別アカウントとして扱われます。この前提で列を選んでください。
+
+| 候補 | 使えるか |
+|---|---|
+| ユーザごとに一度だけ割り当て、再利用しない不透明な値（ランダムな UUID や hex） | 使えます。 |
+| メールアドレス、ユーザ名 | 使えません。ユーザが変更すると、RP からは別人に見えます。 |
+| auto-increment の行 ID | 使えません。RP からユーザ数と登録順が読めます。また、エンジンによっては最大の ID を持つ行を削除すると、その ID を再発行します。 |
+
+テーブルにそうした列が無ければ、1 列追加して一度だけ値を埋めてください。OP が users テーブルに求める変更はこの列だけです。多くのエンジンは、行がすでにあるテーブルに UNIQUE 列を直接追加できません。NULL 許容で追加し、値を埋めてから一意にします。
+
+```sql
+-- PostgreSQL 14+
+ALTER TABLE members ADD COLUMN subject text;
+UPDATE members SET subject = gen_random_uuid()::text WHERE subject IS NULL;
+ALTER TABLE members ALTER COLUMN subject SET NOT NULL;
+CREATE UNIQUE INDEX members_subject ON members (subject);
+
+-- MySQL 8.0
+ALTER TABLE members ADD COLUMN subject VARCHAR(64) COLLATE utf8mb4_bin NULL;
+UPDATE members SET subject = LOWER(HEX(RANDOM_BYTES(16))) WHERE subject IS NULL;
+ALTER TABLE members MODIFY subject VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+  ADD UNIQUE KEY members_subject (subject);
+
+-- SQLite (UNIQUE / NOT NULL の列はその場で追加できない)
+ALTER TABLE members ADD COLUMN subject TEXT;
+UPDATE members SET subject = lower(hex(randomblob(16))) WHERE subject IS NULL;
+CREATE UNIQUE INDEX members_subject ON members (subject);
+```
+
+アプリ側の新規登録処理でも、新しい行ごとにこの列を設定する必要があります。`crypto/rand` で 16 バイトを生成し、hex にしてください。MySQL の `UUID()` は時刻とホストの MAC アドレスから作られるので、代わりにはなりません。
+
+列を用意したら、`FindBySubject` はこの列で検索し、`FindByUsername` は引き続きログイン名で照合します。同じユーザをクライアント間で突き合わせられないようにしたい場合は、この列を持ったうえで [pairwise subject](/ja/use-cases/pairwise-subject) を有効にします。
+
+`op.WithUserStore` を指定するときは、意図した分離でない限り、`op.PrimaryPassword` に渡した値と同じものを渡してください。食い違いに気付かずに別々の値を渡すと何も失敗しません。ログインは成功し、一方のレコードから subject が解決され、ID トークンと `/userinfo` は別のレコードから組み立てられます。2 つの値が異なると `op.New` は警告をログに出します。
+
+## 起動時のテーブル確認
+
+`op.New` は起動時に SQL アダプタのテーブルを確認します。ユーザストアが `store.SchemaValidator` を実装していれば、同じ確認をユーザストアにも行います。
+
+```go
+type SchemaValidator interface {
+  ValidateSchema(ctx context.Context) error
+}
+```
+
+`ValidateSchema` はカタログを読むか、行を返さないクエリを発行するだけにし、テーブルが合っていれば nil を返します。失敗は構築時のエラーにまとめて含まれるため、`members` テーブルやカラムが欠けていても、最初のログインではなく起動時に止まります。実装していないユーザストアは確認されません。[`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は `SELECT ... FROM app_users WHERE 1 = 0` でこれを行っています。
 
 ## レガシーなパスワードハッシュ
 
-既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes` に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが書き換えに対応していれば argon2id に置き換えます。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
+既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes`（v1.5 以降）に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが `store.UserPasswordHashUpdater` を実装していれば `UpdatePasswordHash` で argon2id に置き換えます。この書き戻しが、OP がユーザレコードに対して行う唯一の書き込みです。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
 
 > **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、bcrypt ハッシュを持つ既存の users テーブルを `op.PrimaryPassword{LegacySchemes: ...}` の裏に置き、`op.WithUserStore` を呼びません。
 
+## 削除・無効化したユーザ
+
+アプリケーション側でメンバーを削除または無効化したら、ルックアップでそれが分かるようにします。`FindBySubject` と `FindByUsername` から `store.ErrNotFound` を返してください。
+
+- **ログイン**は、そのユーザについて止まります。
+- **リフレッシュ**は `invalid_grant` で失敗し、OP は grant を破棄します。そのためリフレッシュトークンのチェーンは二度と使えません。
+- **発行済みのトークン**は、失効させない限り有効期限まで使えます。アカウントを無効化するときは `Provider.RevokeSubject(ctx, subject)` を呼んでください。その subject の全 grant（アクセストークンとリフレッシュトークンを含む）を失効させます。「即座に」には次の例外があります。
+  - grant レコードを持たないトークン（custom grant のハンドラが発行したものと、jwt-bearer のアクセストークン）は対象外で、有効期限まで使えます。
+  - `op.RevocationStrategyNone` では JWT アクセストークンの失効を確認しないため、`exp` まで有効です。リフレッシュトークンは失効します。既定の戦略と `RevocationStrategyJTIRegistry` では失効します。
+  - JWT アクセストークンをイントロスペクションなしでローカル検証するリソースサーバは、失効を知る手段がなく、`exp` までトークンを受け付けます。イントロスペクションを使うか、アクセストークンの有効期間を短くしてください。
+
+### ユーザの消去
+
+`RevokeSubject` が失効させるのは grant とトークンです。OP が subject について保持するものすべてを消すわけではないため、消去の依頼では次も必要です。
+
+| 残るもの | 消し方 |
+|---|---|
+| 同意（consent grant） | 対応は不要です。grant レコードそのもので、`RevokeSubject` が削除します。 |
+| ブラウザのセッション | API はありません。セッションストアに subject のインデックスがないためです。残ったセッションは、grant がなくなればトークンを発行できず、有効期限で終わります。期限切れは `Store.GC` が回収します。ユーザストアがその subject を返さなくなれば、次の `/authorize` で再認証になります。 |
+| lockout の行（`oidc_authn_lockouts`） | `Store.GC` は回収せず、lockout ストアに削除メソッドもありません。subject の行を SQL で、または自前のストアから削除してください。 |
+| MFA のレコード（TOTP、passkey、リカバリコード、メール OTP） | factor ストアで削除します。`store.TOTPStore`、`store.RecoveryStore`、`store.EmailOTPStore` は `Delete(ctx, subject)`、`store.PasskeyStore` は `ListBySubject` の後に credential ごとの `Delete(ctx, credentialID)` です。 |
+| 監査レコード | 設定したロガーやシンクに書き出されているため、削除は組み込み側の責任です。 |
+
 ## アプリケーション側の再認証
 
-パスワード変更や二要素目の登録を行うアカウント管理画面では、変更前にユーザを再認証してください。保存済みハッシュを `ReadPasswordHash` で読み、`op.VerifyPassword(hash, plain)` に渡します。アプリケーション側で PHC 形式を parse しないでください。このヘルパは有効な PHC Argon2id ハッシュを受け付けます。パスワードが違う場合、レコードが壊れている場合、検証器の上限外のパラメータの場合は、いずれも `false` を返します。
+パスワード変更や二要素目の登録を行うアカウント管理画面では、変更前にユーザを再認証してください。保存済みハッシュを `ReadPasswordHash` で読み、`checkPassword` で検証します。アプリケーション側で PHC 形式を parse しないでください。`op.VerifyPassword` は有効な PHC Argon2id ハッシュを受け付けます。パスワードが違う場合、レコードが壊れている場合、検証器の上限外のパラメータの場合は、いずれも `false` を返します。
 
 ```go
 hash, err := members.ReadPasswordHash(ctx, subject)
-if err != nil || !op.VerifyPassword(hash, submittedPassword) {
+if err != nil || !checkPassword(hash, submittedPassword) {
     // 未知、壊れたハッシュ、誤ったパスワードで同じ汎用応答を返す。
     return ErrReauthenticationFailed
 }
 ```
+
+`op.VerifyPassword` が受け付けるのは argon2id だけです。テーブルに、ログインでまだ書き換えられていない bcrypt のハッシュが残っている場合（[レガシーなパスワードハッシュ](#レガシーなパスワードハッシュ) を参照）は、[bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) にあるように、保存されたハッシュの接頭辞で検証器を選ぶ `checkPassword` にします。argon2id のハッシュだけなら、`op.VerifyPassword(hash, submittedPassword)` を直接呼べます。
 
 `op.VerifyPassword` が行うのは比較だけです。OP の総当たり対策は OP の認証フローにだけ適用され、組み込み側が所有するパスワード変更や factor 登録の endpoint には適用されません。呼び出し側で rate limit または lockout を実装してください。
 
 ## claim の開示
 
 `store.User.Claims` に値を入れても、それだけで全 RP に出るわけではありません。OP は scope と claims request によるフィルタを引き続き適用します。この例は member 行から独自の `tenant` claim を読みますが、それを許可する scope がないため demo RP には返りません。
+
+標準 claim は OpenID Connect Core §5.1 が定める JSON の型で返してください。`email_verified` と `phone_number_verified` は真偽値、`address` はオブジェクト、`updated_at` は数値で、それ以外は文字列です。変換は `FindBySubject` の中で行います。よくあるのは、DB の真偽値をドライバが整数として読み出す場合です。`store.StandardClaims`（v1.5 以降）で map を組み立てれば、型は構造上正しくなります。各フィールドが対応する Go の型を持ち、未設定のフィールドは省かれ、`email_verified` は `email` があるときだけ出ます。独自 claim は、返された map に足します。
+
+```go
+claims := store.StandardClaims{
+  Name:          fullName.String,
+  Email:         email.String,
+  EmailVerified: emailVerified == 1, // TINYINT のカラム
+}.Map()
+claims["tenant"] = tenantID
+```
+
+型が違う標準 claim は ID トークンと `/userinfo` から外され、`op.WithLogger` で設定したロガーに、claim 名と Go の型を示す WARN が claim 名ごとに 1 回出ます。独自 claim はそのまま開示されます。
 
 アプリケーション固有 claim を scope 経由で出す場合は [Public / Internal スコープ](/ja/use-cases/scopes)、RP が細かく claim を選ぶ場合は [Claims リクエスト](/ja/use-cases/claims-request) を参照してください。
 

@@ -66,5 +66,5 @@ SPA バンドルのパスが相対指定なので、このディレクトリで�
 
 ## 続きはこちら
 
-- [最小構成 OP](/ja/use-cases/minimal-op) — このページが拡張している出発点。
+- [最小構成の OP と RP のペア](/ja/use-cases/minimal-op) — このページが拡張している出発点。
 - [MFA / ステップアップ](/ja/use-cases/mfa-step-up) — rule の構成要素。

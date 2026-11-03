@@ -132,6 +132,16 @@ A missing client is inserted, a static client whose metadata or secret differs i
 
 > **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) runs `op.SyncStaticClients` from a `sync-clients` command; without the sync, start-up refuses an edited client.
 
+#### Rolling deploys
+
+The comparison runs in every `op.New`, in both directions. Once a sync has written changed metadata or a new secret, a replica that starts with the old seeds fails `op.New` with a configuration conflict (`ErrConflict`); a replica that starts with the new seeds before the sync fails the same way. Replicas that are already running are unaffected, because the check happens only at construction. The sync therefore opens a window in which an old-version replica cannot restart:
+
+1. Run `op.SyncStaticClients` with the new seeds as a deploy step, immediately before the rollout.
+2. Roll out the new version. Keep old-version replicas running until they are replaced, and do not restart or scale out from the old image in between; a restart there fails to start.
+3. To roll back to the old version after a sync, run `op.SyncStaticClients` with the old seeds first.
+
+A deploy that leaves the seeds unchanged needs no sync. See [Multi-instance deployment](/operations/multi-instance#static-client-changes).
+
 ### Rotating a secret without downtime
 
 Replacing `Secret` alone breaks every deployment of the client that has not picked up the new value yet. A confidential seed can instead hold one previous secret next to the current one, with a deadline:

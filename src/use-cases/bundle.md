@@ -66,5 +66,5 @@ Run it from that directory, since the SPA bundle path is relative. The startup l
 
 ## Read next
 
-- [Minimal OP](/use-cases/minimal-op), the starting point this page extends.
+- [Minimal OP and RP pair](/use-cases/minimal-op), the starting point this page extends.
 - [MFA / step-up](/use-cases/mfa-step-up), the building blocks behind the rules.

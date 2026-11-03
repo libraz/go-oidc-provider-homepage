@@ -14,7 +14,7 @@ pageClass: pg-use-cases-index
 
 多くのページは、その機能が解決する問題から始めます。続けて、複雑さに見合う構成と、標準の仕組みで足りる場合を示します。
 
-初めて読む場合は [最小 OP](/ja/use-cases/minimal-op)、次に [Comprehensive bundle](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。トピックではなく、作りたいものからページを選ぶ場合は[ここから始める](/ja/getting-started/start-here)を使ってください。
+初めて読む場合は [最小構成の OP と RP のペア](/ja/use-cases/minimal-op)、次に [Comprehensive bundle](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。トピックではなく、作りたいものからページを選ぶ場合は[ここから始める](/ja/getting-started/start-here)を使ってください。
 
 <figure class="fig">
   <div class="fig-head">このセクションの読み進め方</div>
@@ -75,7 +75,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 
 | ユースケース | 例 | ページ |
 |---|---|---|
-| 最小 OP | [`01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) | [最小 OP](/ja/use-cases/minimal-op) |
+| 最小 OP | [`01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) | [最小構成の OP と RP のペア](/ja/use-cases/minimal-op) |
 | 典型的な option をまとめた構成 | [`02-bundle`](https://github.com/libraz/go-oidc-provider/tree/main/examples/02-bundle) | [Comprehensive bundle](/ja/use-cases/bundle) |
 
 ### プロファイルとフロー
@@ -86,6 +86,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | OIDC と並走する純粋 OAuth 2.0 | [`04-oauth2-only`](https://github.com/libraz/go-oidc-provider/tree/main/examples/04-oauth2-only) | [OAuth 2.0（openid なし）](/ja/use-cases/oauth2-only) |
 | FAPI 2.0 Baseline（ライブラリの PAR + JAR + DPoP 既定値） | [`03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) | [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) |
 | サービス間通信用のトークン | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [client_credentials](/ja/use-cases/client-credentials) |
+| 事前登録なしで、HTTPS URL で名乗る MCP クライアントを受け入れる | なし | [MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
 | DPoP のサーバ nonce フロー | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce](/ja/use-cases/dpop-nonce) |
 | OP のトークンで API（`op/rs`）を守り、ルートごとにマウントする | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [API を守る](/ja/use-cases/resource-server) |
 
@@ -93,7 +94,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 
 | ユースケース | 例 | ページ |
 |---|---|---|
-| 組み込み HTML のログイン・同意・アカウント選択 | [`19-default-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/19-default-ui) | [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) |
+| 組み込み HTML のログイン・同意・アカウント選択 | [`19-default-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/19-default-ui) | [UI の方式を選ぶ](/ja/use-cases/spa-custom-interaction#choosing-a-ui-path) |
 | SPA から UI を扱う | [`16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction)、[`10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login)、[`17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) | [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) |
 | カスタム HTML 同意画面 | [`11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) | [カスタム同意 UI](/ja/use-cases/custom-consent-ui) |
 | カスタム HTML アカウント選択 | [`12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) | [カスタムアカウント選択 UI](/ja/use-cases/custom-chooser-ui) |

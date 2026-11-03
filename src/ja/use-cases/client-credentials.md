@@ -127,6 +127,10 @@ curl -s -u service-a:<secret> \
 `client_credentials` を使えるのは、実際の認証情報を持つクライアント（`client_secret_basic`、`client_secret_post`、`private_key_jwt`）だけです。public クライアント（`token_endpoint_auth_method=none`）は使えません。静的に seed する `ConfidentialClient` が `client_secret_basic` か `client_secret_post` を使う場合は、`Secret` か `SecretHash` が必須で、空のままだと `op.New` が拒否します。mTLS 送信者制約は別の仕組みで、それだけでは grant の認証になりません。
 :::
 
+::: tip シークレット検証のコスト
+`client_secret` の既定の検証は Argon2id で、1 回あたり約 90 ms、64 MiB を使います。人が入力するシークレット向けの設計です。機械生成のシークレットを使うマシン間通信の高頻度パスでは、トークンリクエストのたびにこのコストを払うことになります。`op.WithHighEntropyClientSecrets` は、すべてのシークレットが機械生成であると宣言し、検証を数マイクロ秒の keyed hash に切り替えます。その代わり、Argon2id のハッシュを持つ静的クライアント（`ConfidentialClient.Secret` で seed したものなど）が残っていると `op.New` が拒否します。シークレットは `op.NewClientSecret` で発行してください（すでに発行済みで 32 文字以上のものは `op.HashHighEntropyClientSecret`）。保存済みのレコードは変換できないため、有効化する前に既存のクライアントを再発行してください。トレードオフは [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) のコメントにもあります。
+:::
+
 ### トークンの中身と失敗時の応答
 
 | 項目 | 挙動 |

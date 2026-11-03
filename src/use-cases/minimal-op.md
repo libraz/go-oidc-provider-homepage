@@ -1,10 +1,10 @@
 ---
-title: Minimal OP
+title: Minimal OP and RP pair
 description: Smallest runnable OP+RP pair — required OP options, a single password user, and one statically-registered client.
 pageClass: pg-use-cases-minimal-op
 ---
 
-# Use case — Minimal OP
+# Use case — Minimal OP and RP pair
 
 This example gets an [Authorization Code + PKCE](/concepts/authorization-code-pkce) round-trip working with the shortest option list the library accepts. It starts the OP and a paired RP (the application that signs users in through it) in one process, so a browser can drive the whole flow with nothing else installed.
 

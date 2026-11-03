@@ -1,10 +1,10 @@
 ---
-title: 最小構成 OP
+title: 最小構成の OP と RP のペア
 description: 動く最小の OP+RP のペア — OP の必須オプション、デモユーザ 1 件、静的登録クライアント 1 件。
 pageClass: pg-use-cases-minimal-op
 ---
 
-# ユースケース — 最小構成 OP
+# ユースケース — 最小構成の OP と RP のペア
 
 このページの例は、ライブラリが受け付ける最短のオプション列で [Authorization Code + PKCE](/ja/concepts/authorization-code-pkce) のラウンドトリップを動かします。OP と、それを使ってユーザをサインインさせる RP を同じプロセスで起動するので、ほかに何も用意しなくてもブラウザでフロー全体を試せます。
 

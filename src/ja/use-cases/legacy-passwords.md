@@ -59,6 +59,24 @@ updater がないと、ログインはできますが、レガシーのハッシ
 
 users をほかのデータと分けるときは、composite の場合を確認してください。変換が動くのは、users を持つバックエンドがハッシュを書き戻せる場合だけです。users は永続的なバックエンドに振り分け、その `UserPasswords()` が updater を実装していることを確かめたうえで、それを `PrimaryPassword` のストアに渡します。[`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) がこの形です。
 
+::: warning ほかのログイン経路も argon2id を受け付ける必要があります
+`UpdatePasswordHash` がユーザのハッシュを書き換えたあとは、そのユーザのパスワードを bcrypt で直接検証しているアプリケーション内のほかの経路(従来のログインフォーム、パスワード変更画面、パスワードを受け取る API など)が、そのユーザについて失敗するようになります。保存されているハッシュの接頭辞で検証方法を選び、argon2id には `op.VerifyPassword` を使ってください。
+
+```go
+func checkPassword(hash []byte, password string) bool {
+  switch {
+  case bytes.HasPrefix(hash, []byte("$argon2id$")):
+    return op.VerifyPassword(hash, password)
+  case bytes.HasPrefix(hash, []byte("$2")):
+    return bcrypt.CompareHashAndPassword(hash, []byte(password)) == nil
+  }
+  return false
+}
+```
+
+すべての経路が argon2id を受け付けるようになるまで `UserPasswordHashUpdater` を実装しない、という選び方もあります。その間ハッシュは bcrypt のままで、ほかには何も変わりません。
+:::
+
 ## 変わらないこと
 
 - **ロックアウト**: レガシーのハッシュも、argon2id と同じ認証要素横断のロックアウトカウンタを通ります。ロックされた subject は、誤ったパスワードと同じ応答で拒否され、bcrypt の検証が総当たり対策を迂回することはありません。

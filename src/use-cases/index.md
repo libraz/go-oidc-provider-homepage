@@ -14,7 +14,7 @@ Each page below pairs with a runnable example under [`examples/`](https://github
 
 Most pages open with the problem the feature solves, then say when it earns its complexity and when a simpler built-in path is enough.
 
-If you are new to the library, start with [Minimal OP](/use-cases/minimal-op), then [Comprehensive bundle](/use-cases/bundle), and only jump to the pages below when your deployment has that specific need. To pick a page by what you want to build rather than by topic, use [Start here](/getting-started/start-here).
+If you are new to the library, start with [Minimal OP and RP pair](/use-cases/minimal-op), then [Comprehensive bundle](/use-cases/bundle), and only jump to the pages below when your deployment has that specific need. To pick a page by what you want to build rather than by topic, use [Start here](/getting-started/start-here).
 
 <figure class="fig">
   <div class="fig-head">A reading order for these pages</div>
@@ -75,7 +75,7 @@ Every example folder maps to one of the use-case pages below.
 
 | Use case | Example | Page |
 |---|---|---|
-| Smallest possible OP | [`01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) | [Minimal OP](/use-cases/minimal-op) |
+| Smallest possible OP | [`01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) | [Minimal OP and RP pair](/use-cases/minimal-op) |
 | Comprehensive bundle (every option a typical embedder uses) | [`02-bundle`](https://github.com/libraz/go-oidc-provider/tree/main/examples/02-bundle) | [Comprehensive bundle](/use-cases/bundle) |
 
 ### Profile & flow
@@ -86,6 +86,7 @@ Every example folder maps to one of the use-case pages below.
 | Plain OAuth 2.0 alongside OIDC | [`04-oauth2-only`](https://github.com/libraz/go-oidc-provider/tree/main/examples/04-oauth2-only) | [OAuth 2.0 (no openid)](/use-cases/oauth2-only) |
 | FAPI 2.0 Baseline (library PAR + JAR + DPoP default) | [`03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) | [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) |
 | Service-to-service tokens | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [client_credentials](/use-cases/client-credentials) |
+| MCP clients that identify themselves by an HTTPS URL, with no pre-registration | none | [MCP authorization server](/use-cases/mcp-authorization-server) |
 | DPoP server nonce flow | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce flow](/use-cases/dpop-nonce) |
 | Protect an API with the OP's tokens (`op/rs`), mounted route by route | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [Protect an API](/use-cases/resource-server) |
 
@@ -93,7 +94,7 @@ Every example folder maps to one of the use-case pages below.
 
 | Use case | Example | Page |
 |---|---|---|
-| Built-in HTML login, consent, and chooser | [`19-default-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/19-default-ui) | [SPA / custom interaction](/use-cases/spa-custom-interaction) |
+| Built-in HTML login, consent, and chooser | [`19-default-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/19-default-ui) | [Choosing a UI path](/use-cases/spa-custom-interaction#choosing-a-ui-path) |
 | Drive UI from a SPA | [`16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction), [`10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login), [`17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) | [SPA / custom interaction](/use-cases/spa-custom-interaction) |
 | Custom HTML consent page | [`11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) | [Custom consent UI](/use-cases/custom-consent-ui) |
 | Custom HTML account chooser | [`12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) | [Custom chooser UI](/use-cases/custom-chooser-ui) |

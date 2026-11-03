@@ -87,9 +87,10 @@ provider, err := op.New(
   // WithDeviceCodeGrant mounts /device_authorization and requires the
   // DeviceCodes substore.
   op.WithGrants(grant.DeviceCode),
-  op.WithDeviceCodeGrant(),
-  op.WithDeviceCodeExpiry(10*time.Minute),       // optional; default 10 minutes
-  op.WithDeviceCodePollInterval(5*time.Second), // optional; default 5 seconds
+  op.WithDeviceCodeGrant(
+    op.WithDeviceCodeExpiry(10*time.Minute),       // optional; default 10 minutes
+    op.WithDeviceCodePollInterval(5*time.Second), // optional; default 5 seconds
+  ),
 
   op.WithStaticClients(op.PublicClient{
     ID:           "tv-app",
@@ -119,9 +120,9 @@ If the configured store returns a nil `DeviceCodes()` substore, `op.New` fails w
 1. **Branding and UX**: the page belongs next to the rest of your sign-in UI.
 2. **Anti-abuse policy**: per-record brute-force limits, IP rate limiting, captcha, and audit triage belong with your existing fraud controls.
 
-The default URI is `<issuer>/device`; override it with `op.WithDeviceVerificationURI("https://acme.com/connect")` if your verification page lives elsewhere (it must be an absolute URL).
+The default URI is `<issuer>/device`; pass `op.WithDeviceVerificationURI("https://acme.com/connect")` to `op.WithDeviceCodeGrant` if your verification page lives elsewhere (it must be an absolute URL).
 
-`expires_in` and `interval` have their own options, `op.WithDeviceCodeExpiry(...)` and `op.WithDeviceCodePollInterval(...)`, independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
+`expires_in` and `interval` have their own options, `op.WithDeviceCodeExpiry(...)` and `op.WithDeviceCodePollInterval(...)`, also passed to `op.WithDeviceCodeGrant` and independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
 
 <figure class="fig">
   <div class="fig-head">Device authorization record: states and who moves it</div>

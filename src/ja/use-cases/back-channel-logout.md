@@ -117,7 +117,7 @@ loopback 上に stub RP を立てるローカル demo や CI fixture では、lo
 op.WithAllowInsecureBackchannelLogoutForDev()
 ```
 
-このオプションは、登録時の URL 検証と実行時の SSRF 判定の両方を `127.0.0.1`、`[::1]`、`localhost` に限って緩和します。本番用の近道ではありません。public host と loopback 以外の private network は、下記の本番向け方針を別途明示する必要があります。
+このオプションは、登録時の URL 検証と実行時の SSRF 判定の両方を `127.0.0.1`、`[::1]`、`localhost` に限って緩和します。issuer が開発用ホストでない場合、`op.New` はこのオプションを拒否します。開発用ホストとは、loopback の IP リテラル、`localhost`、RFC 6761 の特殊用途 TLD である `.localhost`、`.test`、`.invalid`、`.example` 配下の名前のことです。本番用の近道ではありません。public host と loopback 以外の private network は、下記の本番向け方針を別途明示する必要があります。
 
 ## SSRF 防御
 
@@ -146,7 +146,7 @@ op.WithAllowInsecureBackchannelLogoutForDev()
 RP を private DNS の内側に置くときは明示的に許可します。
 
 ```go
-op.WithBackchannelAllowPrivateNetwork(true)
+op.WithAllowPrivateNetworkBackchannel()
 ```
 
 この緩和は意図的に選び取る必要があります — オプションを明示的に存在させることで、セキュリティ上のトレードオフが設定箇所に可視化されます。

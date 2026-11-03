@@ -15,7 +15,7 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 ::: info どのオプションを使うか
 | 目的 | 使うもの |
 |---|---|
-| ログイン全体を扱う SPA（React、Vue、Svelte など） | `op.WithSPAUI(op.SPAUI{LoginMount: "/login"})`。OP が状態エンドポイント `/login/state/{uid}` を公開し、`StaticDir` を設定すれば入口とアセットも配信します。最後のリダイレクトは、SPA が辿れる JSON のエンベロープに変換されます。 |
+| ログイン全体を扱う SPA（React、Vue、Svelte など） | `op.WithSPAUI(op.SPAUI{LoginMount: "/login"})`。OP が状態エンドポイント `/login/state/{uid}` を公開し、`StaticDir` を設定すれば入口とアセットも配信します。最後のリダイレクトは、SPA が辿れる JSON のエンベロープに変換されます。設定した driver が、SPA が `/login/state/{uid}` から取得するプロンプトを描画・解釈します（未指定なら `interaction.JSONDriver{}`）。 |
 | ブラウザ以外のクライアント、または HTML 以外を描画するドライバ | `op.WithInteractionDriver(...)`（たとえば `interaction.JSONDriver{}`）。状態エンドポイントは `/interaction/{uid}` で、最後の応答は RP への素の `302` です。`fetch()` ではこれを辿れません。 |
 
 このページは SPA の経路を扱います。通しで動く例は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) です。名前に反して、同梱のバンドルは素の HTML、CSS、JS です。
@@ -36,6 +36,17 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 :::
 
 > **ソース:** [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) は `op.WithSPAUI` で OP 側に SPA をマウントする構成です。[`examples/16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction) は `JSONDriver` を独自ドライバで包む例です。[`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) は本番に近い組み合わせで、SPA interaction、永続状態用の MySQL、セッション・interaction・消費済み JTI 用の Redis を一緒に動かします。バンドルはビルド手順なしで動かすために手書きですが、接続点はフレームワークに依存しません。
+
+## UI の方式を選ぶ {#choosing-a-ui-path}
+
+| やりたいこと | オプション | 併用できるもの | 競合するもの |
+|---|---|---|---|
+| OP 標準のページをそのまま使う | なし（HTML ドライバが既定） | すべて | なし |
+| OP のページを自前のマークアップにする | `op.WithConsentUI`、`op.WithChooserUI`、`op.WithLogoutUI` | 相互に併用可。`op.WithLocale` による文言の上書きも併用可 | `op.WithConsentUI` と `op.WithSPAUI` の併用は `op.New` が失敗します（どちらかを `op.WithDefaults` で包んだ場合を除く）。`op.WithChooserUI` と `op.WithSPAUI` の併用は、SPA 側が chooser テンプレートを覆うため起動時に警告を出すだけです |
+| すべての画面を SPA が担う | `op.WithSPAUI` | `op.WithLogoutUI`（ログアウトのページはサーバ描画のまま）。JSON のプロンプトエンベロープを返す driver を渡した `op.WithInteractionDriver`（`WithSPAUI` の下では `interaction.JSONDriver{}` が既定） | `op.WithConsentUI`（失敗）、`op.WithChooserUI`（警告つきで無視）、同梱の HTML driver（`interaction.HTMLDriver`、`interaction.TemplateOverlayDriver`）を渡した `op.WithInteractionDriver`（失敗） |
+| OP から HTML を出さない、または独自のフロントエンドを使う | `op.WithInteractionDriver`（例: `interaction.JSONDriver{}`） | テンプレート系のオプションは HTML ドライバ用なので、別の形式を描画するドライバには効きません | ブラウザの SPA には `op.WithSPAUI` を使ってください。このドライバの終端応答は `fetch()` が追えない `302` です |
+
+組み込みの HTML ドライバはクライアント側スクリプトを描画しないため、`PrimaryPasskey` ステップには `op.WithSPAUI` か、ceremony を実行するドライバが必要です。
 
 ## アーキテクチャ
 

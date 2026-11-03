@@ -6,7 +6,7 @@ pageClass: pg-use-cases-byo-store
 
 # ユースケース — ストアバックエンドを自前実装する
 
-同梱の [SQL アダプタ](/ja/use-cases/sql-store) は `WithNaming` でテーブル名を差し替えられますが、カラム構成はアダプタが所有します。カラム名まで自由にしたい場合（reshape できない既存スキーマ、暗号化カラム、他システムと共有するテーブル、あるいは SQL ですらないバックエンド）は、`store` のサブストアインターフェースを自分で実装し、その集約を `op.WithStore` に渡します。本ライブラリは物理名を一切観測しません。コードが行をマップする先の `store.*` Go 構造体だけを見ます。
+同梱の [SQL アダプタ](/ja/use-cases/sql-store) は `WithNaming` でテーブル名を差し替えられますが、カラム構成はアダプタが所有します。カラム名まで自由にしたい場合（reshape できない既存スキーマ、暗号化カラム、他システムと共有するテーブル、あるいは SQL ですらないバックエンド）は、`store` の[サブストア](/ja/concepts/glossary)インターフェースを自分で実装し、その集約を `op.WithStore` に渡します。本ライブラリは物理名を一切観測しません。コードが行をマップする先の `store.*` Go 構造体だけを見ます。
 
 この経路は、SQL アダプタでは永続化境界を表せない場合だけ選んでください。自由度は最大ですが、bearer secret のハッシュ化、sentinel エラー、並行性、トランザクションをすべて自分で守る必要があります。既定カラムで足りるなら SQL アダプタを使い、ユーザ検索だけが独自ならユーザストアだけを差し替える方が単純です。
 
@@ -54,12 +54,12 @@ pageClass: pg-use-cases-byo-store
 
 ## 何を実装するか
 
-`store.Store` は小さなサブストアインターフェースの集約です（各インターフェースは 1 レコード種別を所有し、メソッドは 1〜6 個）。どれを nil 以外にする必要があるかは、有効にする grant と機能によって決まります。`op.New` が設定と照らし合わせて検査し、足りないものをエラーで名指しします。認可コードフローをフルに提供する OP では、次を実装します。
+`store.Store` は小さなサブストアインターフェースの集約です（各インターフェースは 1 レコード種別を所有し、メソッドは 1〜6 個）。どれを nil 以外にする必要があるかは、有効にする grant と機能によって決まります。`op.New` はコアのサブストアと、有効にした grant が必要とするサブストアを検査し、足りないものをまとめて 1 つのエラーで報告します。認可コードフローをフルに提供する OP では、次を実装します。
 
 | サブストア | インターフェース | メソッド | nil 以外が必須になる条件 |
 |---|---|---|---|
 | クライアント | `store.ClientStore` | `GetClient`（動的登録をサポートしない限り `ClientRegistry` は不要） | 常に |
-| ユーザ | `store.UserStore`（`op.PrimaryPassword` を使うなら `store.UserPasswordStore`） | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | 常に（または [`op.WithUserStore`](/ja/use-cases/byo-userstore) を指定） |
+| ユーザ | `store.UserStore`（`op.PrimaryPassword` を使うなら `store.UserPasswordStore`） | `FindBySubject` / `FindByUsername` / `ReadPasswordHash` | 常に。ユーザは `op.WithUserStore`、なければ `PrimaryPassword` の `Store`、それもなければ `Store.Users()` から取得します。[既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照 |
 | 消費済み JTI | `store.ConsumedJTIStore` | `Mark` / `Has` | 常に |
 | 認可コード | `store.AuthorizationCodeStore` | `Save` / `Find` / `Consume` | `grant.AuthorizationCode` |
 | リフレッシュトークン | `store.RefreshTokenStore` | `Save` / `Find` / `Consume` / `RevokeChain` / `RevokeByGrant` | `grant.RefreshToken` |
@@ -67,9 +67,14 @@ pageClass: pg-use-cases-byo-store
 | セッション | `store.SessionStore` | `Save` / `Find` / `Touch` / `Delete` / `ListByChooserGroup` | grant が `/auth` を mount する |
 | インタラクション | `store.InteractionStoreCAS` | `Save` / `Find` / `Delete` / `CompareAndSwap` / `DeleteIfUnchanged` | grant が `/auth` を mount する |
 | PAR | `store.PushedAuthRequestStore` | `Save` / `Find` / `Consume` | `feature.PAR` |
-| アクセストークン | `store.AccessTokenRegistry` | `Register` / `Find` / `RevokeByJTI` / `RevokeByGrant` / `GC` | 失効戦略 `RevocationStrategyJTIRegistry` |
+| アクセストークン | `store.AccessTokenRegistry` | `Register` / `Find` / `RevokeByJTI` / `RevokeByGrant` / `GC` | 失効戦略 `RevocationStrategyJTIRegistry`（このとき `op.New` は `nil` を拒否します）。下記の補足も参照 |
 | grant 失効 | `store.GrantRevocationStore` | `RevokeGrant` / `RevokeJTI` / `IsRevoked` / `GC` | 既定の戦略 `RevocationStrategyGrantTombstone` |
+| 認証ロックアウト | `store.AuthnLockoutStore`（`store.AuthnLockoutProvider` 経由で解決） | `store.AuthnLockoutStore` を参照 | ログインフローにパスワードまたは二要素目のステップがある |
 | メタデータ | `store.MetadataStore` | `Get` / `Set` | 実装を推奨（下記） |
+
+[ロックアウトストア](/ja/concepts/glossary)は、総当たり対策ゲートの失敗カウンタを保持します。ログインフローに失敗を数えるステップ（パスワード、二要素目、または `CountFailures` を指定した `ExternalStep`）があり、どこからも解決できない場合、`op.New` は `op.ErrAuthnLockoutStoreRequired` で失敗します。集約側が `store.AuthnLockoutProvider`（`store.Store` に `AuthnLockouts() store.AuthnLockoutStore` を加えたもの）を実装するか、`op.WithAuthnLockoutStore` でストアを渡してください。同梱アダプタ（inmem、SQL、DynamoDB、composite）はいずれも提供しています。
+
+アクセストークン用と opaque アクセストークン用のサブストアは、どの失効戦略・形式を設定していても、失効と introspection が参照します。SQL アダプタが `oidc_access_tokens` と `oidc_opaque_access_tokens` をどの構成でも確認するのはこのためで、行が現れるのは JTI レジストリか opaque 形式を使うときだけです。`op.New` が `nil` を拒否するのは表に挙げた構成だけですが、戦略や形式を変える前に発行したトークンを失効できるよう、両方を実装してください。
 
 それ以外のアクセサは、対応する機能を有効にしない限り `nil` を返してかまいません。`OpaqueAccessTokens`（opaque 形式のアクセストークンを使うときだけ）、`InitialAccessTokens` と `RegistrationAccessTokens`（動的登録）、`DeviceCodes`、`CIBARequests` です。`op.New` は `nil` を検出し、それを必要とするオプションを後から panic させるのではなく構築時に拒否します。`GrantRevocations` を省くには、あわせて `op.WithAccessTokenRevocationStrategy(op.RevocationStrategyNone)` を指定する必要があります（非 FAPI 配備専用）。
 
@@ -109,6 +114,8 @@ pageClass: pg-use-cases-byo-store
 ::: tip 推測せず contract で確かめる
 [`op/store/contract`](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) は core の契約をバックエンドに対して実行し、未実装の拡張はスキップします。どの capability が実際に揃ったかは、このスイートが教えてくれます。
 :::
+
+バンドル済みの store を自前のラッパで包むと、ラッパがこれらのインターフェースを転送しない限り、拡張は見えなくなります。ラッパに対する型アサーションは、内側の store がそのメソッドを実装していても失敗し、エラーも出ません。`op.New` は、`op.WithLogger` のロガー（未設定なら `slog.Default()`）に、構成が使おうとしているのに store が実装していない任意 capability を、`<サブストア>: <インターフェース>` の形でまとめた INFO ログを 1 行出します。対象は `store.IssuanceRevocationChecker` と `store.OpaqueAccessTokenChainRevoker` で、動的登録を使う場合は `store.GrantSubjectLister` と `store.RevokeByClient` も加わります。OP は起動し、上の表のフォールバックで動きます。ラッパを導入したら、このログ行を確認してください。
 
 ## 実装すべき並行性の契約
 
