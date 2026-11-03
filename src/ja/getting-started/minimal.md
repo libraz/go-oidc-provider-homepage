@@ -6,7 +6,7 @@ pageClass: pg-getting-started-minimal
 
 # 最小構成 OP
 
-OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow` も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。
+OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow` も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。下のコードでは、OP が従うセキュリティプロファイルを宣言する `WithProfile(profile.OAuth21)` と `WithLogger` も渡しています。`WithLogger` を渡さないと、リクエスト処理中のログと監査レコードは破棄され、起動時にその旨の警告が出ます。
 
 <figure class="fig">
   <div class="fig-head">5 つの値を渡すと handler が 1 つ返る</div>
@@ -56,9 +56,11 @@ import (
   "crypto/elliptic"
   "crypto/rand"
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -73,7 +75,9 @@ func main() {
 
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
+    op.WithProfile(profile.OAuth21),
+    op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
     op.WithCookieKeys(cookieKey),
@@ -96,10 +100,12 @@ import (
   "crypto/elliptic"
   "crypto/rand"
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/go-chi/chi/v5"
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -112,7 +118,9 @@ func main() {
 
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
+    op.WithProfile(profile.OAuth21),
+    op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
     op.WithCookieKeys(cookieKey),
@@ -138,10 +146,12 @@ import (
   "crypto/elliptic"
   "crypto/rand"
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/gin-gonic/gin"
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -154,7 +164,9 @@ func main() {
 
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
+    op.WithProfile(profile.OAuth21),
+    op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
     op.WithCookieKeys(cookieKey),
@@ -177,12 +189,13 @@ func main() {
 ::: tip 本番運用の注意
 - **鍵**: ここでは起動のたびに生成しています。本番では Vault / KMS から読み込み、再起動後もトークンが有効なままにします。
 - **ストア**: ここでは in-memory です。本番では `op/storeadapter/sql`、`op/storeadapter/dynamodb`、`composite` のいずれかを使います。Redis は `composite` 構成の揮発層で、単独のストアにはなりません。
+- **issuer**: 下の `curl` が動くよう、ここではループバックの `http` URL にしています。本番では公開する `https` URL にします。
 - **リスナ**: ここでは平文 HTTP です。前段に TLS 終端の ingress を置いてください。
 :::
 
 ::: details この OP で今すぐ試せること
-1. `curl http://localhost:8080/.well-known/openid-configuration` で discovery ドキュメントを取得できます。パスを含まない issuer なら、mount prefix に関わらずホストのルート直下に公開されます。
-2. `curl http://localhost:8080/oidc/jwks` で ID トークンの検証に使う公開鍵を取得できます。既定の mount prefix は `/oidc` で、`op.WithMountPrefix("/")` を渡すとエンドポイントがルート直下に移ります。
+1. `curl http://127.0.0.1:8080/.well-known/openid-configuration` で discovery ドキュメントを取得できます。パスを含まない issuer なら、mount prefix に関わらずホストのルート直下に公開されます。
+2. `curl http://127.0.0.1:8080/oidc/jwks` で ID トークンの検証に使う公開鍵を取得できます。既定の mount prefix は `/oidc` で、`op.WithMountPrefix("/")` を渡すとエンドポイントがルート直下に移ります。
 3. `/oidc/auth` は、クライアントを登録するまで何を送ってもエラーを返します。次の節でクライアントとユーザを 1 つずつ追加します。
 :::
 
@@ -225,4 +238,4 @@ cd go-oidc-provider
 
 - [必須オプション](/ja/getting-started/required-options): この 5 つが必要な理由。
 - [ルータへのマウント](/ja/getting-started/mount): `chi`、`gin`、prefix の付け方。
-- [ユースケース: 最小構成 OP](/ja/use-cases/minimal-op): クライアント登録と authenticator を組み込んだ同じ OP。
+- [ユースケース: 最小構成の OP と RP のペア](/ja/use-cases/minimal-op): クライアント登録と authenticator を組み込んだ同じ OP。

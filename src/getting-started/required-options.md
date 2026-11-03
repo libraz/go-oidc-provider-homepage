@@ -23,7 +23,7 @@ pageClass: pg-getting-started-required-options
     <text class="fg-s" x="360" y="132">refresh chains · JTI sets</text>
     <rect class="fg-box" x="656" y="56" width="272" height="96" rx="8"/>
     <text class="fg-m" x="672" y="84">op.WithKeyset</text>
-    <text class="fg-s" x="672" y="108">ES256 keys: ID tokens, JARM</text>
+    <text class="fg-s" x="672" y="108">signing keys: ID tokens, JARM</text>
     <text class="fg-s" x="672" y="132">and JWT access tokens</text>
     <text class="fg-lbl fg-accent" x="32" y="192">and these two, once the authorization_code grant is enabled</text>
     <rect class="fg-box" x="32" y="208" width="428" height="96" rx="8"/>
@@ -42,7 +42,7 @@ pageClass: pg-getting-started-required-options
 |---|---|
 | [`op.WithIssuer`](#withissuer) | Defines the JWT `iss` claim, the discovery URL and the endpoint URLs, and the origin that login and logout pages accept requests from. Get this wrong and every downstream check is wrong. |
 | [`op.WithStore`](#withstore) | Holds authorization codes, sessions, refresh chains, JTI replay sets and clients. The library is storage-agnostic, so without a store it has nowhere to put state. |
-| [`op.WithKeyset`](#withkeyset) | The signing keys for ID tokens, JWT access tokens and JARM. The library refuses to mint tokens without an ECDSA P-256 `crypto.Signer` that produces `ES256` signatures. |
+| [`op.WithKeyset`](#withkeyset) | The signing keys for ID tokens, JWT access tokens and JARM. The library refuses to mint tokens without an active `crypto.Signer` that matches the OP's signing algorithm: ECDSA P-256 for the default `ES256`, RSA of 2048 bits or more for `RS256`. |
 | [`op.WithCookieKeys`](#withcookiekeys) | 32 bytes of random material that key AES-256-GCM for the cookie payloads. Required when the enabled grants include `authorization_code` (the default grant set is `authorization_code` + `refresh_token`). An OP that serves only `client_credentials` can start without it. Session and CSRF cookies are encrypted, not just signed. |
 | [`op.WithLoginFlow`](#withloginflow) | Says how a user proves who they are. Required when the grants include `authorization_code`: without it no user can sign in, and `op.New` refuses rather than failing on the first real request. |
 
@@ -91,10 +91,18 @@ op.WithKeyset(op.Keyset{
 })
 ```
 
-A `Keyset` is a slice of `{KeyID, Signer}` records. `Signer` must implement `crypto.Signer` and expose an ECDSA P-256 public key. A vault or KMS handle works as long as the public key is P-256 and its signatures verify as `ES256`; `op.New` rejects RSA and Ed25519 signing keys. The first entry signs new tokens. Later entries stay in the JWKS so relying parties can still verify older tokens, which is how you rotate a key.
+A `Keyset` is a slice of `{KeyID, Signer}` records. `Signer` must implement `crypto.Signer`. The first entry is the active key and signs new tokens; its type must match the OP's signing algorithm. By default that is `ES256`, which needs an ECDSA P-256 key. A vault or KMS handle works as long as the public key is P-256 and its signatures verify as `ES256`. Later entries stay in the JWKS so relying parties can still verify older tokens, which is how you rotate a key. `op.New` rejects Ed25519 and P-384 keys, and RSA keys under 2048 bits.
+
+To sign with `RS256` instead, pass an RSA key of 2048 bits or more as the active key and set the algorithm explicitly:
+
+```go
+op.WithSigningAlgorithm(op.AlgRS256)
+```
+
+`op.LoadSigningKey` and `op.LoadKeyset` read RSA keys in PKCS#1 or PKCS#8 PEM, and private RSA JWKs. `op.New` fails if the active key does not match the algorithm, and it fails if a signing key's public key also appears in `WithEncryptionKeyset`: signing and encryption keys must be distinct. `RS256` cannot be combined with `profile.FAPI2Baseline`, `profile.FAPI2MessageSigning` or `profile.FAPICIBA`, because FAPI 2.0 Security Profile §5.4.1 does not allow it. To change the algorithm of a running OP, see [Switching the signing algorithm](/operations/key-rotation#switching-the-signing-algorithm).
 
 ::: warning Algorithm allow-list
-The OP signs its JWTs with `ES256` only. When it verifies client assertions, JAR request objects and DPoP proofs, it uses a closed allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`) wherever the protocol allows it. **`HS*` and `none` are structurally absent**: no enum value exists for them, and `internal/jose.ParseAlgorithm` returns `ok=false` for those strings. That closes the algorithm-confusion attacks of RFC 7519 §6 and RFC 8725 §2.1 in the type system instead of in runtime `if` statements.
+The OP signs all of its JWTs with one algorithm, `ES256` by default or `RS256` when you select it; there is no per-client choice. When it verifies client assertions, JAR request objects and DPoP proofs, it uses a closed allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`) wherever the protocol allows it. **`HS*` and `none` are structurally absent**: no enum value exists for them, and `internal/jose.ParseAlgorithm` returns `ok=false` for those strings. That closes the algorithm-confusion attacks of RFC 7519 §6 and RFC 8725 §2.1 in the type system instead of in runtime `if` statements.
 :::
 
 ## `WithCookieKeys`
@@ -128,6 +136,7 @@ A `LoginFlow` declares how a user signs in: one `Primary` step that identifies t
 
 - A `Primary` that needs a user an earlier step already identified (`StepTOTP`, `StepEmailOTP`, `StepRecoveryCode`). Use `PrimaryPassword`, `PrimaryPasskey` or an `ExternalStep` as `Primary`, and put the others in `Rules`.
 - A `PrimaryPasskey` at `Primary` (or in a `StepOneOf` there) without `RequireUserVerification`. There it runs a passwordless login and is the only factor.
+- A step that counts failures (`PrimaryPassword`, `StepTOTP`, `StepEmailOTP`, `StepRecoveryCode`, or an `ExternalStep` with `CountFailures`) when no lockout store resolves. `op.New` returns `op.ErrAuthnLockoutStoreRequired`. Use a `WithStore` backend that provides `AuthnLockouts()` (the in-memory, SQL, DynamoDB and composite stores do), or pass `op.WithAuthnLockoutStore(...)`.
 - A second `WithLoginFlow`. One provider has one login flow.
 
 A factor the library does not ship plugs in as an `op.ExternalStep` wrapping your `op.Authenticator`, as `Primary` or inside `Rules`. [Multi-factor authentication](/use-cases/mfa-step-up) builds on this option.
@@ -138,6 +147,6 @@ Starting is not the same as being usable. These options are not required to boot
 
 - `op.WithStaticClients(...)` or `op.WithDynamicRegistration(...)`: without one of them no client can authenticate. A statically seeded confidential client using `client_secret_basic` or `client_secret_post` must carry a secret, or `op.New` refuses it.
 - `op.WithScope(...)`: registers a custom scope such as `api:read`. The standard OIDC scopes need no registration.
-- `op.WithAuditLogger(...)` and `op.WithLogger(...)`: send audit events and logs to your own pipeline.
+- `op.WithAuditLogger(...)` and `op.WithLogger(...)`: send audit events and logs to your own pipeline. Without `op.WithLogger`, the start-up diagnostics `op.New` writes about your configuration (for example the no-security-profile warning and which user store the claims are read from) go to `slog.Default()`, and request-time records such as the WARN for a claim dropped for having the wrong type are discarded, so set `op.WithLogger` from the first run.
 
 See the [Use cases](/use-cases/) for production-shaped setups.

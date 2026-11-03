@@ -23,7 +23,7 @@ pageClass: pg-getting-started-required-options
     <text class="fg-s" x="360" y="132">クライアント · 連鎖 · JTI</text>
     <rect class="fg-box" x="656" y="56" width="272" height="96" rx="8"/>
     <text class="fg-m" x="672" y="84">op.WithKeyset</text>
-    <text class="fg-s" x="672" y="108">ES256 署名鍵 · ID トークン</text>
+    <text class="fg-s" x="672" y="108">署名鍵 · ID トークン</text>
     <text class="fg-s" x="672" y="132">JWT アクセストークン · JARM</text>
     <text class="fg-lbl fg-accent" x="32" y="192">authorization_code グラントを有効にすると、この 2 つも必須になる</text>
     <rect class="fg-box" x="32" y="208" width="428" height="96" rx="8"/>
@@ -42,7 +42,7 @@ pageClass: pg-getting-started-required-options
 |---|---|
 | [`op.WithIssuer`](#withissuer) | JWT の `iss` claim、discovery URL とエンドポイント URL、ログイン・ログアウト画面がリクエストを受け付ける origin を決めます。ここを誤ると下流の検査がすべて誤ります。 |
 | [`op.WithStore`](#withstore) | 認可コード、セッション、リフレッシュトークンの連鎖、JTI の replay 集合、クライアントの保存先です。ライブラリはストレージに依存しないので、ストアがなければ状態を置く先がありません。 |
-| [`op.WithKeyset`](#withkeyset) | ID トークン、JWT アクセストークン、JARM の署名鍵です。`ES256` 署名を生成できる ECDSA P-256 の `crypto.Signer` がなければ、ライブラリはトークンの発行を拒否します。 |
+| [`op.WithKeyset`](#withkeyset) | ID トークン、JWT アクセストークン、JARM の署名鍵です。OP の署名アルゴリズムに合うアクティブな `crypto.Signer`（既定の `ES256` なら ECDSA P-256、`RS256` なら 2048 bit 以上の RSA）がなければ、ライブラリはトークンの発行を拒否します。 |
 | [`op.WithCookieKeys`](#withcookiekeys) | cookie の内容を AES-256-GCM で暗号化するための 32 バイトのランダム素材です。有効な grant に `authorization_code` が含まれる場合に必須です（既定の grant 集合は `authorization_code` と `refresh_token`）。`client_credentials` だけを提供する OP は、これなしでも起動できます。セッションと CSRF の cookie は署名だけでなく暗号化されます。 |
 | [`op.WithLoginFlow`](#withloginflow) | ユーザが本人であることを示す方法を決めます。有効な grant に `authorization_code` が含まれる場合に必須です。なければサインインできるユーザがいないため、最初の本番リクエストで失敗する代わりに `op.New` が起動を拒否します。 |
 
@@ -91,10 +91,18 @@ op.WithKeyset(op.Keyset{
 })
 ```
 
-`Keyset` は `{KeyID, Signer}` レコードのスライスです。`Signer` は `crypto.Signer` を実装し、ECDSA P-256 の公開鍵を返す必要があります。Vault や KMS のハンドルでも、公開鍵が P-256 で署名が `ES256` として検証できれば使えます。RSA や Ed25519 の署名鍵は `op.New` が拒否します。先頭のエントリが新しいトークンに署名します。後続のエントリは JWKS に残り、RP が古いトークンを検証できるようにします。鍵のローテーションはこの仕組みで行います。
+`Keyset` は `{KeyID, Signer}` レコードのスライスです。`Signer` は `crypto.Signer` を実装している必要があります。先頭のエントリがアクティブな鍵で、新しいトークンに署名します。その鍵の種類は OP の署名アルゴリズムと一致させます。既定は `ES256` で、ECDSA P-256 の鍵が必要です。Vault や KMS のハンドルでも、公開鍵が P-256 で署名が `ES256` として検証できれば使えます。後続のエントリは JWKS に残り、RP が古いトークンを検証できるようにします。鍵のローテーションはこの仕組みで行います。Ed25519 と P-384 の鍵、および 2048 bit 未満の RSA 鍵は `op.New` が拒否します。
+
+`RS256` で署名するときは、2048 bit 以上の RSA 鍵をアクティブな鍵にして、アルゴリズムを明示します。
+
+```go
+op.WithSigningAlgorithm(op.AlgRS256)
+```
+
+`op.LoadSigningKey` と `op.LoadKeyset` は、PKCS#1 / PKCS#8 の RSA PEM と RSA の秘密鍵 JWK を読み込めます。アクティブな鍵がアルゴリズムと合わない場合、および署名鍵の公開鍵が `WithEncryptionKeyset` にも含まれている場合は、`op.New` が失敗します。署名鍵と暗号化鍵は別のものにしてください。`RS256` は `profile.FAPI2Baseline`、`profile.FAPI2MessageSigning`、`profile.FAPICIBA` とは併用できません。FAPI 2.0 Security Profile §5.4.1 が許可していないためです。稼働中の OP のアルゴリズムを変える手順は [署名アルゴリズムを切り替える](/ja/operations/key-rotation#署名アルゴリズムを切り替える) を参照してください。
 
 ::: warning アルゴリズム許可リスト
-OP が発行する JWT の署名は `ES256` のみです。client assertion、JAR request object、DPoP proof を検証する側では、各プロトコルが許す範囲で、閉じた許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）を使います。**`HS*` と `none` は構造的に存在しません。** 列挙型に値がなく、`internal/jose.ParseAlgorithm` はそれらの文字列に `ok=false` を返します。これにより RFC 7519 §6 と RFC 8725 §2.1 の alg confusion 攻撃を、実行時の `if` 文ではなく型で閉じています。
+OP が発行する JWT は、すべて 1 つのアルゴリズムで署名します。既定は `ES256` で、指定すれば `RS256` です。クライアントごとの選択はありません。client assertion、JAR request object、DPoP proof を検証する側では、各プロトコルが許す範囲で、閉じた許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）を使います。**`HS*` と `none` は構造的に存在しません。** 列挙型に値がなく、`internal/jose.ParseAlgorithm` はそれらの文字列に `ok=false` を返します。これにより RFC 7519 §6 と RFC 8725 §2.1 の alg confusion 攻撃を、実行時の `if` 文ではなく型で閉じています。
 :::
 
 ## `WithCookieKeys`
@@ -128,6 +136,7 @@ op.WithLoginFlow(op.LoginFlow{
 
 - 先行 step が特定したユーザを前提とする step（`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）を `Primary` にした場合。`Primary` には `PrimaryPassword`、`PrimaryPasskey`、`ExternalStep` のいずれかを置き、それ以外は `Rules` に置きます。
 - `Primary`（またはそこに置いた `StepOneOf`）の `PrimaryPasskey` に `RequireUserVerification` がない場合。そこではパスワードレスのログインとなり、唯一の認証要素になるためです。
+- 失敗を数えるステップ(`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`、`CountFailures` を持つ `ExternalStep`)があるのに、ロックアウト store が解決できない場合。`op.New` は `op.ErrAuthnLockoutStoreRequired` を返します。`AuthnLockouts()` を持つ `WithStore` のバックエンド(in-memory、SQL、DynamoDB、composite は持っています)を使うか、`op.WithAuthnLockoutStore(...)` を渡してください。
 - `WithLoginFlow` を 2 回指定した場合。1 つのプロバイダが持つ login flow は 1 つです。
 
 ライブラリにない認証要素は、自前の `op.Authenticator` を `op.ExternalStep` で包んで、`Primary` か `Rules` に置きます。[多要素認証](/ja/use-cases/mfa-step-up)はこのオプションの上に組み立てます。
@@ -138,6 +147,6 @@ op.WithLoginFlow(op.LoginFlow{
 
 - `op.WithStaticClients(...)` または `op.WithDynamicRegistration(...)`: どちらかがないと、クライアントは認証できません。静的に登録する confidential client が `client_secret_basic` または `client_secret_post` を使う場合は、シークレットが必要です。ないと `op.New` が拒否します。
 - `op.WithScope(...)`: `api:read` のような独自の scope を登録します。標準の OIDC scope は登録不要です。
-- `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。
+- `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。`op.WithLogger` を設定しない場合、`op.New` が構成について出す起動時の診断（プロファイル未宣言の警告や、claim をどの user store から読むか など）は `slog.Default()` に出ますが、型が違うため外した claim の WARN のようなリクエスト時の記録は破棄されます。最初の起動から `op.WithLogger` を設定してください。
 
 本番に近い構成例は [ユースケース](/ja/use-cases/) を参照してください。

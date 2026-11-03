@@ -38,9 +38,9 @@ The SQL, Redis, and DynamoDB adapters are published as Go sub-modules. You only 
 
 Configurations built with `op.New` and the bundled storage adapters generally upgrade unchanged. Embedders with BYO stores or other extensions should review the migration guidance in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before upgrading.
 
-A deployment on the SQL adapter applies the `ALTER TABLE` statements for its engine from [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) before it runs a new release. `Store.Migrate` only creates missing tables and refuses to start when an existing table lacks a column the adapter needs.
+A deployment on the SQL adapter applies the migration files from `Store.Migrations()` (explained in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)) before it runs a new release. `Store.Migrate` only creates missing tables, and `op.New` refuses to start when a table the configuration uses lacks a column the adapter needs.
 
-Symbols marked `Experimental:` in godoc are exempt from the minor-release compatibility promise. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list: Grant Management (`op.GrantManagementAction` and `op.WithGrantManagement`), which follows an IETF draft whose wire format may still change.
+Symbols marked `Experimental:` in godoc are exempt from the minor-release compatibility promise. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list: Grant Management (`op.GrantManagementAction` and `op.WithGrantManagement`), Client ID Metadata Documents (`op.WithClientIDMetadataDocuments`), the ID-JAG profile of the JWT bearer grant and of token exchange, and the RISC event types delivered through Shared Signals (`op.AccountDisabled` and its siblings). Each follows a draft specification whose wire format may still change.
 
 ## Next
 

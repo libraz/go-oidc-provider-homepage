@@ -66,7 +66,7 @@ Where the line falls:
 | What hurts | What the library gives you | Section |
 |---|---|---|
 | FAPI 2.0 settings drift apart | `op.WithProfile(profile.FAPI2Baseline)` | [one switch](#fapi) |
-| Your users table cannot move | `op.WithUserStore` plus your own store | [users table](#users-table) |
+| Your users table cannot move | a three-method projection of your table | [users table](#users-table) |
 | Cookie and CSRF details | a fixed scheme keyed by one 32-byte secret | [cookies](#cookies) |
 | Login UI in a SPA | `op.WithSPAUI` or the JSON driver | [SPA](#spa) |
 | "We follow the RFC" is not evidence | a conformance-suite run per release | [conformance](#conformance) |
@@ -101,17 +101,20 @@ The constructor rejects option conflicts and missing collaborators it can detect
 
 Heavyweight IdPs often make user storage part of the product boundary: import users, sync them, accept their profile schema, then route login through their screens. That is a poor fit when the account model is already part of your Go service.
 
-`op.WithStore(s store.Store)` plugs into a small set of substore interfaces (`store.AuthorizationCodeStore`, `store.SessionStore`, `store.UserStore`, …). The library never reads or writes your `users` table directly. When the claims should come from your existing table, pass an application-owned `store.UserStore` to `op.WithUserStore(...)`; the protocol state stays in the adapter.
+`op.WithStore(s store.Store)` plugs into a small set of substore interfaces (`store.AuthorizationCodeStore`, `store.SessionStore`, `store.UserStore`, …). The library never reads or writes your `users` table directly. Instead you write a projection of it, three read methods (`FindBySubject`, `FindByUsername`, `ReadPasswordHash`), and hand it to the password step. The OP then verifies logins against those rows and reads ID Token and `/userinfo` claims from the same rows, while the protocol state stays in the adapter.
 
 ```go
 op.New(
   /* required options */
   op.WithCookieKeys(cookieKey),
-  op.WithLoginFlow(passwordLoginFlow),
-  op.WithStore(myStore),                 // protocol state
-  op.WithUserStore(applicationUsers),    // claims from your users table
+  op.WithStore(myStore), // protocol state
+  op.WithLoginFlow(op.LoginFlow{
+    Primary: op.PrimaryPassword{Store: applicationUsers}, // logins and claims from your users table
+  }),
 )
 ```
+
+See [Bring your own user store](/use-cases/byo-userstore) for the projection and the one column it may ask your table for.
 
 Reference adapters: `inmem`, `sql` (SQLite / MySQL / Postgres), `redis` (volatile substores), `dynamodb` (one table per substore), and `composite` (hot/cold splitter). See [DynamoDB storage](/use-cases/dynamodb-store) for its provisioning model.
 

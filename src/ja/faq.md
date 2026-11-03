@@ -142,7 +142,7 @@ RP の検証側でも、片側に正規形でない 1 文字が紛れただけ�
 | PAR | `/auth` は、先に `/par` へ送られていない要求を拒否 |
 | 有効期間 | `WithAccessTokenTTL` の上限は 10 分、`WithPARLifetime` は 600 秒未満に制限 |
 
-FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、送信者制約付きトークンです。`redirect_uri` の完全一致は本ライブラリのポリシーです。FAPI 2.0 §5.5 は完全一致する値の事前登録を要求していません。JAR、本ライブラリの alg 絞り込み、OP 発行 JWT の ES256 固定は、本ライブラリのプロファイル設定であり、FAPI Security Profile の必須要件ではありません。
+FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、送信者制約付きトークンです。`redirect_uri` の完全一致は本ライブラリのポリシーです。FAPI 2.0 §5.5 は完全一致する値の事前登録を要求していません。JAR、本ライブラリの alg 絞り込み、FAPI プロファイルでの RS256 発行の拒否は、本ライブラリのプロファイル設定であり、FAPI Security Profile の必須要件ではありません。
 
 ::: warning プロファイル指定後にこれらと矛盾するオプションを重ねると、`op.New` がエラーを返します。
 プロファイルは意図的に剛直にしてあり、誤って一部だけ緩めることがないようにしています。
@@ -223,7 +223,7 @@ op.WithDPoPNonceSource(src)
 
 ### `dpop_signing_alg_values_supported` に RS256 が含まれていないのはなぜ？
 
-意図的です。DPoP の discovery リストは `ES256, EdDSA, PS256` で、コードベース全体の JOSE 許可リストよりも狭くしています。この許可リストは OP が client assertion や JAR request object を**検証する**ときの集合で、DPoP proof はそこから FAPI が推奨する部分集合に絞っています。なお `RS256` は OP 側の署名アルゴリズムでもありません。本ライブラリが発行するトークンの署名は ES256 のみで、これは実装上の欠落ではなくライブラリの方針です。
+意図的です。DPoP の discovery リストは `ES256, EdDSA, PS256` で、コードベース全体の JOSE 許可リストよりも狭くしています。この許可リストは OP が client assertion や JAR request object を**検証する**ときの集合で、DPoP proof はそこから FAPI が推奨する部分集合に絞っています。なお OP の署名アルゴリズムは 1 つで、既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256` です。`RS256` は FAPI プロファイルとは併用できません。
 
 <div id="storage" class="faq-anchor"></div>
 
@@ -231,7 +231,9 @@ op.WithDPoPNonceSource(src)
 
 ### 既存の users テーブルを置き換えないといけない？
 
-いいえ。ライブラリは `users` テーブルを直接読み書きしません。`op.PrimaryPassword`（または別のログイン step、自前の `op.Authenticator`）と `store.UserStore` を、既存のスキーマに向けるだけです。OP は「このクレデンシャルは有効か」「この subject にはどんな claim があるか」を尋ねるだけで、それ以外で users テーブルに触ることはありません。
+いいえ。ライブラリは `users` テーブルを直接読み書きせず、カラム名も問いません。既存のスキーマの上に `store.UserStore`（パスワードログインなら `store.UserPasswordStore`）を実装し、`op.PrimaryPassword` に渡すだけです。OP は「このクレデンシャルは有効か」「この subject にはどんな claim があるか」を尋ねるだけで、それ以外で users テーブルに触ることはありません。
+
+足すことがあるのは subject の列 1 つだけです。ユーザごとに 1 度だけ割り当てられ、再利用されない不透明な値が必要です。auto-increment の ID やメールアドレスしか持たないテーブルには、その列を足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方) を参照してください。
 
 ### どのストレージアダプタを選べばいい？
 

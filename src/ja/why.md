@@ -66,7 +66,7 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
 | つまずく点 | ライブラリの答え | 該当節 |
 |---|---|---|
 | FAPI 2.0 の設定が複数箇所でずれる | `op.WithProfile(profile.FAPI2Baseline)` | [スイッチひとつ](#fapi) |
-| ユーザテーブルを動かせない | `op.WithUserStore` と自前のストア | [ユーザテーブル](#users-table) |
+| ユーザテーブルを動かせない | 既存テーブルを 3 メソッドで投影するだけ | [ユーザテーブル](#users-table) |
 | cookie と CSRF の細部 | 32 バイト鍵 1 つで決まる固定の方式 | [cookie](#cookies) |
 | SPA でのログイン UI | `op.WithSPAUI` または JSON driver | [SPA](#spa) |
 | 「RFC に従っています」は証拠にならない | リリースごとの適合性テストの実行 | [適合性](#conformance) |
@@ -101,17 +101,20 @@ op.New(
 
 既製の IdP では、ユーザの保存までプロダクト境界に含まれがちです。ユーザを取り込む、同期する、相手のプロフィール定義に合わせる、ログイン画面も相手の流儀に寄せる。既に Go サービス側にアカウントモデルがある場合、この形は扱いづらくなります。
 
-`op.WithStore(s store.Store)` は `store.AuthorizationCodeStore` / `store.SessionStore` / `store.UserStore` などの小さな保存先インターフェースに接続するだけです。ライブラリは `users` テーブルを直接読み書きしません。プロトコル状態は adapter に置いたまま、既存テーブルから claim を読むにはアプリケーション側の `store.UserStore` を `op.WithUserStore(...)` に渡します。
+`op.WithStore(s store.Store)` は `store.AuthorizationCodeStore` / `store.SessionStore` / `store.UserStore` などの小さな保存先インターフェースに接続するだけです。ライブラリは `users` テーブルを直接読み書きしません。代わりに、そのテーブルを読む 3 つのメソッド（`FindBySubject`、`FindByUsername`、`ReadPasswordHash`）を投影として書き、パスワードのステップに渡します。OP はその行に対してログインを検証し、ID トークンと `/userinfo` の claim も同じ行から読みます。プロトコル状態は adapter に置いたままです。
 
 ```go
 op.New(
   /* 必須オプション */
   op.WithCookieKeys(cookieKey),
-  op.WithLoginFlow(passwordLoginFlow),
-  op.WithStore(myStore),                 // プロトコル状態
-  op.WithUserStore(applicationUsers),    // 既存 users テーブルから claim を読む
+  op.WithStore(myStore), // プロトコル状態
+  op.WithLoginFlow(op.LoginFlow{
+    Primary: op.PrimaryPassword{Store: applicationUsers}, // ログインも claim も既存 users テーブルから
+  }),
 )
 ```
+
+投影の書き方と、テーブルに足すことがある 1 列については [既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照してください。
 
 参照アダプタは `inmem`、`sql`（SQLite / MySQL / Postgres）、`redis`（揮発サブストア）、`dynamodb`（サブストアごとに 1 テーブル）、`composite`（hot / cold スプリッタ）です。DynamoDB のプロビジョニング方式は [DynamoDB ストア](/ja/use-cases/dynamodb-store) を参照してください。
 

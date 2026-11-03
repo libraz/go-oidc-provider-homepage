@@ -6,7 +6,7 @@ pageClass: pg-getting-started-minimal
 
 # Minimal OP
 
-This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` to say how users sign in. An OP that serves only `client_credentials` needs the first three alone.
+This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` to say how users sign in. An OP that serves only `client_credentials` needs the first three alone. The snippets also set `WithProfile(profile.OAuth21)`, which declares the security profile the OP runs under, and `WithLogger`, without which the OP discards its request-time logs and audit records and warns about it at start-up.
 
 <figure class="fig">
   <div class="fig-head">Five values in, one handler out</div>
@@ -56,9 +56,11 @@ import (
   "crypto/elliptic"
   "crypto/rand"
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -73,7 +75,9 @@ func main() {
 
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
+    op.WithProfile(profile.OAuth21),
+    op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
     op.WithCookieKeys(cookieKey),
@@ -96,10 +100,12 @@ import (
   "crypto/elliptic"
   "crypto/rand"
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/go-chi/chi/v5"
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -112,7 +118,9 @@ func main() {
 
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
+    op.WithProfile(profile.OAuth21),
+    op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
     op.WithCookieKeys(cookieKey),
@@ -138,10 +146,12 @@ import (
   "crypto/elliptic"
   "crypto/rand"
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/gin-gonic/gin"
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -154,7 +164,9 @@ func main() {
 
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
+    op.WithProfile(profile.OAuth21),
+    op.WithLogger(slog.Default()),
     op.WithStore(st),
     op.WithKeyset(op.Keyset{{KeyID: "k1", Signer: priv}}),
     op.WithCookieKeys(cookieKey),
@@ -177,12 +189,13 @@ func main() {
 ::: tip Production caveats
 - **Keys**: generated at start-up here. Load them from a vault or KMS in production, so tokens survive a restart.
 - **Store**: in memory here. Use `op/storeadapter/sql`, `op/storeadapter/dynamodb` or `composite` in production. Redis is the volatile tier of a `composite` deployment, not a store on its own.
+- **Issuer**: a loopback `http` URL here so the `curl` commands below work. Use the public `https` URL in production.
 - **Listener**: plain HTTP here. Put a TLS-terminating ingress in front.
 :::
 
 ::: details What you can try right now
-1. `curl http://localhost:8080/.well-known/openid-configuration` returns the discovery document. For an issuer without a path it sits at the host root, whatever the mount prefix is.
-2. `curl http://localhost:8080/oidc/jwks` returns the public keys that verify ID tokens. The default mount prefix is `/oidc`; `op.WithMountPrefix("/")` moves the endpoints to the root.
+1. `curl http://127.0.0.1:8080/.well-known/openid-configuration` returns the discovery document. For an issuer without a path it sits at the host root, whatever the mount prefix is.
+2. `curl http://127.0.0.1:8080/oidc/jwks` returns the public keys that verify ID tokens. The default mount prefix is `/oidc`; `op.WithMountPrefix("/")` moves the endpoints to the root.
 3. `/oidc/auth` answers every request with an error until a client is registered. The next section adds one client and one user.
 :::
 
@@ -225,4 +238,4 @@ cd go-oidc-provider
 
 - [Required options](/getting-started/required-options): why these five.
 - [Mount on your router](/getting-started/mount): `chi`, `gin` and prefixes.
-- [Use case: Minimal OP](/use-cases/minimal-op): the same OP with a registered client and an authenticator wired in.
+- [Use case: Minimal OP and RP pair](/use-cases/minimal-op): the same OP with a registered client and an authenticator wired in.

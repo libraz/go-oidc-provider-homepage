@@ -142,7 +142,7 @@ In one call, it applies this library's FAPI profile policy across these areas:
 | PAR | `/auth` rejects a request that was not pushed to `/par` first |
 | Lifetimes | caps `WithAccessTokenTTL` at 10 minutes, and `WithPARLifetime` must stay below 600 seconds |
 
-The final FAPI 2.0 Security Profile requires PAR, PKCE with S256, and sender-constrained tokens. The exact `redirect_uri` row is this library's policy; FAPI 2.0 §5.5 does not require pre-registration of exact values. JAR, this library's algorithm narrowing, and ES256-only OP signing are library profile settings, not requirements of the FAPI Security Profile.
+The final FAPI 2.0 Security Profile requires PAR, PKCE with S256, and sender-constrained tokens. The exact `redirect_uri` row is this library's policy; FAPI 2.0 §5.5 does not require pre-registration of exact values. JAR, this library's algorithm narrowing, and the refusal of RS256 issuance under the FAPI profiles are library profile settings, not requirements of the FAPI Security Profile.
 
 ::: warning Subsequent options that contradict the profile cause `op.New` to return an error.
 The profile is intentionally rigid, so it cannot be partially relaxed by accident.
@@ -223,7 +223,7 @@ A process-local nonce source breaks across replicas. For HA, plug a shared store
 
 ### `dpop_signing_alg_values_supported` — RS256 missing?
 
-Correct. The DPoP discovery list is `ES256, EdDSA, PS256` — narrower than the codebase JOSE allow-list, which the OP applies when it *verifies* a client assertion or JAR request object. DPoP proofs are restricted to the FAPI-recommended subset. Note that `RS256` is not an OP signing algorithm either: this library issues tokens with `ES256` only, as a library policy rather than an implementation gap.
+Correct. The DPoP discovery list is `ES256, EdDSA, PS256` — narrower than the codebase JOSE allow-list, which the OP applies when it *verifies* a client assertion or JAR request object. DPoP proofs are restricted to the FAPI-recommended subset. Note that the OP signs with one algorithm: `ES256` by default, or `RS256` when you set `op.WithSigningAlgorithm(op.AlgRS256)`. `RS256` is refused together with the FAPI profiles.
 
 <div id="storage" class="faq-anchor"></div>
 
@@ -231,7 +231,9 @@ Correct. The DPoP discovery list is `ES256, EdDSA, PS256` — narrower than the 
 
 ### Do I need to migrate my users table?
 
-No. The library never reads or writes your `users` table directly. You point `op.PrimaryPassword` (or another login step, or your own `op.Authenticator`) and `store.UserStore` at whatever schema you already have. The OP asks "is this credential valid?" and "what claims does this subject have?" — that's the only contact surface.
+No. The library never reads or writes your `users` table directly and does not care about its column names. You implement a `store.UserStore` (a `store.UserPasswordStore` for password login) over the schema you already have and hand it to `op.PrimaryPassword`. The OP asks "is this credential valid?" and "what claims does this subject have?" — that's the only contact surface.
+
+The one column it may ask for is the subject: an opaque value assigned once per user and never reused. A table keyed only by an auto-increment id or an email address adds one; see [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject).
 
 ### Which storage adapter should I pick?
 

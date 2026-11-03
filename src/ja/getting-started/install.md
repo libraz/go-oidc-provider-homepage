@@ -38,9 +38,9 @@ SQL、Redis、DynamoDB adapter は Go サブモジュールとして公開して
 
 `op.New` と同梱のストレージアダプタだけで構成している場合は、通常そのまま更新できます。独自のストアやその他の拡張を組み込んでいる場合は、更新前に [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の移行案内を確認してください。
 
-SQL アダプタを使っている場合は、新しいリリースを動かす前に、使用するエンジン向けの `ALTER TABLE` を [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) から適用してください。`Store.Migrate` は足りないテーブルを作るだけで、既存テーブルに必要な列がなければ起動を拒否します。
+SQL アダプタを使っている場合は、新しいリリースを動かす前に、`Store.Migrations()` の migration ファイル（説明は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)）を適用してください。`Store.Migrate` は足りないテーブルを作るだけで、設定が使うテーブルに必要な列がなければ `op.New` が起動を拒否します。
 
-godoc が `Experimental:` で始まる symbol は、マイナーリリース間の互換性保証の対象外です。現在の一覧は生成済みの [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。現在は Grant Management（`op.GrantManagementAction` と `op.WithGrantManagement`）だけです。通信形式がまだ変わり得る IETF draft に従っているためです。
+godoc が `Experimental:` で始まる symbol は、マイナーリリース間の互換性保証の対象外です。現在の一覧は生成済みの [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。現在の対象は Grant Management（`op.GrantManagementAction` と `op.WithGrantManagement`）、Client ID Metadata Document（`op.WithClientIDMetadataDocuments`）、JWT bearer grant と token exchange の ID-JAG プロファイル、Shared Signals で配信する RISC のイベント型（`op.AccountDisabled` など）です。いずれも、通信形式がまだ変わり得るドラフト段階の仕様に従っているためです。
 
 ## 次へ
 
