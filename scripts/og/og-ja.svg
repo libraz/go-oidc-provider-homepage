@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <title>go-oidc-provider — OpenID Connect Provider library for Go</title>
+  <rect width="1200" height="630" fill="#ffffff"/>
+  <g transform="translate(0,-18)">
+  <text x="80" y="128" font-family="IBM Plex Sans" font-weight="600" font-size="20" letter-spacing="3" fill="#1e3a8a">OPENID CONNECT PROVIDER · GO LIBRARY</text>
+  <text x="76" y="232" font-family="IBM Plex Sans" font-weight="600" font-size="92" letter-spacing="-1.5" fill="#0f172a">go-oidc-provider</text>
+  <text x="80" y="302" font-family="IBM Plex Sans, IBM Plex Sans JP" font-size="34" fill="#334155">Go の <tspan font-family="JetBrains Mono" font-size="31" fill="#1e3a8a">http.Handler</tspan> に組み込める OpenID Connect Provider</text>
+  <rect x="80" y="356" width="1040" height="124" rx="12" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="112" y="408" font-family="JetBrains Mono" font-weight="500" font-size="25" fill="#0f172a">handler, err := op.<tspan fill="#1e3a8a">New</tspan>(op.<tspan fill="#1e3a8a">WithIssuer</tspan>(iss), op.<tspan fill="#1e3a8a">WithStore</tspan>(st), …)</text>
+  <text x="112" y="450" font-family="JetBrains Mono" font-weight="500" font-size="25" fill="#0f172a">mux.<tspan fill="#1e3a8a">Handle</tspan>(<tspan fill="#475569">"/oidc/"</tspan>, handler)</text>
+  <line x1="80" y1="540" x2="1120" y2="540" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="80" y="582" font-family="IBM Plex Sans, IBM Plex Sans JP" font-weight="500" font-size="22" fill="#475569">FAPI 2.0 · PAR · JAR · DPoP · mTLS · PKCE · Apache-2.0</text>
+  <text x="1120" y="582" text-anchor="end" font-family="IBM Plex Sans" font-weight="500" font-size="22" fill="#1e3a8a">go-oidc-provider.libraz.net</text>
+  </g>
+</svg>

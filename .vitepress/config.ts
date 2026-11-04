@@ -5,7 +5,7 @@ import { generateLlmsTxt, type LlmsLocale, llmsDevPlugin } from './llms'
 
 const siteUrl = 'https://go-oidc-provider.libraz.net'
 const githubUrl = 'https://github.com/libraz/go-oidc-provider'
-const docsVersion = '1.4.0'
+const docsVersion = '1.5.0'
 const docsVersionTag = `v${docsVersion}`
 const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`
 const releaseNotesUrl = `${changelogUrl}#v140--2026-10-23`
@@ -194,6 +194,13 @@ export default defineConfig({
       ['meta', { property: 'og:url', content: url }],
       ['meta', { property: 'og:locale', content: lang }],
       ['meta', { property: 'og:locale:alternate', content: altLang }],
+      // Rendered from scripts/og/og-<lang>.svg with rsvg-convert (IBM Plex Sans, JetBrains Mono).
+      ['meta', { property: 'og:image', content: `${siteUrl}/og/${lang}.png` }],
+      ['meta', { property: 'og:image:width', content: '1200' }],
+      ['meta', { property: 'og:image:height', content: '630' }],
+      ['meta', { property: 'og:image:alt', content: seo.title }],
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+      ['meta', { name: 'twitter:image', content: `${siteUrl}/og/${lang}.png` }],
       ['meta', { name: 'twitter:title', content: title }],
       ['meta', { name: 'twitter:description', content: desc }],
       ['link', { rel: 'alternate', hreflang: lang, href: url }],
@@ -385,6 +392,8 @@ export default defineConfig({
                   { text: 'Device Code (RFC 8628)', link: '/use-cases/device-code' },
                   { text: 'CIBA poll mode', link: '/use-cases/ciba' },
                   { text: 'Token Exchange (RFC 8693)', link: '/use-cases/token-exchange' },
+                  { text: 'JWT bearer (RFC 7523)', link: '/use-cases/jwt-bearer' },
+                  { text: 'ID-JAG (experimental)', link: '/use-cases/id-jag' },
                   { text: 'Custom Grant', link: '/use-cases/custom-grant' }
                 ]
               },
@@ -796,6 +805,8 @@ export default defineConfig({
                 { text: 'Device Code (RFC 8628)', link: '/use-cases/device-code' },
                 { text: 'CIBA poll mode', link: '/use-cases/ciba' },
                 { text: 'Token Exchange (RFC 8693)', link: '/use-cases/token-exchange' },
+                { text: 'JWT bearer (RFC 7523)', link: '/use-cases/jwt-bearer' },
+                { text: 'ID-JAG (experimental)', link: '/use-cases/id-jag' },
                 { text: 'Custom Grant', link: '/use-cases/custom-grant' }
               ]
             },
@@ -1089,6 +1100,8 @@ export default defineConfig({
                     text: 'Token Exchange（RFC 8693）',
                     link: '/ja/use-cases/token-exchange'
                   },
+                  { text: 'JWT bearer（RFC 7523）', link: '/ja/use-cases/jwt-bearer' },
+                  { text: 'ID-JAG（実験的）', link: '/ja/use-cases/id-jag' },
                   { text: 'Custom Grant', link: '/ja/use-cases/custom-grant' }
                 ]
               },
@@ -1551,6 +1564,8 @@ export default defineConfig({
                 { text: 'Device Code（RFC 8628）', link: '/ja/use-cases/device-code' },
                 { text: 'CIBA poll mode', link: '/ja/use-cases/ciba' },
                 { text: 'Token Exchange（RFC 8693）', link: '/ja/use-cases/token-exchange' },
+                { text: 'JWT bearer（RFC 7523）', link: '/ja/use-cases/jwt-bearer' },
+                { text: 'ID-JAG（実験的）', link: '/ja/use-cases/id-jag' },
                 { text: 'Custom Grant', link: '/ja/use-cases/custom-grant' }
               ]
             },

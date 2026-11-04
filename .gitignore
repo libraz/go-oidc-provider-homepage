@@ -11,6 +11,8 @@ node_modules
 .vitepress/cache
 .vitepress/dist
 .vitepress/build
+# Output of a build run with src/ as the VitePress root
+src/.vitepress/
 *.local
 
 # AI
