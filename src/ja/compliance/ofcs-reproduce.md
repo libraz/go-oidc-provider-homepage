@@ -101,13 +101,13 @@ OFCS テストプランによって検証するライブラリ機能が異なり
 | `oidcc-formpost-basic-certification-test-plan` | `make conformance-op-up`（`basic` プロファイル。`profile.OIDCCore` を宣言） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `oidcc-rp-initiated-logout-certification-test-plan` | `make conformance-op-up`（`conformance.sh` では DCR が既定で有効） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | `make conformance-op-up`（`conformance.sh` では DCR が既定で有効） | [`cmd/op-demo/main.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/main.go) |
-| `fapi2-security-profile-id2-test-plan` | `OP_PROFILE=fapi2-baseline make conformance-op-up` | [`cmd/op-demo/profile_fapi2.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi2.go) — `fapi2BaselineOptions` |
-| `fapi2-message-signing-id1-test-plan` | `OP_PROFILE=fapi2-message-signing make conformance-op-up` | [`cmd/op-demo/profile_fapi2.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi2.go) — `fapi2MessageSigningOptions` |
+| `fapi2-security-profile-final-test-plan` | `OP_PROFILE=fapi2-baseline make conformance-op-up` | [`cmd/op-demo/profile_fapi2.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi2.go) — `fapi2BaselineOptions` |
+| `fapi2-message-signing-final-test-plan` | `OP_PROFILE=fapi2-message-signing make conformance-op-up` | [`cmd/op-demo/profile_fapi2.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi2.go) — `fapi2MessageSigningOptions` |
 | `fapi-ciba-id1-test-plan` | `OP_PROFILE=fapi-ciba make conformance-op-up` | [`cmd/op-demo/profile_fapi_ciba.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi_ciba.go) — `fapiCIBAOptions` |
 
 `scripts/conformance.sh op-up` は、`OP_ENABLE_DCR=0` を指定しない限り `-enable-dcr` を付けて `op-demo` を起動します。ストアは、`OP_STORE=composite` を指定しない限り in-memory です。composite では、永続側の substore に MySQL、揮発側に Redis を使います（`OP_MYSQL_DSN` と `OP_REDIS_DSN` で指定）。デプロイと同じ構成のストアで baseline を取れますが、前回の run で残ったレコードは replay や再利用の module の観測結果を変えるため、取得のたびに両方のエンジンをリセットしてください。
 
-固定した OFCS リリースでは、この Message Signing プランを `fapi2-message-signing-id1-test-plan` と呼びます。末尾の `id1` は OFCS のプラン識別子であり、FAPI 2.0 Message Signing Final の版を示すラベルではありません。このプランの結果は固定版スイートのテスト範囲だけを示し、現行 Final のすべての要件への適合や認証を示すものではありません。
+FAPI 2.0 の 2 行は、Security Profile と Message Signing それぞれの Final プランです。結果は固定版スイートがこれらの仕様をどこまで検査するかを示すもので、回帰実行は認証ではありません。
 
 `cmd/op-demo/` 配下の各プロファイルファイルは冒頭にコメントブロックを持ち、そのプロファイルが有効化するオプション、各オプションが満たす仕様セクション、その実装が対象としている OFCS module を列挙しています。自分の OP にパターンを取り込む前に、実行するプランに対応するファイルを通読してください。
 
@@ -129,7 +129,7 @@ vanilla プロファイルは `op.WithProfile(profile.OIDCCore)` を宣言しま
 - `op.WithFeature(feature.JAR)` — 非 FAPI プロファイル向けにオプトインで JAR を有効化します。discovery が（`none` を含まない）request object の署名 alg を広告するため、OFCS の request-object module は pass か skip のどちらかにきれいに分かれます。
 - `op.WithClaimsSupported(...)` — discovery が広告する claim 一覧。
 
-dynamic 系プラン（`oidcc-dynamic`、`*-rp-initiated-logout-*`）では、conformance ハーネスが DCR を既定で有効化します。`op.WithDynamicRegistration(op.RegistrationOption{...})` を追加して `/register` を mount し、起動時に Initial Access Token を発行します。DCR なしの discovery surface を意図的に測りたい場合だけ `OP_ENABLE_DCR=0` を設定します。demo は `Open: true` で登録を受け付けます。OFCS のプランテンプレートに Initial Access Token を渡す枠がないためで、あわせて IAT も stdout に出力します。本番では `Open` を false のままにし、IAT は `Provider.IssueInitialAccessToken` で発行して log に出さないでください。詳しくは[動的クライアント登録](/ja/use-cases/dynamic-registration)を参照してください。
+dynamic 系プラン（`oidcc-dynamic`、`*-rp-initiated-logout-*`）では、conformance ハーネスが DCR を既定で有効化します。`op.WithDynamicRegistration(op.DynamicRegistration{...})` を追加して `/register` を mount し、起動時に Initial Access Token を発行します。DCR なしの discovery surface を意図的に測りたい場合だけ `OP_ENABLE_DCR=0` を設定します。demo は `Open: true` で登録を受け付けます。OFCS のプランテンプレートに Initial Access Token を渡す枠がないためで、あわせて IAT も stdout に出力します。本番では `Open` を false のままにし、IAT は `Provider.IssueInitialAccessToken` で発行して log に出さないでください。詳しくは[動的クライアント登録](/ja/use-cases/dynamic-registration)を参照してください。
 
 ### FAPI 2.0 Baseline
 
@@ -155,7 +155,7 @@ demo は OFCS テストクライアントの公開鍵を保持する `op.Private
 `OP_PROFILE=fapi-ciba` を設定します。CIBA は fapi2-* プランと比較して 3 点で大きく異なります。
 
 - OFCS の `fapi-ciba-id1` プランは FAPI 1.0 由来の cert-bound アクセストークン要件をハードコードしており、sender-constraint variant を提供しません。そのため demo は `feature.DPoP` ではなく `op.WithFeature(feature.MTLS)` を組み込みます。どちらでもプロファイルの「DPoP または mTLS」の要件を満たします。mTLS を選ぶため、DPoP nonce source は不要です。
-- CIBA クライアントは認可エンドポイントを訪れません。seed は空の `redirect_uri` 集合と絞り込まれた grant 一覧（CIBA URN + `refresh_token`）を持ちます。プロバイダは `op.WithGrants(AuthorizationCode, CIBA, RefreshToken)` と `op.WithCIBA(...)` で構築し、ポーリング間隔を 1 秒、`WithCIBAMaxPollViolations` を 50 に上げて、プランの高頻度なポーリングがストライク上限に掛からないようにしています。
+- CIBA クライアントは認可エンドポイントを訪れません。seed は空の `redirect_uri` 集合と絞り込まれた grant 一覧（CIBA URN + `refresh_token`）を持ちます。プロバイダは `op.WithGrants(AuthorizationCode, CIBA, RefreshToken)` と `op.WithCIBAGrant(op.CIBAGrant{PollInterval: time.Second, MaxPollViolations: 50, ...})` で構築し、ポーリング間隔を 1 秒、違反上限を 50 に上げて、プランの高頻度なポーリングがストライク上限に掛からないようにしています。
 - OFCS プランは認証デバイスが実在しない状態で `auth_req_id` ポーリングループを実行します。demo は in-memory `CIBARequestStore` を `cibaAutoApproveStore` でラップし、設定可能な遅延後に out-of-band の `Approve()` をスケジュールしてデバイスコールバックをシミュレーションします。**本番組み込みでは、ユーザの実際の認証デバイスのコールバックから `Approve` を呼び出す必要があります。OP プロセス内部から呼び出してはなりません。**
 
 実装の全体（auto-approve substore と hint resolver を含む）は [`cmd/op-demo/profile_fapi_ciba.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi_ciba.go) に置かれています。

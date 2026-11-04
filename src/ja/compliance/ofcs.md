@@ -6,7 +6,7 @@ pageClass: pg-compliance-ofcs
 
 # OFCS 適合状況
 
-`go-oidc-provider` は [OpenID Foundation Conformance Suite (OFCS)][ofcs] に対して回帰検査されています。ハーネスはソースリポジトリの [`conformance/`][harness] に置かれており、9 つの OFCS プランを準備します。本ページのベースラインは、v1.4.0 のリリース候補（コミット [`6b37232`](https://github.com/libraz/go-oidc-provider/commit/6b3723292cb6763faf2aff35be9acbc3117888d8)）で取得した run で、`cmd/op-demo` インスタンスに対して end-to-end で実行しました。この run から `v1.4.0` タグまでのコミットが変更するのは、テスト、モジュールの pin、conformance のイメージ tag だけです。
+`go-oidc-provider` は [OpenID Foundation Conformance Suite (OFCS)][ofcs] に対して回帰検査されています。ハーネスはソースリポジトリの [`conformance/`][harness] に置かれており、9 つの OFCS プランを準備します。本ページのベースラインは、2026-11-04 にライブラリのコミット [`9fd0129a`](https://github.com/libraz/go-oidc-provider/commit/9fd0129a) で取得した run で、`cmd/op-demo` インスタンスに対して end-to-end で実行しました。
 
 [ofcs]: https://gitlab.com/openid/conformance-suite
 [harness]: https://github.com/libraz/go-oidc-provider/tree/main/conformance
@@ -75,62 +75,70 @@ pageClass: pg-compliance-ofcs
 | `oidcc-formpost-basic-certification-test-plan` | basic プランを `response_mode=form_post` で再実行 | OIDC Core 1.0 — `form_post` |
 | `oidcc-rp-initiated-logout-certification-test-plan` | `/end_session`、`id_token_hint`、`post_logout_redirect_uri` | RP-Initiated Logout 1.0 |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | RP 起点のログアウトと、登録済みバックチャネル URI への `logout_token` 送達 | Back-Channel Logout 1.0 |
-| `fapi2-security-profile-id2-test-plan` | + PAR、送信者制約付きアクセストークン（DPoP）、厳格 alg list、`redirect_uri` 完全一致 | FAPI 2.0 Baseline |
-| `fapi2-message-signing-id1-test-plan` | + JAR（署名 authorization request）、JARM（署名 authorization response） | FAPI 2.0 Message Signing |
+| `fapi2-security-profile-final-test-plan` | + PAR、送信者制約付きアクセストークン（DPoP）、厳格 alg list、`redirect_uri` 完全一致 | FAPI 2.0 Security Profile Final（Baseline） |
+| `fapi2-message-signing-final-test-plan` | + JAR（署名 authorization request）、JARM（署名 authorization response） | FAPI 2.0 Message Signing Final |
 | `fapi-ciba-id1-test-plan` | Client-Initiated Backchannel Authentication（poll mode）、mTLS バインドトークン | FAPI-CIBA |
 
-`fapi2-security-profile-id2` と `fapi2-message-signing-id1` は、このハーネスに組み込まれた Implementer's Draft 世代の plan です。結果が示すのはこれらの plan と対応するライブラリ設定であり、現行の FAPI 2.0 Security Profile Final への適合を証明するものではありません。特に Final §5.3.2.1(9) は refresh token のローテーションを例外的な状況に限っていますが、ライブラリとこれらの plan は既定でローテーションを実行します。
+`fapi2-security-profile-final` と `fapi2-message-signing-final` は、スイートが提供する FAPI 2.0 Security Profile Final と Message Signing Final の plan です。`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` では、OP はクライアントアサーションの `aud` として自身の issuer だけを単一の文字列で受け付け、refresh token をローテーションしません（Final §5.3.2.1）。この結果はスイートに対する回帰実行であり、認証ではありません。
 
 ## 最新 baseline
 
 <div class="ofcs-summary">
   <div class="ofcs-headline">
-    <b>270 件中 210 件</b>
-    <span>の module が PASSED — 9 plan 合計の 77.8%</span>
+    <b>259 件中 201 件</b>
+    <span>の module が PASSED — 9 plan 合計の 77.6%</span>
   </div>
-  <div class="ofcs-scale"><span>0</span><span>270 module — run 全体</span></div>
+  <div class="ofcs-scale"><span>0</span><span>259 module — run 全体</span></div>
   <div class="ofcs-track">
-    <div class="ofcs-stack" role="img" aria-label="270 module のうち PASSED 210、REVIEW 38、SKIPPED 14、未判定 2、FAILED 6">
-      <i class="pass" style="flex:210"></i>
+    <div class="ofcs-stack" role="img" aria-label="259 module のうち PASSED 201、REVIEW 38、SKIPPED 14、未判定 2、FAILED 4">
+      <i class="pass" style="flex:201"></i>
       <i class="review" style="flex:38"></i>
       <i class="skip" style="flex:14"></i>
       <i class="noverdict" style="flex:2"></i>
-      <i class="fail" style="flex:6"></i>
+      <i class="fail" style="flex:4"></i>
     </div>
   </div>
   <ul class="ofcs-legend">
-    <li><span class="ofcs-dot pass"></span>PASSED<b>210</b><em>77.8%</em></li>
-    <li><span class="ofcs-dot review"></span>REVIEW<b>38</b><em>14.1%</em></li>
-    <li><span class="ofcs-dot skip"></span>SKIPPED<b>14</b><em>5.2%</em></li>
-    <li><span class="ofcs-dot noverdict"></span>未判定<b>2</b><em>0.7%</em></li>
-    <li><span class="ofcs-dot fail"></span>FAILED<b>6</b><em>2.2%</em></li>
+    <li><span class="ofcs-dot pass"></span>PASSED<b>201</b><em>77.6%</em></li>
+    <li><span class="ofcs-dot review"></span>REVIEW<b>38</b><em>14.7%</em></li>
+    <li><span class="ofcs-dot skip"></span>SKIPPED<b>14</b><em>5.4%</em></li>
+    <li><span class="ofcs-dot noverdict"></span>未判定<b>2</b><em>0.8%</em></li>
+    <li><span class="ofcs-dot fail"></span>FAILED<b>4</b><em>1.5%</em></li>
     <li><span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>WARNING<b>0</b><em>0.0%</em></li>
   </ul>
-  <p class="ofcs-note">FAILED と未判定の module はすべてレビュー済みの release exclusion です — <a href="#failed-6-件の理由">原因は 3 つだけで、未解決の欠陥はありません</a>。</p>
+  <p class="ofcs-note">FAILED と未判定の module はすべてレビュー済みの release exclusion です — <a href="#failed-4-件の理由">原因は 5 つで、いずれも理由と期限を記録しています</a>。</p>
   <div class="ofcs-meta">
-    <span><i>取得日時</i>2026-10-22T16:26:08Z</span>
-    <span><i>リポジトリ SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/6b3723292cb6763faf2aff35be9acbc3117888d8">6b37232</a></span>
-    <span><i>OFCS リリース</i>release-v5.3.3（run のラベル）</span>
+    <span><i>取得日時</i>2026-11-04T12:09:27Z</span>
+    <span><i>リポジトリ SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9fd0129a">9fd0129a</a></span>
+    <span><i>OFCS リリース</i>release-v5.3.3</span>
   </div>
 </div>
 
 ::: info スナップショットの状態
-上のバーは 9 plan 全体の raw 結果で、OFCS `release-v5.3.3` に対して実行したものです。スイートのリリースは run のラベルに記録されています。JSON artifact は `conformance/baselines/` 配下のローカル・gitignore 対象ファイルで、イメージの tag も digest も保存していません。`make conformance-release-verify` はこの run を blocker 0 と判定しました。raw failure はすべて `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと、未判定の module は証跡付きのエントリと、REVIEW と SKIPPED の module はレビュー済みのルールと照合されています。この判定は OIDC 認証ではありません。
+上のバーは 9 plan 全体の raw 結果で、OFCS `release-v5.3.3` に対して実行したものです。JSON artifact は `conformance/baselines/` 配下のローカル・gitignore 対象ファイルです。`make conformance-release-verify` はこの run を blocker 0 と判定しました。raw failure はすべて `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと、未判定の module は証跡付きのエントリと、REVIEW と SKIPPED の module はレビュー済みのルールと照合されています。この判定は OIDC 認証ではありません。
 :::
 
-### FAILED 6 件の理由
+### FAILED 4 件の理由
 
-FAILED と未判定の module は、すべて 3 つの原因のいずれかに帰着します。うち 2 つは現在の設計判断で、残る 1 つはヘッドレス実行の限界です。未解決の欠陥はひとつもなく、いずれも `conformance/release-exclusions.json` に担当者と期限付きで記録されています。
+FAILED と未判定の module は、すべて 5 つの原因のいずれかに帰着します。うち 2 つは OP の現在の設計判断で、1 つは suite が拒否する登録時の挙動、残る 2 つはヘッドレス実行の限界です。いずれも `conformance/release-exclusions.json` に担当者と期限付きで記録されています。
 
 <div class="ofcs-causes">
   <div class="ofcs-cause">
     <div class="ofcs-cause-main">
-      <strong>署名アルゴリズムは OP ごとに 1 つ — このスナップショットは ES256 の既定で実行</strong>
-      <p>OP は 1 つのアルゴリズムで発行します。<code>op.WithSigningAlgorithm(op.AlgRS256)</code> を指定しなければ <code>ES256</code> です。このスナップショットは既定のまま実行したため、discovery が広告する署名 alg は <code>ES256</code> だけです。そのため OIDC Core 1.0 §15.1 の <code>RS256</code> 必須要件を検証する module は失敗し、<code>RS256</code> 署名の ID トークンや UserInfo 応答を求める動的登録は assertion に到達する前に拒否されます。<code>RS256</code> で構築した OP は <code>RS256</code> を広告してその登録を受け付けますが、そのような OP に対する実行はこのスナップショットに含まれていません。alg を OP ごとに 1 つに絞ることで alg ネゴシエーションと、それに伴うダウングレード対策そのものが不要になります。FAPI 2.0 は <code>RS256</code> を許可しないため、<code>op.New</code> は FAPI プロファイルと <code>RS256</code> の組み合わせを拒否します。<a href="/ja/security/design-judgments">alg list を閉じている理由</a></p>
+      <strong>認可コードフローのみ — implicit / hybrid のレスポンスタイプは非対応</strong>
+      <p>dynamic の certification プロファイルは、<code>id_token</code> と <code>token id_token</code> のレスポンスタイプおよび implicit grant も要求します。本 OP は OAuth 2.0 Security BCP の推奨どおり認可コードフローだけを提供するため、dynamic プランの discovery 検証は response types と grant types の条件で失敗します。同じ module の署名アルゴリズムの検証は、<code>RS256</code> の OP に対してプランを実行すれば通ります。</p>
     </div>
     <div class="ofcs-plan-counts">
-      <span><span class="ofcs-dot fail"></span><b>4</b> FAILED</span>
-      <span><span class="ofcs-dot noverdict"></span><b>1</b> 未判定</span>
+      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
+    </div>
+  </div>
+  <div class="ofcs-cause">
+    <div class="ofcs-cause-main">
+      <strong>署名付き UserInfo 応答アルゴリズムの登録は拒否される</strong>
+      <p><code>oidcc-userinfo-rs256</code> は、UserInfo 暗号化なしで <code>userinfo_signed_response_alg=RS256</code> のクライアントを登録します。動的登録は <code>invalid_client_metadata</code> を返します。OP が署名付き UserInfo の形を返すのは、登録値ではなく <code>Accept: application/jwt</code> を付けたリクエストに対してだからで、module は assertion に到達しません。原因はアルゴリズムではありません。同じ登録は <code>ES256</code> でも拒否され、<code>op.WithSigningAlgorithm(op.AlgRS256)</code> で構築した OP は <code>RS256</code> の UserInfo を発行します。</p>
+    </div>
+    <div class="ofcs-plan-counts">
+      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
     </div>
   </div>
   <div class="ofcs-cause">
@@ -146,6 +154,15 @@ FAILED と未判定の module は、すべて 3 つの原因のいずれかに�
     <div class="ofcs-cause-main">
       <strong>ハーネスが実行できない鍵ローテーション</strong>
       <p><code>oidcc-server-rotate-keys</code> は「署名鍵をローテーションしてから Start を押す」ことを人間に要求します。本ライブラリは鍵束を <code>op.New</code> の時点で確定するため、実運用でのローテーションは provider の作り直しになり、プランで登録済みのクライアントを保持している in-memory store が失われます。OP が提供する内容自体には影響がなく、JWKS は設定済みの鍵をすべて公開しています。<a href="/ja/operations/key-rotation">鍵ローテーション</a></p>
+    </div>
+    <div class="ofcs-plan-counts">
+      <span><span class="ofcs-dot noverdict"></span><b>1</b> 未判定</span>
+    </div>
+  </div>
+  <div class="ofcs-cause">
+    <div class="ofcs-cause-main">
+      <strong>OP が信頼しない request_uri のホスト</strong>
+      <p><code>oidcc-request-uri-signed-rs256</code> は、suite の自己署名証明書で提供されるホストに request object を公開します。OP は conformance CA を JWKS fetcher の transport にだけ入れており、<code>request_uri</code> の fetcher には入れていません。そのため <code>/authorize</code> は redirect 前に <code>invalid_request_uri</code> を返し、suite は来ないコールバックを待ち続けます。原因は署名アルゴリズムではありません。<code>RS256</code> の OP に対する実行も同じ fetch で失敗します。</p>
     </div>
     <div class="ofcs-plan-counts">
       <span><span class="ofcs-dot noverdict"></span><b>1</b> 未判定</span>
@@ -179,37 +196,37 @@ FAILED と未判定の module は、すべて 3 つの原因のいずれかに�
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">oidcc-config-certification-test-plan</span>
-      <span class="ofcs-plan-score"><b>0</b> / 1 PASSED</span>
+      <span class="ofcs-plan-score"><b>1</b> / 1 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="oidcc-config-certification-test-plan、1 module のうち FAILED 1">
-        <i class="fail" style="flex:1"></i>
+      <div class="ofcs-stack" role="img" aria-label="oidcc-config-certification-test-plan、1 module のうち PASSED 1">
+        <i class="pass" style="flex:1"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
+      <span><span class="ofcs-dot pass"></span><b>1</b> PASSED</span>
     </span>
   </div>
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">oidcc-dynamic-certification-test-plan</span>
-      <span class="ofcs-plan-score"><b>7</b> / 23 PASSED</span>
+      <span class="ofcs-plan-score"><b>8</b> / 23 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="oidcc-dynamic-certification-test-plan、23 module のうち PASSED 7、REVIEW 6、SKIPPED 5、未判定 2、FAILED 3">
-        <i class="pass" style="flex:7"></i>
+      <div class="ofcs-stack" role="img" aria-label="oidcc-dynamic-certification-test-plan、23 module のうち PASSED 8、REVIEW 6、SKIPPED 5、未判定 2、FAILED 2">
+        <i class="pass" style="flex:8"></i>
         <i class="review" style="flex:6"></i>
         <i class="skip" style="flex:5"></i>
         <i class="noverdict" style="flex:2"></i>
-        <i class="fail" style="flex:3"></i>
+        <i class="fail" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>7</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>8</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>6</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>5</b> SKIPPED</span>
       <span><span class="ofcs-dot noverdict"></span><b>2</b> 未判定</span>
-      <span><span class="ofcs-dot fail"></span><b>3</b> FAILED</span>
+      <span><span class="ofcs-dot fail"></span><b>2</b> FAILED</span>
     </span>
   </div>
   <div class="ofcs-plan">
@@ -262,36 +279,36 @@ FAILED と未判定の module は、すべて 3 つの原因のいずれかに�
   </div>
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
-      <span class="ofcs-plan-name">fapi2-security-profile-id2-test-plan</span>
-      <span class="ofcs-plan-score"><b>48</b> / 58 PASSED</span>
+      <span class="ofcs-plan-name">fapi2-security-profile-final-test-plan</span>
+      <span class="ofcs-plan-score"><b>42</b> / 52 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi2-security-profile-id2-test-plan、58 module のうち PASSED 48、REVIEW 9、SKIPPED 1">
-        <i class="pass" style="flex:48"></i>
+      <div class="ofcs-stack" role="img" aria-label="fapi2-security-profile-final-test-plan、52 module のうち PASSED 42、REVIEW 9、SKIPPED 1">
+        <i class="pass" style="flex:42"></i>
         <i class="review" style="flex:9"></i>
         <i class="skip" style="flex:1"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>48</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>42</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>1</b> SKIPPED</span>
     </span>
   </div>
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
-      <span class="ofcs-plan-name">fapi2-message-signing-id1-test-plan</span>
-      <span class="ofcs-plan-score"><b>60</b> / 71 PASSED</span>
+      <span class="ofcs-plan-name">fapi2-message-signing-final-test-plan</span>
+      <span class="ofcs-plan-score"><b>55</b> / 66 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi2-message-signing-id1-test-plan、71 module のうち PASSED 60、REVIEW 9、SKIPPED 2">
-        <i class="pass" style="flex:60"></i>
+      <div class="ofcs-stack" role="img" aria-label="fapi2-message-signing-final-test-plan、66 module のうち PASSED 55、REVIEW 9、SKIPPED 2">
+        <i class="pass" style="flex:55"></i>
         <i class="review" style="flex:9"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>60</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>55</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
@@ -318,15 +335,15 @@ FAILED と未判定の module は、すべて 3 つの原因のいずれかに�
 | Plan                                       | PASSED | REVIEW | SKIPPED | WARNING | FAILED | 未判定 | 合計 |
 |--------------------------------------------|-------:|-------:|--------:|--------:|-------:|-------:|------:|
 | `oidcc-basic-certification-test-plan`      |     30 |      3 |       2 |       0 |       0 |      0 |    35 |
-| `oidcc-config-certification-test-plan`     |      0 |      0 |       0 |       0 |  **1** |      0 |     1 |
-| `oidcc-dynamic-certification-test-plan`    |      7 |      6 |       5 |       0 |  **3** |      2 |    23 |
+| `oidcc-config-certification-test-plan`     |      1 |      0 |       0 |       0 |      0 |      0 |     1 |
+| `oidcc-dynamic-certification-test-plan`    |      8 |      6 |       5 |       0 |  **2** |      2 |    23 |
 | `oidcc-formpost-basic-certification-test-plan` | 30 |      3 |       2 |       0 |       0 |      0 |    35 |
 | `oidcc-rp-initiated-logout-certification-test-plan` | 3 | 8 | 0 | 0 | 0 | 0 | 11 |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | 0 | 0 | 0 | 0 | **2** | 0 | 2 |
-| `fapi2-security-profile-id2-test-plan`     |     48 |      9 |       1 |       0 |       0 |      0 |    58 |
-| `fapi2-message-signing-id1-test-plan`      |     60 |      9 |       2 |       0 |       0 |      0 |    71 |
+| `fapi2-security-profile-final-test-plan`   |     42 |      9 |       1 |       0 |       0 |      0 |    52 |
+| `fapi2-message-signing-final-test-plan`    |     55 |      9 |       2 |       0 |       0 |      0 |    66 |
 | `fapi-ciba-id1-test-plan`                  |     32 |      0 |       2 |       0 |       0 |      0 |    34 |
-| **合計**                                  | **210**| **38** |  **14** |   **0** |  **6** |  **2** | **270** |
+| **合計**                                  | **201**| **38** |  **14** |   **0** |  **4** |  **2** | **259** |
 :::
 
 ## 各テストプランが検証する範囲
@@ -348,7 +365,7 @@ Basic プランは PKCE なしで code フローを実行するため、適合�
 | 標準スコープ（`profile`、`email`、`address`、`phone`） | スコープごとに `op.WithScope(...)` を 1 回ずつ | [/ja/concepts/scopes-and-claims](/ja/concepts/scopes-and-claims) |
 | public / pairwise サブジェクト | pairwise は `op.WithPairwiseSubject(salt)`、適用判定はクライアントの `SubjectType` | [/ja/use-cases/pairwise-subject](/ja/use-cases/pairwise-subject) |
 
-### `fapi2-security-profile-id2-test-plan` — FAPI 2.0 Baseline
+### `fapi2-security-profile-final-test-plan` — FAPI 2.0 Baseline
 
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
@@ -358,12 +375,12 @@ Basic プランは PKCE なしで code フローを実行するため、適合�
 | 認可レスポンスの `iss` (RFC 9207) | プロファイルが強制 | [/ja/concepts/issuer](/ja/concepts/issuer) |
 | ID トークン署名アルゴリズム `ES256` | 既定。OP 発行 ID トークンは `PS256` では署名せず、`op.New` は FAPI プロファイルと `op.WithSigningAlgorithm(op.AlgRS256)` の組み合わせを拒否する | [/ja/concepts/jose-basics](/ja/concepts/jose-basics) |
 | `RS256`(FAPI 文脈)・`HS*`・`none` の拒否 | FAPI プロファイルと `RS256` の組み合わせは構築時エラー。`HS*` と `none` は `internal/jose/alg.go` の closed enum に存在しない | [/ja/security/design-judgments](/ja/security/design-judgments) |
-| `private_key_jwt` | profile が強制 | [/ja/concepts/client-types](/ja/concepts/client-types) |
+| `private_key_jwt` | profile が強制。クライアントアサーションの `aud` は issuer を単一の文字列で指定する | [/ja/concepts/client-types](/ja/concepts/client-types) |
 | DPoP または mTLS による送信者制約 | `op.WithFeature(feature.DPoP)` か `op.WithFeature(feature.MTLS)` のいずれか（FAPI 2.0 では少なくとも一方が必須） | [/ja/concepts/sender-constraint](/ja/concepts/sender-constraint)、[/ja/concepts/dpop](/ja/concepts/dpop)、[/ja/concepts/mtls](/ja/concepts/mtls) |
 | `redirect_uri` 完全一致 | プロファイルが強制 | [/ja/concepts/redirect-uri](/ja/concepts/redirect-uri) |
-| リフレッシュトークンのローテーションと再利用検知 | ライブラリの既定で有効、チェックイン済みの Implementer's Draft 世代 plan でも検証。ただし現行 FAPI Final §5.3.2.1(9) はローテーションを例外的な状況に限り、使う場合は時間制限付き retry 経路を要求 | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
+| リフレッシュトークンをローテーションしない | `profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` で profile が強制（FAPI 2.0 Security Profile Final §5.3.2.1）。それ以外の profile は既定でローテーションと再利用検知を行う | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
 
-### `fapi2-message-signing-id1-test-plan` — FAPI 2.0 Message Signing
+### `fapi2-message-signing-final-test-plan` — FAPI 2.0 Message Signing
 
 Message Signing は Baseline に署名認可レスポンスを上乗せします。Baseline プランが検証する内容はこのプランでも全て実行され、プロファイル定数を切り替えるだけで JARM が自動有効化されます。
 
@@ -380,10 +397,10 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
-| `/bc-authorize` エンドポイント + `auth_req_id` | `op.WithCIBA(op.WithCIBAHintResolver(...))` | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
+| `/bc-authorize` エンドポイント + `auth_req_id` | `op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})` | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
 | ヒント解決（`login_hint` / `id_token_hint` / `login_hint_token`） | 組み込み側が `HintResolver` を提供 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
-| ポーリング規律（`authorization_pending` / `slow_down`） | 既定で有効、`op.WithCIBAPollInterval(...)` で advertised interval を上書き可 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
-| ポーリング濫用ロックアウトの上限 | 既定 `5` strikes、`op.WithCIBAMaxPollViolations(n)` で上下に調整可 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
+| ポーリング規律（`authorization_pending` / `slow_down`） | 既定で有効、`CIBAGrant.PollInterval` で advertised interval を上書き可 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
+| ポーリング濫用ロックアウトの上限 | 既定 `5` strikes、`CIBAGrant.MaxPollViolations` で上下に調整可 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
 | 送信者制約付きアクセストークン | `op.WithProfile(profile.FAPICIBA)` は DPoP または mTLS を認め、指定がなければ DPoP を選ぶ。この OFCS デモは旧 ID1 プランに合わせて `feature.MTLS` を明示する | [/ja/concepts/sender-constraint](/ja/concepts/sender-constraint)、[/ja/concepts/mtls](/ja/concepts/mtls) |
 | `/bc-authorize` への署名 `request` object | `op.WithFeature(feature.JAR)`（FAPI-CIBA で自動） | [/ja/concepts/fapi](/ja/concepts/fapi) |
 | `request_object` の `iat` / `exp` claim 必須化（FAPI-CIBA §5.2.2） | プロファイルが強制 | [/ja/concepts/fapi](/ja/concepts/fapi) |
@@ -391,10 +408,10 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 ### REVIEW / SKIPPED / WARNING / FAILED の意味
 
 - <span class="ofcs-dot review"></span>**REVIEW** — テストは実行されましたが、OP が描画したエラー画面や、ログイン画面が再表示されたかどうかなど、ハーネスからは見えない点を人間が確認する必要があります。スイートはスクリーンショットの提出段階で `WAITING` のまま待ち、OFCS の UI で誰かが「review 済み」にするまで進みません。ヘッドレス実行では `REVIEW` をそのまま記録します。失敗ではありません。
-- <span class="ofcs-dot skip"></span>**SKIPPED** — テストが依存する機能を、この OP が discovery やクライアントメタデータで宣言していないため、スイートが実行しません。例えば `RS256` 負例テストは、FAPI プランのクライアントが `PS256` を登録しており、プローブが使う `RS256` の設定がないためスキップされます。失敗ではありません。
+- <span class="ofcs-dot skip"></span>**SKIPPED** — テストが依存する機能を、この OP が discovery やクライアントメタデータで宣言していないため、スイートが実行しません。例えば `RS256` 負例テストは、スイートが FAPI プランに登録するクライアント JWKS に `ES256` の鍵しかなく、負例に署名する RSA 鍵がないためスキップされます。失敗ではありません。
 - <span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>**WARNING** — テストは終端の PASS に到達しましたが、advisory がログに残った状態です。現在の snapshot では **0 件** です。
-- <span class="ofcs-dot fail"></span>**FAILED** — module がスイートの期待する結果に到達しませんでした。この run の 6 件は、既定の `ES256` で署名する OP に対してプランを実行したことによる 4 件と、back-channel logout を意図的に subject 単位に留めていることによる 2 件です。いずれもレビュー済みの release exclusion で、明示的かつ期限内の記録がなければ release verifier は失敗します。
-- <span class="ofcs-dot noverdict"></span>**未判定** — ハーネスが module を終端結果まで駆動できなかった状態です。1 件は module の途中で署名鍵のローテーションを要求します。もう 1 件は `RS256` 署名の request object を push しますが、OP は redirect 前に拒否するため、スイートは来ないコールバックを待ち続けます。どちらも、実稼働中の suite に対する単体実行の証跡付きで、レビュー済みの release exclusion に記録しています。
+- <span class="ofcs-dot fail"></span>**FAILED** — module がスイートの期待する結果に到達しませんでした。この run の 4 件は、dynamic プランの 2 件（認可コードフロー専用のレスポンスタイプと、拒否される `userinfo_signed_response_alg` の登録）と、back-channel logout を意図的に subject 単位に留めていることによる 2 件です。いずれもレビュー済みの release exclusion で、明示的かつ期限内の記録がなければ release verifier は失敗します。
+- <span class="ofcs-dot noverdict"></span>**未判定** — ハーネスが module を終端結果まで駆動できなかった状態です。1 件は module の途中で署名鍵のローテーションを要求します。もう 1 件は、OP の `request_uri` fetcher が証明書を信頼しないホストに request object を公開するため、OP は redirect 前に拒否し、スイートは来ないコールバックを待ち続けます。どちらも、実稼働中の suite に対する単体実行の証跡付きで、レビュー済みの release exclusion に記録しています。
 
 ::: details なぜ REVIEW を auto-pass しないか
 スイートは意図的に、これらの module を人間の判断に委ねています。ヘッドレスで動く `cmd/op-demo` は「ユーザに見えた画面です」というスクリーンショットを誠実にアップロードできません。この関門を外して通すと、実際に確認した内容を偽ることになります。ハーネスは `REVIEW` のまま記録し、OpenID Foundation の認証を取る場合は UI で一件ずつ人が解消する前提です。
@@ -402,14 +419,12 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 
 ## 現在 FAILED の module — 理由
 
-3 plan にまたがる 6 module です。各行は `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと対応しており、記録が欠けている、担当者がいない、期限切れのいずれかであれば `make conformance-release-verify` がリリースを止めます。
+2 plan にまたがる 4 module です。各行は `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと対応しており、記録が欠けている、担当者がいない、期限切れのいずれかであれば `make conformance-release-verify` がリリースを止めます。
 
 | Module | Plan | 失敗する理由 |
 |---|---|---|
-| `oidcc-discovery-endpoint-verification` | `oidcc-config` | `id_token_signing_alg_values_supported` が、この run で OP が発行に使う `ES256` しか列挙しておらず、この module は OIDC Core 1.0 §15.1 の `RS256` 必須要件を検証するため。 |
-| `oidcc-discovery-endpoint-verification` | `oidcc-dynamic` | 同じ assertion、同じ原因が dynamic プランでも発生。 |
-| `oidcc-idtoken-rs256` | `oidcc-dynamic` | `id_token_signed_response_alg=RS256` で登録を要求するが、動的クライアント登録が `invalid_client_metadata` を返すため assertion まで到達しない。 |
-| `oidcc-userinfo-rs256` | `oidcc-dynamic` | `userinfo_signed_response_alg=RS256` について同様。 |
+| `oidcc-discovery-endpoint-verification` | `oidcc-dynamic` | dynamic プロファイルは `id_token` と `token id_token` のレスポンスタイプと implicit grant も要求するが、本 OP はこれらを実装していない。失敗するのは response types と grant types の条件。 |
+| `oidcc-userinfo-rs256` | `oidcc-dynamic` | UserInfo 暗号化なしで `userinfo_signed_response_alg=RS256` を登録しようとするが、動的クライアント登録が `invalid_client_metadata` を返すため assertion まで到達しない。原因はアルゴリズムではない。 |
 | `oidcc-backchannel-logout-discovery-endpoint-verification` | `oidcc-backchannel-rp-initiated-logout` | 本 OP は仕様上許容される `backchannel_logout_session_supported: false` を広告するが、この module がそれを認めないため。 |
 | `oidcc-backchannel-rp-initiated-logout` | `oidcc-backchannel-rp-initiated-logout` | 上の module から連鎖。プランがその assertion で中断するため、この module は実行に到達しない。 |
 
@@ -420,11 +435,11 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 | Module | Plan | 判定が出ない理由 |
 |---|---|---|
 | `oidcc-server-rotate-keys` | `oidcc-dynamic` | 運用者が署名鍵をローテーションして Start を押すのを待つ module です。鍵束は `op.New` で確定し、プラン実行中に provider を作り直すと登録済みクライアントを保持する in-memory store が失われます。module は runner の idle 上限まで `CONFIGURED` のまま留まります。 |
-| `oidcc-request-uri-signed-rs256` | `oidcc-dynamic` | `RS256` 署名の request object を push し、認可レスポンスの成功を待つ module です。この run では `/auth` が redirect 前のエラーページで拒否し、スイートは OP が送ってはならないコールバックを待って `WAITING` のままになります。原因が OP の署名アルゴリズムにあるとは確認できていません。 |
+| `oidcc-request-uri-signed-rs256` | `oidcc-dynamic` | `RS256` 署名の request object を公開し、認可レスポンスの成功を待つ module です。OP は `request_uri` を取得できません。スイートは自己署名証明書で提供し、OP は conformance CA を JWKS fetcher にしか入れていないため、`/authorize` は redirect 前に `invalid_request_uri` を返し、スイートは来ないコールバックを待って `WAITING` のままになります。原因は署名アルゴリズムではありません。 |
 
 ## 現在 REVIEW の module
 
-38 件はすべて、OP が拒否または再プロンプトする場面で、スイートが検証できるコールバックがなく、描画された画面を人間に見てほしいというケースです。拒否そのものはライブラリ側のテストで固定しています。
+38 件はすべて、スイートが検証できるコールバックがない、または結果にかかわらず review 項目を記録するために、描画された画面を人間に見てほしいというケースです。OP が拒否または再プロンプトする場面では、拒否そのものをライブラリ側のテストで固定しています。
 
 | Plan | Module | 人間の確認が要る理由 |
 |---|---|---|
@@ -433,14 +448,14 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 | `oidcc-dynamic`（6 件） | `oidcc-ensure-redirect-uri-in-authorization-request`、`oidcc-redirect-uri-query-added`、`oidcc-redirect-uri-query-mismatch` | 1 行目と同じ。リダイレクトせずに拒否する。 |
 | | `oidcc-registration-logo-uri`、`oidcc-registration-policy-uri`、`oidcc-registration-tos-uri` | 登録した URI が同意画面に出るかを人間に確認させる。表示されるかどうかは、組み込み側が用意する interaction driver で決まる。 |
 | `oidcc-rp-initiated-logout`（8 件） | `oidcc-rp-initiated-logout-*` | どれも OP 自身が描画する画面（ログアウト確認、不正な `id_token_hint` や未登録の `post_logout_redirect_uri` のエラーページ）で終わる。拒否したログアウトは RP へ戻してはならないため。 |
-| `fapi2-security-profile-id2`、`fapi2-message-signing-id1`（各 9 件） | 下の 9 module | PAR `request_uri` の拒否と request object の不一致は redirect 前に拒否され、確認用のエラーページが残る。 |
+| `fapi2-security-profile-final`、`fapi2-message-signing-final`（各 9 件） | 下の 9 module | PAR `request_uri` の拒否、request object の不一致、PAR を使わない未署名リクエスト、request object の外側だけで渡された state は redirect 前に拒否され、確認用のエラーページが残る。long state / nonce の 2 module は例外で、OP は長い値を受け付けてフローは成功するが、module は結果にかかわらず review 項目を記録する。 |
 
 FAPI 2.0 の 9 module です（2 つのプランに同じ名前が並ぶため、合計 18 件）。
 
 - `fapi2-…-ensure-different-nonce-inside-and-outside-request-object`
 - `fapi2-…-ensure-different-state-inside-and-outside-request-object`
-- `fapi2-…-ensure-request-object-with-long-nonce`
-- `fapi2-…-ensure-request-object-with-long-state`
+- `fapi2-…-ensure-authorization-request-with-long-nonce`
+- `fapi2-…-ensure-authorization-request-with-long-state`
 - `fapi2-…-ensure-unsigned-authorization-request-without-using-par-fails`
 - `fapi2-…-par-attempt-reuse-request_uri`
 - `fapi2-…-par-attempt-to-use-expired-request_uri`
@@ -453,10 +468,10 @@ FAPI 2.0 の 9 module です（2 つのプランに同じ名前が並ぶため�
 
 | Module | Plan | 理由 |
 |---|---|---|
-| `fapi2-security-profile-id2-ensure-signed-client-assertion-with-RS256-fails` | `fapi2-*` の両プラン | プランの FAPI クライアントは `token_endpoint_auth_signing_alg=PS256` を登録しているため、`RS256` の負例プローブが検証する対象がない。 |
-| `fapi2-security-profile-id2-ensure-signed-request-object-with-RS256-fails` | `fapi2-message-signing-id1` | 同様。`request_object_signing_alg=PS256` が理由。（Message Signing プランは security-profile の module 名を流用している。） |
-| `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | CIBA クライアントが `request_object_signing_alg=PS256` を登録している。 |
-| `fapi-ciba-id1-ensure-client-assertion-signature-algorithm-in-token-endpoint-request-is-RS256-fails` | `fapi-ciba-id1` | 同様。`token_endpoint_auth_signing_alg=PS256` が理由。 |
+| `fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails` | `fapi2-*` の両プラン | これらの module は、`RS256` 署名のクライアントアサーションや request object が拒否されることを検証する。スイートが FAPI プランに登録するクライアント JWKS には `ES256` の鍵しかなく、負例に署名する RSA 鍵がない。OP 側も FAPI プロファイルでは `RS256` での発行を拒否する。 |
+| `fapi2-security-profile-final-ensure-signed-request-object-with-RS256-fails` | `fapi2-message-signing-final` | 同様。対象は request object。（Message Signing プランは security-profile の module 名を流用している。） |
+| `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | 同様。対象は CIBA クライアントの request object。 |
+| `fapi-ciba-id1-ensure-client-assertion-signature-algorithm-in-token-endpoint-request-is-RS256-fails` | `fapi-ciba-id1` | 同様。対象は token エンドポイントのクライアントアサーション。 |
 | `oidcc-ensure-request-object-with-redirect-uri`、`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` | `oidcc-basic`、`oidcc-formpost-basic`（両方）、`oidcc-dynamic`（前者のみ） | 非 FAPI プランの request object 系 module。discovery が宣言する request object の対応状況からスイートがスキップする。OP は `alg=none` を受け付けない。署名付き request object は、JAR が必須の FAPI プランで実行している。 |
 | `oidcc-request-uri-unsigned` | `oidcc-dynamic` | 同じ系統。`request_uri` の先が未署名の object である場合。 |
 | `oidcc-idtoken-unsigned` | `oidcc-dynamic` | 未署名の ID トークンを要求する。OP はすべての ID トークンに署名し、`none` を宣言していない。 |
@@ -483,6 +498,7 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 - `feature.PAR` と `feature.JAR`（どちらも `FAPI2Baseline` が自動で有効化）: `/oidc/par` がルーティングされ、`request` / `request_uri` を署名付き JWT として検証します。
 - `feature.JARM`（`FAPI2MessageSigning` がさらに自動で有効化）: 認可レスポンスを署名付き JWT にします。
 - 送信者制約付きアクセストークン: プロファイルは DPoP か mTLS のどちらかを要求します。組み込み側が `feature.MTLS`（`cnf.x5t#S256`）を有効にしていればそれで要件を満たし、DPoP の既定は追加されません。どちらも指定がなければ `op.New` が `feature.DPoP`（`cnf.jkt`）を選ぶため、素の `op.WithProfile(profile.FAPI2Baseline)` でも送信者制約付きで起動します。DPoP が有効なら、discovery は `dpop_signing_alg_values_supported: ES256, EdDSA, PS256` を宣言します。
+- クライアントアサーションの `aud` は issuer を単一の文字列で指定したものだけを受け付け、refresh token はローテーションしません（`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning`）。
 - JOSE の alg 許可リストはコードベース全体で `RS256 / PS256 / ES256 / EdDSA` に固定され、`HS*` と `none` は構造的に到達できません（`internal/jose/alg.go` を参照）。
 - `token_endpoint_auth_methods_supported` は FAPI の本番経路（`private_key_jwt`）に絞られ、`redirect_uri` は完全一致で判定します。
 - クライアントごとの `RequestObjectSigningAlg` / `TokenEndpointAuthSigningAlg` で各 FAPI クライアントを `PS256`（または `ES256` / `EdDSA`）に絞ります。discovery にはコードベース全体のリストを載せたままです。
@@ -503,7 +519,7 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 
 ## 明示しておく制限事項
 
-- **プランスイートのバージョン。** 本ページの run には `ofcs-v5.3.3` のラベルが付いており、`docker-compose.yml` の現在の既定 pin は `release-v5.3.3` です。JSON artifact 自体にはイメージの tag も digest も記録されていません。
+- **プランスイートのバージョン。** 本ページの run は OFCS `release-v5.3.3` で実行しており、これは `docker-compose.yml` の現在の既定 pin でもあります。
 - **ヘッドレス実行。** 実行スクリプトは OFCS の REST API をリバースエンジニアリングしたもので、OFCS 側にドキュメントはありません。
 - **本物の RP 証明書なし。** mTLS プラン枠は `conformance/certs/` の生成済み自己署名証明書を使っており、プランをインスタンス化できる程度に整えてあるだけです。本物の CA チェーン検証はしていません。
 - **OP インスタンス 1 個。** インスタンス間の挙動（例: ストアを共有する 2 つの OP をまたぐトークン introspection）は OFCS ではなく `test/scenarios` で検査します。
