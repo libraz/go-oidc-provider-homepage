@@ -197,7 +197,7 @@ Authorization: Bearer eyJ...access_token...
   <figcaption class="fig-note">Everything before <code>/token</code> travels through the browser, which is why <code>state</code> and <code>code_challenge</code> are sent that early: they are the only things tying the redirect that comes back to the request that went out. The token call skips the browser lane entirely — a direct back-channel request the browser never sees.</figcaption>
 </figure>
 
-The PKCE part (`code_challenge` on the redirect to `/auth`, `code_verifier` on `POST /token`) stops a malicious app from using an authorization code it intercepted. See the [detailed walk-through](/concepts/authorization-code-pkce).
+The PKCE part (`code_challenge` on the redirect to `/auth`, `code_verifier` on `POST /token`) stops a malicious app from using an authorization code it intercepted. An OP built without `op.WithProfile` requires it on every authorization request (`profile.OAuth21`); `profile.OIDCCore` makes it optional for confidential clients. See the [detailed walk-through](/concepts/authorization-code-pkce).
 
 ## Concepts you'll see in this site's docs
 

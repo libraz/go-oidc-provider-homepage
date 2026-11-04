@@ -110,6 +110,7 @@ These stay optional, and the OP degrades rather than refusing to start:
 | `store.RefreshChainResolver` | `Store.RefreshTokens()` | chain walks resolve through `Find` instead of the stored-handle lookup |
 | `store.OpaqueAccessTokenChainRevoker` | `Store.OpaqueAccessTokens()` | a refresh rotation retires the opaque access tokens of the whole grant, not only its own chain |
 | `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | revoking one refresh token refuses the grant's other refresh chains and unredeemed codes too |
+| `store.SchemaValidator` | every store the configuration uses | `op.New` skips the construction-time schema check (`ValidateSchema` only reads the catalog), so a missing table or column shows up on the first request that touches it |
 
 ### Extensions a Provider method requires {#extensions-a-provider-method-requires}
 
@@ -173,7 +174,11 @@ A store that implements neither optional interface keeps the grant-wide behaviou
 
 Store the expiry as epoch seconds and read it back as `time.Unix(n, 0).UTC()`, with `0` standing for the zero `time.Time`; the bundled adapters do exactly this. A non-empty hash with a zero expiry is never accepted, so the zero value is the safe default for a record that predates the fields.
 
-A backend that ignores them keeps working: the current secret authenticates as before. Only the overlap is lost, since a previous secret can never be read back and so is never accepted. A static client seeded with a previous secret then differs from its stored record on every comparison, so `op.SyncStaticClients` reports it as updated on each run. For the SQL adapter, an existing database needs two `ALTER TABLE oidc_clients` statements before the new binary starts, and `ValidateSchema` reports the missing columns; the statements for each dialect are in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) beside the schema files. The [contract suite](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) checks the round-trip.
+A backend that ignores them keeps working: the current secret authenticates as before. Only the overlap is lost, since a previous secret can never be read back and so is never accepted. A static client seeded with a previous secret then differs from its stored record on every comparison, so `op.SyncStaticClients` reports it as updated on each run. For the SQL adapter, an existing database needs the `oidc_clients` columns before the new binary starts, and `ValidateSchema` reports the missing ones; `Store.Migrate` applies them, and the statements for each dialect are in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) beside the schema files. The [contract suite](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract) checks the round-trip.
+
+When `op.New` refuses a static seed that differs from the stored client, the error names the differing fields and points at `op.SyncStaticClients`. A custom backend that wants the same list in its own tooling calls `store.StaticClientDifferences(a, b *store.Client)`, which returns those field names in `store.Client` declaration order, or nil when the two records are equivalent or either is nil.
+
+`store.Client` also carries the five RFC 8705 §2.1.2 matchers (`TLSClientAuthSubjectDN`, `TLSClientAuthSANDNS`, `TLSClientAuthSANURI`, `TLSClientAuthSANIP`, `TLSClientAuthSANEmail`). Persist them if the backend should serve `tls_client_auth` clients; a backend that drops them cannot match those clients' certificates.
 
 ## Column names are yours
 

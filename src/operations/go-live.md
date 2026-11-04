@@ -25,12 +25,15 @@ Each item states what must be true before production and links to the page that 
 
 - `op.WithTrustedProxies` lists the CIDRs of the reverse proxy or ingress, so the OP sees the real client address and scheme. Without it the `X-Forwarded-*` headers are ignored. See [Mount on your router](/getting-started/mount#client-ip-and-withtrustedproxies).
 - Static clients are synchronised with `op.SyncStaticClients` from a deploy job before the new version starts. A changed definition is refused at startup until then. See [Client onboarding](/use-cases/client-onboarding).
-- The security profile is chosen on purpose, and the `startup.profile` audit event shows the posture you deployed. See [Declaring a security profile](/use-cases/security-profile).
+- The security profile is chosen on purpose, and the `startup.profile` audit event shows the posture you deployed. Without `op.WithProfile` PKCE is required of every client; a relying party that cannot send it is admitted only by declaring `profile.OIDCCore`. See [Declaring a security profile](/use-cases/security-profile).
+- Every static confidential client has a plaintext `Secret` of at least 32 bytes (mint one with `op.NewClientSecret`) or a `SecretHash`; `op.New` refuses a shorter `Secret`. See [Client onboarding](/use-cases/client-onboarding).
+- Clients that send DPoP proofs sign the endpoint URL the OP advertises in discovery, not an internal address behind the proxy; any other URL is refused whatever the profile.
 
 ## Running it
 
+- No `op.WithAllowInsecureOutboundForDev` or `op.WithAllowLocalhostIssuerForDev` is in the production option list; both exist for a development issuer, and `op.New` refuses the former against any other.
 - `op.WithLogger` is set. Without it, construction warnings and the line that names optional store capabilities a custom store lacks go to `slog.Default()`, and every request-time record is discarded. See [Observability](/operations/observability).
 - The container memory limit allows `GOMAXPROCS × 64 MiB` for hashing. Each password check and each `client_secret` check runs Argon2id at 64 MiB and about 90 ms, and checks run concurrently up to `GOMAXPROCS`. A high-rate machine-to-machine client avoids the cost with `op.WithHighEntropyClientSecrets`. See [Service-to-service (client_credentials)](/use-cases/client-credentials).
-- Replicas share the session, grant and replay-set stores. See [Multi-instance deployment](/operations/multi-instance).
+- Replicas share the session, grant and replay-set stores. With DPoP server nonces enabled they also share one `op.DPoPNonceSource`, and a login flow with a password or second-factor step has a durable, shared lockout store. See [Multi-instance deployment](/operations/multi-instance).
 - Shutdown stops the HTTP server first and then calls `Provider.Shutdown`, so queued back-channel logout deliveries finish. See [Multi-instance deployment](/operations/multi-instance#graceful-shutdown-and-detached-logout).
 - If the handler is built with `op.NewReloadable`, a key or option change is applied with `Reload`, and the same option list is used at startup and on every reload. See [Key rotation](/operations/key-rotation#reload-without-a-restart).

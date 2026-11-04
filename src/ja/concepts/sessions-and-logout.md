@@ -1,6 +1,6 @@
 ---
 title: セッションとログアウト
-description: OP のブラウザセッション表現、chooser group 全体／current セッション単位の RP-Initiated Logout、上限付き Back-Channel Logout、Front-Channel Logout を実装しない理由。
+description: OP のブラウザセッションの表し方、RP-Initiated Logout の範囲、上限付きの Back-Channel Logout、Front-Channel Logout を実装しない理由を説明します。
 pageClass: pg-concepts-sessions-and-logout
 ---
 
@@ -82,7 +82,7 @@ GET /end_session?id_token_hint=<id_token>&post_logout_redirect_uri=<uri>&state=<
 OP は次のことを行います。
 
 1. `id_token_hint` を検証する。署名、`aud` が登録済みクライアントを指すこと、`typ` が無いか `JWT` であることを確認し、logout token やアクセストークンは拒否します。期限切れの ID トークンは受理します。古いタブからのログアウトが典型的だからです。
-2. ヒントの `sub` がセッション cookie の subject と一致しない限り、確認画面を表示する。ヒントが別の subject のものである場合や、ヒントが無い場合は、必ず確認画面を挟みます。
+2. ヒントの `sub` がセッション cookie の subject と一致し、かつログアウトが他のアカウントを終了させない場合を除き、確認画面を表示する。ヒントが別の subject のものである場合や、ヒントが無い場合は、必ず確認画面を挟みます。一致するヒントでも、同じブラウザにサインインしている他のアカウントまで終了することになるときは確認画面を挟みます。
 3. `logout_scope` を解決し、選択されたセッション行を削除。
 4. `post_logout_redirect_uri` がそのクライアントに登録されていれば、`state` を反射させてブラウザをリダイレクト。
 
@@ -106,7 +106,7 @@ native / public client では、`redirect_uri` と同じ RFC 8252 の loopback a
 
 これは server-to-server で動きます。ブラウザは関与しないので、ユーザがタブを閉じていても、別のブラウザに移っていても動作します。公開されているセッションログアウトの入口は `/end_session` です。
 
-外向き HTTP リクエストは、JWKS / sector_identifier_uri 取得と同じ SSRF 拒否リストでガードされます — 組み込み側が明示的にオプトインしない限り、private network には到達しません。失敗は `audit.LogoutBackChannelFailed`、成功は `audit.LogoutBackChannelDelivered` で記録されます。session-bearing logout notice の grant 由来 RP audience が空の場合は `audit.BCLNoSessionsForSubject` が出ます — 「RP の対象を解決できなかった」と「配送に失敗した」を区別するのに有用です。
+外向き HTTP リクエストは、JWKS / sector_identifier_uri 取得と同じ SSRF 拒否リストでガードされます — 組み込み側が `op.WithAllowPrivateNetwork(op.OutboundBackchannel)` でオプトインしない限り、private network には到達しません。リダイレクトは追従しません。`BackchannelLogout.Transport` で独自の `http.RoundTripper`（社内 CA や共通の計装など）に差し替えても、拒否リストは外れません。失敗は `audit.LogoutBackChannelFailed`、成功は `audit.LogoutBackChannelDelivered` で記録されます。session-bearing logout notice の grant 由来 RP audience が空の場合は `audit.BCLNoSessionsForSubject` が出ます — 「RP の対象を解決できなかった」と「配送に失敗した」を区別するのに有用です。
 
 detached fan-out には独立した 2 つの時間制限があります。`op.WithBackchannelLogout` に渡す `BackchannelLogout.Timeout` は 1 RP への HTTP 配送（既定 5 秒）を制限し、`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限します。後者は RP ごとの timeout ではなく、イベント全体の予算です。実行中の fan-out は `Provider.Shutdown(ctx)` でも drain されます。
 

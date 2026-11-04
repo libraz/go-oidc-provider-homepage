@@ -6,7 +6,7 @@ pageClass: pg-getting-started-required-options
 
 # Required options
 
-`op.New(...)` rejects partial configurations at construction time, so an unsafe OP cannot take traffic by accident. Three options are always required. Two more join them whenever the `authorization_code` grant is enabled, and the default grant set enables it: `WithCookieKeys` and `WithLoginFlow`.
+`op.New(...)` rejects partial configurations at construction time, so an unsafe OP cannot take traffic by accident. When several required options are missing it reports all of them in one error, and `errors.Is` still matches each one's sentinel. Three options are always required. Two more join them whenever the `authorization_code` grant is enabled, and the default grant set enables it: `WithCookieKeys` and `WithLoginFlow`.
 
 <figure class="fig">
   <div class="fig-head">Three always, and two with the code grant</div>
@@ -159,7 +159,7 @@ The `redirect_uri` and issuer exemptions do not reach the outbound SSRF gates: a
 
 Starting is not the same as being usable. These options are not required to boot, but nearly every real OP sets them:
 
-- `op.WithStaticClients(...)` or `op.WithDynamicRegistration(...)`: without one of them no client can authenticate. A statically seeded confidential client using `client_secret_basic` or `client_secret_post` must carry a secret, or `op.New` refuses it.
+- `op.WithStaticClients(...)` or `op.WithDynamicRegistration(...)`: without one of them no client can authenticate. A statically seeded confidential client using `client_secret_basic` or `client_secret_post` must carry a plaintext `Secret` of at least 32 bytes or a `SecretHash`, or `op.New` refuses it; `op.NewClientSecret` returns a matching pair.
 - `op.WithScope(...)`: registers a custom scope such as `api:read`. The standard OIDC scopes need no registration.
 - `op.WithAuditLogger(...)` and `op.WithLogger(...)`: send audit events and logs to your own pipeline. Without `op.WithLogger`, the start-up diagnostics `op.New` writes about your configuration (for example the `claim_source` line naming which user store the claims are read from) go to `slog.Default()`, and request-time records such as the WARN for a claim dropped for having the wrong type are discarded, so set `op.WithLogger` from the first run.
 

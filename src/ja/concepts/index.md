@@ -40,7 +40,7 @@ OAuth と OIDC が初めての方は、ステップ 1 から順に読んでく�
 
 多くの構成で使う 3 つの grant です。記載順に読んでください。リフレッシュトークンは認可コードを前提にしますし、client credentials は認可コードと比較するのが一番分かりやすいです。
 
-- [認可コードフロー + PKCE](/ja/concepts/authorization-code-pkce) — ユーザ向けの既定フロー。PKCE は public client では必須、それ以外でも推奨。
+- [認可コードフロー + PKCE](/ja/concepts/authorization-code-pkce) — ユーザ向けの既定フロー。`OIDCCore` プロファイルを宣言しない限り、PKCE は全クライアントで必須。
 - [リフレッシュトークン](/ja/concepts/refresh-tokens) — 長寿命セッションの仕組み、ローテーション、RFC 9700 の reuse-detection ルール。
 - [Client Credentials](/ja/concepts/client-credentials) — サービス間通信。ユーザなし、リフレッシュトークンなし、クライアントが自身を認証するだけ。
 

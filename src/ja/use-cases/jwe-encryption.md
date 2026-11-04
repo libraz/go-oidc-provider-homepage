@@ -206,7 +206,9 @@ discovery は `op.WithSupportedEncryptionAlgs` による narrowing 後の、実�
 
 ## userinfo 署名 — 常時有効
 
-暗号化鍵集合とは独立に、`userinfo_signing_alg_values_supported` は無条件で `["ES256"]` を公開します。JWT 形式の userinfo パスは `Accept: application/jwt` で常に利用可能です。署名付き userinfo を望む RP は暗号化メタデータを登録する必要がありません。
+暗号化鍵集合とは独立に、`userinfo_signing_alg_values_supported` は、常に OP の署名アルゴリズムを公開します。既定では `["ES256"]`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定した場合は `["RS256"]` です。JWT 形式の userinfo パスは `Accept: application/jwt` で常に利用可能です。署名付き userinfo を望む RP は暗号化メタデータを登録する必要がありません。
+
+署名付き JWT には OP の `iss` とクライアントの `aud` が必ず入り、claim ソースが `iss`、`aud` などの予約済み JWT claim 名を供給することはできません。
 
 ## 動かしてみる
 

@@ -110,6 +110,7 @@ pageClass: pg-use-cases-byo-store
 | `store.RefreshChainResolver` | `Store.RefreshTokens()` | chain の走査が保存ハンドル参照ではなく `Find` 経由になる |
 | `store.OpaqueAccessTokenChainRevoker` | `Store.OpaqueAccessTokens()` | リフレッシュのローテーションが、自分の chain だけでなく grant 全体の opaque アクセストークンを失効させる |
 | `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | リフレッシュトークン 1 つの失効が、同じ grant の他のリフレッシュ chain と未引き換えの認可コードの発行まで拒否する |
+| `store.SchemaValidator` | 構成が使うすべての store | `op.New` の構築時スキーマ検査が行われない（`ValidateSchema` はカタログを読むだけ）。テーブルやカラムの欠落は、それに触れる最初のリクエストで表面化する |
 
 ### Provider のメソッドが要求する拡張 {#extensions-a-provider-method-requires}
 
@@ -173,7 +174,11 @@ grant は 1 人のユーザと 1 つのクライアントの全認可で共有�
 
 期限は epoch 秒で保存し、読み出すときは `time.Unix(n, 0).UTC()` に戻します。`0` はゼロ値の `time.Time` に対応させます。同梱のアダプタも同じ方法です。ハッシュが空でないのに期限がゼロの場合、旧シークレットは決して受理されません。そのため、これらのフィールドより前に作られたレコードには、ゼロ値が安全な既定値になります。
 
-これらを無視するバックエンドでも、動作は続きます。現行のシークレットはこれまでどおり認証に使えます。失われるのは重複期間だけです。旧シークレットを読み戻せないため、受理されることがありません。また、旧シークレット付きでシードした静的クライアントは、比較のたびに保存済みのレコードと異なるため、`op.SyncStaticClients` は実行のたびに updated と報告します。SQL アダプタの場合、既存のデータベースには、新しいバイナリを起動する前に `ALTER TABLE oidc_clients` を 2 文適用する必要があります。足りない列は `ValidateSchema` が報告します。各方言の文は、スキーマファイルと同じ場所の [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。往復の確認は[契約テストスイート](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract)が行います。
+これらを無視するバックエンドでも、動作は続きます。現行のシークレットはこれまでどおり認証に使えます。失われるのは重複期間だけです。旧シークレットを読み戻せないため、受理されることがありません。また、旧シークレット付きでシードした静的クライアントは、比較のたびに保存済みのレコードと異なるため、`op.SyncStaticClients` は実行のたびに updated と報告します。SQL アダプタの場合、既存のデータベースには、新しいバイナリを起動する前に `oidc_clients` の列を追加する必要があります。足りない列は `ValidateSchema` が報告します。`Store.Migrate` が適用でき、各方言の文は、スキーマファイルと同じ場所の [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。往復の確認は[契約テストスイート](https://github.com/libraz/go-oidc-provider/tree/main/op/store/contract)が行います。
+
+`op.New` が、保存済みのクライアントと食い違う静的シードを拒否するとき、エラーは食い違ったフィールドを名指しし、`op.SyncStaticClients` を案内します。独自バックエンドが同じ一覧を自前のツールで使いたい場合は、`store.StaticClientDifferences(a, b *store.Client)` を呼びます。2 つのレコードが等価なとき、またはどちらかが nil のときは nil を返し、そうでなければ食い違うフィールド名を `store.Client` の宣言順で返します。
+
+`store.Client` には RFC 8705 §2.1.2 の matcher 5 つ（`TLSClientAuthSubjectDN`、`TLSClientAuthSANDNS`、`TLSClientAuthSANURI`、`TLSClientAuthSANIP`、`TLSClientAuthSANEmail`）もあります。`tls_client_auth` のクライアントを扱うバックエンドは、これらも保存してください。保存しないと、そのクライアントの証明書を照合できません。
 
 ## カラム名は自由
 

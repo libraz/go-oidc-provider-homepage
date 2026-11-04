@@ -186,7 +186,9 @@ Without `op.WithEncryptionKeyset`, request-object encryption fields are absent a
 
 ## userinfo signing — always on
 
-Independent of the encryption keyset, `userinfo_signing_alg_values_supported` publishes `["ES256"]` unconditionally. The JWT-shape userinfo path is always available via `Accept: application/jwt`. RPs that want signed userinfo do not need to register encryption metadata.
+Independent of the encryption keyset, `userinfo_signing_alg_values_supported` always publishes the OP's signing algorithm: `["ES256"]`, or `["RS256"]` after `op.WithSigningAlgorithm(op.AlgRS256)`. The JWT-shape userinfo path is always available via `Accept: application/jwt`. RPs that want signed userinfo do not need to register encryption metadata.
+
+The signed JWT always carries the OP's `iss` and the client's `aud`, and a claim source cannot supply `iss`, `aud` or another reserved JWT claim name.
 
 ## See it run
 

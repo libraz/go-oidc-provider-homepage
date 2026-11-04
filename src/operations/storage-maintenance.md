@@ -25,7 +25,15 @@ Complete these steps before sending traffic to a binary that expects the current
 
 ### Additive SQL shape
 
-`op/storeadapter/sql/schema/migrations/<dialect>/` holds one file per release that changed the schema, and [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains each. Record the release your database was created by or last migrated to (`migrate force N` in golang-migrate, run against the OP's own version table, separate from your application's; see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request)), then apply the later files in order. `Store.Migrations()` returns them with the physical names selected by `WithTablePrefix` and `WithNaming`. a `*sql.DB` passed to golang-migrate.s `mysql.WithInstance` needs `multiStatements=true` in its DSN (a `mysql://` URL gets it automatically), and Atlas needs `atlas migrate hash` first.
+`op/storeadapter/sql/schema/migrations/<dialect>/` holds one file per release that changed the schema, and [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains each. Record the release your database was created by or last migrated to (`migrate force N` in golang-migrate, run against the OP's own version table, separate from your application's; see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request)), then apply the later files in order. `Store.Migrations()` returns them with the physical names selected by `WithTablePrefix` and `WithNaming`. To get the files without a running database, `op-schema export` writes them in the layout of golang-migrate, goose or Flyway, with the same prefix and naming applied:
+
+```sh
+go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema export \
+  --dialect postgres --format goose --out db/migrations \
+  [--prefix <p>] [--naming key=name]...
+```
+
+A `*sql.DB` passed to golang-migrate's `mysql.WithInstance` needs `multiStatements=true` in its DSN (a `mysql://` URL gets it automatically), and Atlas needs `atlas migrate hash` first.
 
 The schema check names the file to apply when a column is missing, reports each table whose reference index is missing (`oidcsql: <table> has no index on <column>`), and, when only later-release items are missing, ends with the `migrate force N` number for your database. Two kinds of change reach an existing database only through the migration files:
 
@@ -52,7 +60,7 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-Without a scheduler of your own, `(*oidcsql.Store).RunGC(ctx, interval, report)` (since v1.5) is the loop: it sweeps once at startup and then every `interval` until `ctx` ends, cuts off at the current time, and passes each sweep's `GCStats` and error to `report`. It blocks, so run it on a goroutine of one replica:
+Without a scheduler of your own, `(*oidcsql.Store).RunGC(ctx, interval, report)` is the loop: it sweeps once at startup and then every `interval` until `ctx` ends, cuts off at the current time, and passes each sweep's `GCStats` and error to `report`. It blocks, so run it on a goroutine of one replica:
 
 ```go
 go func() {
@@ -101,7 +109,7 @@ GC is a retention operation, not a backup. Keep the durable-store backup and the
 
 DynamoDB and Redis have no `GC` to schedule. DynamoDB items carry a TTL attribute and DynamoDB reclaims them asynchronously, while the adapter still enforces expiry on read; Redis keys expire through native TTL. The in-memory adapter sweeps expired records as part of its writes. Only the SQL adapter needs a scheduled sweep.
 
-DynamoDB items carry no fixed column set, so there is no `ALTER` step. The adapter implements chain-scoped revocation, but it does not persist the per-authorization fields marked by `AuthorizationRecorded`, so those values resolve from the grant. Provision tables and TTL settings as described in [DynamoDB storage](/use-cases/dynamodb-store).
+DynamoDB items carry no fixed column set, so there is no `ALTER` step; a release that adds a table or index instead needs `CreateTables`, or the matching entries from `TableDefinitions()` in infrastructure-managed tables (the `cascade_links` table and the sessions table's `by_subject` index), and `ValidateSchema` refuses a deployment without them. The adapter implements chain-scoped revocation, but it does not persist the per-authorization fields marked by `AuthorizationRecorded`, so those values resolve from the grant. Provision tables and TTL settings as described in [DynamoDB storage](/use-cases/dynamodb-store).
 
 A bring-your-own store takes the new fields as an opt-in. `store.RefreshToken` and `store.OpaqueAccessToken` carry `ChainID`, `store.GrantTombstone` carries `AccessTokensOnly`, and the authorization code, refresh token, and opaque access token carry the per-authorization fields marked by `AuthorizationRecorded`. Two optional interfaces use them: `store.OpaqueAccessTokenChainRevoker` retires one chain's opaque access tokens, and `store.IssuanceRevocationChecker` lets an access-token-only tombstone leave refresh and code redemption alone. A store that persists none of this keeps the grant-wide behaviour: revoking one refresh token or rotating one device's chain then reaches that user's other sessions on the same client. See [Bring your own store backend](/use-cases/byo-store).
 

@@ -262,6 +262,8 @@ active な opaque access token の introspection response には、通常の `ac
 
 既定では、`GET /userinfo`（OIDC Core §5.3）にアクセストークンを載せると、アクセストークンの scope の範囲でユーザ claim の JSON が返ります。OIDC では JWT 形式の応答も定義されています。本ライブラリでは `Accept: application/jwt` で署名付き応答を要求でき、クライアントに暗号化応答メタデータを登録すると、署名後に暗号化した nested JWE が返ります。
 
+署名付き応答には、OP の `iss` とリクエストしたクライアントの `aud` が必ず入ります。claim ソースが `iss`、`aud` などの予約済み JWT claim 名を供給することはできません。
+
 以下の curl は制約なしの Bearer トークンの例です。DPoP バインドされたトークンでは `Authorization: DPoP` と有効な `DPoP` proof ヘッダを使います。
 
 ```sh

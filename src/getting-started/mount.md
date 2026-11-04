@@ -181,7 +181,7 @@ The OP expects to run behind a TLS-terminating ingress. Use `op.WithTrustedProxi
 
 Without it the OP ignores `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` and uses the peer address for audit, risk, and rate decisions. The first request that carries one of those headers logs a single warning per provider on the configured logger.
 
-If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, add `op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})`. An empty `TrustedProxies` falls back to the `op.WithTrustedProxies` ranges.
+If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, enable `feature.MTLS` and add `op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})`; `op.New` refuses `op.WithMTLSProxy` without `feature.MTLS`. An empty `TrustedProxies` falls back to the `op.WithTrustedProxies` ranges.
 :::
 
 ## Shut down gracefully

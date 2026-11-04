@@ -71,12 +71,13 @@ Anything routed to the same external backend from every replica is shared. In a 
 - interactions
 - consumed JTIs
 - metadata
+- Shared Signals streams and events (both on one backend)
 
 Production replicas must still use shared placement wherever cross-replica visibility is required.
 
 The in-memory store (`inmem`) is process-local, so with more than one replica `Sessions` and `Interactions` must sit on a shared backend: SQL, DynamoDB, or Redis.
 
-The substores the Redis adapter implements are `Sessions`, `Interactions`, and `ConsumedJTIs` (the JAR / DPoP / private_key_jwt replay set); see [Hot/cold split](/use-cases/hot-cold-redis). `Sessions` and `Interactions` tolerate eviction. `ConsumedJTIs` does not: evicting a live marker reopens the replay window it closed, so run it on a `noeviction` Redis instance or on a durable backend. The DPoP server-nonce store is a separate seam wired through `op.WithDPoPNonceSource`, not a substore; the same Redis store provides one as `DPoPNonceSource` (see [DPoP server-nonce store](#dpop-server-nonce-store)).
+The substores the Redis adapter implements are `Sessions`, `Interactions`, and `ConsumedJTIs` (the JAR / DPoP / private_key_jwt replay set), plus `Metadata` and the two Shared Signals substores (see [Shared Signals](/operations/shared-signals)); see [Hot/cold split](/use-cases/hot-cold-redis). `Sessions` and `Interactions` tolerate eviction. `ConsumedJTIs` does not, and neither do the Shared Signals queue (an evicted event is a SET never delivered) or `Metadata`: evicting a live marker reopens the replay window it closed, so run it on a `noeviction` Redis instance or on a durable backend. The DPoP server-nonce store is a separate seam wired through `op.WithDPoPNonceSource`, not a substore; the same Redis store provides one as `DPoPNonceSource` (see [DPoP server-nonce store](#dpop-server-nonce-store)).
 
 The authn-factor lockout counter is not part of the `store.Store` substore set either, but `op.New` picks it up from the `WithStore` value when that value has an `AuthnLockouts()` method. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards the one on its Users backend, so a hot/cold composition gets the Users side's durable counter without further wiring. `op.WithAuthnLockoutStore` overrides the automatic choice, and is how you attach a store when the `WithStore` value has none (the Redis adapter does not implement it):
 
@@ -192,7 +193,7 @@ Paths are the defaults, relative to the mount prefix (`/oidc` by default). The s
 The OP itself does not mount a health endpoint. Common patterns:
 
 - **Liveness:** any 2xx from `/.well-known/openid-configuration`. The discovery doc renders without store access.
-- **Readiness:** include a store ping. The library does not expose a store-wide health method — implement one in your embedder layer:
+- **Readiness:** include a store ping. The library does not expose a store-wide health method — implement one on a type of your own (`MyComposite` below is such a type, not a library one):
 
 ```go
 func ready(store *MyComposite) http.HandlerFunc {

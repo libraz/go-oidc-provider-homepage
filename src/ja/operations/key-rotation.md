@@ -166,6 +166,8 @@ RP から見える影響は次のとおりです。
 - **Dynamic Client Registration で `id_token_signed_response_alg=ES256` を登録した RP**は、OP が実際に発行する alg と食い違う値を持ち続けます。OP はクライアントごとには発行しないため、保存済みの値はそのままですが、その値を変えないメタデータを registration management endpoint へ `PUT` すると `invalid_client_metadata` で拒否されます。RP は `id_token_signed_response_alg=RS256` を送るか、省略してください（省略した場合は OP が `RS256` を補います）。切り替え後の登録は `RS256` が既定になります。
 - **RSA の公開鍵を公開する**と、JOSE ライブラリが RSA の公開鍵を HS256 の秘密鍵として使うことをまだ許している RP が攻撃にさらされます。RP は検証時に期待する `alg` を固定してください。OP 自身の検証は、JWS ヘッダの `alg` が鍵のアルゴリズムと等しいことをすでに要求しています。
 
+`RS256` の OP に対して RP をテストするには、`testkit.WithSigningAlgorithm(op.AlgRS256)` でテスト用プロバイダを構築します。RSA 2048 の鍵を生成し、`op.WithSigningAlgorithm` を `op.New` に渡します。`Provider.SignedJWT` は、現在の署名鍵（`RS256` か `ES256` のどちらか、鍵に合わせた方）でテスト用 fixture に署名し、testkit の `kid` を付けます。
+
 ## inbound 暗号化鍵のローテーション
 
 `op.EncryptionKeyset` は、`/auth` と `/par` に届く暗号化 request object を復号する OP の inbound 専用 JWE 鍵集合です。outbound 応答のアクティブ鍵を供給するものではありません。outbound JWE 応答はクライアントの JWKS にある `use=enc` 鍵で暗号化します。

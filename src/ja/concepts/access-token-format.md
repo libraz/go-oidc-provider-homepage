@@ -392,7 +392,7 @@ provider, err := op.New(
 )
 ```
 
-`browserFlow` は subject を確定する primary step を持つ `LoginFlow`、`cookieKey` は 32 byte の AES-256-GCM 鍵です。既定の grant set は `authorization_code` + `refresh_token` なので、ブラウザ用 Provider には cookie key と login flow（または従来の authenticator 設定）が必要です。
+`browserFlow` は subject を確定する primary step を持つ `LoginFlow`、`cookieKey` は 32 byte の AES-256-GCM 鍵です。既定の grant set は `authorization_code` + `refresh_token` なので、ブラウザ用 Provider には cookie key と login flow が必要です。
 
 machine-to-machine 用の Provider では client-credentials grant だけを選びます。ブラウザの認可ステップ、login flow、cookie key は必要ありません:
 

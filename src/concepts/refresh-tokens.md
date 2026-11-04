@@ -23,7 +23,7 @@ A **refresh token** is a long-lived credential the RP exchanges for a fresh [acc
 
 ## How rotation works
 
-Every successful `grant_type=refresh_token` call **rotates** the refresh token: the old one is invalidated and a new one is returned.
+Every successful `grant_type=refresh_token` call **rotates** the refresh token: the old one is invalidated and a new one is returned. The FAPI 2.0 Final profiles are the exception: they do not rotate, and the presented refresh token stays valid (see [Grace period](#grace-period)).
 
 <figure class="fig">
   <div class="fig-head">Rotation, and what happens when a rotated token comes back</div>

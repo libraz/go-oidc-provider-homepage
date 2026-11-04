@@ -1,6 +1,6 @@
 ---
 title: Client onboarding patterns
-description: Five patterns for registering, updating, and removing RPs against your OP, including static M2M seeds, code seams, and the surfaces the library deliberately does not ship.
+description: Five ways to register, update and remove relying parties on your OP, from static machine-to-machine seeds to your own admin API.
 pageClass: pg-use-cases-client-onboarding
 ---
 
@@ -112,7 +112,9 @@ provider, err := op.New(
 )
 ```
 
-The seed projection enforces the same redirect-URI shape rules at `op.New` time that DCR enforces at `POST /register`, so a malformed seed fails the constructor instead of leaking through to runtime. `ConfidentialClient.Secret` is hashed via `op.HashClientSecret` (argon2id) before the record reaches the store; the plaintext never persists. A `client_secret_basic` or `client_secret_post` client must carry either `Secret` or a pre-computed `SecretHash` (not both); `op.New` refuses one with neither, because an empty secret would otherwise authenticate an empty `client_secret`. Under `op.WithHighEntropyClientSecrets()` provision `SecretHash` from `op.NewClientSecret` or `op.HashHighEntropyClientSecret`, since `Secret` always hashes with argon2id.
+`op.PrivateKeyJWTClient` takes either inline `JWKS` or a `JWKSURI` (exactly one). For mutual-TLS client authentication (`feature.MTLS`), `op.TLSClientAuthClient` carries exactly one certificate matcher (`SubjectDN`, `SANDNS`, `SANURI`, `SANIP` or `SANEmail`) and `op.SelfSignedTLSClientAuthClient` carries exactly one of `JWKS` and `JWKSURI`.
+
+The seed projection enforces the same redirect-URI shape rules at `op.New` time that DCR enforces at `POST /register`, so a malformed seed fails the constructor instead of leaking through to runtime. `ConfidentialClient.Secret` is hashed via `op.HashClientSecret` (argon2id) before the record reaches the store; the plaintext never persists. A `client_secret_basic` or `client_secret_post` client must carry either `Secret` or a pre-computed `SecretHash` (not both); `op.New` refuses one with neither, because an empty secret would otherwise authenticate an empty `client_secret`. A plaintext `Secret` shorter than 32 bytes is refused too (OpenID Connect Core §16.19); `op.NewClientSecret` mints a secret and hash that satisfy it. Under `op.WithHighEntropyClientSecrets()` provision `SecretHash` from `op.NewClientSecret` or `op.HashHighEntropyClientSecret`, since `Secret` always hashes with argon2id.
 
 Against a persistent backend the seeds are applied as **one atomic, idempotent batch** through `store.StaticClientReconciler`: missing records are inserted, records already equivalent are left alone, and a record that diverges from a stored one — or collides with a dynamically registered client — fails with `ErrConflict`. The reconciliation runs after every other fallible build step, so a boot that fails for an unrelated reason never leaves half the roster written. Restarting an OP with an unchanged seed list is therefore a no-op rather than a rewrite. The reconciliation never deletes a stored static client that has dropped out of the list.
 

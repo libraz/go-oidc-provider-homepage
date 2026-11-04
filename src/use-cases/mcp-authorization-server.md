@@ -1,6 +1,6 @@
 ---
 title: MCP authorization server
-description: Accept clients that identify themselves with an HTTPS URL by fetching their Client ID Metadata Document, so MCP clients work with no pre-registration and no DCR.
+description: Accept MCP clients that identify themselves with an HTTPS URL by fetching their Client ID Metadata Document, with no pre-registration and no DCR.
 pageClass: pg-use-cases-mcp-authorization-server
 ---
 

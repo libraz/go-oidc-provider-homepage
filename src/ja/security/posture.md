@@ -75,7 +75,10 @@ go-oidc-provider は個人開発者が空き時間で維持している OSS ラ�
 そのほか、設定が無視されたり初回利用時に失敗したりする構成も、構築時に拒否します。
 
 - 束縛済みの subject を前提とする要素（`PrimaryPasskey`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）を `LoginFlow.Primary` に置いた構成。これらは subject を束縛する primary の後ろに `Rule` のステップとして置きます。
-- `client_secret_basic` または `client_secret_post` を使う、静的に登録した confidential client に secret がない構成。そのままでは空の `client_secret` を受理してしまいます。
+- `client_secret_basic` または `client_secret_post` を使う、静的に登録した confidential client に secret がない構成。そのままでは空の `client_secret` を受理してしまいます。平文の `Secret` が 32 byte 未満の構成も拒否します（OIDC Core §16.19 が HS256 の鍵として使う secret に求める最小長。`op.NewClientSecret` が条件を満たす secret を生成します）。
+- パスワードまたは第 2 factor の step がある login flow で lockout store を解決できない構成。subject 単位の総当たり対策が、気付かれずに無効のまま動くのを防ぎます。
+- ブラウザのサインイン用オプション（`WithLoginFlow`、`WithUI`、`WithInteractions`、`WithFirstPartyClients`）と、`authorization_code` を含まない `WithGrants` の組み合わせ。
+- どの login でも生成できない `acr_values_supported` の entry、`feature.MTLS` なしの `WithMTLSProxy` と `WithMTLSRootCAs`、開発用ホストでない issuer に対する `WithAllowInsecureOutboundForDev`。
 - typed-nil のサブストア、2 回目の `WithGrantManagement`、組み込みのために予約された `consent` / `chooser` という名前の `WithInteractions` エントリ。
 - 負の CIBA 有効期限や poll 間隔、および FAPI-CIBA での 10 分を超える有効期限。
 
@@ -85,7 +88,7 @@ go-oidc-provider は個人開発者が空き時間で維持している OSS ラ�
 
 ### 2. JOSE の alg リストは閉じた型 {#jose-alg-list}
 
-`internal/jose.Algorithm` は `RS256`、`PS256`、`ES256`、`EdDSA` の 4 値のみを列挙しています。`none`、`HS256/384/512`、その他の文字列は `IsAllowed()` で false を返します。`ParseAlgorithm` は不明値に対してフォールバックせず、`ok=false` を返します。生 go-jose ハンドルを保持する `internal/jar`、`internal/dpop`、`internal/mtls`、`internal/backchannel` などの経路も含めて、すべての入力 JWS 検証パスは入力された `alg` をこの閉じた型でゲートします。OP 発行 JWT の署名はさらに狭く、`WithKeyset` は ECDSA P-256 鍵だけを受理し、discovery は `ES256` を広告します。**alg 混同攻撃（RFC 7519 §6 / RFC 8725 §2.1）は構造的に到達できません**。
+`internal/jose.Algorithm` は `RS256`、`PS256`、`ES256`、`EdDSA` の 4 値のみを列挙しています。`none`、`HS256/384/512`、その他の文字列は `IsAllowed()` で false を返します。`ParseAlgorithm` は不明値に対してフォールバックせず、`ok=false` を返します。生 go-jose ハンドルを保持する `internal/jar`、`internal/dpop`、`internal/mtls`、`internal/backchannel` などの経路も含めて、すべての入力 JWS 検証パスは入力された `alg` をこの閉じた型でゲートします。OP 発行 JWT の署名はさらに狭く、OP ごとにアルゴリズムは 1 つで、既定は `ES256`、`WithSigningAlgorithm` で `RS256` にでき、discovery もその 1 つだけを広告します。**alg 混同攻撃（RFC 7519 §6 / RFC 8725 §2.1）は構造的に到達できません**。
 
 | 想定リスク | 緩和策 |
 |---|---|
@@ -107,7 +110,7 @@ go-oidc-provider は個人開発者が空き時間で維持している OSS ラ�
 
 ### 6. `internal/` 境界は不可侵
 
-外部から `internal/` を import することはできません。公開すべきものは `op/`、`op/profile/`、`op/feature/`、`op/grant/`、`op/store/`、`op/storeadapter/` の安定した公開面に出ています。「JAR verifier だけ差し替えたい」といった抜け道は Go のパッケージ可視性ルールで閉じられています。
+外部から `internal/` を import することはできません。公開すべきものは `op/` とそのサブパッケージ（`op/profile/`、`op/feature/`、`op/grant/`、`op/audit/`、`op/authn/`、`op/store/`、`op/storeadapter/` など）の安定した公開面に出ています。「JAR verifier だけ差し替えたい」といった抜け道は Go のパッケージ可視性ルールで閉じられています。
 
 ### 7. ORM を持ち込まない設計
 
@@ -118,39 +121,63 @@ go-oidc-provider は個人開発者が空き時間で維持している OSS ラ�
 | 防御 | ソース | 仕様 |
 |---|---|---|
 | `__Host-` cookie、AES-256-GCM、double-submit CSRF、Origin/Referer チェック | `internal/cookie`、`internal/csrf` | OWASP ASVS L1 / RFC 6265bis |
-| public / native の authorization-code client、および `OAuth21` と FAPI 2.0 プロファイル下の全 authorization-code client に PKCE 必須。`plain` は拒否 | `internal/authorize`、`internal/pkce` | RFC 7636、RFC 9700 |
-| リフレッシュトークンのローテーション + 再利用検知。replay は chain と grant のアクセストークンを失効させ、ローテーションと `/revoke` は自分の chain に範囲を限るため、同じ client 上の他のセッションには触れない | `internal/grants/refresh`、`internal/grants/teardown` | RFC 9700 §4.14.2 |
+| public / native の authorization-code client、および `OAuth21` と FAPI 2.0 プロファイル下の全 authorization-code client に PKCE 必須 | `internal/authorize`、`internal/pkce` | RFC 7636、RFC 9700 |
+| リフレッシュトークンのローテーション + 再利用検知 | `internal/grants/refresh`、`internal/grants/teardown` | RFC 9700 §4.14.2 |
 | 送信者制約付きトークン（DPoP `cnf.jkt`、mTLS `cnf.x5t#S256`） | `internal/dpop`、`internal/mtls`、`internal/tokens` | RFC 9449、RFC 8705 |
 | 認可応答に `iss` を付与 | `internal/authorize` | RFC 9207 |
 | `redirect_uri` 完全一致（既定で完全一致） | `internal/authorize` | OAuth 2.1、RFC 8252 |
 | ループバック redirect の制約強化 | `internal/registrationendpoint`、`internal/authorize` | RFC 8252 |
-| 外向き HTTP fetch の制約（許可 scheme、body 上限、Accept、timeout、redirect、cache）を JAR JWKS / client-encryption JWKS / `sector_identifier_uri` / back-channel logout 配送に適用。dial 段階で loopback / link-local / RFC 1918 / IPv6 ULA を拒否し、`BaseTransport` が `*http.Transport` 以外なら URL ゲートでフォールバック。proxy 経由の fetch は、引き渡す前に宛先ホストを URL として検査し、proxy のアドレス自体も拒否リストを通る必要があり、環境変数の proxy 設定は参照しない | `internal/securefetch`、`internal/netsec` | OWASP SSRF、OIDC Back-Channel Logout 1.0 |
+| 外向き HTTP fetch の制約（許可 scheme、body 上限、Accept、timeout、redirect、cache）を JAR JWKS / client-encryption JWKS / `sector_identifier_uri` / back-channel logout 配送に適用 | `internal/securefetch`、`internal/netsec` | OWASP SSRF、OIDC Back-Channel Logout 1.0 |
 | OP 側の request_object replay 対策（`jti`） | `internal/jar` | RFC 9101 §10.8 |
 | 各検証経路でのアルゴリズム許可リスト | `internal/jose` | RFC 8725 |
 | Issuer 正規化（末尾スラッシュなどの揺れを防ぐ） | `op/options_validate.go` | RFC 9207 |
 | Resource indicator の正規化（scheme と host を小文字化、default port 除去、末尾スラッシュ揃え、fragment / userinfo 拒否）を `/auth`、`/token`、`/device_authorization`、`/bc-authorize`、`WithAccessTokenFormatPerAudience` の許可リストに適用 | `internal/resourceindicator` | RFC 8707 §2 |
-| `/token`、`/bc-authorize`、`/end_session` で単一値パラメータの重複を拒否（RFC 8707 の `resource=` のみ例外）。認証情報を 2 か所以上に提示したリクエストは `clientauth.Parse` で拒否 | `internal/httpx`、`internal/clientauth`、`internal/tokenendpoint`、`internal/cibaendpoint`、`internal/endsession` | RFC 6749 §3.2.1、OIDC RP-Initiated Logout 1.0 §3 |
-| Argon2id パラメータを OWASP Password Storage Cheat Sheet のベースライン（memory ≥ 19 MiB、time ≥ 2）で強制（`client_secret`、エンドユーザパスワード、リカバリコード）。リカバリコード一括検証は 16 件で打ち切り。エンコード済み hash の重複パラメータセグメントは拒否 | `internal/argon2id`、`internal/authn/password`、`internal/authn/recovery`、`internal/clientauth/secret` | OWASP Password Storage Cheat Sheet |
+| `/token`、`/bc-authorize`、`/end_session` で単一値パラメータの重複を拒否（RFC 8707 の `resource=` のみ例外） | `internal/httpx`、`internal/clientauth`、`internal/tokenendpoint`、`internal/cibaendpoint`、`internal/endsession` | RFC 6749 §3.2.1、OIDC RP-Initiated Logout 1.0 §3 |
+| Argon2id パラメータを OWASP Password Storage Cheat Sheet のベースライン（memory ≥ 19 MiB、time ≥ 2）で強制（`client_secret`、エンドユーザパスワード、リカバリコード） | `internal/argon2id`、`internal/authn/password`、`internal/authn/recovery`、`internal/clientauth/secret` | OWASP Password Storage Cheat Sheet |
 | 最初の JSON 値の後ろに残ったデータ（余分な `}` など）を、JSON を読むすべての endpoint とドライバで拒否 | `internal/httpx`、`internal/registrationendpoint`、`op/interaction` | RFC 7591 §2 |
 | 有効化した grant / feature が要求するサブストアを、設定済み store が公開しない構成を `op.New` が拒否 | `op/options_validate.go`、`op/storeadapter/redis` | — (defence in depth) |
 | クライアント検証鍵（`client_assertion`、JAR request object）を OP の鍵 shape 最低水準に保持: RSA は 2048 bit 以上、EC 曲線は宣言された `alg` と一致 | `internal/clientauth`、`internal/jar`、`internal/jose`（`AssertAlgKeyShape`） | RFC 7518 §3.3、RFC 8725 §3.2 |
-| `jwks_uri` を使う `private_key_jwt` クライアントは、未知の `kid` を見たときに 1 回だけ throttle 付きでキャッシュを迂回して再取得し、正当な RP 鍵ローテーションから復帰する。ランダムな未知 `kid` は外向き fetch を増幅できない | `internal/clientauth`、`internal/jar` | RFC 7523、OIDC Dynamic Registration |
+| `jwks_uri` を使う `private_key_jwt` クライアントは、未知の `kid` を見たときに 1 回だけ throttle 付きでキャッシュを迂回して再取得し、正当な RP 鍵ローテーションから復帰する | `internal/clientauth`、`internal/jar` | RFC 7523、OIDC Dynamic Registration |
 | `private_key_jwt` assertion 検証は JWS `kid` で鍵を選択し、`kid` 無しでも試行検証数を上限付きにし、鍵無し拒否のタイミングを均し、リクエスト内の client lookup を 1 回にまとめる | `internal/clientauth` | RFC 7515 §4.1.4、RFC 7523 |
 | JWKS parse 時に秘密鍵と対称鍵を拒否し、検証経路へ渡さない | `internal/clientauth`、`internal/jar`、`internal/jose` | RFC 8725 |
-| `jwks` と `jwks_uri` の両方を持つクライアントレコードを、鍵を読むすべての経路（request object、`private_key_jwt`、response 暗号化）で拒否。複数の経路が使う `jwks_uri` は 1 回だけ fetch してキャッシュする | `internal/clientauth`、`internal/jar`、`internal/clientencjwks` | RFC 7591 §2 |
+| `jwks` と `jwks_uri` の両方を持つクライアントレコードを、鍵を読むすべての経路（request object、`private_key_jwt`、response 暗号化）で拒否 | `internal/clientauth`、`internal/jar`、`internal/clientencjwks` | RFC 7591 §2 |
 | DPoP-bound access token を `Bearer` scheme で `/userinfo` に提示した場合は拒否。送信者制約付き token は `DPoP` scheme が必須 | `internal/endpointsupport`、`internal/userinfo` | RFC 9449 §7.1 |
 | 改ざん・decode 不能な authorization endpoint の session cookie は持ち越さず、clear して「session なし」と扱う | `internal/authorizeendpoint`、`internal/cookie` | RFC 6265bis |
-| ワンタイム認証 factor（email-OTP、TOTP、recovery code）を atomic な compare-and-set で単回使用化（再提示時は `ErrAlreadyConsumed`）。cross-factor の lockout は compare-and-swap で更新する（`AuthnLockoutStore.CompareAndSwap`） | `internal/authn`、`op/store` | — (defence in depth) |
+| ワンタイム認証 factor（email-OTP、TOTP、recovery code）を atomic な compare-and-set で単回使用化（再提示時は `ErrAlreadyConsumed`） | `internal/authn`、`op/store` | — (defence in depth) |
 | TOTP / email-OTP / recovery code の誤入力分岐はすべて共有 retry path と observer を通るため、captcha / lockout gate が second-factor brute-force を観測できる | `internal/authn` | — (defence in depth) |
 | リフレッシュトークンの `id` / `parent_id` を保存時にハッシュ化し、定数時間で参照 | `internal/tokenendpoint`、`op/store` | RFC 9700 §4.14.2 |
 | Refresh-token rotation は child insert と同じ critical section / transaction 内で parent を再確認し、replay revocation が成功済み descendant save と競合して取り逃がすことを防ぐ | `op/storeadapter/sql`、`op/storeadapter/inmem` | RFC 9700 §4.14.2 |
 | Token exchange は policy 適用後の決定を再検証し、付与 scope が要求済み subject-token-bounded scope 内、付与 audience が要求済み audience 内に残ることを強制する | `internal/customgrant/tokenexchange` | RFC 8693 |
 | token response の途中で `server_error` になった場合、mint 済みの永続 opaque access token row を失効させ、有効な孤児 token を残さない | `internal/tokenendpoint`、`op/store` | — (defence in depth) |
-| 別の client が提示した認可コード、または `redirect_uri` / PKCE の検証に失敗した認可コードは、コードを消費せず、正当な保持者の grant も失効させずに拒否。失効させるのは本物の replay だけ | `internal/tokenendpoint` | RFC 6749 §4.1.2、RFC 9700 |
+| 別の client が提示した認可コード、または `redirect_uri` / PKCE の検証に失敗した認可コードは、コードを消費せず、正当な保持者の grant も失効させずに拒否 | `internal/tokenendpoint` | RFC 6749 §4.1.2、RFC 9700 |
 | 認可コード、リフレッシュ chain、アクセストークンが、共有 grant ではなく自分を発行した認可の `auth_time`、`acr`、`amr`、claims リクエスト、`authorization_details` を持つ | `op/store`、`internal/tokenendpoint` | OIDC Core 1.0 §2、RFC 9396（[#32](/ja/security/design-judgments#dj-32) 参照） |
 | `LoginFlow` のルールと `Decider` を、既存セッションから返す認可にも適用し、panic や不正な判定結果では拒否側に倒す | `internal/authorizeendpoint`、`op` | RFC 9470（[#33](/ja/security/design-judgments#dj-33) 参照） |
 | `id_token_hint` は `typ` が未設定または `JWT` のものだけ受理し、logout token やアクセストークンが `/end_session` や CIBA で ID token の代わりになることを防ぐ | `internal/idtokenhint` | RFC 8725 §3.11 |
 | ストアされた hash が Argon2id ポリシーを下回るアカウントや別エンコードのアカウントでも、パスワードログインの所要時間を他のログイン失敗と揃える | `internal/authn/password` | CWE-208 |
+| `WithFirstPartyClients` のクライアントが同意画面を飛ばすのは、リクエストで解決したクライアントレコードが static、admin 管理、または legacy のときだけ（動的登録や metadata document のレコードは対象外） | `internal/authorizeendpoint` | OIDC Core 1.0 §3.1.2.4 |
+| `prompt=select_account` で選ばれたアカウントも、戻ってきたセッションと同じ `LoginFlow` の rule、`Decider`、risk step-up を通る | `internal/authorizeendpoint`, `internal/authn` | RFC 9470 |
+| ID Token に載るのは、認証が満たした `acr` だけ | `op/acr.go` | OIDC Core 1.0 §2, RFC 9470 |
+| passkey の user verification は保存済み credential からの転記ではなく、assertion ごとの flag から読む | `internal/authn` | WebAuthn Level 2 §6.1 |
+| code 交換、refresh、token exchange、device code や CIBA の poll の最中に grant が失効した場合、token の保存後に再確認し、直前に発行した credential を失効させる | `internal/tokenendpoint` | RFC 9700 |
+| 署名付き `/userinfo` 応答には常に OP の `iss` とクライアントの `aud` が入り、claim の供給元は `iss`、`aud` などの予約済み JWT claim を差し込めない | `internal/userinfo`, `internal/userclaims` | OIDC Core 1.0 §5.1, §5.3.2 |
+| 8 KiB を超える DPoP proof は、埋め込まれた `jwk` を解析する前に不正な proof として拒否する | `internal/dpop`, `internal/jose` | RFC 9449 §4.3, RFC 7517 |
+| `id_token_hint` が一致する `/end_session` は、同じブラウザでサインインしている他のアカウントまで終了させるログアウトのとき、確認を求める | `internal/endsession` | OIDC RP-Initiated Logout 1.0 §2 |
+
+- public / native の authorization-code client：`plain` は拒否
+- リフレッシュトークンのローテーション + 再利用検知：replay は chain と grant のアクセストークンを失効させ、ローテーションと `/revoke` は自分の chain に範囲を限るため、同じ client 上の他のセッションには触れない
+- 外向き HTTP fetch の制約：dial 段階で loopback / link-local / RFC 1918 / IPv6 ULA を拒否し、`BaseTransport` が `*http.Transport` 以外なら URL ゲートでフォールバック。proxy 経由の fetch は、引き渡す前に宛先ホストを URL として検査し、proxy のアドレス自体も拒否リストを通る必要があり、環境変数の proxy 設定は参照しない
+- `/token`、`/bc-authorize`、`/end_session` で単一値パラメータの重複を拒否：認証情報を 2 か所以上に提示したリクエストは `clientauth.Parse` で拒否
+- Argon2id パラメータを OWASP Password Storage Cheat Sheet のベースライン：リカバリコード一括検証は 16 件で打ち切り。エンコード済み hash の重複パラメータセグメントは拒否
+- `jwks_uri` を使う `private_key_jwt` クライアントは：ランダムな未知 `kid` は外向き fetch を増幅できない
+- `jwks` と `jwks_uri` の両方を持つクライアントレコードを、鍵を読むすべての経路：複数の経路が使う `jwks_uri` は 1 回だけ fetch してキャッシュする
+- ワンタイム認証 factor：cross-factor の lockout は compare-and-swap で更新する（`AuthnLockoutStore.CompareAndSwap`）
+- 別の client が提示した認可コード：失効させるのは本物の replay だけ
+- `WithFirstPartyClients` のクライアントが同意画面を飛ばすのは：`prompt=consent`、`offline_access`、信頼できない `Sec-Fetch-Site` のナビゲーション、`prompt=create`、アカウントチューザでは引き続き同意を求める
+- `prompt=select_account` で選ばれたアカウントも：既存セッションを引き継ぐ login はそのセッションの subject に固定されるため、rule の step が別のアカウントでサインインさせることはできない
+- ID Token に載るのは：`op.DefaultACRPolicy` は到達した水準以下の標準 AAL URI だけを満たし、満たせなかった任意（voluntary）のリクエストには実際に到達した水準を報告する
+- passkey の user verification は保存済み credential からの転記ではなく：presence のみの assertion は AAL2 に届かない
+- 署名付き `/userinfo` 応答には常に OP の `iss` とクライアントの `aud` が入り：JSON の型が OIDC Core §5.1 と異なる標準 claim は、claim 名ごとに警告を 1 回出して除外する
+- 8 KiB を超える DPoP proof は：デコードできても有効な鍵でないクライアントの JWK Set のメンバーは、panic せず無視する
 
 ## ツールチェーン
 

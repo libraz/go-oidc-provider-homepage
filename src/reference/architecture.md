@@ -1,6 +1,6 @@
 ---
 title: Architecture overview
-description: Where requests go inside the OP — package layout, handler dispatch, browser/M2M discovery boundaries, origin checks, LoginFlow risk evaluation, and storage seams.
+description: "Where a request goes inside the OP: package layout, handler dispatch, discovery boundaries, origin checks, LoginFlow risk evaluation and storage seams."
 outline: 2
 pageClass: pg-reference-architecture
 ---
@@ -15,23 +15,32 @@ The RP in the sequence below is a separate application. The OP application embed
 
 ```
 op/                         ← public API surface (this is what you import)
-op/profile/                 ← OAuth 2.1 / FAPI 2.0 / FAPI-CIBA profiles
-op/feature/                 ← PAR / JAR / JARM / DPoP / mTLS / introspect / revoke / DCR / RAR / Grant Management
-op/grant/                   ← authorization_code, refresh_token, client_credentials, device_code, CIBA
-op/store/                   ← Store interface (substores) + contract test suite
+op/profile/                 ← OAuth 2.1 / OIDC Core / FAPI 2.0 / FAPI-CIBA profiles
+op/feature/                 ← PKCE / PAR / JAR / JARM / DPoP / mTLS / introspect / revoke
+op/grant/                   ← authorization_code, refresh_token, client_credentials, device_code, CIBA, JWT bearer
+op/audit/                   ← audit event constants and the event catalog
+op/authn/, op/ciba/         ← contract types the embedder implements (Authenticator, HintResolver, ...); re-exported by op
+op/subject/                 ← public / pairwise subject generators
+op/rs/                      ← resource-server side: access-token verifier and middleware
+op/store/                   ← Store interface (substores) + contract test suite (op/store/contract)
 op/storeadapter/{inmem,sql,redis,dynamodb,composite}
+                            ← store adapters; patterns holds helpers for adapter authors
 op/interaction/             ← HTML / JSON driver seam for login UI
 op/devicecodekit, op/passkeykit, op/totpkit, op/recoverykit
                             ← helpers for the parts the embedder owns (device verification page, factor enrollment)
 op/testkit/                 ← a ready-made provider for tests
+cmd/op-client-secret        ← mints a client secret and its stored hash for static clients
+op/storeadapter/sql/cmd/op-schema
+                            ← writes the SQL adapter's migration files for golang-migrate, goose or Flyway
 
 internal/                   ← cannot be imported externally (Go visibility)
   authn/                    ← LoginFlow orchestrator, Authenticator runtime
   authorizeendpoint, parendpoint, tokenendpoint, userinfo,
   introspectendpoint, revokeendpoint, registrationendpoint,
-  endsession, backchannel
+  devicecodeendpoint, cibaendpoint, grantmgmtendpoint, protectedresource,
+  endsession, backchannel, ssf
   jose, jwks, keys          ← signing / verification / key set
-  jar, dpop, mtls, pkce, sessions
+  jar, jarm, dpop, mtls, pkce, sessions, cimd, assertiongrant
   cookie, csrf, cors, httpx, redact, log, metrics
   discovery, scoperegistry, timex, i18n
 ```
@@ -45,10 +54,10 @@ The boundary is enforced structurally: external code cannot reach into `internal
 | Path | Handler package | What it serves | Mounted |
 |---|---|---|---|
 | `/.well-known/openid-configuration` | `internal/discovery` | the OP's effective configuration as a discovery document | always |
-| `/jwks` | `internal/jwks` | the public half of the signing keyset: ECDSA P-256 by default, RSA with `RS256`, and both while switching (plus `use=enc` keys when configured) | always |
+| `/jwks` | `internal/jwks` | the public half of the signing keyset | always |
 | `/.well-known/oauth-protected-resource` (+ path suffix) | `internal/protectedresource` | RFC 9728 metadata for each declared protected resource | `WithProtectedResources` |
 | `/auth` | `internal/authorizeendpoint` | request parsing, client and `redirect_uri` validation, the redirect into interaction | when the `authorization_code` grant is enabled |
-| `/interaction/{uid}` | `internal/authorizeendpoint` + the `op/interaction` driver | the login and consent ceremony, rendered as HTML or served as JSON to an SPA. With `op.SPAUI` the route moves to `LoginMount` | with `/auth` |
+| `/interaction/{uid}` | `internal/authorizeendpoint` + the `op/interaction` driver | the login and consent ceremony, rendered as HTML or served as JSON to an SPA | with `/auth` |
 | `/par` | `internal/parendpoint` | pushed authorization requests, returning a one-time `request_uri` | `feature.PAR` |
 | `/token` | `internal/tokenendpoint` | client authentication, code and refresh redemption, token issuance | always |
 | `/userinfo` | `internal/userinfo` | claims for the subject behind a presented access token | always |
@@ -59,8 +68,13 @@ The boundary is enforced structurally: external code cannot reach into `internal
 | `/grant_management/{grant_id}` | `internal/grantmgmtendpoint` | query or revoke one grant | `WithGrantManagement` |
 | `/end_session` | `internal/endsession` | RP-initiated logout, including the back-channel fan-out | with `/auth` (the `authorization_code` grant) |
 | `/register` | `internal/registrationendpoint` | dynamic client registration and the per-client management routes | `WithDynamicRegistration` |
+| `/ssf/streams`<br>`/ssf/status`<br>`/ssf/verify`<br>`/ssf/poll/{stream_id}` | `internal/ssf` | Shared Signals transmitter: stream configuration, status, verification and polling | `WithSharedSignals` |
 
-Back-channel logout has no row of its own because it is not a mounted endpoint. It is an outbound fan-out that `/end_session` triggers: the OP POSTs a logout token to each RP's registered `backchannel_logout_uri`. The discovery document advertises only the endpoints that are actually mounted, so a deployment that leaves `feature.Introspect` off never announces `/introspect`.
+- `/jwks`: ECDSA P-256 by default, RSA with `RS256`, and both while switching (plus `use=enc` keys when configured).
+- `/interaction/{uid}`: With `op.SPAUI` the route moves to `LoginMount`.
+- `/ssf/*`: `/.well-known/ssf-configuration` serves the metadata, outside the prefix.
+
+Back-channel logout has no row of its own because it is not a mounted endpoint. It is an outbound fan-out that `/end_session` triggers: the OP POSTs a logout token to each RP's registered `backchannel_logout_uri`. The discovery document advertises only the endpoints that are actually mounted, so a deployment that leaves `feature.Introspect` off never announces `/introspect`. `Provider.Routes()` returns the `http.ServeMux` patterns the provider registered for the current configuration, for mounting on a router that dispatches by path; `op.NewReloadable` serves a provider that can be swapped for a rebuilt one to pick up rotated keys.
 
 ## Cross-cutting middleware
 
@@ -229,7 +243,7 @@ A JWT access token gets an `AccessTokens` shadow row only when `RevocationStrate
     <rect class="fg-box fg-box--accent" x="312" y="124" width="272" height="96" rx="8"/>
     <text class="fg-t2 fg-accent" x="328" y="152">Rules and Decider</text>
     <text class="fg-xs" x="328" y="176">as if Primary just completed</text>
-    <text class="fg-xs" x="328" y="200">earlier factors do not count</text>
+    <text class="fg-xs" x="328" y="200">amr shows what ran</text>
     <path class="fg-leader" d="M584,172 H616 M616,68 V276"/>
     <path class="fg-edge fg-edge--thin" d="M616,68 H648" marker-end="url(#fg-a)"/>
     <path class="fg-edge fg-edge--thin" d="M616,172 H648" marker-end="url(#fg-a)"/>
@@ -351,6 +365,7 @@ The library never reads or writes the embedder's `users` table directly. It talk
 | `DeviceCodes` | RFC 8628 device-authorization records | durable |
 | `CIBARequests` | OpenID Connect CIBA backchannel-authentication records | durable |
 | `Metadata` | OP-internal key/value state (e.g. the `subject_mode` marker) | durable, may be absent (nil) |
+| `SSFStreams` / `SSFEvents` | Shared Signals stream configuration and the outbound event queue; both on one storage, through the optional `store.SharedSignalsStore` | durable; required only with `WithSharedSignals` |
 | `AuthnLockouts` | per-subject authentication failure counters, resolved through `store.AuthnLockoutProvider` | durable |
 
 Volatile-eligible substores can live in a Redis tier behind the [`composite`](/use-cases/hot-cold-redis) adapter. At construction time, the composite adapter requires every `Kind` to have a route; the Shared Signals kinds and `AuthnLockouts`, when unrouted, follow `WithDefault` or else the `Clients` backend. The seven members of `composite.TxClusterKinds` must all resolve to the same comparable backend, and that backend must implement `store.Transactional`:
@@ -386,7 +401,7 @@ The in-memory, SQL and DynamoDB adapters implement both. A bring-your-own store 
 
 `RevokeSubject` retires grants and tokens only. To erase everything the OP holds for a deleted user, including browser sessions, the lockout record and factor records, call `Provider.ForgetSubject` once the user stores no longer resolve the subject.
 
-A SQL deployment applies the migration files from `Store.Migrations()` before upgrading, because `op.New` refuses to start without the new columns.
+A SQL deployment applies the migration files from `Store.Migrations()` (or writes them for its own migration tool with `op-schema export`) before upgrading, because `op.New` refuses to start without the new columns.
 
 MFA factor stores (`EmailOTPStore`, `TOTPStore`, `PasskeyStore`, `RecoveryStore`, `AuthnLockoutStore`) are not substores of `store.Store`. They are supplied directly to the matching login-flow values (`StepEmailOTP.Store`, `StepTOTP.Store`, `PrimaryPasskey.Store`, `StepRecoveryCode.Store`, and `WithAuthnLockoutStore`) when the embedder builds the `LoginFlow`; the lockout store is also taken from the `WithStore` value's `AuthnLockouts()` when it has one. In-memory, SQL, and DynamoDB adapters expose these stores with matching accessors. [`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) uses the shipped SQL factor stores with the core OP tables in one database; custom backends implement the same contracts themselves.
 

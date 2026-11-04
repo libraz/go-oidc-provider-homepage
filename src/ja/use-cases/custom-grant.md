@@ -17,7 +17,7 @@ pageClass: pg-use-cases-custom-grant
 :::
 
 ::: warning 標準 grant で済むなら標準 grant を
-custom grant は標準カタログ（`authorization_code`、`client_credentials`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`、`urn:ietf:params:oauth:grant-type:token-exchange`、CIBA）が本当に合わないケース用です。subject を誰にするか、このリクエストにトークンを出してよいかはハンドラが決めます。入力の検証方法、どの subject を名乗らせるか、ハンドラ署名のトークンなら送信者制約への結び付けも、ハンドラ側の責任です。標準 grant を使うと設計が悪くなる場合に限って選んでください。
+custom grant は標準カタログ（`authorization_code`、`client_credentials`、`refresh_token`、`urn:ietf:params:oauth:grant-type:device_code`、`urn:ietf:params:oauth:grant-type:token-exchange`、`urn:ietf:params:oauth:grant-type:jwt-bearer`、CIBA）が本当に合わないケース用です。subject を誰にするか、このリクエストにトークンを出してよいかはハンドラが決めます。入力の検証方法、どの subject を名乗らせるか、ハンドラ署名のトークンなら送信者制約への結び付けも、ハンドラ側の責任です。標準 grant を使うと設計が悪くなる場合に限って選んでください。
 :::
 
 ## ハンドラを登録する
@@ -73,7 +73,7 @@ provider, err := op.New(
 | `op.ErrCustomGrantDuplicate` | 同名ハンドラが登録済み |
 | `op.ErrCustomGrantSecretLikeExempt` | `ParamPolicy.DupesAllowed` がセキュリティセンシティブパラメータを含む |
 
-`Name()` は、OP が実装するすべての grant（`authorization_code`、`refresh_token`、`client_credentials`、Device Code / CIBA の URN、RFC 8693 token-exchange の URN）と byte 単位で比較されます。その組み込み grant が有効かどうかに関係なく比較されるので、カスタムハンドラが組み込み grant を乗っ取ることはできません。配備側が所有する URN を選んでください。
+`Name()` は、OP が実装するすべての grant（`authorization_code`、`refresh_token`、`client_credentials`、Device Code / CIBA / jwt-bearer（RFC 7523）の URN、RFC 8693 token-exchange の URN）と byte 単位で比較されます。その組み込み grant が有効かどうかに関係なく比較されるので、カスタムハンドラが組み込み grant を乗っ取ることはできません。配備側が所有する URN を選んでください。jwt-bearer の信頼設定と subject の対応付けは `op.WithJWTBearerGrant` で行います（[JWT bearer grant](/ja/use-cases/jwt-bearer) を参照）。
 
 ## ハンドラインターフェース
 
@@ -236,7 +236,7 @@ op.ParamPolicy{
 }
 ```
 
-セキュリティ上敏感な名前（`grant_type` / `client_id` / `client_secret` / `code` / `code_verifier` / `refresh_token` / `subject_token` / `actor_token` / `password` / `client_assertion` / `client_assertion_type`）を `DupesAllowed` に入れると、構築時に `op.ErrCustomGrantSecretLikeExempt` が出ます。誤設定で credential の取り扱いを劣化させないためです。
+セキュリティ上敏感な名前（`grant_type` / `client_id` / `client_secret` / `code` / `code_verifier` / `refresh_token` / `subject_token` / `actor_token` / `password` / `client_assertion` / `client_assertion_type` / `assertion`）を `DupesAllowed` に入れると、構築時に `op.ErrCustomGrantSecretLikeExempt` が出ます。誤設定で credential の取り扱いを劣化させないためです。
 
 ## ハンドラの前後で OP が強制すること
 

@@ -189,7 +189,7 @@ An entry stays in `/jwks` until you rebuild the `Keyset` without it. Setting `Si
 
 The OP only requires:
 
-- The signer's public key is `*ecdsa.PublicKey` on `elliptic.P256()`; any other key type makes `op.New` fail.
+- The active signer's public key matches the signing algorithm: `*ecdsa.PublicKey` on `elliptic.P256()` for `ES256` (the default), or an RSA key of 2048 bits or more for `RS256`. A retiring entry may be of the other type if it sets `NotAfter`; any other shape makes `op.New` fail.
 - `Sign` is safe for concurrent use. A thin adapter must guarantee this itself if its client is not.
 
 A KMS-backed signer adds latency to token issuance (typically 10 – 50 ms per signature). Plan capacity accordingly.

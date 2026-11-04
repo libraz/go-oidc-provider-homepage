@@ -6,15 +6,15 @@ description: Go モジュールに go-oidc-provider を追加する。
 # インストール
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.4.0
+go get github.com/libraz/go-oidc-provider@v1.5.0
 ```
 
 SQL / Redis / DynamoDB のストアアダプタサブモジュールを使う場合は、同じタグに揃えてください:
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.4.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.4.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.4.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
 ```
 
 本モジュールは **Go 1.26.0 以上**を要求します（`go.mod` は `go 1.26.0` を宣言）。リリースは `toolchain go1.27.3` に固定してビルド・テストしています。プロジェクト CI と同じ TLS / 依存関係のセキュリティ基準に揃えたい場合は、この toolchain 以上を使ってください。
@@ -41,6 +41,8 @@ SQL、Redis、DynamoDB adapter は Go サブモジュールとして公開して
 SQL アダプタを使っている場合は、新しいリリースを動かす前に、`Store.Migrations()` の migration ファイル（説明は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)）を適用してください。適用は migration ツールで行うか、deploy job から `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は同じファイルを順に適用し、golang-migrate 互換のバージョンテーブルに進捗を記録します。`Store.Schema()` は現行の完全なスキーマを返す参照用です。設定が使うテーブルに必要な列がなければ `op.New` が起動を拒否します。
 
 godoc が `Experimental:` で始まる symbol は、マイナーリリース間の互換性保証の対象外です。現在の一覧は生成済みの [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。現在の対象は Grant Management（`op.GrantManagementAction` と `op.WithGrantManagement`）、Client ID Metadata Document（`op.WithClientIDMetadataDocuments`）、JWT bearer grant と token exchange の ID-JAG プロファイル、Shared Signals で配信する RISC のイベント型（`op.AccountDisabled` など）です。いずれも、通信形式がまだ変わり得るドラフト段階の仕様に従っているためです。
+
+それ以外はすべて SemVer の保証の対象です。ログインとインタラクションの面（`op.LoginFlow`、`op.WithLoginFlow`、`op.WithInteractions`、`op.WithUI` と `op.HTMLUI`・`op.SPAUI`・`op.DriverUI`、`op/interaction` パッケージ）と、DynamoDB アダプタ（`op/storeadapter/dynamodb`）も含まれます。
 
 ## 次へ
 

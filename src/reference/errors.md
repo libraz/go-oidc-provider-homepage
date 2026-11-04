@@ -99,6 +99,10 @@ Returned by the constructor; the OP never starts.
 | `op.ErrUserStoreRequired` | `configuration_error` | `WithUserStore` received nil |
 | `op.ErrKeysetRequired` | `configuration_error` | `WithKeyset` not supplied or empty |
 | `op.ErrCookieKeysRequired` | `configuration_error` | `WithCookieKeys` missing while `authorization_code` grant is enabled |
+| `op.ErrLoginFlowRequired` | `configuration_error` | `WithLoginFlow` missing while `authorization_code` grant is enabled |
+| `op.ErrAuthorizationCodeGrantRequired` | `configuration_error` | `WithLoginFlow`, `WithUI`, `WithInteractions` or `WithFirstPartyClients` set explicitly while `WithGrants` leaves out `grant.AuthorizationCode` (options inside `WithDefaults` are not counted) |
+| `op.ErrAuthnLockoutStoreRequired` | `configuration_error` | the login flow has a step that counts failures (password, second factor, or an `op.ExternalStep` with `CountFailures`) and no lockout store resolves from `WithStore` or `WithAuthnLockoutStore` |
+| `op.ErrSubjectModeMismatch` | `configuration_error` | the subject strategy (public, pairwise, custom generator) differs from the marker recorded against a populated grant store; provision a new issuer instead of switching |
 | `op.ErrDynamicRegistrationDisabled` | `configuration_error` | `Provider.IssueInitialAccessToken` called without `WithDynamicRegistration` |
 | `op.ErrPairwiseSaltTooShort` | `configuration_error` | `WithPairwiseSubject` salt shorter than 32 bytes |
 | `op.ErrSubjectGeneratorRequired` | `configuration_error` | `WithSubjectGenerator` received nil |
@@ -110,13 +114,29 @@ Returned by the constructor; the OP never starts.
 | `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchangeGrant` received a nil policy |
 | `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchangeGrant` called twice |
 
-Three more sentinels are returned after construction rather than by `op.New`:
+Four more sentinels are returned after construction rather than by `op.New`:
 
 | Sentinel | Code | Trigger |
 |---|---|---|
+| `op.ErrReloadIncompatible` | `configuration_error` | `Reloadable.Reload` given options that cannot replace the running ones (a changed issuer or route set, a dropped active cookie, signing or MFA key, a different DPoP nonce source); the returned error wraps it, so match with `errors.Is` and restart the process |
 | `op.ErrLocaleNotRegistered` | `invalid_request` | `Provider.SetLocaleCookie` given a locale no registered bundle matches |
 | `op.ErrSubjectInputEmpty` | `server_error` | a built-in subject generator called with an empty internal user ID |
 | `op.ErrPairwiseSectorUnresolved` | `server_error` | pairwise subject for a client with no `sector_identifier_uri` and not exactly one `redirect_uri` host |
+
+### Sentinels your code returns
+
+These are not produced by the OP. An embedder's callback returns one to choose the wire answer; each is matched with `errors.Is`.
+
+| Sentinel | Returned from | Wire effect |
+|---|---|---|
+| `op.ErrFactorRetry` | an `op.Authenticator` (`op.ExternalStep`) `Begin` / `Continue`, wrapped | wrong credential: counted as a failure and the same prompt is shown again |
+| `op.ErrFactorAbort` | an `op.Authenticator`, wrapped | ends the attempt with a 4xx for a failure the user caused |
+| `op.ErrUnknownCIBAUser` | `HintResolver.Resolve` | `/bc-authorize` answers `unknown_user_id`; any other resolver error answers `login_required` |
+| `op.ErrUnknownAssertionSubject` | `JWTBearerGrant.ResolveSubject` | `/token` answers `access_denied`; any other error, or an empty subject, answers `server_error` |
+| `op.ErrIDJAGUnknownAudience` | `IDJAGIssuancePolicy.Allow` (experimental) | `/token` answers `invalid_target` |
+| `op.ErrIDJAGDenied` | `IDJAGIssuancePolicy.Allow` (experimental) | `/token` answers `access_denied` |
+
+The `op/store` package defines the sentinels a store implementation returns so handlers can use `errors.Is` across backends: `store.ErrNotFound` (a missing record; never a backend-specific "no rows"), `store.ErrAlreadyExists` (a duplicate primary or unique key), `store.ErrAlreadyConsumed` (a single-use record that was already used, or a rotation onto a retired chain), `store.ErrConflict` (a lost compare-and-swap; the caller may retry), and `store.ErrTxRequired` (a closed transaction handle, or an operation a backend exposes only inside one). `store.ErrPasswordHashUpdateUnsupported` is returned by a `UserPasswordHashUpdater` that cannot persist a new hash for a subject; the OP then keeps the legacy hash and logs once.
 
 ::: tip Other config errors
 Profile and option conflicts (for example `WithProfile(FAPI2Baseline)` together with `WithAccessTokenFormat(Opaque)`) return an `*op.Error` with `Code = configuration_error` and a description naming the conflicting options. They are not pre-allocated sentinels, so match with `op.IsServerError` or inspect `.Code`. The [options reference](/reference/options#what-op-new-refuses) lists the refusals.
@@ -185,6 +205,8 @@ Client authentication failures map as follows on `/token`, `/par`, `/device_auth
 `401 invalid_client` carries `WWW-Authenticate: Basic realm="oidc"` — the realm is a fixed literal, not the issuer URL — when the client authenticated via HTTP Basic; `/userinfo`'s own 401s use a separate `Bearer realm="userinfo"` challenge, per RFC 6749 §5.2.
 
 A refresh request that lists a narrower `scope` does not narrow the rotated refresh token: the successor keeps the scope of the token it replaces. An authorization code presented by the wrong client, or one that fails the `redirect_uri` or PKCE check, answers `invalid_grant` without consuming the code; only a genuine replay revokes the grant.
+
+The `urn:ietf:params:oauth:grant-type:jwt-bearer` grant answers a public client or a client outside the issuer's `AllowedClients` with `unauthorized_client`, a defective assertion (unknown issuer, bad `typ`, signature, claims, replay) with `invalid_grant`, a scope outside the client's registered scopes (or `openid`) with `invalid_scope`, and a valid assertion whose subject has no provisioned account with `access_denied`. An issuer key source that is unavailable answers `503 server_error`; a resolver fault answers `500 server_error`. The assertion-level `reason` is in `audit.JWTBearerRejected`.
 
 Custom-grant dispatch keeps client-attributable failures in the 4xx catalog: an unsupported grant, a client grant-type restriction, malformed or duplicate parameters, and scope or audience policy failures map to `unsupported_grant_type`, `unauthorized_client`, `invalid_request`, `invalid_scope`, or `invalid_target`. An un-attributed dispatcher or OP issuance failure — including a handler panic, conflicting access-token forms, reserved-claim collisions, invalid token data, or a backing-store failure — returns `500 server_error`. A handler-provided `*op.Error`, including a wrapped one, keeps its code on the wire; another handler error defaults to `400 invalid_grant`.
 

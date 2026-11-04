@@ -29,7 +29,7 @@ type Clock interface {
 | 対象 | 防御方法 | 既定の窓 / TTL | 関連ページ |
 |---|---|---|---|
 | 認可コード | one-time consumption + TTL | `DefaultAuthCodeTTL = 60 s` | [/ja/concepts/authorization-code-pkce](/ja/concepts/authorization-code-pkce) |
-| リフレッシュトークン（ローテーション猶予） | 直前のトークンを猶予期間内は受理 | `refresh.GraceTTLDefault = 60 s`(`op.WithRefreshGracePeriod` で変更可) | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
+| リフレッシュトークン（ローテーション猶予） | 直前のトークンを猶予期間内は受理 | `refresh.GraceTTLDefault = 60 s`(`op.WithRefreshGracePeriod` で変更可。`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` はリフレッシュトークンをローテーションしないため猶予期間がなく、このオプションは `op.New` のエラーになる) | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
 | DPoP proof — `iat` 窓 | サーバ時刻に対する対称な許容幅 | 60 秒 | [/ja/concepts/dpop](/ja/concepts/dpop) |
 | DPoP proof — `jti` キャッシュ | リプレイ重複検出 | 約 120 秒 | [/ja/concepts/dpop](/ja/concepts/dpop) |
 | JAR (RFC 9101) request object — `jti` キャッシュ | リプレイ重複検出 | サーバ側で bounded: `max(exp, now + max-age)` を `now + max(max-age, maxLifetime)` で上限化し、最後に clock skew を加算 | [/ja/security/design-judgments#dj-6](/ja/security/design-judgments#dj-6) |
@@ -38,6 +38,7 @@ type Clock interface {
 | Back-Channel Logout token | OP は 1 度だけ署名、RP 側で重複検出 | OP は `jti` キャッシュを持たない（RP 側の責務） | [/ja/use-cases/back-channel-logout](/ja/use-cases/back-channel-logout) |
 | ID トークン | `iat` + `exp` | `exp - iat = defaultIDTokenTTL = 10 分`(固定値。リクエストのアクセストークン TTL とは独立) | [/ja/concepts/tokens](/ja/concepts/tokens) |
 | アクセストークン（JWT または opaque） | `iat` + `exp` | `DefaultAccessTokenTTL = 5 分`、上限 `AccessTokenTTLMax = 24 h`（ライブラリはすべての FAPI profile enum に 10 分の上限を適用する。これはライブラリ／legacy profile の制約であり、FAPI 2.0 Security Profile Final §6.1 が一律に 10 分を要求しているわけではない） | [/ja/concepts/tokens](/ja/concepts/tokens) |
+| JWT bearer assertion（RFC 7523 §2.1） | `exp` は現在から 5 分以内、`exp` / `nbf` / `iat` に ±60 秒の leeway、`jti` は一度きり | `jti` は `expiresAt = assertion.exp + leeway`（60 秒）で記録。キーは `jwtbearer:<issuer>:<jti>` | [/ja/reference/options](/ja/reference/options)（`WithJWTBearerGrant`） |
 | リフレッシュトークン（絶対寿命） | 発行時の `exp` | `timex.RefreshTokenTTLDefault = 30 日` | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
 | `client_assertion` (private_key_jwt) | `iat` + `exp` + `jti` 重複検出、±60 秒の clock leeway。空または 256 byte 超の `jti` は不正として拒否 | `jti` は `expiresAt = assertion.exp + leeway`(60 秒)で記録。`now + maxAssertionLifetime + leeway` を上限にキャップ | [/ja/concepts/client-types](/ja/concepts/client-types) |
 
@@ -166,12 +167,12 @@ passkey の registration / login は毎回新しい WebAuthn challenge を発行
 | 認可コード | 初回使用で消費 | `AuthorizationCodeStore` |
 | リフレッシュトークン | 引き換えのたびにローテーション。猶予期間後の再利用は chain を失効 | `RefreshTokenStore` |
 | PAR `request_uri` | 認可コード発行時に消費 | `PushedAuthRequestStore` |
-| DPoP proof、`client_assertion`、JAR request object | 明示的な `jti` を重複検出 | `ConsumedJTIStore` |
+| DPoP proof、`client_assertion`、JAR request object、JWT bearer assertion | 明示的な `jti` を重複検出 | `ConsumedJTIStore` |
 | Back-Channel `logout_token` | 重複検出は受信側の RP に委譲 | RP |
 
 ## 運用上の前提
 
-`ConsumedJTIStore` (`op/store/jti.go` で宣言) は `jti` ベースの防御がすべて経由する契約です。DPoP、JAR、`client_assertion` のいずれも同じサブストアの `Mark(ctx, key, expiresAt)` を呼びます。キーは `dpop:<JKT>:<JTI>`、`clientassertion:<clientID>:<jti>`、`jar:<use>:<clientID>:<jti>` と名前空間を分け、client ID に含まれる `:` と `%` はパーセントエンコードするため、proof、client、request の用途の間で衝突しません。
+`ConsumedJTIStore` (`op/store/jti.go` で宣言) は `jti` ベースの防御がすべて経由する契約です。DPoP、JAR、`client_assertion`、JWT bearer grant のいずれも同じサブストアの `Mark(ctx, key, expiresAt)` を呼びます。キーは `dpop:<JKT>:<JTI>`、`clientassertion:<clientID>:<jti>`、`jar:<use>:<clientID>:<jti>`、`jwtbearer:<issuer>:<jti>` と名前空間を分け、client ID に含まれる `:` と `%` はパーセントエンコードするため、proof、client、request の用途の間で衝突しません。
 
 複数インスタンス構成では、このサブストアを全インスタンスで共有するか、または特定の `jti` の存続期間中はその `jti` を同じインスタンスへルーティングする必要があります。複数レプリカそれぞれに in-memory 実装を持たせると、この防御は無効化されます。レプリカ A とレプリカ B が同じ proof を 1 度ずつ、合計 2 度受理してしまうためです。標準的な選択肢は共有 Redis で、`noeviction` で動かすか、永続バックエンドに振り分けます。メモリ逼迫で有効な marker を追い出すキャッシュは、replay の窓を 1 回ではなく追い出しのたびに開き直してしまいます。これに伴う揮発 / 永続ストアの分離指針は [/ja/operations/multi-instance](/ja/operations/multi-instance) で扱っています。
 

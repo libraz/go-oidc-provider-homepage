@@ -101,7 +101,7 @@ The constructor rejects option conflicts and missing collaborators it can detect
 
 Heavyweight IdPs often make user storage part of the product boundary: import users, sync them, accept their profile schema, then route login through their screens. That is a poor fit when the account model is already part of your Go service.
 
-`op.WithStore(s store.Store)` plugs into a small set of substore interfaces (`store.AuthorizationCodeStore`, `store.SessionStore`, `store.UserStore`, …). The library never reads or writes your `users` table directly. Instead you write a projection of it, three read methods (`FindBySubject`, `FindByUsername`, `ReadPasswordHash`), and hand it to the password step. The OP then verifies logins against those rows and reads ID Token and `/userinfo` claims from the same rows, while the protocol state stays in the adapter.
+`op.WithStore(s store.Store)` plugs into a small set of substore interfaces (`store.AuthorizationCodeStore`, `store.SessionStore`, `store.ClientStore`, …). The library never reads or writes your `users` table directly. Instead you write a projection of it, three read methods (`FindBySubject`, `FindByUsername`, `ReadPasswordHash`), and hand it to the password step; the user store is not part of `store.Store`. The OP then verifies logins against those rows and reads ID Token and `/userinfo` claims from the same rows, while the protocol state stays in the adapter.
 
 ```go
 op.New(
@@ -189,7 +189,7 @@ When a mobile app retries the same refresh request, you want an idempotent repla
 
 Refresh tokens rotate by default. When an already-rotated token is presented outside the grace window, the OP treats it as theft (RFC 9700 §2.2.2): it revokes that refresh chain and every access token issued under the grant. Revoking a single refresh token at `/revoke` is narrower: it retires only that token's own chain, so the user's other devices keep their refresh tokens. The two FAPI 2.0 profiles do not rotate: Final FAPI 2.0 Security Profile §5.3.2.1(9) prohibits routine refresh-token rotation, so under them a refresh response carries no new refresh token and the presented one stays valid until it expires or is revoked.
 
-- `op.WithRefreshGracePeriod` — widens the rotation window for racing clients; this library's `profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` accept explicit values from 0 through 60 seconds (inclusive) and reject only a value above 60 seconds.
+- `op.WithRefreshGracePeriod` — sets the rotation window for racing clients (60 seconds by default, `0` disables it). The two FAPI 2.0 profiles do not rotate, so `op.New` rejects the option under them.
 - Refresh rotation rechecks the effective scope against the client's current registration before consuming the presented token, so narrowing a registration takes effect on an existing chain.
 - `op.WithRefreshTokenOfflineTTL` — separates the lifetime of `offline_access` refresh tokens (stay-signed-in) from conventional rotation.
 
@@ -230,7 +230,7 @@ router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 ## What this library is not
 
 ::: warning Out of scope on purpose
-- **Not an IdP.** It does not store users, hash passwords, or send email. You bring the user model and an `op.Authenticator`. There's a TOTP authenticator shipped, but the password check is yours.
+- **Not an IdP.** It does not store users or send email. You bring the user model: a store that returns the user record and its stored password hash, which the password step verifies. Factors the library does not ship plug in as an `op.Authenticator`; a TOTP step is included.
 - **Not a generic OAuth2 framework.** It targets OpenID Connect Core 1.0 and the FAPI 2.0 family. Pure-OAuth2 builds are supported via `op.WithOpenIDScopeOptional`, but the library is opinionated toward OIDC.
 - **Not a UI kit.** The default HTML driver exists so the OP boots without configuration; production embedders ship their own templates or a SPA.
 :::

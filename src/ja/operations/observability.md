@@ -72,11 +72,14 @@ op.New(
 
 運用ログがカバーする範囲:
 
-- 起動時の設定警告。
+- 起動時の設定警告。有効にしていない grant を名指しする静的クライアントごとの警告と、`WithLogger` も `WithAuditLogger` も未設定のときの警告を含みます。
+- 外向きの取得（RP の JWKS、JAR の `request_uri`、Client ID Metadata Document、`sector_identifier_uri`）が private-network の deny-list に拒否されたときの WARN。解除する `WithAllowPrivateNetwork` のオプション名が添えられます。`WithAllowPrivateNetwork` の対象ごとの起動ログもあり、宛先が open な dynamic registration や Client ID Metadata Documents で呼び出し側から決まる場合は WARN になります。
+- 機密クライアントが、有効なプロファイルが PKCE を必須にしたためだけで `code_challenge` 欠落により `/authorize` で拒否されたときの `client_id` ごとの WARN。`op.WithProfile(profile.OIDCCore)` が示されます。
+- user store が標準 claim を誤った JSON 型で返し、その claim を除外したときの claim 名ごとの WARN。
 - エンドポイント内部のエラー（典型的には `IsServerError(err)` が一致するもの — [エラーカタログ](/ja/reference/errors) を参照）。
 - ストアバックエンドの障害。
 
-`WithLogger` を渡さない場合、構築時の診断（構成の警告や `claim_source` などの起動時のログ行）は `slog.Default()` に出力され、リクエスト時の記録は破棄されます。渡したハンドラは redaction フックで自動的にラップされ、OAuth/OIDC のシークレットにちなんだ名前の属性（`access_token`、`refresh_token`、`id_token`、`code`、`code_verifier`、`client_secret`、`password`、`state`、`nonce`、`dpop`、`authorization`、`cookie`、`set-cookie`）は、ハンドラに到達する前にマスクされます。
+`WithLogger` を渡さない場合、構築時の診断（構成の警告や `claim_source` などの起動時のログ行）は `slog.Default()` に出力され、リクエスト時の記録は破棄されます。渡したハンドラは redaction フックで自動的にラップされ、OAuth/OIDC の認証情報にちなんだ名前の属性（`access_token`、`refresh_token`、`id_token`、`code`、`code_verifier`、`client_secret`、`password`、`state`、`nonce`、`dpop`、`authorization`、`cookie`、`set-cookie`、`request_uri`、`device_code`、`user_code` など）や、名前に `secret`、`token`、`password`、`assertion`、`bearer`、`private_key` を含む属性は、ハンドラに到達する前にマスクされます。
 
 ## 監査ログ
 
@@ -95,7 +98,7 @@ op.New(
 
 各イベントは JSON 1 行で記録されます。すべてのレコードに `audit="true"` が付くので、共有のハンドラでも監査行だけを専用の出力先へ振り分けられます。`event` 属性にはイベント名（`"login.failed"` など）が入り、`msg` は人間向けの短いメッセージです。`actor_id`、`client_id`、`session_id`、`request_id`、`ip`、`user_agent`、`tag` は設定時だけ出力され、空でない `extras` グループにカテゴリ固有のフィールドが入ります。全イベント名は [監査イベントカタログ](/ja/reference/audit-events) を参照してください。
 
-`WithAuditLogger` を渡さない場合、監査レコードは `WithLogger` のロガーへ流れます。どちらも渡さなければ破棄されます。
+`WithAuditLogger` を渡さない場合、監査レコードは `WithLogger` のロガーへ流れます。どちらも渡さなければ破棄されます。`op.New` は戻る前に `startup.profile` を 1 件書き出します。宣言した profile・feature・grant と、そこから解決された方針（PKCE、PAR、sender constraint、有効期限など）を持つため、以降のレコードを読む基準となる構成が監査ストリームの先頭に残ります。
 
 `WithAuditLogger` のハンドラは、リクエストの goroutine 上で同期的に実行され、OP はその戻りを待ってからレスポンスを書きます。出力先が遅いと、その遅延がトークン・認可・ログアウトのすべてのリクエストに乗ります。遅い I/O や無制限の queue でブロックさせず、並行呼び出しに対して安全にしてください。最終的な出力先がリモートなら、上限付きで並行安全な queue にレコードを渡します。OP はリトライせず、ハンドラが panic してもリクエストは失敗させずに回復します。カタログには OP が発火しない予約語もあるため、すべての定数を発火の証拠として扱わないでください。
 
@@ -219,22 +222,30 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 
 ライブラリが代わりに発行しているのは、実際の制限がどこに置かれていても濫用パイプラインが消費して攻撃者をスコアリングできる、構造化された監査イベント群です:
 
-| 監査イベント | 定数 | 何を示すか |
-|---|---|---|
-| `pkce.violation` | `audit.PKCEViolation` | `/token` で `code_verifier` の検証に失敗しました。同じクライアントから続く場合は、盗まれたコードを verifier なしで試している兆候です。 |
-| `redirect_uri.mismatch` | `audit.RedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来たか、`/token` に認可リクエストと異なる値が来ました。さまざまな値が続く場合は探索、同じ値の繰り返しは多くの場合 RP の設定ミスです。 |
-| `client_authn.failure` | `audit.ClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。`/introspect` は別の `audit.IntrospectionError` を使い、`/revoke` はどちらも使いません。 |
-| `client_authn.previous_secret` | `audit.ClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。 |
-| `device_code.verification.user_code_brute_force` | `audit.DeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。 |
-| `ciba.poll_abuse.lockout` | `audit.CIBAPollAbuseLockout` | クライアントが CIBA の `auth_req_id` を間隔より速くポーリングし続け、違反回数の閾値を超えた。閾値を超えたリクエスト自体には `slow_down` が返り、レコードが deny されるので、次のポーリングは `access_denied` になります。SOC ツールが相関できるよう、OP はイベントを発行します。 |
-| `rate_limit.exceeded` | `audit.RateLimitExceeded` | 組み込み側のレート制限ミドルウェアから発火させるための予約イベント。ライブラリは定数だけ定義してカタログの一貫性を保ちますが、内部経路から発火させはしません。 |
-| `rate_limit.bypassed` | `audit.RateLimitBypassed` | 同じ趣旨 — 組み込み側ミドルウェアが明示的な bypass（許可リスト済み IP、内部プローブ等）を記録するためのもの。 |
+| 監査イベント / 定数 | 何を示すか |
+|---|---|
+| `pkce.violation`<br>`audit.PKCEViolation` | `/token` で `code_verifier` の検証に失敗しました。 |
+| `redirect_uri.mismatch`<br>`audit.RedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来たか、`/token` に認可リクエストと異なる値が来ました。 |
+| `client_authn.failure`<br>`audit.ClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。 |
+| `client_authn.previous_secret`<br>`audit.ClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。 |
+| `device_code.verification.user_code_brute_force`<br>`audit.DeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。 |
+| `ciba.poll_abuse.lockout`<br>`audit.CIBAPollAbuseLockout` | クライアントが CIBA の `auth_req_id` を間隔より速くポーリングし続け、違反回数の閾値を超えた。 |
+| `rate_limit.exceeded`<br>`audit.RateLimitExceeded` | 組み込み側のレート制限ミドルウェアから発火させるための予約イベント。 |
+| `rate_limit.bypassed`<br>`audit.RateLimitBypassed` | 同じ趣旨 — 組み込み側ミドルウェアが明示的な bypass（許可リスト済み IP、内部プローブ等）を記録するためのもの。 |
+
+- `pkce.violation`：同じクライアントから続く場合は、盗まれたコードを verifier なしで試している兆候です。
+- `redirect_uri.mismatch`：さまざまな値が続く場合は探索、同じ値の繰り返しは多くの場合 RP の設定ミスです。
+- `client_authn.failure`：`/introspect` は別の `audit.IntrospectionError` を使い、`/revoke` はどちらも使いません。
+- `client_authn.previous_secret`：warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。
+- `device_code.verification.user_code_brute_force`：レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。
+- `ciba.poll_abuse.lockout`：閾値を超えたリクエスト自体には `slow_down` が返り、レコードが deny されるので、次のポーリングは `access_denied` になります。SOC ツールが相関できるよう、OP はイベントを発行します。
+- `rate_limit.exceeded`：ライブラリは定数だけ定義してカタログの一貫性を保ちますが、内部経路から発火させはしません。
 
 最後の 2 つは、ライブラリが運用側ミドルウェアと共有する語彙であって、内部イベントではありません。リバースプロキシやミドルウェアが枠を執行してリクエストを通した（あるいは拒否した）ときに、同じ監査ロガーへこれらを発行すれば、解析パイプラインが 1 本の一貫したストリームを観測できます。
 
 ::: tip 推奨パターン
 1. **リバースプロキシまたはエッジサービスでグローバルなレートを執行する** — 例えば `/token` は IP 当たり 100 req/s、`/par` はもっと低めに。これが攻撃者にリクエストを「コスト」として支払わせる実機構です。
-2. **監査パイプラインがバーストにアラートを出す** — 単一 IP・ASN・`client_id` から `client_authn.failure` が立て続けに来たとき。これは「誰かが OP を突いている」ことを示す S/N の高いイベントです。予約語である PKCE と redirect mismatch は現在 OP から発火しません。
+2. **監査パイプラインがバーストにアラートを出す** — 単一 IP・ASN・`client_id` から `client_authn.failure` が立て続けに来たとき。これは「誰かが OP を突いている」ことを示す S/N の高いイベントです。同じ送信元や client から `pkce.violation` と `redirect_uri.mismatch` が続く場合も、アラートの対象にします。
 3. **クライアント単位の許可リストで攻撃面を上流で削る。** `WithCORSOrigins` も `redirect_uris` レジストリも許可リストとして働きます — 小さく保つほど、設定ミスや侵害されたクライアントが晒す攻撃面は減ります。
 :::
 
@@ -253,7 +264,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 | 汎用 HTTP レート制限（IP 単位、エンドポイント単位、`client_id` 単位） | 組み込み側ミドルウェア（リバースプロキシ、ゲートウェイ、Go ハンドラチェーン） | `audit.RateLimitExceeded` / `audit.RateLimitBypassed` — 組み込み側が OP の監査ロガーに発火させる |
 | 用途特化のブルートフォース防御（ログイン、user_code、ポーリング間隔） | ライブラリ内部 | `audit.LoginFailed` / `audit.MFAFailed` / `audit.LockoutEngaged`、`audit.DeviceCodeUserCodeBruteForce`、`audit.CIBAPollAbuseLockout` |
 
-それ以外 — `client_authn` 失敗の継続や、通信路上で返る PKCE / `redirect_uri` 拒否 — には組み込みの HTTP リミッタがありません。client-auth 失敗は監査シグナルですが、PKCE と redirect mismatch は予約語です。これは意図的な分担です。OP は所有するシグナルを発行する側、運用側はそれに対する応答（ブロック、スロットル、ページング）を決める側、という切り分けです。
+それ以外 — `client_authn` 失敗の継続や、PKCE / `redirect_uri` の拒否 — には組み込みの HTTP リミッタがありません。いずれも監査シグナルとして出るだけです。これは意図的な分担です。OP は所有するシグナルを発行する側、運用側はそれに対する応答（ブロック、スロットル、ページング）を決める側、という切り分けです。
 
 ## ログ保持
 

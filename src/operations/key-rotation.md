@@ -166,6 +166,8 @@ What relying parties see:
 - **RPs registered through Dynamic Client Registration with `id_token_signed_response_alg=ES256`** hold a value that no longer matches what the OP issues. The OP does not issue per client, so the stored value stays as it is, but a `PUT` of that unchanged metadata to the registration management endpoint is rejected with `invalid_client_metadata`. The RP must send `id_token_signed_response_alg=RS256` (or omit it, in which case the OP fills in `RS256`). Registrations made after the switch default to `RS256`.
 - **Publishing an RSA public key** exposes RPs whose JOSE library still allows an RSA public key to be used as an HS256 secret; RPs should pin the expected `alg` when they verify. The OP's own verifiers already require the JWS header `alg` to equal the key's algorithm.
 
+To test an RP against an `RS256` OP, build the test provider with `testkit.WithSigningAlgorithm(op.AlgRS256)`: it generates an RSA 2048 key and passes `op.WithSigningAlgorithm` to `op.New`. `Provider.SignedJWT` signs a fixture with the active key, `RS256` or `ES256` to match, and stamps the testkit's `kid`.
+
 ## Inbound encryption key rotation
 
 `op.EncryptionKeyset` is the OP's inbound-only JWE keyset for encrypted request objects at `/auth` and `/par`. It never supplies an active key for outbound responses: those JWE responses are encrypted to a `use=enc` key from the client's JWKS.

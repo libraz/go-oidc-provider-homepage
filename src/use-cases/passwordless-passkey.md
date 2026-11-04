@@ -1,6 +1,6 @@
 ---
 title: Passwordless passkey
-description: Let users sign in with a discoverable passkey alone, or with a password, through one factor-choice prompt. Covers StepOneOf at Primary, the user-verification requirement, and the enrolment page you own.
+description: "Sign users in with a discoverable passkey alone, or with a password, from one factor-choice prompt: StepOneOf at Primary, user verification, enrolment."
 pageClass: pg-use-cases-passwordless-passkey
 ---
 
@@ -63,7 +63,7 @@ An unknown credential, and a user handle that does not match the credential's su
 
 A passkey that stands alone is the only factor of the login. `op.New` therefore refuses a `PrimaryPasskey` at `Primary`, or inside a `StepOneOf` there, unless `RequireUserVerification` is `true`. The authenticator must perform a PIN or biometric gesture, and an assertion whose UV flag is clear is rejected.
 
-The gesture is what makes the credential two factors in one: possession of the key plus something the user knows or is. A login through such a step reaches AAL2, and its `amr` is `["hwk"]`, the single-factor hardware-key value of RFC 8176. An RP that sends `acr_values` for AAL2 is satisfied by it.
+The gesture is what makes the credential two factors in one: possession of the key plus something the user knows or is. A login through such a step reaches AAL2, and its `amr` is `["hwk"]`, the single-factor hardware-key value of RFC 8176. An RP that sends `acr_values` for AAL2 is satisfied by it. User verification is read from the flags of each assertion, not copied from the stored credential. A passkey step that does not require it, such as one in a rule behind another factor, counts a presence-only assertion as a single factor: `amr` `swk`, AAL1, never AAL2.
 
 The same field applies to enrolment. Keep `RequireUserVerification` in the one `op.PrimaryPasskey` value you share with `op/passkeykit`, so a credential accepted at registration is usable at login.
 

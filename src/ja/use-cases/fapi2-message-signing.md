@@ -1,6 +1,6 @@
 ---
 title: FAPI 2.0 Message Signing
-description: profile.FAPI2MessageSigning が FAPI2Baseline に対して組み込み側で何を変えるかを、署名付き request object、JARM、署名付き introspection、DPoP nonce source のチェックリストとして示します。
+description: profile.FAPI2MessageSigning が FAPI2Baseline に足す要件（署名付き request object、JARM、署名付き introspection、DPoP nonce source）の一覧。
 pageClass: pg-use-cases-fapi2-message-signing
 ---
 
@@ -58,7 +58,7 @@ Baseline の表もこの表も、すべてのレプリカで共有するスト�
 
 ### DPoP が有効な間は DPoP nonce source が必須になる
 
-DPoP が有効で nonce source が未設定だと、`op.New` は `profile.FAPI2MessageSigning requires WithDPoPNonceSource because DPoP is active` というエラーで失敗します。DPoP が有効になるのは、`feature.DPoP` を指定した場合と、`feature.DPoP` も `feature.MTLS` も指定しなかったためにプロファイルが DPoP を自動で選んだ場合です。送信者制約に `feature.MTLS` を選んだ OP は、nonce source を必要としません。
+DPoP が有効で nonce source が未設定だと、`op.New` は `WithProfile(profile.FAPI2MessageSigning) requires a DPoP nonce source because DPoP is active` というエラーで失敗します。DPoP が有効になるのは、`feature.DPoP` を指定した場合と、`feature.DPoP` も `feature.MTLS` も指定しなかったためにプロファイルが DPoP を自動で選んだ場合です。送信者制約に `feature.MTLS` を選んだ OP は、nonce source を必要としません。
 
 この要件は本ライブラリのプリセットによるものです。最終版の FAPI 2.0 Security Profile と Message Signing 仕様では DPoP nonce は任意なので、適合の主張はこの要件に左右されません。source を設定すると、`/token`、`/par`、`/userinfo` は、受理できる nonce を含まない proof に `use_dpop_nonce` と新しい `DPoP-Nonce` ヘッダで応答します（[DPoP nonce フロー](/ja/use-cases/dpop-nonce)）。`profile.FAPICIBA` も同じ要件を持ちます。
 

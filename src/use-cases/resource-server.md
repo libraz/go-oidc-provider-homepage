@@ -1,6 +1,6 @@
 ---
 title: Protect an API (resource server)
-description: Verify the access tokens your API receives with op/rs, guard routes by scope, acr and authentication age, check DPoP and mTLS binding, and answer failures with the prescribed WWW-Authenticate challenge.
+description: "Verify access tokens in your API with op/rs: guard routes by scope, acr and authentication age, check DPoP and mTLS binding, and send the right challenge."
 pageClass: pg-use-cases-resource-server
 ---
 

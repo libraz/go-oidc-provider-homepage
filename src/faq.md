@@ -80,7 +80,7 @@ The core options have no safe default, so `op.New` refuses to start without them
 | `WithCookieKeys` | The OP cannot seal the session and CSRF cookies of the browser flow. |
 | `WithLoginFlow` | No user can sign in, so the OP refuses instead of failing the first real request. |
 
-The error names the missing piece, so a typo at boot surfaces at start-up instead of as a runtime mystery. `op.New` also rejects combinations that cannot work, such as a second `WithLoginFlow`, or a statically seeded `client_secret_basic` client with no secret. [Required options](/getting-started/required-options) walks through each.
+The error names every missing option at once, so a typo at boot surfaces at start-up instead of as a runtime mystery. `op.New` also rejects combinations that cannot work, such as a second `WithLoginFlow`, or a statically seeded `client_secret_basic` client whose secret is missing or shorter than 32 bytes (`op.NewClientSecret` mints a suitable one). [Required options](/getting-started/required-options) walks through each.
 
 ::: tip Recommended pattern
 Generate a 32-byte cookie key with `crypto/rand` once per environment and feed it through your config or secret manager. [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) shows the complete setup, including the RP that drives it.
@@ -289,7 +289,7 @@ Redirect-URI origins never authorize cross-origin interaction or end-session cer
 Yes. There are three supported paths:
 
 - **Stay on the bundled HTML driver and rebrand via locale bundles.** `op.WithLocaleBundle` overrides any consent string by key — the seed `en` / `ja` bundles cover the rendered surface and you ship overlays for the keys you care about. See [Use case: i18n / locale negotiation](/use-cases/i18n).
-- **Pass `op.HTMLUI{Consent: ...}` to `op.WithUI` and own the template.** The OP renders your `*html/template.Template` with `ConsentTemplateData` and still owns state, CSRF, and persistence. See [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui).
+- **Pass `op.HTMLUI{Consent: ...}` to `op.WithUI` and own the template.** `Consent` is an `op.PageTemplate` whose `Template` is your `*html/template.Template`; the OP renders it with `ConsentTemplateData` and still owns state, CSRF, and persistence. See [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui).
 - **Use `op.SPAUI` and own the markup.** The consent prompt arrives as JSON at the state route, and your SPA renders it. See [SPA / custom interaction](/use-cases/spa-custom-interaction).
 
 <div id="auth-mfa" class="faq-anchor"></div>
@@ -306,7 +306,7 @@ Add `op.RuleACR("urn:example:mfa", op.StepTOTP{...})` to `LoginFlow.Rules`. It r
 
 ### Can I trigger MFA only when the risk score is high?
 
-Configure a `RiskAssessor`, then add a rule such as `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` to `LoginFlow.Rules`. `RiskOutcome.Score` selects the threshold; the rule's second argument is the step to run. See [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa).
+Set `LoginFlow.Risk` to a `RiskAssessor`, then add a rule such as `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` to `LoginFlow.Rules`. `RiskOutcome.Score` selects the threshold; the rule's second argument is the step to run. See [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa).
 
 <div id="logout" class="faq-anchor"></div>
 

@@ -55,9 +55,9 @@ updater がないと、ログインはできますが、レガシーのハッシ
 | `op/storeadapter/sql` | `oidc_users` の行を更新 |
 | `op/storeadapter/dynamodb` | ユーザの item を更新 |
 | `op/storeadapter/inmem` | メモリ上で更新 |
-| `op/storeadapter/composite` | users に振り分けたバックエンドへ転送し、そのバックエンドの user store が updater でなければ `store.ErrPasswordHashUpdateUnsupported` を返す |
+| `op/storeadapter/composite` | user store を持たない。永続バックエンド自身の `UserPasswords()` を渡す |
 
-users をほかのデータと分けるときは、composite の場合を確認してください。変換が動くのは、users を持つバックエンドがハッシュを書き戻せる場合だけです。users は永続的なバックエンドに振り分け、その `UserPasswords()` が updater を実装していることを確かめたうえで、それを `PrimaryPassword` のストアに渡します。[`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) がこの形です。
+composite アダプタは user store を持たないので、users をほかのデータと分けるときは、永続バックエンドの `UserPasswords()`（updater を実装しています）を `PrimaryPassword.Store` に直接渡します。[`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) がこの形です。
 
 ::: warning ほかのログイン経路も argon2id を受け付ける必要があります
 `UpdatePasswordHash` がユーザのハッシュを書き換えたあとは、そのユーザのパスワードを bcrypt で直接検証しているアプリケーション内のほかの経路(従来のログインフォーム、パスワード変更画面、パスワードを受け取る API など)が、そのユーザについて失敗するようになります。保存されているハッシュの接頭辞で検証方法を選び、argon2id には `op.VerifyPassword` を使ってください。

@@ -1,6 +1,6 @@
 ---
 title: Account page
-description: Build an account page as an OIDC client of the same OP — require a recent sign-in with max_age and auth_time, guard the API with rs.RequireMaxAge, and re-verify a TOTP code with totpkit.Verify before replacing it.
+description: "Build an account page as a client of the same OP: require a recent sign-in with max_age, guard the API with rs.RequireMaxAge, re-verify TOTP with totpkit."
 pageClass: pg-use-cases-account-page
 ---
 

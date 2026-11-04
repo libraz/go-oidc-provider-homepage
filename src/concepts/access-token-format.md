@@ -388,7 +388,7 @@ provider, err := op.New(
 )
 ```
 
-`browserFlow` is a `LoginFlow` whose primary step binds the user; `cookieKey` is a 32-byte AES-256-GCM key. The default grant set is `authorization_code` + `refresh_token`, so a browser provider needs cookie keys and a login flow (or the legacy authenticator wiring).
+`browserFlow` is a `LoginFlow` whose primary step binds the user; `cookieKey` is a 32-byte AES-256-GCM key. The default grant set is `authorization_code` + `refresh_token`, so a browser provider needs cookie keys and a login flow.
 
 For a machine-to-machine provider, select only the client-credentials grant. It has no browser authorization step, login flow, or cookie-key requirement:
 

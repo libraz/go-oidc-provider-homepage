@@ -202,12 +202,13 @@ op.WithDynamicRegistration(op.DynamicRegistration{
 DCR の対応状況は `full` ではなく `partial` と表記していますが、この `partial` は意図的な設計判断を表しているのであって、未着手の TODO ではありません。バリデータは `POST /register` と `PUT /register/{client_id}` のいずれでも、以下に違反するメタデータを拒否します:
 
 - `application_type` ごとの `redirect_uris` 形（上のワーニングを参照）。fragment 無し、絶対 URL のみ。
-- `grant_types` と `response_types` を OIDC Core §3 / OIDC Registration §2 の組み合わせ表に対してクロスチェック。整合しない組は `invalid_client_metadata` で拒否し、黙って自動修正することはありません。
+- `grant_types` と `response_types` を OIDC Core §3 / OIDC Registration §2 の組み合わせ表に対してクロスチェック。整合しない組は `invalid_client_metadata` で拒否し、黙って自動修正することはありません。`grant_types` を省略した `POST` は `authorization_code` だけで登録されます（RFC 7591 §2）。
 - `jwks` と `jwks_uri` は同時指定不可（RFC 7591 §2）で、`private_key_jwt` のクライアントはどちらか一方を必ず指定します。両方を持つ保存済みレコードも、OP はクライアントの鍵を読むあらゆる箇所（request object、`private_key_jwt`、レスポンス暗号化）で拒否します。URI 系メタデータ（`client_uri`、`logo_uri`、`policy_uri`、`tos_uri`、`jwks_uri`、`sector_identifier_uri`、`initiate_login_uri`）は絶対 URI、`https`、fragment 無しを要求。userinfo セグメント(`https://user:pass@host/...`)は拒否します。**例外:** `request_uris` は fragment を許容します。OIDC Core §6.2 が request file の base64url SHA-256 ハッシュを fragment として推奨しており、cache が内容変更を検出できるようにするためです。それ以外の形ルール（絶対 URI、`https`、host 必須、userinfo 不可）は通常通り適用されます。
 - `backchannel_logout_uri` は `https` 必須、fragment / userinfo 不可、host 必須。`backchannel_logout_session_required=true` は、URI が正しく指定されていても `invalid_client_metadata` で拒否します。この OP は `sid` を安全に配送するための RP ごとの session 系譜を保存できないためです。
 - `sector_identifier_uri` は登録時に GET で取得し、応答 JSON 配列に登録する `redirect_uri` がすべて含まれることを検証（OIDC Core §8.1）。取得は 5 秒のタイムアウトと 64 KiB の body サイズ上限で制限し、取得失敗または包含未達はいずれも `invalid_client_metadata`。
 - `subject_type=pairwise` で `sector_identifier_uri` が無い場合、`redirect_uri` の host はすべて同一でなければなりません。
 - `request_object_signing_alg` は `RS256` / `PS256` / `ES256` / `EdDSA` に限定されます。
+- `tls_client_auth` と `self_signed_tls_client_auth` は `feature.MTLS` が有効なときだけ受け付けます。`tls_client_auth` のクライアントは `tls_client_auth_*` の matcher（`subject_dn`、`san_dns`、`san_uri`、`san_ip`、`san_email`）をちょうど 1 つ送ります。`feature.MTLS` と `op.WithDynamicRegistration`、`op.WithMTLSProxy` を併用すると、`op.New` は `op.WithMTLSRootCAs` を必須とします。
 
 URI 系メタデータの典型的な境界は次の形です。
 

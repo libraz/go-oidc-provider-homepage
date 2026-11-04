@@ -82,7 +82,7 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `response_types_supported` | Response types the authorization endpoint accepts. Browser-capable configurations advertise only `code` (the OIDC Core "code flow"). A client-credentials-only OP emits an empty array because no authorization endpoint is mounted. |
 | `response_modes_supported` | How the authorization endpoint returns the result: `query`, `form_post`, plus `query.jwt`, `fragment.jwt`, `form_post.jwt`, `jwt` when JARM is enabled. |
 | `authorization_response_iss_parameter_supported` | Always `true`: every authorization response carries `iss` (RFC 9207). |
-| `id_token_signing_alg_values_supported` | JWS algorithms used to sign ID Tokens. The library publishes `ES256` only because OP signing keys are ECDSA P-256. |
+| `id_token_signing_alg_values_supported` | JWS algorithms used to sign ID Tokens. The library publishes the one algorithm the OP signs with: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. |
 | `request_parameter_supported` / `request_uri_parameter_supported` | `true` only when JAR is enabled; otherwise `false`. |
 | `request_object_signing_alg_values_supported` | JWS algorithms accepted on JAR `request=` parameters: `RS256`, `PS256`, `ES256`, `EdDSA`. FAPI profiles narrow it to `PS256`, `ES256`, `EdDSA`. Present only when JAR is enabled. |
 | `token_endpoint_auth_methods_supported` | How clients authenticate at `/token`. The default list includes `client_secret_basic`, `client_secret_post`, `private_key_jwt`, and `none`; FAPI profiles narrow it. The introspection and revocation auth-method lists intentionally omit `none`, because those endpoints require a confidential caller. With `feature.MTLS` enabled the lists also contain `tls_client_auth` and `self_signed_tls_client_auth`. mTLS endpoint metadata is advertised separately via `mtls_endpoint_aliases`. |
@@ -92,6 +92,7 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `scopes_supported` | Public scopes: the standard OIDC scopes plus every scope registered with `op.WithScope(...)` as public. Private scopes are not listed. |
 | `dpop_signing_alg_values_supported` | Present only when the DPoP feature (RFC 9449) is enabled. |
 | `require_pushed_authorization_requests` | Present as `true` only under a profile that mandates PAR (the FAPI 2.0 profiles). |
+| `acr_values_supported` | The authentication context classes the OP accepts in `acr_values`. Present only when `op.WithACRValuesSupported(...)` is wired; `op.New` refuses an entry the ACR policy cannot resolve, so declare non-AAL values with `op.WithACRPolicy`. |
 | `claims_parameter_supported` | Defaults to `true`; pass `op.WithClaimsParameterDisabled()` to stop advertising and honoring OIDC §5.5 `claims` requests. |
 | `authorization_details_types_supported` | The RFC 9396 `type` values accepted in `authorization_details`. Present only when `op.WithAuthorizationDetailTypes(...)` is wired. |
 | `grant_management_endpoint` | The grant management endpoint URL. Present only when `op.WithGrantManagement(...)` is wired. |

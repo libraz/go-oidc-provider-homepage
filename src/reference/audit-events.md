@@ -150,6 +150,7 @@ The catalog is regrouped by feature area. Each group opens with a short note on 
 | `audit.LoginFailed` | primary credential rejected | warn | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `audit.LockoutStalled` | cross-factor lockout CAS contention abandoned a failed attempt without counting it, so the subject's failure budget did not advance | alert | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `audit.LockoutEngaged` | a failed attempt newly engaged the cross-factor brute-force lock (password, TOTP, email OTP or recovery code); fires once, with the subject as `ActorID`, and not again for attempts made while the lock runs. A locked password attempt is answered exactly like a wrong password, so this event is the operator's signal that the user cannot log in | warn | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
+| `audit.StepBeginFailed` (`login.step_begin_failed`) | a login-flow step could not begin, so a factor that refuses before prompting still leaves a record. `extras` carry `step_kind` and `reason` (`not_enrolled`, `aborted`, `locked`, `not_enrolled_skipped`, `error`); `actor_id` is the subject when one is bound; a request the client cancelled is not recorded | warn; info for `not_enrolled_skipped` (a one-of step passed over because the subject has none of its factors) | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `audit.MFARequired` | **Reserved** — catalog vocabulary; the OP does not emit a separate requirement event | info | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `audit.MFASuccess` | second factor accepted | info | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
 | `audit.MFAFailed` | second factor rejected | warn | [Use case: MFA / step-up](/use-cases/mfa-step-up) |
@@ -275,6 +276,17 @@ Fire from `/token`, `/par`, `/device_authorization`, and `/bc-authorize` wheneve
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
 | `audit.ClientAuthnFailure` | `/token`, `/par`, `/device_authorization`, or `/bc-authorize` rejected the client (wrong secret, expired assertion, alg mismatch, missing `private_key_jwt`) | warn | [Concepts: client types](/concepts/client-types) |
+| `audit.ClientAuthnPreviousSecret` (`client_authn.previous_secret`) | a client authenticated with `client_secret_basic` or `client_secret_post` using its previous secret inside the rotation window; `extras["method"]` names the method and the secret is never attached. Use it to find clients that still have to switch before the window closes | warn | [Concepts: client types](/concepts/client-types) |
+
+### Client ID Metadata Documents
+
+**Experimental**, like `op.WithClientIDMetadataDocuments`. These events fire when the OP resolves a URL-form `client_id` (see [MCP authorization server](/use-cases/mcp-authorization-server)).
+
+| Event constant | When it fires | Severity hint | Linked doc |
+|---|---|---|---|
+| `audit.CIMDFetched` (`cimd.fetched`) | a client ID metadata document was fetched and validated | info | [Use case: MCP authorization server](/use-cases/mcp-authorization-server) |
+| `audit.CIMDFetchFailed` (`cimd.fetch_failed`) | fetching or validating a document failed; `extras["reason"]` is one of `status`, `network`, `too_large`, `content_type`, `json`, `validation`, and `extras["error_code"]` carries the validation error code for `validation` | warn | [Use case: MCP authorization server](/use-cases/mcp-authorization-server) |
+| `audit.CIMDClientDenied` (`cimd.client_denied`) | the `ClientIDMetadataDocuments.Allow` hook refused a `client_id` URL | warn | [Use case: MCP authorization server](/use-cases/mcp-authorization-server) |
 
 ### Dynamic Client Registration
 
@@ -407,6 +419,7 @@ Audit event names are part of the public API surface:
 
 - New events MAY be added in any minor release.
 - Existing event names are renamed only in a major release with a deprecation notice.
+- The events marked Experimental in godoc (`audit.TokenExchangeIDJAGIssued` and the `audit.CIMD*` events) follow the IETF drafts they track and MAY change in a minor release.
 
 Pin your dashboards on the names; do not rely on the order or the extras shape for any field not documented here.
 

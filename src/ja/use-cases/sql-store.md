@@ -124,11 +124,12 @@ MySQL の DSN には既定のデータベースを含めてください。含め
 
 ## Migrate による適用 {#sql-migrate-version-table}
 
-`Store.Migrate(ctx)` は `Store.Migrations()` のファイルを順に適用し、進捗をバージョンテーブル `<prefix>schema_migrations`（既定では `oidc_schema_migrations`）に記録します。テーブルの構造は golang-migrate と同じです。そのため、後で golang-migrate に移る場合は `x-migrations-table=oidc_schema_migrations` を指定すれば、`migrate force` なしで続きから適用できます。すでに最新の DB に対しては何も変更せず、最後に `ValidateSchema` を実行します。
+`Store.Migrate(ctx)` は `Store.Migrations()` のファイルを順に適用し、進捗をバージョンテーブル `<prefix>schema_migrations`（既定では `oidc_schema_migrations`。`WithNaming` の `schema_migrations` キーで変更できます）に記録します。テーブルの構造は golang-migrate と同じです。そのため、後で golang-migrate に移る場合は `x-migrations-table=oidc_schema_migrations` を指定すれば、`migrate force` なしで続きから適用できます。すでに最新の DB に対しては何も変更せず、最後に `ValidateSchema` を実行します。
 
 呼び出しは各レプリカの起動時ではなく、deploy job から 1 回だけにしてください。渡す context は DDL に十分な長さにします。MySQL では 1 つの migration がすべてのテーブルを変更します。同時に呼ばれた場合は、golang-migrate と同じ導出の advisory lock で直列化されるので、`Migrate` と golang-migrate も互いに排他されます。pgbouncer 経由では、transaction pooling だと advisory lock が保持されないため、session pooling か直接接続を使ってください。
 
 - **テーブルはあるがバージョンテーブルがない場合。** アダプタのテーブルが現行リリースと一致していれば、`Migrate` はそのリリースを記録するだけで、ほかは変更しません。一致しなければ何も変更せず、エラーに、スキーマが今いるリリースを記録する `INSERT` 文を示します。先に適用すべき migration が分かる場合は、その名前を挙げます。
+- **アダプタと同じ名前の自前テーブル。** `Migrate` が作成するテーブルがすでに存在し、アダプタのカラムを持っていない場合（たとえば接頭辞を共有するアプリケーションのテーブル）、`Migrate` は文を 1 つも実行せずに拒否します。`WithTablePrefix` か `WithNaming` でアダプタのテーブル名を変えてから、再実行してください。
 - **dirty なバージョン行。** MySQL の DDL はロールバックできないため、ファイルの途中で文が失敗するとバージョン行が dirty のまま残り、`Migrate` は止まります。エラーが示すファイルのどの文まで反映されたかを確認し、手で完了させるか元に戻してから、エラーにある `UPDATE` 文（または `migrate force N`）を実行し、`Migrate` を呼び直します。PostgreSQL と SQLite はファイルごとに 1 トランザクションで適用するため、失敗しても DB は元のままです。
 - **MySQL** で `Migrate` を使うのに `multiStatements=true` は不要です。文を 1 つずつ実行します。
 - **PostgreSQL** では、バージョンテーブルと lock は接続の `search_path` の先頭のスキーマに置かれます。OP のテーブルもそのスキーマに置いてください。
@@ -163,13 +164,22 @@ Atlas を含む詳細は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-o
 - **`v1.sql` や `Schema()` で作成した DB** は最新のスキーマを持ちますが、バージョンの記録がありません。`Migrate` を呼べば記録されます。自分で記録する場合は、最新の migration（`migrate force N`。N は番号が最大のファイル。OP 専用のバージョンテーブルに対して実行します）として記録してください。記録しないと、ツールが最初のファイルから適用し直します。
 - **MySQL** では各ファイルが複数の statement を含みます。`mysql://` URL なら golang-migrate が複数文の実行を自動で有効にし、`mysql.WithInstance` に渡す `*sql.DB` ではその DSN に `multiStatements=true` が必要です。`Migrate` 自体には不要です。
 - **Atlas** は、`atlas migrate hash` で `atlas.sum` を作成したあと、`format=golang-migrate` でファイルを読みます。
-- **goose** は、各ファイルをコピーして先頭に `-- +goose Up` を足します。
-- **Flyway** は、各ファイルを `V<N>__vX_Y_Z.sql` にリネームします。
+- **goose** と **Flyway** はディスク上のファイルを読むため、`op-schema export`（下記）で書き出します。goose のファイルは先頭が `-- +goose Up`、Flyway のファイルは `V<N>__vX_Y_Z.sql` の名前になります。
 - **その他のツール**は、ファイルを番号順に適用します。down ファイルはありません。
+
+`op-schema export` は、データベースに接続せずに同じファイルを golang-migrate、goose、Flyway のいずれかの配置で書き出します。渡したテーブルの接頭辞と命名も反映されます。
+
+```sh
+go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema export \
+  --dialect postgres --format goose --out db/oidc \
+  [--prefix auth_] [--naming clients=auth_clients]...
+```
+
+`--dialect` は `mysql`、`postgres`、`sqlite` のいずれかです。`--format` は `golang-migrate`（既定）、`goose`、`flyway` から選びます。`--prefix` には `WithTablePrefix` の値を渡し、既定は `oidc_` です。`--naming key=name` は `WithNaming` の 1 エントリで、複数回指定できます。アダプタが拒否する名前を渡すとコマンドは失敗します。
 
 PostgreSQL で `public` 以外のスキーマを使う場合、アダプタは接続の `search_path` でテーブルを解決し、スキーマ確認もクエリと同じ `search_path` をたどります。DSN か接続の `search_path` に OP のスキーマを含めてください（例: `search_path=oidc`）。`WithTablePrefix` や `WithNaming` に渡す名前は単なる識別子で、スキーマ修飾はしません。インデックス名にはテーブル名が含まれるため、長い接頭辞や名前でインデックス名が識別子の長さの上限を超えると、構築時に失敗します。
 
-カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
+カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。migration `000006_v1.5.0` は sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
 
 既存 DB の更新を `v1.sql` の実行に任せないでください。更新するのは `Migrate` か migration ファイルです。
 
@@ -182,7 +192,7 @@ PostgreSQL で `public` 以外のスキーマを使う場合、アダプタは�
 
 ## テーブル名を差し替える
 
-同梱テーブルの名前は、既定では `oidc_clients`、`oidc_refresh_tokens` のように `oidc_` 接頭辞が付きます。既に `clients` テーブルを持つ DB に OP を組み込みたい場合や、社内規約が `oidc_` 接頭辞を許さない場合は、`oidcsql.WithTablePrefix` と `oidcsql.WithNaming` で OP 内部レコードの物理テーブル名を差し替えられます。アダプタは物理名を SQL 標準の識別子文法で検証し、同梱 DDL を書き換え、すべてのクエリを差し替え後のテーブルに対して組み立てます。そのため `Schema()` / `Migrate()` と実行時クエリは常に一致します。
+同梱テーブルの名前は、既定では `oidc_clients`、`oidc_refresh_tokens` のように `oidc_` 接頭辞が付きます。既に `clients` テーブルを持つ DB に OP を組み込みたい場合や、社内規約が `oidc_` 接頭辞を許さない場合は、`oidcsql.WithTablePrefix` と `oidcsql.WithNaming` で OP 内部レコードの物理テーブル名を差し替えられます。アダプタは物理名を SQL 標準の識別子文法で検証し、同梱 DDL を書き換え、すべてのクエリを差し替え後のテーブルに対して組み立てます。そのため `Schema()` / `Migrate()` と実行時クエリは常に一致します。`Store.Migrations()` と `op-schema export` も、同じ名前をマイグレーションファイルに反映します。
 
 すべてのテーブルの `oidc_` 接頭辞をまとめて置き換えるには、`oidcsql.WithTablePrefix` を使います。
 
@@ -218,7 +228,7 @@ map のキーは物理名ではなく論理的なレコード種別です。`oid
 | 認証器の factor | `totp_secrets`、`passkeys`、`recovery_codes`、`email_otps`、`authn_lockouts` |
 | Shared Signals | `ssf_streams`、`ssf_events` |
 
-未知のキーを渡すと `oidcsql.New` が即座にエラーを返すので、タイポは最初のクエリではなく構築時に検出できます。
+`WithNaming` は、`Store.Migrate` が記録するバージョンテーブルを指す `schema_migrations` キーも受け付けます。未知のキーを渡すと `oidcsql.New` が即座にエラーを返すので、タイポは最初のクエリではなく構築時に検出できます。
 
 解決後の物理テーブル名はすべて相互に異なる必要があります。2 つの論理ストアが同じテーブルへ map される場合や、override が未指定の既定テーブル名と衝突する場合、`oidcsql.New` は構築時に失敗します。スキーマの書き換えは、同梱 DDL にある既定の `oidc_` テーブル名を、長い名前から順に部分文字列として 1 回の走査で置き換えます。テーブル名を含むインデックス名（`idx_oidc_access_tokens_expires_at` など）が、名前を変えたテーブルに追従するのはこのためです。
 

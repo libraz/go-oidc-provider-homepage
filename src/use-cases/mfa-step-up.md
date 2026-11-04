@@ -93,9 +93,11 @@ Use this page when the login decision depends on more than "password accepted": 
 | `op.RuleACR(acr, step)` | `acr` is in the request's `acr_values` |
 | `op.RuleWhen(pred, step)` | your own predicate over `op.LoginContext` returns true |
 
+Besides the request fields, `op.LoginContext` carries `AAL` (the level reached so far, the higher of a reused session's and this attempt's), `SessionReused` (an existing session stands in for `Primary`), and `Identity.AuthenticationContext` (`amr`, `acr`, and `auth_time` when a session is reused). A custom `op.ACRPolicy`'s `Resolve` sees the same values.
+
 How the OP evaluates them:
 
-- After `Primary`, the OP checks the rules in declaration order, runs the step of the first one that matches and has not run yet, then checks again. When none matches, authentication is complete.
+- After `Primary`, the OP checks the rules in declaration order, runs the step of the first one that matches and has not run yet, then checks again. When none matches, authentication is complete. Rules whose step is `op.StepCaptcha` are checked before all the others whatever their position; rules of each kind keep their declared order among themselves.
 - Each step kind may appear in only one rule; `op.New` rejects a flow that repeats one.
 - A rule with a nil `When` (including a bare `op.Rule{Then: step}`) always matches, and a predicate that panics counts as a match. A flaw in a predicate therefore demands the factor rather than skipping it.
 - `Primary` must be able to identify the user. `op.StepTOTP`, `op.StepEmailOTP`, and `op.StepRecoveryCode` verify a user who is already known, so `op.New` refuses them as `Primary`; put them in a rule behind `op.PrimaryPassword`, `op.PrimaryPasskey` or an [`op.ExternalStep`](/use-cases/custom-authenticator). `op.PrimaryPasskey` at `Primary` (or in a `StepOneOf` there) runs a passwordless login and must set `RequireUserVerification`, otherwise `op.New` fails.
@@ -183,7 +185,7 @@ op.New(
 )
 ```
 
-The rule is a plain match on the request's `acr_values`: it runs the factor you named whether or not the session already holds an equal or stronger authentication, and the OP does not pick a factor for you.
+The rule is a plain match on the request's `acr_values`: it runs the factor you named, and the OP does not pick a factor for you. On a reused session the step counts as done when the session already carries it (see [Rules on a reused session](#rules-on-a-reused-session)).
 
 The issued `id_token` reports in `acr` only what the login actually reached. The `ACRPolicy` decides, and the default accepts a requested value when it is a canonical URI at or below the level the login reached:
 
@@ -213,15 +215,20 @@ op.New(
 
 Keys must be non-empty, values must be `op.AAL1` through `op.AAL3`, and a key equal to a canonical URI must carry that URI's own level. Do not modify the map after passing it to `op.New`. With the default policy or `op.ACRLevels`, `op.New` also refuses an `op.WithACRValuesSupported` entry the policy cannot resolve, since advertising it would promise a value the OP can never report; a custom `ACRPolicy` is not checked.
 
-A session records the canonical URI of the level it reached, so a request for a custom `acr` is never served from an existing session. It always re-authenticates, even when the session already holds AAL2.
+A session records the canonical URI of the level it reached, and it satisfies `acr_values` (or an essential `acr`) when the `ACRPolicy` accepts one of the requested values for that level. With the `op.ACRLevels` above, an AAL2 session is reused for `acr_values=urn:example:mfa` and an AAL1 session re-authenticates.
+
+A custom `op.ACRPolicy` has `Satisfies(ctx, requested, internal, completed)` consulted for that decision, with the session's level as `internal` and the step kinds the session stands in for as `completed`. When the response is served from the session, its `Resolve` receives the same list in `LoginContext.CompletedSteps`. A loose `Satisfies` therefore also lets existing sessions skip step-up.
 
 ### Rules on a reused session
 
-A request can often be served from an existing session without any login, for example when a cached grant covers the scopes or the client is first-party. Before the OP issues a code that way, it evaluates the `Decider` and the rules as if `Primary` had just completed and nothing else had run. If a rule demands a step, the OP runs the chain from the session's subject rather than issuing; with `prompt=none` it answers `interaction_required`.
+A request can often be served from an existing session without any login, for example when a cached grant covers the scopes or the client is first-party. Before the OP issues a code that way, it evaluates the `Decider` and the rules with `Primary` and the steps the session already stands in for taken as complete. If a rule demands a step, the OP runs the chain from the session's subject rather than issuing; with `prompt=none` it answers `interaction_required`.
 
 Consequences for rule design:
 
-- Factors completed earlier in the session do not satisfy a rule. A `RuleAlways(StepTOTP)` asks again on each authorization that the session could otherwise serve. Scope such steps with `RuleClient`, `RuleScope`, or `RuleACR` when you want them only where they matter.
+- A rule's step counts as done when the session's `amr` carries what the step records: `pwd` for a password, `otp` for TOTP, recovery codes and email OTP, `hwk` for a passkey (`swk` too when the step does not require user verification). A `RuleAlways(StepTOTP)` no longer asks again on each single sign-on once the session holds `otp`; a password-only session is still asked.
+- The three `otp` factors stand in for each other: a session made with email OTP satisfies a rule that names TOTP, because the ID Token reports them with the same `amr` and level. An `op.StepOneOf` counts as done when any of its steps would. `op.ExternalStep` and `op.StepCaptcha` leave no `amr` and are asked again on every login.
+- An RP that needs a fresh factor sends `max_age` or `prompt=login`, or requests an essential `acr` above the session's level.
+- A `StepOneOf` with `IfNoneEnrolled: op.UnenrolledSkip` does not block a user enrolled in none of its steps: the session is served, and `prompt=none` returns a code. If the enrolment check fails, the step counts as required.
 - A step-up on a reused session keeps the session's `acr`, `amr`, and `auth_time` in the issued tokens alongside the step-up factor. Risk assessors see the session's methods, and rules see `Primary` as completed.
 - Captcha rules and risk-driven rules do not apply to the reuse check; they run only inside a chain.
 - Step-up factors on a reused session are audited as `mfa.*` events, not `login.*`.
@@ -267,14 +274,16 @@ Each event carries the resolved `factor` (`password`, `totp`, `passkey`, ...) in
 
 The library ships ready-to-use steps for the common factors:
 
-| Step | What it verifies | Storage interface |
+| Step | What it verifies | Store type (field `Store`) |
 |---|---|---|
-| `op.PrimaryPassword` | Username / email + password | `store.UserPasswords()` |
-| `op.PrimaryPasskey` | WebAuthn / passkey as the primary factor | `store.Passkeys()` |
-| `op.StepTOTP` | RFC 6238 TOTP, AES-256-GCM at-rest secret encryption | `store.TOTPs()` |
-| `op.StepEmailOTP` | Email-delivered one-time code | `store.EmailOTPs()` |
-| `op.StepRecoveryCode` | Single-use recovery codes | `store.RecoveryCodes()` |
-| `op.StepCaptcha` | hCaptcha / Turnstile / your verifier | n/a |
+| `op.PrimaryPassword` | Username / email + password | `store.UserPasswordStore` |
+| `op.PrimaryPasskey` | WebAuthn / passkey as the primary factor | `store.PasskeyStore` |
+| `op.StepTOTP` | RFC 6238 TOTP, AES-256-GCM at-rest secret encryption | `store.TOTPStore` |
+| `op.StepEmailOTP` | Email-delivered one-time code | `store.EmailOTPStore` |
+| `op.StepRecoveryCode` | Single-use recovery codes | `store.RecoveryStore` |
+| `op.StepCaptcha` | hCaptcha / Turnstile / your verifier | n/a (`Verifier`) |
+
+The bundled adapters hand these out from their concrete `*Store` type (`st.UserPasswords()`, `st.Passkeys()`, `st.TOTPs()`, `st.EmailOTPs()`, `st.RecoveryCodes()`); they are not methods of the `store.Store` interface.
 
 The **storage** behind each step is yours — the library never owns user records or password hashes. The reference `inmem` adapter is fine for examples and tests; in production you implement the `op/store/*` substores against your existing user table.
 
@@ -287,7 +296,7 @@ A WebAuthn Relying Party ID must be a domain name, and browsers reject an IP lit
 
 Setting `AAGUIDAllowlist` on `op.PrimaryPasskey` also switches the registration ceremony to `direct` attestation conveyance, because an AAGUID without attestation is self-asserted and a software authenticator could name an approved model. The allowlist therefore requires `AttestationRoots` (trust anchors for the attestation certificate chain; the OP does not fetch FIDO MDS), and `op.New` refuses an allowlist without them. Expect a user-agent attestation prompt; a registration whose chain does not verify is refused rather than matched. Leave the allowlist empty to keep the prompt-free ceremony.
 
-`RequireUserVerification: true` applies to both passkey registration and login. The authenticator must perform a user-verification gesture such as a PIN or biometric; a presence-only registration or assertion is refused. Keep this setting in the shared `op.PrimaryPasskey` configuration used by `op/passkeykit`, so a credential accepted during enrolment remains usable at login.
+`RequireUserVerification: true` applies to both passkey registration and login. The authenticator must perform a user-verification gesture such as a PIN or biometric; a presence-only registration or assertion is refused. User verification is read from the flags of each assertion, not copied from the stored credential. Without the setting, a presence-only assertion counts as one factor: `amr` `swk`, AAL1, and it does not reach AAL2. Keep this setting in the shared `op.PrimaryPasskey` configuration used by `op/passkeykit`, so a credential accepted during enrolment remains usable at login.
 :::
 
 ## Enrolling a TOTP factor

@@ -98,7 +98,7 @@ provider, err := op.New(
 
   op.WithStaticClients(op.ConfidentialClient{
     ID:         "pos-terminal",
-    Secret:     posSecret,
+    Secret:     posSecret, // 32 byte 以上
     AuthMethod: op.AuthClientSecretBasic, // FAPI-CIBA では private_key_jwt に
     GrantTypes: []string{"urn:openid:params:grant-type:ciba"},
     Scopes:     []string{"openid", "profile"},
@@ -124,6 +124,8 @@ CIBA では、承認以前に **どのユーザを承認サービスの対象に
 
 ::: details `login_hint` / `id_token_hint` / `login_hint_token` の違い
 CIBA は利用デバイスがユーザを指名する方法を 3 つ用意しています。**`login_hint`** は組み込み側が解釈する自由形式の文字列で、メール、口座番号、ロイヤリティカード等が入ります。**`id_token_hint`** は過去に発行した ID トークンです。OP は、OP 自身の鍵に対する署名、issuer、`typ` ヘッダ（ログアウトトークンやアクセストークンは拒否）、audience が認証済みのクライアントであることを検証し、検証済みの `sub` だけを resolver に渡します。端末は、ずっと前に終わったセッションの ID トークンを持っていて当然なので、hint の有効期限は検証しません。pairwise のクライアントは resolver に届く前に拒否されます。そのクライアントには `login_hint` か `login_hint_token` を使ってください。**`login_hint_token`** は信頼している上流システム（federation IdP、企業ディレクトリ等）が発行した署名付き JWT で、resolver 側でそのシステムの契約に従って署名、issuer、audience を検証し、subject にマップします。resolver は raw `id_token_hint` JWT を parse してはなりません。
+
+`op.HintKind` とその値（`op.HintLoginHint`、`op.HintIDTokenHint`、`op.HintLoginHintToken`）は `op/ciba` パッケージで宣言されています。`op` パッケージはこれらをエイリアスとして再公開しているため、どちらの表記で書いた resolver も同じ型としてコンパイルされます。
 :::
 
 ::: details `HintResolver` とは
@@ -232,11 +234,11 @@ OP は値を trim し、50 文字を超える値や制御文字を含む値は `
 
 ## sender-constrained な CIBA request
 
-DPoP や mTLS を使う場合、`/bc-authorize` は DPoP 鍵の thumbprint と mTLS 証明書の thumbprint をレコードに保存します。`/token` では、トークンを発行する前に、レコードにあるすべての binding を再検証します。両方の binding があるリクエストでは、一致する DPoP proof と mTLS 証明書の両方が必要で、片方だけでは足りません。proof がない、または一致しない場合、`auth_req_id` は引き換えできません（`400 invalid_grant`）。成功すると、発行されるトークンの `cnf` には OP が再検証したすべての binding が入ります。
+DPoP や mTLS を使う場合、`/bc-authorize` は DPoP 鍵の thumbprint と mTLS 証明書の thumbprint をレコードに保存します。`/token` では、トークンを発行する前に、レコードにあるすべての binding を再検証します。両方の binding があるリクエストでは、一致する DPoP proof と mTLS 証明書の両方が必要で、片方だけでは足りません。proof がない、または一致しない場合、`auth_req_id` は引き換えできません（`400 invalid_grant`）。成功すると、発行されるトークンの `cnf` には OP が再検証したすべての binding が入ります。DPoP proof の `htu` は、リクエストから組み立てた URL ではなく、OP が discovery で公開しているエンドポイント URL（あれば `mtls_endpoint_aliases` の URL）と照合されます。
 
 ## CIBA id_token の `amr` と `acr`
 
-CIBA フローの最後に発行される id_token の `acr` には、認証デバイスが実際に満たした `acr` が入ります。これは、組み込み側のコールバックが `CIBARequestStore.Approve` の `acr` 引数に渡した値です。要求された `acr_values` から決まるわけではなく、コールバックが `""` を渡せば空になります（比較できる ACR の語彙がない配備では、これが想定する使い方です）。**`amr` は入りません**。CIBA のリクエストレコードには、検証済みの認証手段の情報がないためです。OIDC Core §2 は `acr` と `amr` を別の claim として定義しています。CIBA の id_token から `amr` を読む RP は、claim が存在しないものとして扱ってください。
+CIBA フローの最後に発行される id_token の `acr` には、認証デバイスが実際に満たした `acr` が入ります。これは、組み込み側のコールバックが `CIBARequestStore.Approve` の `acr` 引数に渡した値です。アクセストークンにも同じ `acr` が入ります（JWT 形式でも opaque 形式でも同じです）。要求された `acr_values` から決まるわけではなく、コールバックが `""` を渡せば空になります（比較できる ACR の語彙がない配備では、これが想定する使い方です）。**`amr` は入りません**。CIBA のリクエストレコードには、検証済みの認証手段の情報がないためです。OIDC Core §2 は `acr` と `amr` を別の claim として定義しています。CIBA の id_token から `amr` を読む RP は、claim が存在しないものとして扱ってください。
 
 引き換えが済んだリクエストについては、そのクライアントとユーザの同意の記録（grant）も作られます。このためトークンは introspection や `/userinfo` で subject を解決でき（pairwise のクライアントなら pairwise の値）、同じスコープでの次の `/auth` は同意画面を省略できます。
 
@@ -246,9 +248,9 @@ CIBA フローの最後に発行される id_token の `acr` には、認証デ�
 
 - `RequiredFeatures` = `[JAR]` — `/bc-authorize` リクエストは JWT-Secured(RFC 9101)必須
 - `RequiredGrants` = `[CIBA]` — CIBA grant が有効でなければ `op.New` は失敗します。プロファイルが自動で有効にすることはありません
-- `RequiredAnyOf` = `[[DPoP, MTLS]]` — sender constraint 必須。mTLS が明示されていない場合は DPoP が既定選択される
+- `RequiredAnyOf` = `[[DPoP, MTLS]]` — sender constraint 必須。mTLS が明示されていない場合は DPoP が既定選択される。DPoP には nonce source（`op.WithDPoPNonceSource`、[DPoP nonce](/ja/use-cases/dpop-nonce) を参照）も必要で、ないと `op.New` が拒否する
 - `MaxAccessTokenTTL` = 10 分
-- クライアント認証 = `private_key_jwt`（`client_secret_basic` は拒否）。`feature.MTLS` を構成した場合、mTLS は送信者制約要件を満たせますが、`/token` のクライアント認証方式にはなりません。
+- クライアント認証 = `private_key_jwt`。`feature.MTLS` があれば `tls_client_auth` と `self_signed_tls_client_auth` も使えます（`client_secret_basic` は拒否）。`/bc-authorize` と `/token` のどちらでも同じです。FAPI 2.0 プロファイルと違い、FAPI-CIBA はクライアントアサーションの `aud` を issuer に限定せず、refresh token は引き続きローテーションします。
 - `RequiresAccessTokenRevocation` = true
 - `/bc-authorize` の JAR 強制: `iss` / `aud` / `exp` / `nbf` / `iat` / `jti` をすべて必須にし、本ライブラリは `MaxRequestObjectAge` によりリクエストオブジェクトの `iat` からの経過時間にも 60 分の上限を適用します。これはライブラリの検証上限です。一方、FAPI-CIBA-ID1 §5.2.2 の 9 は署名付き認証リクエストの `nbf` / `exp` が示す有効期間を 60 分以内に制限します。この根拠は FAPI 2.0 Message Signing Final §5.6 ではありません。同仕様の同節は ID トークンの署名を扱います。FAPI 2.0 Baseline / Message Signing では `jti` は任意のままですが、FAPI-CIBA はより厳格な形を選びます。
 - `requested_expiry > 600s` は、本ライブラリの FAPI-CIBA 設定では `invalid_request` になります。10 分の上限は旧 FAPI-CIBA-ID1 プロファイルとライブラリの制約によるもので、現行の FAPI 2.0 Security Profile の節番号ではありません。プロファイル無効時の CIBA では上限に丸めます。

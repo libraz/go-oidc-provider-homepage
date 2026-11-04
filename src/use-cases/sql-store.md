@@ -124,11 +124,12 @@ A MySQL DSN must name a default database; without one every table looks missing.
 
 ## Applying migrations with Migrate {#sql-migrate-version-table}
 
-`Store.Migrate(ctx)` applies the files from `Store.Migrations()` in order and records its progress in a version table, `<prefix>schema_migrations` (`oidc_schema_migrations` by default). The table has the layout golang-migrate uses, so a team that moves to golang-migrate later points `x-migrations-table=oidc_schema_migrations` at it and continues without `migrate force`. A run on a database that is already current changes nothing, and it ends with `ValidateSchema`.
+`Store.Migrate(ctx)` applies the files from `Store.Migrations()` in order and records its progress in a version table, `<prefix>schema_migrations` (`oidc_schema_migrations` by default; `WithNaming` renames it through the `schema_migrations` key). The table has the layout golang-migrate uses, so a team that moves to golang-migrate later points `x-migrations-table=oidc_schema_migrations` at it and continues without `migrate force`. A run on a database that is already current changes nothing, and it ends with `ValidateSchema`.
 
 Call it once from a deploy job, not from every replica's startup, and pass a context long enough for the DDL: on MySQL one migration alters every table. Concurrent calls are serialised by an advisory lock keyed the same way as golang-migrate's, so `Migrate` and golang-migrate exclude each other. Through pgbouncer, use session pooling or a direct connection, because transaction pooling does not hold an advisory lock.
 
 - **Existing tables, no version table.** When the adapter's tables are there and match the current release, `Migrate` records that release and changes nothing else. When they do not, it changes nothing and its error gives the `INSERT` that records the release the schema is at, or names the migrations to apply first.
+- **A table of your own under the adapter's name.** When a table `Migrate` would create already exists without the adapter's columns, for example an application table that shares the prefix, `Migrate` refuses before it executes any statement. Rename the adapter's tables with `WithTablePrefix` or `WithNaming`, then run it again.
 - **A dirty version row.** On MySQL, DDL cannot be rolled back, so a statement that fails mid-file leaves the version row dirty and `Migrate` stops. Check which statements of the named file took effect, finish or undo them by hand, then run the `UPDATE` from the error (or `migrate force N`) and call `Migrate` again. PostgreSQL and SQLite apply each file in one transaction, so a failure leaves the database as it was.
 - **MySQL** does not need `multiStatements=true` for `Migrate`; it runs the statements one at a time.
 - **PostgreSQL** keeps the version table and the lock in the first schema of the connection's `search_path`. Keep the OP's tables in that schema.
@@ -163,13 +164,22 @@ The OP's files and your application's migrations are both numbered from 1, so a 
 - **A database created from `v1.sql` or `Schema()`** carries the newest schema but no version record. Calling `Migrate` records it, or record it at the newest migration yourself (`migrate force N`, where N is the highest file number, on the OP's own version table). Otherwise a tool replays the files from the first one.
 - **MySQL**: each file holds several statements. golang-migrate enables multi-statement execution by itself for a `mysql://` URL; a `*sql.DB` passed to `mysql.WithInstance` needs `multiStatements=true` in its DSN. `Migrate` itself does not need it.
 - **Atlas** reads the files with `format=golang-migrate` once `atlas migrate hash` has written `atlas.sum`.
-- **goose**: copy each file and add `-- +goose Up` at the top.
-- **Flyway**: rename each file to `V<N>__vX_Y_Z.sql`.
+- **goose** and **Flyway** read files from disk, so write them with `op-schema export` (below): goose files open with `-- +goose Up`, and Flyway files are named `V<N>__vX_Y_Z.sql`.
 - **Any other tool**: apply the files in numeric order. There are no down files.
+
+`op-schema export` writes the same files without a database connection, in the layout of golang-migrate, goose or Flyway, with the table prefix and naming you pass applied:
+
+```sh
+go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema export \
+  --dialect postgres --format goose --out db/oidc \
+  [--prefix auth_] [--naming clients=auth_clients]...
+```
+
+`--dialect` is `mysql`, `postgres` or `sqlite`. `--format` is `golang-migrate` (the default), `goose` or `flyway`. `--prefix` takes the value of `WithTablePrefix` and defaults to `oidc_`, and `--naming key=name` takes one `WithNaming` entry and may be repeated. A name the adapter would reject fails the command.
 
 On PostgreSQL in a schema other than `public`, the adapter resolves tables through the connection's `search_path`, and the schema check follows the same path as the queries. Put the OP's schema in `search_path` on the DSN or connection (for example `search_path=oidc`). Names passed to `WithTablePrefix` and `WithNaming` are plain identifiers, never schema-qualified. Index names embed the table name, so a long prefix or name that pushes an index name past the identifier length limit fails at construction.
 
-The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files, which `Migrate` or your tool applies. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
+The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. Migration `000006_v1.5.0` adds `idx_oidc_sessions_subject` on the sessions table's `subject` column, so deleting a subject's sessions does not scan the table; `op.New` names the index when it is missing. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files, which `Migrate` or your tool applies. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
 
 Do not rely on running `v1.sql` to upgrade an existing database; `Migrate` or the migration files do that.
 
@@ -182,7 +192,7 @@ The [storage-maintenance](/operations/storage-maintenance) page gives the full r
 
 ## Renaming the tables
 
-The adapter's bundled tables are named `oidc_clients`, `oidc_refresh_tokens`, and so on. If you are grafting the OP onto a database that already owns a `clients` table — or your house style forbids the `oidc_` prefix — `oidcsql.WithTablePrefix` and `oidcsql.WithNaming` rewrite the physical table names of the OP-internal record kinds. The adapter validates every physical name against the SQL standard identifier grammar, rewrites the embedded DDL, and builds every query against the renamed tables, so `Schema()` / `Migrate()` and the runtime queries stay in lockstep.
+The adapter's bundled tables are named `oidc_clients`, `oidc_refresh_tokens`, and so on. If you are grafting the OP onto a database that already owns a `clients` table — or your house style forbids the `oidc_` prefix — `oidcsql.WithTablePrefix` and `oidcsql.WithNaming` rewrite the physical table names of the OP-internal record kinds. The adapter validates every physical name against the SQL standard identifier grammar, rewrites the embedded DDL, and builds every query against the renamed tables, so `Schema()` / `Migrate()` and the runtime queries stay in lockstep. `Store.Migrations()` and `op-schema export` apply the same names to the migration files.
 
 To replace the `oidc_` prefix on every table at once, use `oidcsql.WithTablePrefix`:
 
@@ -218,7 +228,7 @@ The map keys are logical record kinds, not physical names. `oidcsql.New` accepts
 | Authenticator factors | `totp_secrets`, `passkeys`, `recovery_codes`, `email_otps`, `authn_lockouts` |
 | Shared Signals | `ssf_streams`, `ssf_events` |
 
-An unknown key makes `oidcsql.New` fail fast, so a typo is caught at construction time rather than at the first query.
+`WithNaming` also accepts the key `schema_migrations`, which names the version table `Store.Migrate` records in. An unknown key makes `oidcsql.New` fail fast, so a typo is caught at construction time rather than at the first query.
 
 Every resolved physical table name must be distinct. If two logical stores map to the same table, or an override collides with an unlisted default table name, `oidcsql.New` fails at construction time. The schema rewrite replaces the default `oidc_` table names in the embedded DDL as substrings, longest name first, in a single pass. That is how the index names, which embed the table name (`idx_oidc_access_tokens_expires_at`), follow a renamed table.
 

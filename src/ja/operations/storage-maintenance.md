@@ -25,7 +25,15 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 ### SQL に追加する形
 
-`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。golang-migrate の `mysql.WithInstance` に渡す `*sql.DB` には DSN の `multiStatements=true` が（`mysql://` URL なら自動で有効）、Atlas には事前の `atlas migrate hash` が必要です。
+`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。起動中の DB がなくてもファイルが要る場合は、`op-schema export` が同じ prefix と naming を適用したファイルを golang-migrate、goose、Flyway のいずれかの配置で書き出します。
+
+```sh
+go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema export \
+  --dialect postgres --format goose --out db/migrations \
+  [--prefix <p>] [--naming key=name]...
+```
+
+golang-migrate の `mysql.WithInstance` に渡す `*sql.DB` には DSN の `multiStatements=true` が（`mysql://` URL なら自動で有効）、Atlas には事前の `atlas migrate hash` が必要です。
 
 スキーマの確認は、カラムが欠けていれば適用すべきファイルを示し、リファレンス DDL のインデックスが無いテーブルを `oidcsql: <table> has no index on <column>` の形で報告します。欠けているのが後のリリースで追加されたものだけなら、最後にその DB の `migrate force N` の番号を示します。既存の DB に migration ファイルからしか入らない変更は次の 2 種類です。
 
@@ -52,7 +60,7 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-自前の scheduler が無ければ、`(*oidcsql.Store).RunGC(ctx, interval, report)`（v1.5 以降）をループとして使えます。起動時に 1 回 sweep し、その後は `ctx` が終わるまで `interval` ごとに sweep します。cutoff は現在時刻で、各 sweep の `GCStats` とエラーを `report` に渡します。呼び出しはブロックするので、1 つの replica の goroutine に載せて実行してください。
+自前の scheduler が無ければ、`(*oidcsql.Store).RunGC(ctx, interval, report)` をループとして使えます。起動時に 1 回 sweep し、その後は `ctx` が終わるまで `interval` ごとに sweep します。cutoff は現在時刻で、各 sweep の `GCStats` とエラーを `report` に渡します。呼び出しはブロックするので、1 つの replica の goroutine に載せて実行してください。
 
 ```go
 go func() {
@@ -101,7 +109,7 @@ GC は retention の処理であり、バックアップではありません。
 
 DynamoDB と Redis にはスケジュールする `GC` がありません。DynamoDB の item は TTL 属性を持ち、DynamoDB が非同期に回収しますが、アダプタは read 時にも失効を確認します。Redis のキーはネイティブの TTL で期限切れになります。インメモリアダプタは、書き込みの中で期限切れのレコードを sweep します。スケジュールした sweep が要るのは SQL アダプタだけです。
 
-DynamoDB の item には固定のカラム集合がないため、`ALTER` の手順はありません。アダプタは chain 単位の失効を実装していますが、`AuthorizationRecorded` が示す認可単位のフィールドは保存しないため、それらの値は grant から解決されます。テーブルと TTL の設定は [DynamoDB ストア](/ja/use-cases/dynamodb-store) のとおりに用意してください。
+DynamoDB の item には固定のカラム集合がないため、`ALTER` の手順はありません。代わりに、リリースがテーブルやインデックスを追加したときは `CreateTables` を実行するか、インフラ管理のテーブルに `TableDefinitions()` の該当定義（`cascade_links` テーブルと sessions テーブルの `by_subject` インデックス）を加えます。これらがないと `ValidateSchema` が拒否します。アダプタは chain 単位の失効を実装していますが、`AuthorizationRecorded` が示す認可単位のフィールドは保存しないため、それらの値は grant から解決されます。テーブルと TTL の設定は [DynamoDB ストア](/ja/use-cases/dynamodb-store) のとおりに用意してください。
 
 自前ストアは、新しいフィールドを任意で取り込めます。`store.RefreshToken` と `store.OpaqueAccessToken` には `ChainID`、`store.GrantTombstone` には `AccessTokensOnly` があり、認可コード、refresh token、opaque access token には `AuthorizationRecorded` が印を付ける認可単位のフィールドがあります。これらを使うオプションのインターフェースが 2 つあります。`store.OpaqueAccessTokenChainRevoker` は 1 つの chain の opaque access token だけを失効させ、`store.IssuanceRevocationChecker` は access token だけを対象にした tombstone が refresh と認可コードの引き換えを妨げないようにします。どちらも実装せず、フィールドも保存しないストアは、grant 全体に及ぶ挙動のままです。1 つの refresh token を失効させたり、1 台のデバイスの chain をローテーションしたりすると、同じクライアントにおけるそのユーザの他のセッションにも影響します。[ストアバックエンドを自前実装する](/ja/use-cases/byo-store) を参照してください。
 

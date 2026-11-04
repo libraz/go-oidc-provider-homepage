@@ -62,6 +62,12 @@ op.New(
 
 `inputType` is a function the template is parsed with (`template.FuncMap`), mapping `interaction.FieldPassword` to `password`, `interaction.FieldEmail` to `email`, `interaction.FieldHidden` to `hidden` and the rest to `text`; a template cannot compare against those constants itself. [`examples/37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) defines it.
 
+## For authors of a custom driver
+
+A driver of your own (`op.DriverUI`) receives `interaction.Prompt` values and renders them itself. A prompt shown again after a rejected submission carries `Prompt.Error` (`error` on the SPA wire), an `interaction.PromptError` with a `Code` and a `Message`. `interaction.PromptErrorCredentialsRejected` is the code for a rejected credential, and it is the same whether or not the account exists. `Message` is the code's text in `Prompt.Locale` and is empty when the OP has no locale resolver, so fall back on `Code`; treat an unknown code as a generic failure. `interaction.PromptErrorMessageKey(code)` returns the i18n catalogue key of a code, or an empty string for a code outside the closed set. The notice is one-shot: a prompt built from a fresh request carries none.
+
+The factor-choice prompt has `Type` `interaction.PromptTypeChooseFactor` and `Data` of type `interaction.FactorChoicePromptData`. Render its `Options` and submit the chosen option's `Kind` under the form field `interaction.FactorChoiceField` (`factor`). Each `interaction.FactorOption` has a `Label` key and a `LabelText` resolved in the prompt's locale; the same holds for `FieldSpec.LabelText`.
+
 ## One CSP for every login page
 
 `Login.ContentSecurityPolicy` follows the rules of [`PageTemplate.ContentSecurityPolicy`](/use-cases/custom-consent-ui#csp-for-a-custom-template): empty keeps the library default, which blocks every subresource, and a non-empty value is validated when `op.New` runs.

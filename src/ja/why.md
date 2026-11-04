@@ -101,7 +101,7 @@ op.New(
 
 既製の IdP では、ユーザの保存までプロダクト境界に含まれがちです。ユーザを取り込む、同期する、相手のプロフィール定義に合わせる、ログイン画面も相手の流儀に寄せる。既に Go サービス側にアカウントモデルがある場合、この形は扱いづらくなります。
 
-`op.WithStore(s store.Store)` は `store.AuthorizationCodeStore` / `store.SessionStore` / `store.UserStore` などの小さな保存先インターフェースに接続するだけです。ライブラリは `users` テーブルを直接読み書きしません。代わりに、そのテーブルを読む 3 つのメソッド（`FindBySubject`、`FindByUsername`、`ReadPasswordHash`）を投影として書き、パスワードのステップに渡します。OP はその行に対してログインを検証し、ID トークンと `/userinfo` の claim も同じ行から読みます。プロトコル状態は adapter に置いたままです。
+`op.WithStore(s store.Store)` は `store.AuthorizationCodeStore` / `store.SessionStore` / `store.ClientStore` などの小さな保存先インターフェースに接続するだけです。ライブラリは `users` テーブルを直接読み書きしません。代わりに、そのテーブルを読む 3 つのメソッド（`FindBySubject`、`FindByUsername`、`ReadPasswordHash`）を投影として書き、パスワードのステップに渡します。user store は `store.Store` には含まれません。OP はその行に対してログインを検証し、ID トークンと `/userinfo` の claim も同じ行から読みます。プロトコル状態は adapter に置いたままです。
 
 ```go
 op.New(
@@ -189,7 +189,7 @@ op.New(
 
 リフレッシュトークンは既定でローテーションします。ローテーション済みのトークンが猶予期間を過ぎて提示されると、OP は盗難とみなし（RFC 9700 §2.2.2）、そのリフレッシュ連鎖と、その grant で発行済みのアクセストークンをすべて失効させます。`/revoke` で単一のリフレッシュトークンを失効させる場合はもっと狭く、そのトークンの連鎖だけを止めるので、ユーザの他の端末のリフレッシュトークンは有効なままです。2 つの FAPI 2.0 プロファイルはローテーションしません。FAPI 2.0 Security Profile（Final）§5.3.2.1(9) が通常のリフレッシュトークンのローテーションを禁止しているため、これらのプロファイルではリフレッシュ応答に新しいリフレッシュトークンが含まれず、提示したトークンは期限が切れるか失効するまで有効です。
 
-- `op.WithRefreshGracePeriod` — 再試行が競合するクライアント向けにローテーション直後の猶予期間を広げる。本ライブラリの `profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` では 0 秒から 60 秒まで（60 秒を含む）の明示設定が許容され、60 秒を超える値だけが拒否されます。
+- `op.WithRefreshGracePeriod` — 再試行が競合するクライアント向けのローテーション直後の猶予期間を設定する（既定 60 秒、`0` で無効）。FAPI 2.0 の 2 つのプロファイルはローテーションしないため、これらでは `op.New` がこのオプションを拒否します。
 - リフレッシュのローテーションでは、提示トークンを消費する前に実効 scope をクライアントの現在の登録と再照合するため、登録を狭めると既存の連鎖にも反映されます。
 - `op.WithRefreshTokenOfflineTTL` — `offline_access` 付きリフレッシュトークン（ログイン状態の維持）の寿命を、通常のローテーションから分離する。
 
@@ -230,7 +230,7 @@ router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 ## このライブラリではないもの
 
 ::: warning 意図的にスコープ外
-- **IdP ではありません。** ユーザを保存することも、パスワードをハッシュすることも、メールを送信することもありません。ユーザモデルと `op.Authenticator` は組み込み側の責務です。TOTP 用のステップは同梱していますが、パスワード検証は組み込み側の実装です。
+- **IdP ではありません。** ユーザを保存することも、メールを送信することもありません。ユーザモデルは組み込み側の責務で、ユーザの記録と保存済みのパスワードハッシュを返す store を用意すると、パスワードのステップがそれを検証します。ライブラリが同梱しない要素は `op.Authenticator` として差し込みます。TOTP 用のステップは同梱しています。
 - **汎用 OAuth 2.0 フレームワークではありません。** OpenID Connect Core 1.0 と FAPI 2.0 系列を主な対象にしています。OAuth 2.0 単体の構成は `op.WithOpenIDScopeOptional` で表現できますが、設計は OIDC 寄りに寄せています。
 - **UI キットではありません。** 標準の HTML driver は無設定でも OP を起動できるよう同梱しているだけで、本番運用する組み込み側は独自テンプレートか SPA を持ち込む前提です。
 :::

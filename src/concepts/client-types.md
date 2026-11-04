@@ -78,7 +78,7 @@ A confidential client gets:
 
 - **Authentication at the token endpoint.** Every `POST /token` carries credentials; the OP verifies them before issuing anything. The verifier is one of the methods listed below.
 - **PKCE on the code flow.** The default profile, `profile.OAuth21`, requires PKCE from confidential clients too. It is optional for them only when the deployment declares `op.WithProfile(profile.OIDCCore)` for legacy relying parties; see [Declaring a security profile](/use-cases/security-profile).
-- **Looser refresh-token policy.** Refresh tokens are rotated like every other client, but the chain is **not** DPoP-bound by default — the access tokens minted on each refresh are still bound to whatever key was presented, but the refresh chain itself can rotate keys. See [Design judgments #15](/security/design-judgments#dj-15).
+- **Looser refresh-token policy.** Refresh tokens are rotated like every other client (except under the two FAPI 2.0 profiles, which do not rotate), but the chain is **not** DPoP-bound by default — the access tokens minted on each refresh are still bound to whatever key was presented, but the refresh chain itself can rotate keys. See [Design judgments #15](/security/design-judgments#dj-15).
 - **Eligibility for first-party auto-consent.** `op.WithFirstPartyClients(...)` lets the consent prompt be skipped for vetted internal clients. Only statically seeded and admin-provisioned clients are eligible (DCR-registered clients are excluded by design), and `op.New` refuses the option together with a FAPI 2.0 profile.
 
 ## FAPI-grade clients
@@ -201,8 +201,10 @@ provider, err := op.New(
 
 Every seed is validated at construction and `op.New` refuses to start on a malformed one. Two rules matter most:
 
-- A `ConfidentialClient` using `client_secret_basic` or `client_secret_post` must have a `Secret` or `SecretHash`. A seed without one is refused, because an empty hash would accept an empty `client_secret`.
+- A `ConfidentialClient` using `client_secret_basic` or `client_secret_post` must have a `Secret` or `SecretHash`. A seed without one is refused, because an empty hash would accept an empty `client_secret`. A plaintext `Secret` shorter than 32 bytes is refused too; `op.NewClientSecret` returns a secret and its `SecretHash`.
 - A client record must not carry both `jwks` and `jwks_uri` (RFC 7591 §2). Dynamic registration rejects the pair, and a record that holds both (possible in a bring-your-own store) is refused on request-object verification, `private_key_jwt` and response encryption alike.
+
+All three builders also take `DefaultMaxAge` (`*int64`, seconds), `RequireAuthTime` and `DefaultACRValues`, with the same meaning as the `default_max_age`, `require_auth_time` and `default_acr_values` registration metadata. `DefaultMaxAge` applies when the request omits `max_age`, and `DefaultACRValues` when it omits `acr_values`. `op.New` refuses a negative `DefaultMaxAge` and a default `acr` value the OP does not advertise.
 
 Static seeds suit a known fleet: internal tools, FAPI deployments, single-tenant SaaS.
 

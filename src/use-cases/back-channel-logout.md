@@ -166,7 +166,7 @@ If the subject has no eligible grant-derived RP targets — every grant is revok
 |---|---|
 | `audit.BCLNoSessionsForSubject` | `/end_session` named a session, but grant-based audience resolution produced zero eligible RP targets. |
 
-The event fires only when `/end_session` has named a session and grant-based audience resolution produces zero eligible RP targets. If a volatile `SessionStore` evicts the row before `/end_session` can snapshot it, the handler does not create a detached notice, so no fan-out or `audit.BCLNoSessionsForSubject` event starts. The extras carry the configured `op.SessionDurabilityPosture` (`SessionDurabilityVolatile` or `SessionDurabilityDurable`) as context for trigger/snapshot loss versus a no-target outcome; the posture does not claim that the no-target event itself proves eviction.
+The event fires only when `/end_session` has named a session and grant-based audience resolution produces zero eligible RP targets. If a volatile `SessionStore` evicts the row before `/end_session` can snapshot it, the handler does not create a detached notice, so no fan-out or `audit.BCLNoSessionsForSubject` event starts. The extras carry the `op.SessionDurabilityPosture` (`SessionDurabilityVolatile` or `SessionDurabilityDurable`) as context for trigger/snapshot loss versus a no-target outcome; the posture does not claim that the no-target event itself proves eviction. Without `op.WithSessionDurabilityPosture` it follows what the session store reports (the SQL and DynamoDB adapters report durable); declare it explicitly to override, for example for Redis with AOF persistence.
 
 ## Front-channel logout (a different mechanism)
 

@@ -127,7 +127,7 @@ curl -s -u service-a:<secret> \
 ```
 
 ::: tip Confidential クライアントのみ
-`client_credentials` を使えるのは、実際の認証情報を持つクライアント（`client_secret_basic`、`client_secret_post`、`private_key_jwt`）だけです。public クライアント（`token_endpoint_auth_method=none`）は使えません。静的に seed する `ConfidentialClient` が `client_secret_basic` か `client_secret_post` を使う場合は、`Secret` か `SecretHash` が必須で、空のままだと `op.New` が拒否します。mTLS 送信者制約は別の仕組みで、それだけでは grant の認証になりません。
+`client_credentials` を使えるのは、実際の認証情報を持つクライアント（`client_secret_basic`、`client_secret_post`、`private_key_jwt`、`feature.MTLS` があれば `tls_client_auth` と `self_signed_tls_client_auth`）だけです。public クライアント（`token_endpoint_auth_method=none`）は使えません。静的に seed する `ConfidentialClient` が `client_secret_basic` か `client_secret_post` を使う場合は、32 byte 以上の `Secret` か `SecretHash` が必須で、空または短いと `op.New` が拒否します。対になる secret と hash は `op.NewClientSecret` で生成できます。トークンをクライアント証明書に結び付ける（`cnf`）ことと、証明書で認証することは別の仕組みです。
 :::
 
 ::: tip シークレット検証のコスト
@@ -186,7 +186,7 @@ curl -s -d 'grant_type=client_credentials' \
 検証の方法は 2 つあります。
 
 1. **JWT の自己検証**（RFC 9068）— JWT アクセストークンを使っている場合。Service B は `/jwks` を取得してキャッシュし、鍵ローテーションで未知の `kid` が現れたらキャッシュを更新してから、ローカルで署名を検証します。
-2. **Introspection**（RFC 7662）— アクセストークンが opaque な場合。Service B が `/introspect` にトークンを POST し、JSON レスポンスから `active`、`scope`、`client_id` 等を読みます。
+2. **Introspection**（RFC 7662）— アクセストークンが opaque な場合。Service B が `/introspect` にトークンを POST し、JSON レスポンスから `active`、`scope`、`client_id` 等を読みます。Go のリソースサーバなら、`rs.Config.Introspection` を設定すれば `op/rs` が代行します（[API を守る](/ja/use-cases/resource-server)を参照）。
 
 ```sh
 curl -s -u service-b:<secret> \

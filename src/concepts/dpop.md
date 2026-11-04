@@ -121,6 +121,8 @@ DPoP-bound access tokens must be presented with `Authorization: DPoP <token>`, n
 
 The `DPoP` proof header is single-valued. The OP rejects multiple `DPoP` header values, including an empty first value followed by a valid proof; it does not select a later value or silently fall back to the bearer path. The shared gate applies this rule at `/par`, `/token`, `/device_authorization`, and `/bc-authorize` (CIBA), and proof verification applies it at `/userinfo` as well.
 
+A proof longer than 8 KiB is rejected as a malformed proof (`invalid_request`) before its embedded `jwk` is parsed. A proof carrying a 4096-bit RSA key is under 2 KB, so legitimate clients never reach the cap.
+
 ## Confirmation claim — `cnf.jkt`
 
 The first proof at `/token` pins the binding. The OP computes the RFC 7638 JWK thumbprint of the proof's `jwk` (the RFC fixes the canonical fields that go into the SHA-256 digest) and writes it into the issued access token as `cnf.jkt`. Every subsequent request that uses this access token must carry a proof signed by **the same key**, so the RS can recompute the thumbprint and compare.

@@ -27,7 +27,8 @@ pageClass: pg-use-cases-custom-authenticator
 ## interface
 
 ```go
-package op
+// Declared in op/authn; package op re-exports it as op.Authenticator.
+package authn
 
 type Authenticator interface {
     // この authenticator が実装する FactorType を返す。
@@ -259,7 +260,7 @@ func generate6DigitCode() (string, error) {
 
 - **subject は、フォームではなく `Scratch` で運びます。** ユーザが入力するのはコードだけで、`Verify` はその subject に発行したコードと照合します。subject なしでコードを引くと、別のユーザのコードに一致してしまいかねません。
 - **登録済みの番号でも未登録の番号でも、見た目は同じにします。** 実運用ではタイミングも揃えます。たとえば SMS の送信をキューに渡し、未登録の分岐でも同じ処理を走らせます。
-- **誤ったコードはサーバ障害ではなく、拒否された資格情報として扱います。** `Begin` や `Continue` が返すエラーは sentinel で分類されます。`op.ErrFactorRetry` を wrap したエラーは失敗として記録され（ログインコンテキスト、監査、observer）、同じ prompt が再提示されます。`op.ErrFactorAbort` を wrap したエラーは、ユーザに起因する失敗として試行を 4xx で終わらせます。それ以外のエラーはサーバ障害として HTTP 500 で終わります。nil のエラーで prompt を返し直した場合は失敗として記録されません。この例が `OTPs.Verify` で推測を数えているのはそのためです。
+- **誤ったコードはサーバ障害ではなく、拒否された資格情報として扱います。** `Begin` や `Continue` が返すエラーは sentinel で分類されます。`op.ErrFactorRetry` を wrap したエラーは失敗として記録され（ログインコンテキスト、監査、observer）、同じ prompt が `error.code` `credentials_rejected` 付きで再提示されます。`op.ErrFactorAbort` を wrap したエラーは、ユーザに起因する失敗として試行を 4xx で終わらせます。それ以外のエラーはサーバ障害として HTTP 500 で終わります。nil のエラーで prompt を返し直した場合は失敗として記録されません。この例が `OTPs.Verify` で推測を数えているのはそのためです。
 
 ### 2. `LoginFlow` に組み込む
 
@@ -291,6 +292,8 @@ op.New(
 
 この例のように `Primary` より後に置いた `ExternalStep` は、`CountFailures: true` を設定すると、組み込みの第 2 要素が共有する認証要素横断のロックアウトカウンタに加わります。`op.ErrFactorRetry` 1 回が失敗 1 回として数えられます。`Primary` では subject がまだ確定していないため、`op.New` はこの設定を拒否し、リモートの verifier 自身のロックアウトが適用されます。設定しない場合、SMS コードのレート制限は `OTPStore` の側で実装してください。
 
+`op.StepOneOf` の中の `ExternalStep` は、それを完了できる subject にだけ提示されます。authenticator に `op.EnrollmentChecker` を実装すると、登録済みかどうかを報告できます。実装しない場合、そのステップはすべての subject について登録済みとして扱われます。
+
 ### 3. UI に prompt を描画する
 
 既定の HTML ドライバなら、追加の作業はありません。未知の prompt 種別は、`Inputs` から汎用のフォームとして描画されます。ページタイトルは `Prompt.Type` と同じ名前のメッセージバンドルのキー、各フィールドのラベルは `FieldSpec.Label` が指すキーから引かれ、バンドルに無ければキーがそのまま表示されます。文字列は `op.WithLocaleBundle` で登録します（[i18n](/ja/use-cases/i18n)）。
@@ -307,7 +310,7 @@ JSON ドライバでは、SPA が `/interaction/{uid}` で prompt を受け取�
 }
 ```
 
-SPA は電話番号の入力欄を描画し、`X-CSRF-Token` ヘッダ付きで `{ "state_ref": "...", "values": { "phone": "+1..." } }` を同じ URL に POST します。次のレスポンスは `myorg.sms.collect_code` の prompt なので、`{ "state_ref": "...", "values": { "code": "123456" } }` を POST します。コードが一致すると、OP は次の Rule か同意画面に進み、最後に終端のレスポンスを返します。この終端のエンベロープは [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) で説明しています。
+OP にロケール resolver があれば、各入力は `label_text`（`label` を prompt の `locale` で解決した値）も持ちます。認証情報の拒否後に再表示される prompt は、`code` とローカライズ済みの `message` を持つ `error` を含みます。SPA は電話番号の入力欄を描画し、`X-CSRF-Token` ヘッダ付きで `{ "state_ref": "...", "values": { "phone": "+1..." } }` を同じ URL に POST します。次のレスポンスは `myorg.sms.collect_code` の prompt なので、`{ "state_ref": "...", "values": { "code": "123456" } }` を POST します。コードが一致すると、OP は次の Rule か同意画面に進み、最後に終端のレスポンスを返します。この終端のエンベロープは [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) で説明しています。
 
 ## 登録ステップ (prompt=create) {#registration-step}
 

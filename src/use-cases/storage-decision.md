@@ -12,6 +12,10 @@ The library never owns your `users` table, your database, or your migration tool
 Two questions settle almost everything: **where do the OIDC tables live** (one backend, or split across two), and **do you already have a schema you must fit into**. The substore interfaces are identical in every case — only the backing changes.
 :::
 
+::: info Building your first production setup
+Starting with one SQL adapter is the simplest path. Redis and `composite` can wait until in-flight login state or the JTI replay set becomes a measurable SQL load. Using your existing `users` table does not mean implementing the OIDC protocol tables yourself.
+:::
+
 ## Pick your entry point
 
 | Your situation | Layout | Guide |
@@ -75,7 +79,7 @@ The third branch has two traps. Authorization codes and the PAR `request_uri` ar
 The `sql` adapter ships the entire schema, so you do not design the OIDC tables. `New(db, dialect)` builds the store against SQLite, MySQL 8.0+, or PostgreSQL 14+ via the matching `SQLite()` / `MySQL()` / `Postgres()` dialect, and the adapter owns its own `oidc_*` tables.
 
 - **Without a migration tool**: call the store's `Migrate(ctx)` once from a deploy job. It applies the files from `Migrations()` in order and records progress in the `oidc_schema_migrations` table, so the same call creates a fresh database and brings an older one forward.
-- **With a migration tool**: apply `Migrations()` with it. golang-migrate can share the version table through `x-migrations-table=oidc_schema_migrations`; goose, Flyway and Atlas keep their own history table.
+- **With a migration tool**: apply `Migrations()` with it. golang-migrate can share the version table through `x-migrations-table=oidc_schema_migrations`; goose, Flyway and Atlas keep their own history table, and `op-schema export` writes the files in goose or Flyway form.
 - **For review**: the store's `Schema()` returns the complete current DDL for the dialect, with any `WithNaming` overrides applied, so a review can diff the adapter's expectations against your production schema.
 
 For a database created by an earlier release, apply the migration files from `Store.Migrations()` for every later release, in order, before the first request ([`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains them). The schema check names the file to apply when a column is missing. The [SQL guide](/use-cases/sql-store#sql-migration-before-first-request) covers the MySQL indexes and collations those files add, and [Storage maintenance](/operations/storage-maintenance) gives the rollout and GC order.
@@ -109,6 +113,7 @@ The Redis-or-SQL choice is **not** "is this data short-lived." It follows one in
 | **Must be durable (SQL)** | `AuthorizationCodeStore`, `RefreshTokenStore`, `GrantStore`, `PushedAuthRequestStore`, `AccessTokenRegistry`, `OpaqueAccessTokenStore`, `GrantRevocationStore` | Members of the atomic-routing cluster — they commit or CAS in one consistency domain. The Redis adapter returns `nil` for these, so `composite` cannot route them off the durable tier. |
 | **Good fit for Redis (volatile)** | `InteractionStore` | Short-lived, high-churn, losable in isolation (the user restarts the login), and *outside* the cluster. |
 | **Durable, or Redis with `noeviction`** | `ConsumedJTIStore` | Outside the cluster, but an evicted replay marker lets a captured DPoP or `private_key_jwt` proof replay. Redis can host it only on an instance that never evicts, which then cannot use a `volatile-*` or `allkeys-*` policy for the other substores. |
+| **Durable** | `AuthnLockouts` | Outside the cluster, but the brute-force counters are keyed by subject and must survive a restart and be shared by every replica. The SQL and DynamoDB adapters implement it and the Redis adapter does not; left unrouted it follows `Clients`. A login flow with a password or second-factor step fails `op.New` when no lockout store resolves ([`op.WithAuthnLockoutStore`](/reference/options)). |
 | **Your call** | `SessionStore` | Route to either tier; declare logout-trigger/session-snapshot durability with `WithSessionDurabilityPosture`. BCL targets remain grant-derived, and `bcl.no_sessions_for_subject` records a session-bearing logout with zero eligible RP targets. |
 
 The counter-intuitive member is PAR: its `request_uri` is short-lived and *looks* volatile, but the OP consumes it inside the authorization-code path, so it belongs to the cluster and stays durable. The authoritative per-substore table, the Redis eviction policy per substore, and the exact `op.New` guardrails for a `nil` required backend live on the [Hot/cold split](/use-cases/hot-cold-redis) page.

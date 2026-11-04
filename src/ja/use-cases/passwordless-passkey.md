@@ -1,6 +1,6 @@
 ---
 title: パスワードレス passkey
-description: discoverable credential の passkey だけで、またはパスワードと並べて、1 つの認証要素選択プロンプトからサインインさせる構成。Primary の StepOneOf、user verification の必須化、組み込み側が持つ登録ページを扱います。
+description: passkey だけ、またはパスワードとの選択でサインインさせる構成。Primary の StepOneOf、user verification の必須化、登録ページの持ち方を扱います。
 pageClass: pg-use-cases-passwordless-passkey
 ---
 
@@ -63,7 +63,7 @@ provider, err := op.New(
 
 passkey が単独で置かれると、それがログインの唯一の要素になります。そのため `op.New` は、`Primary` または、そこに置いた `StepOneOf` の中の `PrimaryPasskey` に `RequireUserVerification: true` がなければ拒否します。authenticator は PIN または生体の操作を行う必要があり、UV フラグが立っていない assertion は受理されません。
 
-この操作があるので、credential 1 つで 2 要素（鍵の所持と、ユーザが知っている・ユーザ自身であること）になります。このステップを通ったログインは AAL2 に達し、`amr` は RFC 8176 の単一要素ハードウェア鍵の値 `["hwk"]` になります。AAL2 を `acr_values` で要求する RP は、これで満たされます。
+この操作があるので、credential 1 つで 2 要素（鍵の所持と、ユーザが知っている・ユーザ自身であること）になります。このステップを通ったログインは AAL2 に達し、`amr` は RFC 8176 の単一要素ハードウェア鍵の値 `["hwk"]` になります。AAL2 を `acr_values` で要求する RP は、これで満たされます。user verification は保存済み credential の値ではなく、assertion ごとのフラグから読み取ります。要求しない passkey ステップ（別の要素の後ろのルールに置いたものなど）では、presence-only の assertion は 1 要素として扱われ、`amr` は `swk`、AAL1 で、AAL2 には届きません。
 
 登録でも同じ設定が効きます。`op/passkeykit` と共有する 1 つの `op.PrimaryPasskey` 値に `RequireUserVerification` を持たせておくと、登録時に受理された credential がログインで使えます。
 

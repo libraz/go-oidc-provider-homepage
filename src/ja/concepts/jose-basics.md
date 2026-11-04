@@ -202,7 +202,7 @@ JOSE のアルゴリズムレジストリには、既知の攻撃につながる
 
 | 用途 | アルゴリズム |
 |---|---|
-| OP 発行（ID トークン、JWT アクセストークン、JARM の出力署名） | `ES256` のみ。`WithKeyset` は P-256 でない署名鍵を `op.New` で拒否します。 |
+| OP 発行（ID トークン、JWT アクセストークン、JARM の出力署名） | OP 全体で 1 つのアルゴリズム。既定は `ES256` で、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256`（RSA 2048 bit 以上。FAPI プロファイルとは併用不可）。有効な `WithKeyset` のエントリがこれと一致している必要があり、不一致は `op.New` が拒否します。 |
 | 検証（入力 JWS） | `RS256`、`PS256`、`ES256`、`EdDSA`。FAPI プロファイルでは、クライアントが署名する入力が `PS256`、`ES256`、`EdDSA` に絞られます。入力での `RS256` 対応は相互運用上の選択で、ID トークンの署名で `RS256` に対応するという別の OIDC Core 要件を満たすものではありません。 |
 
 この 4 つが `internal/jose.Algorithm` の閉じた enum です。型にゼロ値の既定はなく、より広いレジストリへのフォールバックもありません。`depguard` の lint ルールが `internal/jose/` の外で背後の JOSE パッケージを import することを禁じているので、新しいコード経路が `none` や `HS*` を再び持ち込むこともありません。詳しい背景は [設計判断 #11](/ja/security/design-judgments#dj-11) を参照してください。

@@ -127,7 +127,7 @@ curl -s -u service-a:<secret> \
 ```
 
 ::: tip Confidential clients only
-`client_credentials` is restricted to clients with a real authentication credential (`client_secret_basic`, `client_secret_post`, `private_key_jwt`). A public client (`token_endpoint_auth_method=none`) cannot use it. A statically seeded `ConfidentialClient` that uses `client_secret_basic` or `client_secret_post` must carry `Secret` or `SecretHash`; `op.New` refuses an empty one. mTLS sender constraint is separate and does not authenticate the grant by itself.
+`client_credentials` is restricted to clients with a real authentication credential (`client_secret_basic`, `client_secret_post`, `private_key_jwt`, and with `feature.MTLS` `tls_client_auth` and `self_signed_tls_client_auth`). A public client (`token_endpoint_auth_method=none`) cannot use it. A statically seeded `ConfidentialClient` that uses `client_secret_basic` or `client_secret_post` must carry a `Secret` of at least 32 bytes or a `SecretHash`; `op.New` refuses an empty or shorter one, and `op.NewClientSecret` mints a matching secret and hash. Binding the token to a client certificate (`cnf`) is separate from authenticating with one.
 :::
 
 ::: tip Secret verification cost
@@ -186,7 +186,7 @@ With `op.WithProfile(profile.FAPI2Baseline)`, `client_secret_basic` is filtered 
 Two paths:
 
 1. **Self-validate JWT** (RFC 9068) if you configured JWT access tokens. Service B fetches `/jwks`, caches it, and refreshes that cache when key rotation produces an unknown `kid`, then verifies signatures locally.
-2. **Introspect** (RFC 7662) if access tokens are opaque. Service B posts the token to `/introspect` and reads `active`, `scope`, `client_id`, etc. from the JSON response.
+2. **Introspect** (RFC 7662) if access tokens are opaque. Service B posts the token to `/introspect` and reads `active`, `scope`, `client_id`, etc. from the JSON response. A Go resource server can let `op/rs` do this by setting `rs.Config.Introspection` (see [Protect an API](/use-cases/resource-server)).
 
 ```sh
 curl -s -u service-b:<secret> \

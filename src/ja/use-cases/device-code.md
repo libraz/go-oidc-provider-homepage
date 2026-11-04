@@ -72,7 +72,6 @@ import (
   "time"
 
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/grant"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -87,10 +86,9 @@ provider, err := op.New(
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
-  // grant.DeviceCode を挙げると、既定の {authorization_code, refresh_token} は
-  // 外れます。デバイスにブラウザはないためです。WithDeviceCodeGrant は
-  // /device_authorization を公開し、DeviceCodes サブストアを必須にします。
-  op.WithGrants(grant.DeviceCode),
+  // WithDeviceCodeGrant は既定の {authorization_code, refresh_token} に
+  // device-code grant を加え、/device_authorization を公開し、
+  // DeviceCodes サブストアを必須にします。
   op.WithDeviceCodeGrant(op.DeviceCodeGrant{
     TTL:          10 * time.Minute, // 任意。既定 10 分
     PollInterval: 5 * time.Second,  // 任意。既定 5 秒
@@ -107,9 +105,10 @@ provider, err := op.New(
 
 `op.WithDeviceCodeGrant(...)` がやること:
 
-1. `/device_authorization` を設定済 endpoint パスにマウント
-2. device-code URN（`urn:ietf:params:oauth:grant-type:device_code`）を `/token` に登録
-3. discovery 文書に `device_authorization_endpoint` を出し、`grant_types_supported` に URN を追加
+1. `grant.DeviceCode` を grant 集合に追加（`op.WithGrants` の指定に上乗せ。`op.WithGrants` にも挙げても重複せず無害）
+2. `/device_authorization` を設定済 endpoint パスにマウント
+3. device-code URN（`urn:ietf:params:oauth:grant-type:device_code`）を `/token` に登録
+4. discovery 文書に `device_authorization_endpoint` を出し、`grant_types_supported` に URN を追加
 
 この grant は承認時にエンドユーザを解決するため、ユーザストアが設定されていないと `op.New` は失敗します。`op.WithUserStore` か、`op.WithLoginFlow` 内の `op.PrimaryPassword` の `Store` のどちらかを指定してください。
 
@@ -291,7 +290,7 @@ DPoP や mTLS を使う場合、`/device_authorization` は DPoP 鍵の thumbpri
 | `400 invalid_grant` | `device_code` が別のクライアントのもの、またはレコードの DPoP / mTLS binding が欠けている・一致しない |
 | `200 { access_token, ... }` | 承認済み。通常のトークン応答として扱う |
 
-ポーリングに成功すると、`access_token` が返ります。付与スコープに `openid` を含めば `id_token` も返ります。クライアントが `refresh_token` grant に登録済みで、`WithGrants` に `refresh_token` があり、スコープに `openid`（`op.WithStrictOfflineAccess` を使う場合は `offline_access` も）を含めば `refresh_token` も返ります。引き換えの際に、そのクライアントとユーザの同意の記録（grant）が作られます。このためトークンは introspection や `/userinfo` で subject を解決でき（pairwise のクライアントなら pairwise の値）、同じスコープでの次の `/auth` は同意画面を省略できます。
+ポーリングに成功すると、`access_token` が返ります。付与スコープに `openid` を含めば `id_token` も返ります。クライアントが `refresh_token` grant に登録済みで、grant 集合に `refresh_token` があり（既定の集合にはあります）、スコープに `openid`（`op.WithStrictOfflineAccess` を使う場合は `offline_access` も）を含めば `refresh_token` も返ります。引き換えの際に、そのクライアントとユーザの同意の記録（grant）が作られます。このためトークンは introspection や `/userinfo` で subject を解決でき（pairwise のクライアントなら pairwise の値）、同じスコープでの次の `/auth` は同意画面を省略できます。
 
 ## ユーザがデバイスを削除したときの失効
 

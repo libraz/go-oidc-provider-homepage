@@ -1,6 +1,6 @@
 ---
 title: 総合バンドル
-description: 典型的な組み込み側が使うオプションを組み合わせた参考実装。パスワード + TOTP のログインフロー、captcha rule、public / confidential クライアント、ファーストパーティの同意スキップ、SPA のログイン UI、トークン有効期限、JSON ロガー。
+description: パスワード + TOTP、captcha、public / confidential クライアント、同意スキップ、SPA のログイン UI、トークン有効期限を 1 つにまとめた参考構成です。
 ---
 
 # ユースケース — 総合バンドル
@@ -17,13 +17,14 @@ description: 典型的な組み込み側が使うオプションを組み合わ�
 | 第 2 要素 | `op.RuleAlways(op.StepTOTP{...})` | すべてのログインで TOTP コードも要求する。 |
 | Captcha | `op.RuleAfterFailedAttempts(5, op.StepCaptcha{...})` | セッション内で 5 回失敗した時点から発動する。verifier は常に成功するスタブ。 |
 | クライアント | `op.WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...})` | ブラウザアプリと、`client_secret_basic` を使うバックエンド。 |
+| プロファイル | `op.WithProfile(profile.OAuth21)` | authorization code リクエストすべてに PKCE を要求する（profile 未指定時の既定でもある）。 |
 | 同意 | `op.WithFirstPartyClients(...)` | ブラウザアプリは同意画面を省略する（[ファーストパーティ同意スキップ](/ja/use-cases/first-party)）。 |
 | ログイン UI | `op.WithUI(op.SPAUI{LoginMount, StaticDir})` | OP が共有の SPA バンドルを `/login` で配信する（[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)）。 |
 | トークン有効期限 | `op.WithAccessTokenTTL`、`op.WithRefreshTokenTTL` | 2 分と 7 日。既定は 5 分と 30 日。 |
 | scope の表示名 | `op.WithScope(op.PublicScope(...))` | `profile` と `email` の上書き。[Public / Internal スコープ](/ja/use-cases/scopes)を参照。 |
 | ログ | `op.WithLogger(*slog.Logger)` | 標準出力への JSON `slog` ハンドラ。 |
 
-`client_secret_basic` または `client_secret_post` で認証する `ConfidentialClient` には、`Secret`（登録時にハッシュ化されます）か、計算済みの `SecretHash` が必要です。どちらもないクライアントは `op.New` が拒否します。
+`client_secret_basic` または `client_secret_post` で認証する `ConfidentialClient` には、`Secret`（登録時にハッシュ化されます。32 byte 以上）か、計算済みの `SecretHash` が必要です。どちらもない、または `Secret` が 32 byte に満たないクライアントは `op.New` が拒否します。`op.NewClientSecret` で対になる値を生成できます。
 
 ## ログインチェーン
 
@@ -44,7 +45,7 @@ flow := op.LoginFlow{
 }
 ```
 
-`/auth` が既存セッションから応答できる場合も rule は再評価され、セッションが過去に通した要素は数えません。`RuleAlways` は毎回一致するので、この OP はそうしたリクエストのたびに TOTP を再度求めます。セッションの subject を起点にチェーンを実行し、`prompt=none` なら `interaction_required` を返します。この判定では captcha rule は評価されず、リスク判定に基づく rule はログインチェーンの内側でしか発動しません。第 2 要素を特定のクライアントや scope でだけ求めたい場合は、`RuleAlways` を `RuleClient`、`RuleScope`、`RuleACR` のいずれかに置き換えます。`RuleRisk` や `LoginFlow.Risk` を含む rule の全体像は [MFA / ステップアップ](/ja/use-cases/mfa-step-up) にあります。
+`/auth` が既存セッションから応答できる場合も rule は再評価されます。セッションの `amr` にすでに記録されている要素は、通過済みとして扱います。TOTP を通したセッションは `otp` を持つので、`RuleAlways` があってもシングルサインオンで TOTP を再度求めません。`pwd` しか持たないセッションには求めます。このときはセッションの subject を起点にチェーンを実行し、`prompt=none` なら `interaction_required` を返します。この判定では captcha rule は評価されず、リスク判定に基づく rule はログインチェーンの内側でしか発動しません。第 2 要素を特定のクライアントや scope でだけ求めたい場合は、`RuleAlways` を `RuleClient`、`RuleScope`、`RuleACR` のいずれかに置き換えます。`RuleRisk` や `LoginFlow.Risk` を含む rule の全体像は [MFA / ステップアップ](/ja/use-cases/mfa-step-up) にあります。
 
 ## 動かす
 

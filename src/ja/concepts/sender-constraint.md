@@ -35,7 +35,7 @@ TLS は通信路上のトークンを保護します。一度アプリ層（OP�
 
 ## 本ライブラリの 2 つの結び付け方式
 
-**DPoP**（RFC 9449）は、クライアントがリクエストごとに自分の鍵で署名する方式です。証明（proof）は小さな JWT（`htm`、`htu`、`iat`、`jti`、任意の `ath` と `nonce`）で、HTTP ヘッダ `DPoP:` に乗せます。通常の HTTPS で動作し、TLS クライアント証明書は不要です。詳細は [DPoP](/ja/concepts/dpop) を参照してください。
+**DPoP**（RFC 9449）は、クライアントがリクエストごとに自分の鍵で署名する方式です。証明（proof）は小さな JWT（`htm`、`htu`、`iat`、`jti`、任意の `ath` と `nonce`）で、HTTP ヘッダ `DPoP:` に乗せます。OP は `htu` を、リクエストから組み立てた URL ではなく discovery で公開している endpoint URL と照合するため、プロキシ背後の内部アドレスで署名した proof は拒否されます。通常の HTTPS で動作し、TLS クライアント証明書は不要です。詳細は [DPoP](/ja/concepts/dpop) を参照してください。
 
 **mTLS**（RFC 8705）は、TLS ハンドシェイクで提示した X.509 証明書にトークンを結び付ける方式です。OP は証明書の SHA-256 指紋（thumbprint）を `cnf.x5t#S256` として発行トークンに書き込み、リソースサーバは観測した証明書の指紋を照合します。詳細は [mTLS](/ja/concepts/mtls) を参照してください。
 
@@ -54,7 +54,7 @@ TLS は通信路上のトークンを保護します。一度アプリ層（OP�
 | FAPI 2.0 Security Profile（confidential client）で利用可能 | 可 | 可 |
 | FAPI 2.0 Message Signing | Security Profile を継承。DPoP nonce は任意 | Security Profile を継承 |
 
-Final の FAPI 2.0 Security Profile は confidential client を対象とし、**どちらか一方** の方式による送信者制約付きトークンを要求します。Message Signing はこの要件を継承しますが、DPoP nonce を追加で要求しません。本ライブラリはトークンバインディングとして両方を受理します。`op.WithProfile(profile.FAPI2Baseline)` は `[feature.DPoP, feature.MTLS]` に対する `RequiredAnyOf` を課します。どちらも有効化されていなければ構築時に `feature.DPoP` を既定メンバーとして選びます。`feature.MTLS` を明示している場合はそれで制約を満たすため、DPoP は追加されません。本ライブラリの token endpoint クライアント認証には `private_key_jwt` を使いますが、Final Security Profile は mTLS も許可します。
+Final の FAPI 2.0 Security Profile は confidential client を対象とし、**どちらか一方** の方式による送信者制約付きトークンを要求します。Message Signing はこの要件を継承しますが、DPoP nonce を追加で要求しません。本ライブラリはトークンバインディングとして両方を受理します。`op.WithProfile(profile.FAPI2Baseline)` は `[feature.DPoP, feature.MTLS]` に対する `RequiredAnyOf` を課します。どちらも有効化されていなければ構築時に `feature.DPoP` を既定メンバーとして選びます。`feature.MTLS` を明示している場合はそれで制約を満たすため、DPoP は追加されません。クライアント認証はバインディングとは独立しています。プロファイル下では、どちらのバインディングでも `private_key_jwt` で認証でき、`feature.MTLS` が有効なら `tls_client_auth` / `self_signed_tls_client_auth` も使えます。
 
 以下の選定ガイドは、本ライブラリが対応する公開クライアントの配備も扱います。公開クライアントは Final Security Profile の対象クライアント要件には含まれません。
 

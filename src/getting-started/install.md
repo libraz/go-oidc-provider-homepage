@@ -6,15 +6,15 @@ description: Adding go-oidc-provider to a Go module.
 # Install
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.4.0
+go get github.com/libraz/go-oidc-provider@v1.5.0
 ```
 
 If you use the SQL, Redis, or DynamoDB adapter sub-modules, pin them to the same tag:
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.4.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.4.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.4.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
 ```
 
 The module needs **Go 1.26.0 or newer** (the `go.mod` directive is `go 1.26.0`). The release itself is built and tested with the pinned `toolchain go1.27.3`. Use that toolchain or newer if you want the same TLS and dependency security baseline the project CI runs on.
@@ -41,6 +41,8 @@ Configurations built with `op.New` and the bundled storage adapters generally up
 A deployment on the SQL adapter applies the migration files from `Store.Migrations()` (explained in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)) before it runs a new release. Either apply them with your migration tool, or call `Store.Migrate(ctx)` once from a deploy job: it applies the same files in order and records its progress in a golang-migrate-compatible version table. `Store.Schema()` returns the complete current schema for reference. Also, `op.New` refuses to start when a table the configuration uses lacks a column the adapter needs.
 
 Symbols marked `Experimental:` in godoc are exempt from the minor-release compatibility promise. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list: Grant Management (`op.GrantManagementAction` and `op.WithGrantManagement`), Client ID Metadata Documents (`op.WithClientIDMetadataDocuments`), the ID-JAG profile of the JWT bearer grant and of token exchange, and the RISC event types delivered through Shared Signals (`op.AccountDisabled` and its siblings). Each follows a draft specification whose wire format may still change.
+
+Everything else is under the SemVer promise, including the login and interaction surface (`op.LoginFlow`, `op.WithLoginFlow`, `op.WithInteractions`, `op.WithUI` with `op.HTMLUI`, `op.SPAUI` and `op.DriverUI`, and the `op/interaction` package) and the DynamoDB adapter (`op/storeadapter/dynamodb`).
 
 ## Next
 

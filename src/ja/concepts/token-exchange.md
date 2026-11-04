@@ -95,7 +95,7 @@ service B は監査ログで呼び出しの起点を把握でき、センシテ�
 
 - **`act` chain は OP 側で構築する**。呼び出し側が手で渡すのではない。何が入るかは下の表のとおり。呼び出し側に `act` を捏造させず、ポリシーの `ExtraClaims` でも上書きできない。
 - **audience は正規化して許可リストで制限する**。RFC 8707 の `audience` / `resource` パラメータは policy の評価前に正規化します。両方を省略した場合は `subject_token` の audience を既定値として使います。得られた audience はすべて、呼び出し client に登録された `Resources` に含まれていなければなりません。`Resources` が空の client にはどの audience も発行できません（`invalid_target`）。
-- **scope は縮める方向にしか動かない**。`scope` を省略すると `subject_token` の scope になります。呼び出し client に登録されていない scope は落とされ、`subject_token` の scope を超える要求は `invalid_scope` で拒否されます。結果が空の場合も `invalid_scope` です。
+- **scope は縮める方向にしか動かない**。`scope` を省略すると、`subject_token` の scope を呼び出し client の登録 `Scopes` に絞った値になります。明示した `scope` は 2 つの上限の内側に収まる必要があります。client に登録されていない値や `subject_token` の scope を超える値は、黙って落とされず `invalid_scope` で拒否されます（前者は `token_exchange.scope_inflation_blocked` も記録します）。結果が空の場合も `invalid_scope` です。
 - **TTL は上限で頭打ちにする**。ポリシーの `GrantedTTL`（未指定なら OP のアクセストークン上限）と、`subject_token` の残り寿命のうち小さいほうまで切り詰められる。長寿命トークンをさらに長いトークンへ伸ばすロンダリングはできない。`subject_token` の期限判定には OP の時計ずれ許容（leeway）が適用される。
 - **返るのはアクセストークンだけ**。`requested_token_type` は省略するかアクセストークンの URN のみ。リフレッシュトークンは、ポリシーが `IssueRefreshToken: op.PtrBool(true)` でオプトインしたときだけ発行される。ID トークンは、`subject_token` が ID トークンだった場合（またはポリシーが強制した場合）に限る。
 - **`cnf` はリクエストの proof に従う**。service A が交換リクエストに DPoP proof を提示すれば、発行トークンの `cnf.jkt` は service A の鍵になる。`subject_token` がすでに結び付けられている場合は同じ鍵の提示が必要なので、盗まれた結び付き済みトークンは交換できない。

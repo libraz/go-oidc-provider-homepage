@@ -56,9 +56,9 @@ These labels describe implementation coverage, not OpenID Foundation certificati
 
 | Standard | Status | Where |
 |---|---|---|
-| **OpenID Connect Core 1.0** | <span class="status-pill partial">partial</span> (`response_type=code` only; Aggregated and Distributed claim types §5.6.2 are not emitted; pairwise sub §8.1 is supported through `op.WithPairwiseSubject`. See "Out of scope by design" below.) | `op/`, `internal/authorize`, `internal/tokenendpoint`, `internal/userinfo`, `internal/sector` |
-| **OpenID Connect Discovery 1.0** | <span class="status-pill partial">partial</span> (metadata endpoint is implemented. With the default ES256, `id_token_signing_alg_values_supported` omits `RS256`, which Discovery requires; an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` advertises `RS256`) | `internal/discovery` |
-| **OpenID Connect Dynamic Client Registration 1.0** | <span class="status-pill partial">partial</span> (core flow, `sector_identifier_uri` fetch, `application_type=web` / `=native` redirect rules, JWKs / pairwise / response-type cross-checks, PUT reserved-field rejection, `post_logout_redirect_uris` round-trip, and the five JWE alg/enc encrypted-response families are enforced; `client_secret` is intentionally omitted from `GET /register/{id}` responses, `software_statement` is not accepted) | `internal/registrationendpoint` |
+| **OpenID Connect Core 1.0** | <span class="status-pill partial">partial</span> (`response_type=code` only) | `op/`, `internal/authorize`, `internal/tokenendpoint`, `internal/userinfo`, `internal/sector` |
+| **OpenID Connect Discovery 1.0** | <span class="status-pill partial">partial</span> (metadata endpoint is implemented) | `internal/discovery` |
+| **OpenID Connect Dynamic Client Registration 1.0** | <span class="status-pill partial">partial</span> (core flow and registration-metadata checks are enforced) | `internal/registrationendpoint` |
 | **OpenID Connect RP-Initiated Logout 1.0** | <span class="status-pill full">full</span> | `internal/endsession` |
 | **OpenID Connect Back-Channel Logout 1.0** | <span class="status-pill full">full</span> | `internal/backchannel` |
 | **OpenID Connect Prompt Create 1.0** | <span class="status-pill full">full</span> (`prompt=create` is accepted when `LoginFlow.Registration` is configured and advertised in `prompt_values_supported`) | `internal/authorize`, `internal/authn`, `internal/discovery` |
@@ -66,47 +66,69 @@ These labels describe implementation coverage, not OpenID Foundation certificati
 | **OpenID Connect Session Management 1.0** | <span class="status-pill out">out</span> (third-party-cookie-dependent; back-channel preferred) | — |
 | **OpenID Connect CIBA Core 1.0** | <span class="status-pill partial">partial</span> (poll delivery only; ping / push deferred to v2+) | `internal/ciba`, `internal/cibaendpoint`, `op.WithCIBAGrant` |
 
+- **OpenID Connect Core 1.0**: Aggregated and Distributed claim types §5.6.2 are not emitted; pairwise sub §8.1 is supported through `op.WithPairwiseSubject`. See "Out of scope by design" below.
+- **OpenID Connect Discovery 1.0**: With the default ES256, `id_token_signing_alg_values_supported` omits `RS256`, which Discovery requires; an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` advertises `RS256`
+- **OpenID Connect Dynamic Client Registration 1.0**: Enforced: `sector_identifier_uri` fetch, `application_type=web` / `=native` redirect rules, JWKs / pairwise / response-type cross-checks, PUT reserved-field rejection, `post_logout_redirect_uris` round-trip, and the five JWE alg/enc encrypted-response families. `client_secret` is intentionally omitted from `GET /register/{id}` responses, `software_statement` is not accepted
+
 ## OAuth 2.0 core RFCs
 
 | RFC | Status | Where / option |
 |---|---|---|
 | **RFC 6749** OAuth 2.0 Framework | <span class="status-pill partial">partial</span> (authorization-code, refresh-token, and client-credentials surfaces; implicit and password grants are intentionally not implemented) | `op/`, `internal/authorize`, `internal/tokenendpoint` |
-| **RFC 6750** Bearer Token Usage | <span class="status-pill partial">partial</span> (OP-issued bearer tokens and OP-hosted resource endpoints such as UserInfo / introspection; general RS challenge behaviour belongs to resource servers) | `internal/tokens`, `internal/userinfo`, `internal/introspectendpoint` |
+| **RFC 6750** Bearer Token Usage | <span class="status-pill partial">partial</span> (OP-issued bearer tokens and OP-hosted resource endpoints such as UserInfo / introspection) | `internal/tokens`, `internal/userinfo`, `internal/introspectendpoint` |
 | **RFC 6819** Threat Model & Security Considerations | <span class="status-pill partial">partial</span> (security guidance applied across the OP; not a standalone protocol surface) | whole codebase |
-| **RFC 7009** Token Revocation | <span class="status-pill full">full</span> (gated by `feature.Revoke`; revoking a refresh token revokes its whole rotation chain however long it has grown, plus the grant's access tokens; the user's other refresh chains on the same client stay usable) | `internal/revokeendpoint` |
-| **RFC 7521** Assertion Framework | <span class="status-pill partial">partial</span> (`private_key_jwt` client authentication and the JWT bearer authorization grant; the SAML bearer grant and `client_secret_jwt` are intentionally not implemented) | `internal/clientauth`, `internal/assertiongrant` |
-| **RFC 7523** JWT Bearer Assertions for Client Auth and Authorization Grants | <span class="status-pill partial">partial</span> (`private_key_jwt`; an assertion with an empty or over-long `jti` is rejected, and a client JWKS fetch fault answers 503 instead of `invalid_client`. The `urn:ietf:params:oauth:grant-type:jwt-bearer` grant is implemented for assertions from explicitly trusted issuers, and every assertion is single-use by `jti`. `client_secret_jwt` is not implemented and is rejected at registration with `invalid_client_metadata`) | `internal/clientauth`, `internal/assertiongrant`, `internal/tokenendpoint` |
-| **RFC 7591** Dynamic Client Registration | <span class="status-pill partial">partial</span> (enabled by `op.WithDynamicRegistration`; `software_statement` is rejected with `invalid_software_statement`; a client record carrying both `jwks` and `jwks_uri` is refused on every surface, as §2 forbids the pair) | `internal/registrationendpoint` |
-| **RFC 7592** DCR Management | <span class="status-pill partial">partial</span> (read / update / delete; PUT omission resets to server defaults rather than deleting fields, and the response only re-emits `client_secret` on a `none` → confidential auth-method upgrade or an explicit rotation request) | `internal/registrationendpoint` |
+| **RFC 7009** Token Revocation | <span class="status-pill full">full</span> (gated by `feature.Revoke`) | `internal/revokeendpoint` |
+| **RFC 7521** Assertion Framework | <span class="status-pill partial">partial</span> (`private_key_jwt` client authentication and the JWT bearer authorization grant) | `internal/clientauth`, `internal/assertiongrant` |
+| **RFC 7523** JWT Bearer Assertions for Client Auth and Authorization Grants | <span class="status-pill partial">partial</span> (`private_key_jwt`) | `internal/clientauth`, `internal/assertiongrant`, `internal/tokenendpoint` |
+| **RFC 7591** Dynamic Client Registration | <span class="status-pill partial">partial</span> (enabled by `op.WithDynamicRegistration`; `software_statement` is rejected with `invalid_software_statement`) | `internal/registrationendpoint` |
+| **RFC 7592** DCR Management | <span class="status-pill partial">partial</span> (read / update / delete) | `internal/registrationendpoint` |
 | **RFC 7636** PKCE | <span class="status-pill full">full</span> (only `S256`; `plain` refused) | `internal/pkce` |
 | **RFC 7662** Token Introspection | <span class="status-pill full">full</span> (gated by `feature.Introspect`; an active refresh token reports no `token_type`, so a resource server cannot mistake it for an access token) | `internal/introspectendpoint` |
 | **RFC 7800** Confirmation Methods (`cnf`) | <span class="status-pill full">full</span> | `internal/dpop`, `internal/mtls`, `internal/tokens` |
 | **RFC 8252** OAuth 2.0 for Native Apps | <span class="status-pill partial">partial</span> (OP-side native redirect / loopback hardening; client-app behaviour is out of scope) | `internal/registrationendpoint`, `internal/authorize` |
 | **RFC 8414** Authorization Server Metadata | <span class="status-pill full">full</span> | `internal/discovery` |
 | **RFC 8485** Vectors of Trust | <span class="status-pill partial">partial</span> (consumed via ACR/AAL mapping) | `op/aal.go`, `op/acr.go` |
-| **RFC 8628** Device Authorization Grant | <span class="status-pill full">full</span> (gated by `op.WithDeviceCodeGrant`; `slow_down` ladder persisted atomically with `LastPolledAt`; redemption records a `store.Grant`, so revocation and pairwise `/userinfo` reach the tokens; `op/devicecodekit` ships the brute-force gate and a `Revoke` helper that cascades under the grant and, given `Deps.Grants`, deletes the grant record) | `internal/devicecode`, `internal/devicecodeendpoint`, `op/devicecodekit` |
-| **RFC 8693** OAuth 2.0 Token Exchange | <span class="status-pill full">full</span> (gated by `op.WithTokenExchangeGrant`; `act` chain mandatory whenever actor differs from subject, nesting the subject_token's own chain up to five levels; issued tokens sit under the subject_token's grant, so revoking it revokes them; cnf rebinding to the request's verified DPoP / mTLS) | `internal/customgrant/tokenexchange` |
+| **RFC 8628** Device Authorization Grant | <span class="status-pill full">full</span> (gated by `op.WithDeviceCodeGrant`) | `internal/devicecode`, `internal/devicecodeendpoint`, `op/devicecodekit` |
+| **RFC 8693** OAuth 2.0 Token Exchange | <span class="status-pill full">full</span> (gated by `op.WithTokenExchangeGrant`) | `internal/customgrant/tokenexchange` |
 | **RFC 8705** OAuth 2.0 mTLS Client Auth & Cert-Bound Tokens | <span class="status-pill full">full</span> (`feature.MTLS` wires certificate-bound access tokens, `mtls_endpoint_aliases`, and `tls_client_auth` / `self_signed_tls_client_auth` client authentication at every client-authenticating endpoint) | `internal/mtls` |
-| **RFC 8707** Resource Indicators | <span class="status-pill partial">partial</span> (canonicalisation and client allow-list enforcement across authorize / token / device / CIBA; built-in grants currently narrow most issuance paths to a single resource value) | `internal/resourceindicator`, `internal/authorize`, `internal/tokenendpoint`, `internal/devicecodeendpoint`, `internal/cibaendpoint` |
+| **RFC 8707** Resource Indicators | <span class="status-pill partial">partial</span> (canonicalisation and client allow-list enforcement across authorize / token / device / CIBA) | `internal/resourceindicator`, `internal/authorize`, `internal/tokenendpoint`, `internal/devicecodeendpoint`, `internal/cibaendpoint` |
 | **RFC 8725** JWT Best Current Practices | <span class="status-pill full">full</span> (alg allow-list, type checks) | `internal/jose` |
-| **RFC 9068** JWT Profile for Access Tokens | <span class="status-pill partial">partial</span> (JWT issuance uses the OP's single algorithm, ES256 by default; §2.1 requires RS256 support, which an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` meets; the verifier requires `jti` only when the revocation strategy keys on it, so with strategy `None` it accepts tokens without the §2.2 required claim) | `internal/tokens` |
+| **RFC 9068** JWT Profile for Access Tokens | <span class="status-pill partial">partial</span> (JWT issuance uses the OP's single algorithm, ES256 by default) | `internal/tokens` |
 | **RFC 9101** JAR (JWT-Secured Authorization Request) | <span class="status-pill full">full</span> (gated by `feature.JAR`) | `internal/jar` |
 | **RFC 9126** PAR (Pushed Authorization Requests) | <span class="status-pill full">full</span> (gated by `feature.PAR`) | `internal/parendpoint` |
 | **RFC 9207** OAuth 2.0 Authorization Server Issuer Identifier | <span class="status-pill full">full</span> | `internal/authorize` (`iss` parameter on the response) |
-| **RFC 9396** Rich Authorization Requests (`authorization_details`) | <span class="status-pill full">full</span> (gated by `op.WithAuthorizationDetailTypes`; validated at `/auth`, `/par`, `/token`, persisted with each authorization code, refresh chain and access token so a later authorization cannot change them, echoed on JWT access tokens and introspection, advertised in discovery) | `internal/authorizationdetails`, `op/authorization_details.go` |
+| **RFC 9396** Rich Authorization Requests (`authorization_details`) | <span class="status-pill full">full</span> (gated by `op.WithAuthorizationDetailTypes`) | `internal/authorizationdetails`, `op/authorization_details.go` |
 | **RFC 9449** DPoP | <span class="status-pill full">full</span> incl. §8 nonce flow (gated by `feature.DPoP`) | `internal/dpop`, `op.WithDPoPNonceSource` |
-| **RFC 9470** OAuth 2.0 Step Up Authentication Challenge | <span class="status-pill full">full</span> (OP honours `acr_values` / `max_age` reauthentication via ACR rules; `op.StepUpChallenge` builds the resource-server `WWW-Authenticate` challenge the embedder's RS returns) | `op/rule.go` (`RuleACR`), `op/stepup.go` |
-| **RFC 9700** OAuth 2.0 Security Best Current Practice | <span class="status-pill partial">partial</span> (OP-side BCP posture, including refresh-token rotation with replay cascade per §2.2.2; resource-server and client-side requirements remain with embedders) | whole codebase |
+| **RFC 9470** OAuth 2.0 Step Up Authentication Challenge | <span class="status-pill full">full</span> (OP honours `acr_values` / `max_age` reauthentication via ACR rules) | `op/rule.go` (`RuleACR`), `op/stepup.go` |
+| **RFC 9700** OAuth 2.0 Security Best Current Practice | <span class="status-pill partial">partial</span> (OP-side BCP posture, including refresh-token rotation with replay cascade per §2.2.2) | whole codebase |
 | **RFC 9701** JWT Response for OAuth 2.0 Token Introspection | <span class="status-pill full">full</span> (signed JWT default; JWE-wrapped per client `introspection_encrypted_response_alg` / `_enc` metadata) | `internal/introspectendpoint`, `internal/jose` |
 | **RFC 9728** OAuth 2.0 Protected Resource Metadata | <span class="status-pill full">full</span> (gated by `op.WithProtectedResources`; served at `/.well-known/oauth-protected-resource` with the issuer stamped into `authorization_servers`) | `internal/protectedresource`, `op/protected_resource.go` |
+
+- **RFC 6750** Bearer Token Usage: General RS challenge behaviour belongs to resource servers
+- **RFC 7009** Token Revocation: Revoking a refresh token revokes its whole rotation chain however long it has grown, plus the grant's access tokens; the user's other refresh chains on the same client stay usable
+- **RFC 7521** Assertion Framework: The SAML bearer grant and `client_secret_jwt` are intentionally not implemented
+- **RFC 7523** JWT Bearer Assertions for Client Auth and Authorization Grants: An assertion with an empty or over-long `jti` is rejected, and a client JWKS fetch fault answers 503 instead of `invalid_client`. The `urn:ietf:params:oauth:grant-type:jwt-bearer` grant is implemented for assertions from explicitly trusted issuers, and every assertion is single-use by `jti`. `client_secret_jwt` is not implemented and is rejected at registration with `invalid_client_metadata`
+- **RFC 7591** Dynamic Client Registration: A client record carrying both `jwks` and `jwks_uri` is refused on every surface, as §2 forbids the pair
+- **RFC 7592** DCR Management: PUT omission resets to server defaults rather than deleting fields, and the response only re-emits `client_secret` on a `none` → confidential auth-method upgrade or an explicit rotation request
+- **RFC 8628** Device Authorization Grant: `slow_down` ladder persisted atomically with `LastPolledAt`; redemption records a `store.Grant`, so revocation and pairwise `/userinfo` reach the tokens; `op/devicecodekit` ships the brute-force gate and a `Revoke` helper that cascades under the grant and, given `Deps.Grants`, deletes the grant record
+- **RFC 8693** OAuth 2.0 Token Exchange: `act` chain mandatory whenever actor differs from subject, nesting the subject_token's own chain up to five levels; issued tokens sit under the subject_token's grant, so revoking it revokes them; cnf rebinding to the request's verified DPoP / mTLS; a requested `scope` outside the client's registered scopes is refused with `invalid_scope`
+- **RFC 8707** Resource Indicators: Built-in grants currently narrow most issuance paths to a single resource value
+- **RFC 9068** JWT Profile for Access Tokens: §2.1 requires RS256 support, which an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` meets; the verifier requires `jti` only when the revocation strategy keys on it, so with strategy `None` it accepts tokens without the §2.2 required claim
+- **RFC 9396** Rich Authorization Requests (`authorization_details`): Validated at `/auth`, `/par`, `/token`, persisted with each authorization code, refresh chain and access token so a later authorization cannot change them, echoed on JWT access tokens and introspection, advertised in discovery
+- **RFC 9470** OAuth 2.0 Step Up Authentication Challenge: `op.StepUpChallenge` builds the resource-server `WWW-Authenticate` challenge the embedder's RS returns
+- **RFC 9700** OAuth 2.0 Security Best Current Practice: Resource-server and client-side requirements remain with embedders
 
 ## IETF drafts
 
 | Draft | Status | Where |
 |---|---|---|
-| **OAuth 2.0 Grant Management** (`draft-ietf-oauth-grant-management`) | <span class="status-pill partial">partial</span> (gated by `op.WithGrantManagement`; `grant_management_action` / `grant_id` honoured, query / revoke endpoint mounted, `grant_id` on the token response, discovery advertisement. Tracks an IETF draft — surface may change on a draft update) | `internal/grantmgmtendpoint`, `op/grant_management.go` |
-| **Identity Assertion JWT Authorization Grant (ID-JAG)** (`draft-ietf-oauth-identity-assertion-authz-grant`, draft-06) | <span class="status-pill partial">partial</span> (resource authorization server role: redeeming an ID-JAG through the jwt-bearer grant is supported. Identity provider role: issuing an ID-JAG through token exchange is supported. An ID-JAG is signed with the OP's issuing algorithm. With the default ES256 the draft's mandatory-to-implement RS256 is not met and a resource AS that implements only RS256 rejects it; an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` signs ID-JAGs with RS256. Experimental; tracks an IETF draft, so the surface may change on a draft update) | `internal/assertiongrant`, `internal/customgrant/tokenexchange` |
-| **OAuth Client ID Metadata Document** (`draft-ietf-oauth-client-id-metadata-document`, draft-02) | <span class="status-pill partial">partial</span> (gated by `op.WithClientIDMetadataDocuments`; an HTTPS URL `client_id` is resolved to a fetched metadata document, for `none` and `private_key_jwt` clients using `authorization_code` and `refresh_token`. Confidential shared-secret and mTLS clients are not supported, and a changed document does not revoke existing grants. Experimental, opt-in; tracks an IETF draft, so the surface may change on a draft update. The MCP authorization specification cites draft-00) | `internal/cimd`, `op/cimd.go` |
+| **OAuth 2.0 Grant Management** (`draft-ietf-oauth-grant-management`) | <span class="status-pill partial">partial</span> (gated by `op.WithGrantManagement`) | `internal/grantmgmtendpoint`, `op/grant_management.go` |
+| **Identity Assertion JWT Authorization Grant (ID-JAG)** (`draft-ietf-oauth-identity-assertion-authz-grant`, draft-06) | <span class="status-pill partial">partial</span> (resource authorization server role: redeeming an ID-JAG through the jwt-bearer grant is supported) | `internal/assertiongrant`, `internal/customgrant/tokenexchange` |
+| **OAuth Client ID Metadata Document** (`draft-ietf-oauth-client-id-metadata-document`, draft-02) | <span class="status-pill partial">partial</span> (gated by `op.WithClientIDMetadataDocuments`) | `internal/cimd`, `op/cimd.go` |
+
+- **OAuth 2.0 Grant Management** (`draft-ietf-oauth-grant-management`): `grant_management_action` / `grant_id` honoured, query / revoke endpoint mounted, `grant_id` on the token response, discovery advertisement. Tracks an IETF draft — surface may change on a draft update
+- **Identity Assertion JWT Authorization Grant (ID-JAG)** (`draft-ietf-oauth-identity-assertion-authz-grant`, draft-06): Identity provider role: issuing an ID-JAG through token exchange is supported. An ID-JAG is signed with the OP's issuing algorithm. With the default ES256 the draft's mandatory-to-implement RS256 is not met and a resource AS that implements only RS256 rejects it; an OP built with `op.WithSigningAlgorithm(op.AlgRS256)` signs ID-JAGs with RS256. Experimental; tracks an IETF draft, so the surface may change on a draft update
+- **OAuth Client ID Metadata Document** (`draft-ietf-oauth-client-id-metadata-document`, draft-02): An HTTPS URL `client_id` is resolved to a fetched metadata document, for `none` and `private_key_jwt` clients using `authorization_code` and `refresh_token`. Confidential shared-secret and mTLS clients are not supported, and a changed document does not revoke existing grants. Experimental, opt-in; tracks an IETF draft, so the surface may change on a draft update. The MCP authorization specification cites draft-00
 
 ## Shared Signals (transmitter)
 
@@ -114,37 +136,47 @@ All rows describe the transmitter side only; the OP does not receive events from
 
 | Specification | Status | Where / option |
 |---|---|---|
-| **OpenID Shared Signals Framework 1.0** | <span class="status-pill partial">partial</span> (transmitter metadata, stream create / read / update / replace / delete, stream status, verification, push and poll delivery. `add_subject` / `remove_subject`, `inactivity_timeout` and `min_verification_interval` are not implemented; the metadata advertises `default_subjects: "ALL"`, meaning every subject that holds a grant for the receiver's client) | `internal/ssf`, `op.WithSharedSignals` |
+| **OpenID Shared Signals Framework 1.0** | <span class="status-pill partial">partial</span> (transmitter metadata, stream create / read / update / replace / delete, stream status, verification, push and poll delivery) | `internal/ssf`, `op.WithSharedSignals` |
 | **OpenID CAEP 1.0** | <span class="status-pill partial">partial</span> (`session-revoked` and `credential-change` only) | `internal/ssf`, `op.SessionRevoked`, `op.CredentialChange` |
-| **OpenID RISC 1.0** | <span class="status-pill partial">partial</span> (`account-disabled`, `account-enabled`, `account-purged` and `credential-compromise`. Experimental: the published RISC text is still a draft, so this surface may change in a minor release) | `internal/ssf`, `op.AccountDisabled`, `op.AccountEnabled`, `op.AccountPurged`, `op.CredentialCompromise` |
+| **OpenID RISC 1.0** | <span class="status-pill partial">partial</span> (`account-disabled`, `account-enabled`, `account-purged` and `credential-compromise`) | `internal/ssf`, `op.AccountDisabled`, `op.AccountEnabled`, `op.AccountPurged`, `op.CredentialCompromise` |
 | **RFC 8417** Security Event Token | <span class="status-pill full">full</span> (issuing side: `typ: secevent+jwt`, one event per token, no `sub` and no `exp`) | `internal/ssf` |
 | **RFC 8935** Push-Based SET Delivery | <span class="status-pill full">full</span> (transmitter side, with retry and SSRF-guarded delivery) | `internal/ssf` |
 | **RFC 8936** Poll-Based SET Delivery | <span class="status-pill full">full</span> (transmitter side, including long polling) | `internal/ssf` |
-| **CAEP Interoperability Profile 1.0** | <span class="status-pill partial">partial</span> (the transmitter requirements are met except §2.6, which asks for RS256 signing. SETs are signed with the OP's single issuing algorithm: ES256 by default, which does not meet §2.6, and RS256 when `op.WithSigningAlgorithm(op.AlgRS256)` is set) | `internal/ssf` |
+| **CAEP Interoperability Profile 1.0** | <span class="status-pill partial">partial</span> (the transmitter requirements are met except §2.6, which asks for RS256 signing) | `internal/ssf` |
+
+- **OpenID Shared Signals Framework 1.0**: `add_subject` / `remove_subject`, `inactivity_timeout` and `min_verification_interval` are not implemented; the metadata advertises `default_subjects: "ALL"`, meaning every subject that holds a grant for the receiver's client
+- **OpenID RISC 1.0**: Experimental: the published RISC text is still a draft, so this surface may change in a minor release
+- **CAEP Interoperability Profile 1.0**: SETs are signed with the OP's single issuing algorithm: ES256 by default, which does not meet §2.6, and RS256 when `op.WithSigningAlgorithm(op.AlgRS256)` is set
 
 ## JOSE family
 
 | RFC | Status | Where |
 |---|---|---|
 | **RFC 7515** JWS | <span class="status-pill partial">partial</span> (compact JWS surfaces used by JWT / JAR / JARM / DPoP / client assertions; general JSON serialization is not exposed) | `internal/jose` |
-| **RFC 7516** JWE | <span class="status-pill partial">partial</span> — closed allow-list (`RSA-OAEP-256` / `ECDH-ES{,+A128KW,+A256KW}` × `A{128,256}GCM`). Inbound JWE request_object (JAR / PAR §6.1), outbound JWE id_token, JWT-shape userinfo, JARM authorization response, and RFC 9701 introspection response wired. `RSA1_5` <span class="status-pill refused">refused</span> (CVE-2017-11424 padding oracle); `RSA-OAEP-384/512`, `dir`, symmetric-only `A*KW` deferred to v2+ | `internal/jose`, `op.WithEncryptionKeyset` |
+| **RFC 7516** JWE | <span class="status-pill partial">partial</span> — closed allow-list (`RSA-OAEP-256` / `ECDH-ES{,+A128KW,+A256KW}` × `A{128,256}GCM`) | `internal/jose`, `op.WithEncryptionKeyset` |
 | **RFC 7517** JWK | <span class="status-pill partial">partial</span> (JWK Set publication and client JWKS consumption for supported asymmetric key types; symmetric `oct` keys are not accepted for signing) | `internal/jwks` |
-| **RFC 7518** JWA | <span class="status-pill partial">partial</span> — issuance uses one algorithm per OP, `ES256` by default or `RS256` through `op.WithSigningAlgorithm`; verification accepts `RS256`, `PS256`, `ES256`, `EdDSA`. HS\* and `none` <span class="status-pill refused">refused</span> | `internal/jose` |
+| **RFC 7518** JWA | <span class="status-pill partial">partial</span> — issuance uses one algorithm per OP, `ES256` by default or `RS256` through `op.WithSigningAlgorithm` | `internal/jose` |
 | **RFC 7519** JWT | <span class="status-pill partial">partial</span> (signed / encrypted JWT surfaces used by OIDC and OAuth extensions; unsecured JWTs are refused) | `internal/jose` |
 | **RFC 7638** JWK Thumbprint | <span class="status-pill full">full</span> (used by DPoP `cnf.jkt`) | `internal/dpop` |
 | **RFC 8037** Edwards-curve DSA / `EdDSA` | <span class="status-pill partial">partial</span> (Ed25519; Ed448 not enabled) | `internal/jose` |
 
+- **RFC 7516** JWE: Inbound JWE request_object (JAR / PAR §6.1), outbound JWE id_token, JWT-shape userinfo, JARM authorization response, and RFC 9701 introspection response wired. `RSA1_5` <span class="status-pill refused">refused</span> (CVE-2017-11424 padding oracle); `RSA-OAEP-384/512`, `dir`, symmetric-only `A*KW` deferred to v2+
+- **RFC 7518** JWA: Verification accepts `RS256`, `PS256`, `ES256`, `EdDSA`. HS\* and `none` <span class="status-pill refused">refused</span>
+
 ## FAPI family
 
-The `FAPI2Baseline` Go identifier retains the former *Baseline* name. The final specification is [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0.html). The OFCS results cited here are for the named Implementer's Draft test plans; they do not establish conformity with every requirement of the final specifications. Under `FAPI2Baseline` and `FAPI2MessageSigning` the library accepts only the issuer identifier as a string in the `private_key_jwt` `aud` (§5.3.2.1(8)) and does not rotate refresh tokens (§5.3.2.1(9)); other profiles keep the wider `aud` set and rotate.
+The `FAPI2Baseline` Go identifier retains the former *Baseline* name. The final specification is [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0.html). The OFCS results cited here come from the suite's FAPI 2.0 Final test plans (and the FAPI-CIBA ID1 plan); they are a regression run, not a certification, and do not establish conformity with every requirement of the final specifications. Under `FAPI2Baseline` and `FAPI2MessageSigning` the library accepts only the issuer identifier as a string in the `private_key_jwt` `aud` (§5.3.2.1(8)) and does not rotate refresh tokens (§5.3.2.1(9)); other profiles keep the wider `aud` set and rotate.
 
 | Profile | Status | Switch |
 |---|---|---|
-| **FAPI 2.0 Security Profile** | <span class="status-pill partial">partial</span> (PAR, PKCE and sender-constrained tokens are implemented; this switch also requires JAR as a library choice. See the final-specification limitation above and [OFCS](/compliance/ofcs).) | `op.WithProfile(profile.FAPI2Baseline)` |
+| **FAPI 2.0 Security Profile** | <span class="status-pill partial">partial</span> (PAR, PKCE and sender-constrained tokens are implemented; this switch also requires JAR as a library choice) | `op.WithProfile(profile.FAPI2Baseline)` |
 | **FAPI 2.0 Message Signing** | <span class="status-pill partial">partial</span> (JAR and JARM are implemented; the final specification permits separate signing profiles and inherits the Security Profile requirements) | `op.WithProfile(profile.FAPI2MessageSigning)` |
 | **FAPI 1.0 Advanced** | <span class="status-pill out">out</span> | — (use FAPI 2.0) |
-| **FAPI-CIBA** | <span class="status-pill partial">partial</span> (library preset: poll mode, `JAR`, DPoP or mTLS, a 10-minute access-token TTL ceiling, `requested_expiry` ≤ 600 s, and an access-token revocation path. The historical ID1 plan uses mTLS; the demo selects it explicitly. The 60-minute request-object age limit is a library constraint; see [OFCS](/compliance/ofcs).) | `op.WithProfile(profile.FAPICIBA)` |
+| **FAPI-CIBA** | <span class="status-pill partial">partial</span> (library preset: poll mode, `JAR`, DPoP or mTLS, a 10-minute access-token TTL ceiling, `requested_expiry` ≤ 600 s, and an access-token revocation path) | `op.WithProfile(profile.FAPICIBA)` |
 | **OpenID iGov High** | <span class="status-pill out">out</span> | — |
+
+- **FAPI 2.0 Security Profile**: See the note above and [OFCS](/compliance/ofcs).
+- **FAPI-CIBA**: The historical ID1 plan uses mTLS; the demo selects it explicitly. The 60-minute request-object age limit is a library constraint; see [OFCS](/compliance/ofcs).
 
 The profile enumeration also carries two profiles that are not FAPI profiles. `profile.OAuth21`, the default when no profile is declared, is the OAuth 2.1 / RFC 9700 posture and adds PKCE on every authorization-code request, including confidential clients. `profile.OIDCCore` declares the OpenID Connect Core 1.0 shape, PKCE optional for confidential clients, for legacy relying parties; it cannot be combined with another profile. See [Declaring a security profile](/use-cases/security-profile).
 
@@ -166,6 +198,8 @@ The profile enumeration also carries two profiles that are not FAPI profiles. `p
 | **RFC 6238** | TOTP authenticator |
 | **RFC 6265** | Cookie syntax |
 | **RFC 6711** | Authentication Context Class Reference values registry |
+| **RFC 6761** | Special-use domain names: the development issuer hosts `WithAllowInsecureOutboundForDev` accepts |
+| **RFC 6838** | Media-type suffix matching (`+json`) for fetched documents |
 | **RFC 7230 / 7231 / 7232 / 7235** | HTTP/1.1 (now superseded by RFC 9110) |
 | **RFC 7239** | `Forwarded` header parsing for trusted-proxy handling |
 | **RFC 7807** | `application/problem+json` (selected error paths) |
@@ -174,7 +208,9 @@ The profile enumeration also carries two profiles that are not FAPI profiles. `p
 | **RFC 8176** | AMR values registry |
 | **RFC 8259** | JSON |
 | **RFC 9110** | HTTP semantics |
+| **RFC 9111** | HTTP caching: freshness lifetime of a fetched Client ID Metadata Document |
 | **RFC 9325** | TLS recommendations; `op.FAPITLSConfig` keeps TLS 1.3 enabled alongside the FAPI TLS 1.2 cipher list |
+| **RFC 9493** | `iss_sub` subject identifiers in Shared Signals events |
 
 ## Out of scope by design
 
@@ -194,7 +230,9 @@ Not every RFC in the OAuth / OIDC sphere is the OP's responsibility. The library
 
 | RFC / Spec | Status | Notes |
 |---|---|---|
-| **RFC 9421 — HTTP Message Signatures** | <span class="status-pill out">out</span> | Resource-server (API protection) concern, not OP. The OP-side equivalents are JAR (RFC 9101) for signed authorization requests, JARM for signed authorization responses, and DPoP (RFC 9449) for proof-of-possession on `/token` and `/userinfo`. RS-side HTTP signing is the embedder's responsibility. |
+| **RFC 9421 — HTTP Message Signatures** | <span class="status-pill out">out</span> | Resource-server (API protection) concern, not OP. |
+
+- **RFC 9421 — HTTP Message Signatures**: The OP-side equivalents are JAR (RFC 9101) for signed authorization requests, JARM for signed authorization responses, and DPoP (RFC 9449) for proof-of-possession on `/token` and `/userinfo`. RS-side HTTP signing is the embedder's responsibility.
 
 ## Verification
 

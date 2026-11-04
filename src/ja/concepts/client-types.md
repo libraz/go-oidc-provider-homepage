@@ -78,7 +78,7 @@ confidential client には次の扱いが加わります。
 
 - **token endpoint での認証**。すべての `POST /token` でクレデンシャルを送り、OP は何かを発行する前にそれを検証します。検証メソッドは下表のいずれかです。
 - **code フローでの PKCE**。既定プロファイルの `profile.OAuth21` は confidential client にも PKCE を要求します。任意になるのは、旧来の RP 向けに `op.WithProfile(profile.OIDCCore)` を宣言した場合だけです。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照してください。
-- **緩めのリフレッシュトークンポリシー**。他のクライアントと同様にローテーションされますが、連鎖自体は既定では DPoP に結び付けられません — 各リフレッシュで発行されるアクセストークンは提示された鍵に結び付けられますが、リフレッシュトークンの連鎖そのものはリフレッシュごとに鍵を切り替えられます。詳細は[設計判断 #15](/ja/security/design-judgments#dj-15)。
+- **緩めのリフレッシュトークンポリシー**。他のクライアントと同様にローテーションされます（2 つの FAPI 2.0 プロファイルではローテーションしません）が、連鎖自体は既定では DPoP に結び付けられません — 各リフレッシュで発行されるアクセストークンは提示された鍵に結び付けられますが、リフレッシュトークンの連鎖そのものはリフレッシュごとに鍵を切り替えられます。詳細は[設計判断 #15](/ja/security/design-judgments#dj-15)。
 - **first-party 自動同意の対象になり得る**。`op.WithFirstPartyClients(...)` で、審査済みの社内クライアントの同意画面をスキップできます。対象は静的シード由来と admin プロビジョン由来のクライアントだけで、DCR 由来は意図的に除外されます。FAPI 2.0 プロファイルとの併用は `op.New` が拒否します。
 
 ## FAPI grade client
@@ -201,8 +201,10 @@ provider, err := op.New(
 
 シードはすべて構築時に検証され、不正なものがあれば `op.New` は起動を拒否します。特に重要なルールは次の 2 つです。
 
-- `client_secret_basic` または `client_secret_post` を使う `ConfidentialClient` には、`Secret` か `SecretHash` が必須です。どちらもないシードは拒否されます。空のハッシュでは空の `client_secret` が通ってしまうためです。
+- `client_secret_basic` または `client_secret_post` を使う `ConfidentialClient` には、`Secret` か `SecretHash` が必須です。どちらもないシードは拒否されます。空のハッシュでは空の `client_secret` が通ってしまうためです。平文の `Secret` が 32 byte 未満の場合も拒否されます。`op.NewClientSecret` が secret とその `SecretHash` を返します。
 - クライアント記録は `jwks` と `jwks_uri` を同時に持てません（RFC 7591 §2）。動的登録はこの組み合わせを拒否し、bring-your-own ストアなどで両方を持つ記録ができても、request object の検証、`private_key_jwt`、レスポンス暗号化のどれでも拒否されます。
+
+3 つのビルダはいずれも `DefaultMaxAge`（`*int64`、秒）、`RequireAuthTime`、`DefaultACRValues` を取ります。意味は登録メタデータの `default_max_age`、`require_auth_time`、`default_acr_values` と同じです。`DefaultMaxAge` はリクエストが `max_age` を省略したとき、`DefaultACRValues` は `acr_values` を省略したときに適用されます。`op.New` は負の `DefaultMaxAge` と、OP が広告していない既定の `acr` 値を拒否します。
 
 静的シードは、社内ツール、FAPI デプロイ、シングルテナント SaaS のような既知のクライアント集団に向いています。
 

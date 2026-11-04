@@ -25,12 +25,15 @@ outline: 2
 
 - リバースプロキシや ingress の CIDR を `op.WithTrustedProxies` に渡す。OP が実際のクライアントアドレスとスキームを認識します。未設定の間は `X-Forwarded-*` ヘッダを無視します。[ルータへのマウント](/ja/getting-started/mount)を参照してください。
 - static クライアントは、新しいバージョンを起動する前に、デプロイジョブから `op.SyncStaticClients` で同期する。定義を変更したまま同期しないと、起動時に拒否されます。[クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding)を参照してください。
-- セキュリティプロファイルを意図して選んである。`startup.profile` 監査イベントで、デプロイした姿勢を確認できます。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile)を参照してください。
+- セキュリティプロファイルを意図して選んである。`startup.profile` 監査イベントで、デプロイした姿勢を確認できます。`op.WithProfile` を渡さない場合は全クライアントに PKCE が必須になり、PKCE を送れない RP を受け入れるには `profile.OIDCCore` を宣言します。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile)を参照してください。
+- static の confidential クライアントはすべて、32 バイト以上の平文 `Secret`（`op.NewClientSecret` で生成）か `SecretHash` を持つ。それより短い `Secret` は `op.New` が拒否します。[クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding)を参照してください。
+- DPoP proof を送るクライアントは、discovery で OP が公開しているエンドポイント URL に署名する。プロキシの内側の内部アドレスなど、それ以外の URL に署名した proof は、プロファイルに関係なく拒否されます。
 
 ## 運用
 
+- 本番のオプション一覧に `op.WithAllowInsecureOutboundForDev` と `op.WithAllowLocalhostIssuerForDev` を含めない。どちらも開発用 issuer のためのもので、前者は開発用以外の issuer に対して `op.New` が拒否します。
 - `op.WithLogger` を設定する。未設定だと、構成時の警告や、自前ストアに足りない任意 capability を挙げるログ行は `slog.Default()` に出ますが、リクエスト時の記録はすべて破棄されます。[observability](/ja/operations/observability)を参照してください。
 - コンテナのメモリ上限に、ハッシュ計算用の `GOMAXPROCS × 64 MiB` を見込む。パスワードの検証も `client_secret` の検証も、1 回あたり 64 MiB・約 90 ms の Argon2id を実行し、同時実行は `GOMAXPROCS` までです。高頻度の machine-to-machine クライアントは `op.WithHighEntropyClientSecrets` でこのコストを避けられます。[サービス間（client_credentials）](/ja/use-cases/client-credentials)を参照してください。
-- すべてのレプリカで、session、grant、replay 防御の集合のストアを共有する。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
+- すべてのレプリカで、session、grant、replay 防御の集合のストアを共有する。DPoP の server nonce を有効にしている場合は同じ `op.DPoPNonceSource` も共有し、パスワードや第二要素のステップがあるログインフローには、永続的で共有されるロックアウトストアを用意する。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
 - 停止時は先に HTTP サーバを止め、そのあとで `Provider.Shutdown` を呼ぶ。キューに残った back-channel logout の送信が完了します。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
 - ハンドラを `op.NewReloadable` で作っている場合は、鍵やオプションの変更を `Reload` で反映し、起動時と再読み込みのたびに同じオプション一覧を使う。[鍵ローテーション](/ja/operations/key-rotation)を参照してください。

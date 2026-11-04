@@ -72,11 +72,14 @@ op.New(
 
 Operational logs cover:
 
-- Configuration warnings at boot.
+- Configuration warnings at boot, among them one per static client that names a grant the OP has not enabled, and one when neither `WithLogger` nor `WithAuditLogger` is set.
+- A WARN when an outbound fetch (relying-party JWKS, JAR `request_uri`, Client ID Metadata Document, `sector_identifier_uri`) is refused by the private-network deny-list, naming the `WithAllowPrivateNetwork` option that lifts it, and a start-up line for each `WithAllowPrivateNetwork` target (WARN when the destination is caller-chosen through open dynamic registration or Client ID Metadata Documents).
+- A WARN per `client_id` when a confidential client is refused at `/authorize` for a missing `code_challenge` only because the active profile made PKCE mandatory; the line names `op.WithProfile(profile.OIDCCore)`.
+- A WARN per claim name when the user store returns a standard claim with the wrong JSON type, and the claim is left out.
 - Endpoint-internal errors (typically `IsServerError(err)` matches — see [Error catalog](/reference/errors)).
 - Store backend failures.
 
-If `WithLogger` is omitted, construction-time diagnostics (configuration warnings and start-up lines such as `claim_source`) go to `slog.Default()` and request-time records are discarded. The handler you pass is wrapped with a redaction hook, so attributes named after OAuth/OIDC secrets (`access_token`, `refresh_token`, `id_token`, `code`, `code_verifier`, `client_secret`, `password`, `state`, `nonce`, `dpop`, `authorization`, `cookie`, `set-cookie`) are masked before they reach your handler.
+If `WithLogger` is omitted, construction-time diagnostics (configuration warnings and start-up lines such as `claim_source`) go to `slog.Default()` and request-time records are discarded. The handler you pass is wrapped with a redaction hook, so attributes named after OAuth/OIDC credentials (`access_token`, `refresh_token`, `id_token`, `code`, `code_verifier`, `client_secret`, `password`, `state`, `nonce`, `dpop`, `authorization`, `cookie`, `set-cookie`, `request_uri`, `device_code`, `user_code`, and others), or containing `secret`, `token`, `password`, `assertion`, `bearer` or `private_key`, are masked before they reach your handler.
 
 ## Audit logging
 
@@ -95,7 +98,7 @@ op.New(
 
 Each event is a JSON line. Every record carries `audit="true"`, so one shared handler can route audit lines to their own sink, and an `event` attribute holding the event name (`"login.failed"`); `msg` is the short human-readable message. Optional attributes (`actor_id`, `client_id`, `session_id`, `request_id`, `ip`, `user_agent`, and `tag`) appear when set, and a non-empty `extras` group carries category-specific fields. See the [Audit event catalog](/reference/audit-events) for the full list.
 
-If you omit `WithAuditLogger`, audit records go to the `WithLogger` logger; with neither, they are dropped.
+If you omit `WithAuditLogger`, audit records go to the `WithLogger` logger; with neither, they are dropped. `op.New` writes one `startup.profile` record before it returns, with the declared profiles, features and grants and the policy they resolved to (PKCE, PAR, sender constraint, lifetimes), so the stream starts with the posture later records are read against.
 
 `WithAuditLogger` is synchronous: the handler runs on the request goroutine and the OP waits for it to return before writing the response. A slow sink therefore adds its latency to every token, authorize, and logout request. The handler must not block on slow I/O or unbounded queues, and it must be safe for concurrent calls; when the final sink is remote, hand the record to a bounded, concurrency-safe queue. The OP does not retry, and it recovers from a panicking handler instead of failing the request. The catalog contains reserved names as well as events emitted by this library, so do not treat every constant as proof that a signal fired.
 
@@ -219,22 +222,30 @@ The library does **not** ship a built-in rate limiter on the authorization endpo
 
 What the library does emit is a set of audit events that an abuse pipeline can consume to score offenders, regardless of where the actual rate enforcement lives:
 
-| Audit event | Constant | What it tells you |
-|---|---|---|
-| `pkce.violation` | `audit.PKCEViolation` | A `code_verifier` failed at `/token`. Bursts from one client are a stolen code being tried without its verifier. |
-| `redirect_uri.mismatch` | `audit.RedirectURIMismatch` | `/authorize` received an unregistered `redirect_uri`, or `/token` one that differs from the authorization request. Probing shows up as many distinct values; a single repeated value is usually a misconfigured RP. |
-| `client_authn.failure` | `audit.ClientAuthnFailure` | Client authentication at `/token`, `/par`, `/device_authorization`, or `/bc-authorize` failed. Bursts are credential brute-force. `/introspect` has its separate `audit.IntrospectionError` signal; `/revoke` does not use either event. |
-| `client_authn.previous_secret` | `audit.ClientAuthnPreviousSecret` | A client authenticated with `client_secret_basic` or `client_secret_post` using its previous secret, inside the rotation window of [Rotating a secret without downtime](/use-cases/client-onboarding#rotating-a-secret-without-downtime). Warn level; the attributes are the `client_id` and `method`, never the secret. When it stops arriving for a client, that client has switched and the previous secret can be removed. It has no Prometheus counter. |
-| `device_code.verification.user_code_brute_force` | `audit.DeviceCodeUserCodeBruteForce` | The device-code verification page is being walked through user-code guesses. Record-bound helpers use per-record gates; first-entry pages should use `devicecodekit.VerifyUserCodeByAttemptKey` with a shared limiter when deployed across replicas — see [Device Code](/use-cases/device-code) for the verification helper. |
-| `ciba.poll_abuse.lockout` | `audit.CIBAPollAbuseLockout` | A client kept polling a CIBA `auth_req_id` faster than its interval and crossed the strike threshold. The request that crosses it still gets `slow_down`; the record is then denied, so the next poll gets `access_denied`. The OP emits the event so SOC tooling can correlate. |
-| `rate_limit.exceeded` | `audit.RateLimitExceeded` | Reserved for embedder-emitted events from your own rate-limit middleware. The library defines the constant so the audit catalog stays consistent across embedders, but does not fire it from internal paths. |
-| `rate_limit.bypassed` | `audit.RateLimitBypassed` | Same shape — for embedder middleware to log explicit bypasses (allow-listed IP, internal probe, etc.). |
+| Audit event / constant | What it tells you |
+|---|---|
+| `pkce.violation`<br>`audit.PKCEViolation` | A `code_verifier` failed at `/token`. |
+| `redirect_uri.mismatch`<br>`audit.RedirectURIMismatch` | `/authorize` received an unregistered `redirect_uri`, or `/token` one that differs from the authorization request. |
+| `client_authn.failure`<br>`audit.ClientAuthnFailure` | Client authentication at `/token`, `/par`, `/device_authorization`, or `/bc-authorize` failed. |
+| `client_authn.previous_secret`<br>`audit.ClientAuthnPreviousSecret` | A client authenticated with `client_secret_basic` or `client_secret_post` using its previous secret, inside the rotation window of [Rotating a secret without downtime](/use-cases/client-onboarding#rotating-a-secret-without-downtime). |
+| `device_code.verification.user_code_brute_force`<br>`audit.DeviceCodeUserCodeBruteForce` | The device-code verification page is being walked through user-code guesses. |
+| `ciba.poll_abuse.lockout`<br>`audit.CIBAPollAbuseLockout` | A client kept polling a CIBA `auth_req_id` faster than its interval and crossed the strike threshold. |
+| `rate_limit.exceeded`<br>`audit.RateLimitExceeded` | Reserved for embedder-emitted events from your own rate-limit middleware. |
+| `rate_limit.bypassed`<br>`audit.RateLimitBypassed` | Same shape — for embedder middleware to log explicit bypasses (allow-listed IP, internal probe, etc.). |
+
+- `pkce.violation`: Bursts from one client are a stolen code being tried without its verifier.
+- `redirect_uri.mismatch`: Probing shows up as many distinct values; a single repeated value is usually a misconfigured RP.
+- `client_authn.failure`: Bursts are credential brute-force. `/introspect` has its separate `audit.IntrospectionError` signal; `/revoke` does not use either event.
+- `client_authn.previous_secret`: Warn level; the attributes are the `client_id` and `method`, never the secret. When it stops arriving for a client, that client has switched and the previous secret can be removed. It has no Prometheus counter.
+- `device_code.verification.user_code_brute_force`: Record-bound helpers use per-record gates; first-entry pages should use `devicecodekit.VerifyUserCodeByAttemptKey` with a shared limiter when deployed across replicas — see [Device Code](/use-cases/device-code) for the verification helper.
+- `ciba.poll_abuse.lockout`: The request that crosses it still gets `slow_down`; the record is then denied, so the next poll gets `access_denied`. The OP emits the event so SOC tooling can correlate.
+- `rate_limit.exceeded`: The library defines the constant so the audit catalog stays consistent across embedders, but does not fire it from internal paths.
 
 The last two are intentionally a vocabulary the library shares with operator-side middleware, not internal events. If your reverse proxy or middleware enforces a budget and lets a request through (or rejects it), emit one of these against the same audit logger so the analytics pipeline sees a single coherent stream.
 
 ::: tip Recommended pattern
 1. **Reverse proxy or edge service enforces a global rate** — for example, 100 requests/second/IP on `/token`, lower on `/par`. This is the actual mechanism that costs an attacker requests.
-2. **Audit pipeline alerts on bursts** of `client_authn.failure` from a single IP, ASN, or `client_id`. This is the high-signal event for "someone is poking the OP." Reserved PKCE and redirect-mismatch names are not currently emitted by the library.
+2. **Audit pipeline alerts on bursts** of `client_authn.failure` from a single IP, ASN, or `client_id`. This is the high-signal event for "someone is poking the OP." `pkce.violation` and `redirect_uri.mismatch` bursts from one client or address are the next signals to alert on.
 3. **Per-client allow-lists reduce the attack surface upstream.** `WithCORSOrigins` and the `redirect_uris` registry both work as allow-lists — the smaller they are, the less surface a misconfigured or compromised client exposes.
 :::
 
@@ -253,7 +264,7 @@ Each of those gates emits its **own** audit event, **not** `rate_limit.exceeded`
 | Generic HTTP rate limiting (per-IP, per-endpoint, per-`client_id`) | Embedder middleware (reverse proxy, gateway, Go handler chain) | `audit.RateLimitExceeded` / `audit.RateLimitBypassed` — emitted by the embedder against the OP's audit logger |
 | Purpose-specific brute-force defence (login, user-code, poll cadence) | Library-internal | `audit.LoginFailed` / `audit.MFAFailed` / `audit.LockoutEngaged`, `audit.DeviceCodeUserCodeBruteForce`, `audit.CIBAPollAbuseLockout` |
 
-Everything else — sustained `client_authn` failures and the wire-level PKCE or `redirect_uri` rejection responses — is not enforced by a built-in HTTP limiter. The client-authentication failures are audit signals; PKCE and redirect-mismatch names remain reserved catalog vocabulary. That is a deliberate split: the OP emits the signals it owns, and the operator decides the response (block, throttle, page).
+Everything else — sustained `client_authn` failures and the PKCE or `redirect_uri` rejections — is not enforced by a built-in HTTP limiter. Each is an audit signal only. That is a deliberate split: the OP emits the signals it owns, and the operator decides the response (block, throttle, page).
 
 ## Log retention
 

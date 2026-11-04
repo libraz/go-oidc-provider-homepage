@@ -1,6 +1,6 @@
 ---
 title: Reproducing the OFCS run
-description: Step-by-step recipe for running the OpenID Foundation Conformance Suite against go-oidc-provider — which plan maps to which op-demo flag, where the wiring lives, how to capture and diff a baseline.
+description: "Run the OpenID Foundation Conformance Suite against go-oidc-provider yourself: which op-demo flag serves each plan, and how to capture and diff a baseline."
 pageClass: pg-compliance-ofcs-reproduce
 ---
 
@@ -8,7 +8,7 @@ pageClass: pg-compliance-ofcs-reproduce
 
 This page is the runbook for running the OpenID Foundation Conformance Suite (OFCS) against the library yourself. [OFCS conformance status](/compliance/ofcs) records *what* the suite saw on the latest run; this page covers *how* to reproduce it and *which library options* each plan exercises.
 
-The status page summarizes the run captured on the v1.4.0 release candidate, core commit [`6b37232`](https://github.com/libraz/go-oidc-provider/commit/6b3723292cb6763faf2aff35be9acbc3117888d8), at `2026-10-22T16:26:08Z` against OFCS `release-v5.3.3`. Its JSON snapshot is a local, gitignored artifact and does not record the image tag or digest; the pin you reproduce with is the `conformance/docker-compose.yml` default, `release-v5.3.3`.
+The status page summarizes the run captured at `2026-11-04T12:09:27Z` on core commit [`9fd0129a`](https://github.com/libraz/go-oidc-provider/commit/9fd0129a) against OFCS `release-v5.3.3`. Its JSON snapshot is a local, gitignored artifact and does not record the image tag or digest; the pin you reproduce with is the `conformance/docker-compose.yml` default, `release-v5.3.3`.
 
 Start at [OFCS conformance status](/compliance/ofcs) for the PASS / REVIEW / SKIPPED / WARNING counts. Read on for the `op.With...` options your own OP needs for the same plans to pass.
 
@@ -121,13 +121,15 @@ The vanilla profile declares `op.WithProfile(profile.OIDCCore)`: the OIDC Basic 
 
 - `op.WithIssuer(...)` — the issuer URL discovery and ID tokens advertise.
 - `op.WithStore(...)` — the storage adapter (`op/storeadapter/inmem` for the demo; production uses sql / redis adapters).
-- `op.WithKeyset(...)` — the signing keyset (one ES256 key in the demo).
+- `op.WithKeyset(...)` — the signing keyset (one key in the demo).
+- `op.WithSigningAlgorithm(...)` — the one issuing algorithm, `ES256` unless the demo is started for `RS256`.
 - `op.WithCookieKeys(...)` — the AEAD key for cookie encryption.
 - `op.WithMountPrefix(...)` — the URL prefix the OP handler is mounted under.
 - `op.WithStaticClients(...)` — the seed clients (public + confidential trio).
 - `op.WithLoginFlow(...)` — the login orchestration; demo uses `op.PrimaryPassword`.
 - `op.WithFeature(feature.JAR)` — opt-in JAR for non-FAPI profiles, so discovery advertises request-object signing algorithms (without `none`) and the OFCS request-object modules either pass or skip cleanly.
-- `op.WithClaimsSupported(...)` — the claim list discovery advertises.
+- `op.WithClaimsSupported(...)` and `op.WithACRValuesSupported(op.AAL1.ACRURI())` — the claim list and the one `acr` the default policy satisfies at the demo's AAL1 login.
+- `op.WithAllowPrivateNetwork(op.OutboundJWKS)` and `op.WithAllowPrivateNetwork(op.OutboundJAR)` — the suite hosts its relying-party `jwks_uri` and `request_uri` endpoints on loopback. A production OP leaves them off unless its relying parties really live on a private network.
 
 The conformance harness enables DCR by default. For the dynamic plans (`oidcc-dynamic`, `*-rp-initiated-logout-*`), `op.WithDynamicRegistration(op.DynamicRegistration{...})` is added so `/register` is mounted and an Initial Access Token is minted at startup. Set `OP_ENABLE_DCR=0` only when you intentionally want to measure a non-DCR discovery surface. The demo registers with `Open: true` because OFCS has no slot for an Initial Access Token in its plan templates, and it also prints an IAT to stdout. In production leave `Open` false, issue IATs through `Provider.IssueInitialAccessToken`, and keep them out of logs; see [Dynamic client registration](/use-cases/dynamic-registration).
 

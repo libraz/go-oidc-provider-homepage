@@ -15,7 +15,7 @@ OIDC の永続プロトコル状態と揮発プロトコル状態を AWS DynamoD
 adapter は別モジュールです。DynamoDB を使わないアプリケーションに AWS SDK の依存は入りません。
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.4.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
 ```
 
 AWS の認証情報解決とリージョン選択はアプリケーション側の責任です。設定済み SDK client を adapter に渡します。
@@ -62,6 +62,8 @@ if err := storage.CreateTables(ctx); err != nil {
 ## sessions テーブルの `by_subject` インデックス
 
 sessions テーブルには、`by_chooser_group` に加えて `by_subject` グローバルセカンダリインデックス（パーティションキーは `subject`、全属性を projection）があります。`Provider.ForgetSubject` は、このインデックスを問い合わせて、消去対象の subject が持つブラウザセッションをすべて見つけます。`CreateTables` は、既存の sessions テーブルにこのインデックスを追加します。IaC で管理しているテーブルには、アップグレード前に `TableDefinitions()` からこのインデックスを追加してください。`op.New` も sessions テーブルに対して実行する `ValidateSchema` は、このインデックスのないテーブルを拒否します。以前のリリースで書かれたセッションは `subject` 属性を持たないため、次の `Touch` までインデックスに載りません。それまでは `ForgetSubject` の対象外で、TTL で自然に失効します。
+
+## リフレッシュトークンテーブルの更新
 
 リフレッシュトークンのテーブルには `by_grant`、`by_client`、`by_parent` インデックスがあり、`by_handle` インデックスはありません。リフレッシュトークンの `Find` と `Consume` は提示された credential を primary digest で解決し、chain の走査は保存された parent 関係をたどります。`CreateTables` は既存テーブルに足りない index を追加するだけなので、古い `by_handle` が残ることがあります。この index は adapter が使いませんが、容量を回収したい場合は通常の DynamoDB インフラ手順（たとえば `UpdateTable`）で明示的に削除してください。この変更のためにテーブルを drop / 再作成する必要はありません。新規プロビジョニングと restore は `TableDefinitions()` の定義を使い、`by_handle` を復活させないでください。
 
@@ -117,7 +119,7 @@ DynamoDB の TTL による削除は非同期です。adapter は TTL 属性を�
 
 ## 認証 factor store
 
-DynamoDB adapter は `TOTPs()`、`Passkeys()`、`RecoveryCodes()`、`EmailOTPs()`、`AuthnLockouts()` も公開します。これらは `store.Store` の外にあり、対応する login-flow `Step` に直接渡してください。accessor 名は in-memory と SQL adapter と同じなので、バックエンドを変更しても login-flow の組み込み方は変わりません。
+DynamoDB adapter は `TOTPs()`、`Passkeys()`、`RecoveryCodes()`、`EmailOTPs()`、`AuthnLockouts()` も公開します。これらは `store.Store` の外にあり、対応する login-flow `Step` に直接渡してください。accessor 名は in-memory と SQL adapter と同じなので、バックエンドを変更しても login-flow の組み込み方は変わりません。ユーザストアも `store.Store` の外にあります。`Users()` を `op.WithUserStore` に、`UserPasswords()` を `op.PrimaryPassword` の `Store` に渡します。
 
 ## ローカルで example を動かす
 

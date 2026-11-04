@@ -20,7 +20,7 @@ OIDC Core 1.0 §3.1.2.1 defines a `prompt` request parameter that the RP sends w
 
 The library implements this as a **chooser group**: the set of sessions one browser is signed into, kept by the OP's session manager, which can add an account to the group, switch the active one, and sign out the whole set.
 
-RP-Initiated Logout works on that group. `/end_session` without `logout_scope` destroys every session in the chooser group. `logout_scope=current` (the only accepted value, sent once) destroys only the active session and points the cookie at a surviving sibling. An empty, unknown, or repeated `logout_scope` returns HTTP 400 and leaves the group untouched. An `id_token_hint` that does not match the session still requires the user's confirmation; it cannot be used to skip it.
+RP-Initiated Logout works on that group. `/end_session` without `logout_scope` destroys every session in the chooser group. `logout_scope=current` (the only accepted value, sent once) destroys only the active session and points the cookie at a surviving sibling. An empty, unknown, or repeated `logout_scope` returns HTTP 400 and leaves the group untouched. An `id_token_hint` that does not match the session still requires the user's confirmation; it cannot be used to skip it. A matching hint skips the confirmation only when the logout ends that account alone; when it would also end other accounts signed in on the same browser, the OP asks the user to confirm.
 
 ::: details Specs referenced on this page
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — §3.1.2.1 (`prompt` parameter), §3.1.2.4 (interaction with consent)
@@ -118,7 +118,7 @@ The session manager is internal; application code does not call it. It performs 
 
 The only session interface you implement is `store.SessionStore` (`Save`, `Find`, `Touch`, `Delete`, `ListByChooserGroup`), when you supply your own session backend.
 
-After a pick, the usual request checks still apply. If the chosen session is stale for the request's `max_age`, does not meet its `acr_values`, or the request carries `prompt=login`, that account is asked to authenticate again instead of the request failing.
+After a pick, the usual request checks still apply. If the chosen session is stale for the request's `max_age`, does not meet its `acr_values`, or the request carries `prompt=login`, that account is asked to authenticate again instead of the request failing. The picked account also goes through the `LoginFlow` rules, the `Decider` and risk step-up, as a returning session does. A pick that re-authenticates rotates the picked session with the new `auth_time`, `acr` and `amr`.
 
 ## Read next
 

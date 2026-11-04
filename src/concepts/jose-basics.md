@@ -202,7 +202,7 @@ The JOSE algorithm registry contains two algorithm families that enable well-kno
 
 | Use | Algorithms |
 |---|---|
-| OP issuance (signing outgoing ID Tokens, JWT access tokens, JARM) | `ES256` only. `WithKeyset` rejects non-P-256 signing keys at `op.New`. |
+| OP issuance (signing outgoing ID Tokens, JWT access tokens, JARM) | One algorithm for the whole OP: `ES256` by default, or `RS256` with `op.WithSigningAlgorithm(op.AlgRS256)` (RSA 2048 bits or more; refused under any FAPI profile). The active `WithKeyset` entry must match, and `op.New` rejects a mismatch. |
 | Verification (incoming JWS) | `RS256`, `PS256`, `ES256`, `EdDSA`. FAPI profiles narrow client-signed input to `PS256`, `ES256`, `EdDSA`. Accepting `RS256` inbound is an interoperability choice; it does not satisfy the separate OIDC Core requirement to support `RS256` when signing ID Tokens. |
 
 These four are the closed enum in `internal/jose.Algorithm`. The type has no zero-value default and no fallback to a wider registry, and a `depguard` lint rule forbids importing the underlying JOSE package outside `internal/jose/`, so no new code path can reintroduce `none` or `HS*`. See [design judgment #11](/security/design-judgments#dj-11) for the full reasoning.

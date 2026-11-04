@@ -16,6 +16,10 @@ Token exchange (RFC 8693) lets a client trade a token it holds for a new one wit
 RFC 8693 §4.1 defines the `act` claim as a record of "who acted on whose behalf". On the issued token, `act.sub` names the actor. If the `subject_token` already carried an `act`, it is nested inside the new entry, which produces a chain (`alice → service-a → service-b`). A resource server walks `act` to check the whole chain: "transfers may be initiated by alice via service-a, but not by bob via service-a". The OP refuses a chain deeper than five levels, before your policy runs.
 :::
 
+## The big picture
+
+Token exchange does not copy the incoming token to another audience. The OP verifies the subject and the actor, narrows scope and audience, builds the `act` chain and rebinds sender constraint to the caller's key before it issues a new access token.
+
 <figure class="fig">
   <div class="fig-head">Two tokens in, one token out</div>
   <svg class="fig-svg" role="img" aria-labelledby="uc-tx-title" viewBox="0 0 960 368" xmlns="http://www.w3.org/2000/svg">
@@ -184,7 +188,7 @@ The policy can narrow the result but never widen it:
 - **Token checks**: `subject_token_type` and `actor_token_type` must be one of `urn:ietf:params:oauth:token-type:access_token`, `:jwt`, or `:id_token`. The tokens must be issued by this OP, unexpired (within the clock leeway the other endpoints use), and not revoked. An id_token must have the calling client in its audience, and its scope is read from the stored consent, so withdrawn consent closes the exchange. An id_token issued to a pairwise client cannot be exchanged. `requested_token_type`, when sent, must be `access_token`. The issued token is always a JWT access token.
 - **`act` chain**: the OP builds `act` itself; the caller cannot supply one. The table below shows the three cases.
 - **Resource/audience normalisation**: URI-shaped values must be absolute with a scheme and host. RFC 8707 §2 lowercases the scheme and host, removes the default port (`http:80` / `https:443`), and strips one trailing slash; fragments and userinfo are rejected, while query text is preserved. Opaque labels and URNs are compared verbatim. The `audience` and `resource` parameters are merged; when both are absent, the `subject_token`'s audience is used. For example, `https://api.example.com:443/v1/` becomes `https://api.example.com/v1`. Every requested audience must be in the client's `Resources`, or the exchange is `invalid_target`.
-- **Scope**: the requested scope (default: the `subject_token`'s) is first cut down to the client's registered `Scopes`, then must be a subset of the `subject_token`'s scope, or the exchange is `invalid_scope`. An empty result is `invalid_scope` too.
+- **Scope**: a requested scope must lie within the client's registered `Scopes` and within the `subject_token`'s scope, or the exchange is `invalid_scope` (`token_exchange.scope_inflation_blocked`); a value is never dropped silently. When `scope` is omitted, the `subject_token`'s scope narrowed to the registered `Scopes` is used. An empty result is `invalid_scope` too.
 - **TTL ceiling**: the minimum of `GrantedTTL`, the `subject_token`'s remaining lifetime, and the OP's global access-token lifetime.
 - **`cnf` rebinding**: the issued token's `cnf` (DPoP `jkt` or mTLS `x5t#S256`) comes from the proof presented on this request.
 - **Grant lineage**: when the `subject_token` was issued under a stored grant, the exchanged tokens are issued under that same grant. Revoking the grant (`RevokeSubject`, Grant Management revoke, `/end_session`) or deleting the user revokes them, and a refresh token obtained through exchange stops rotating once its subject is deleted. A `subject_token` with no grant (for example one from `client_credentials`) yields tokens with no grant.

@@ -104,7 +104,7 @@ grant は同意画面から作られるものに限りません。device code、
 
 スキップが働くのは、次の条件がすべて満たされるときだけです。
 
-- ユーザにすでにセッションがある。スキップが subject を新たに作ることはありません。
+- ユーザにすでにセッションがある、または要求が先にサインインを必要とする（セッションなし、`prompt=login`、`max_age`、ACR の step-up）。後者では、grant はそのサインインで確定した subject に紐づきます。スキップが subject を新たに作ることはありません。アカウント選択（`prompt=select_account`）と新規登録（`prompt=create`）では画面を出します。
 - 要求が `prompt=consent` を持たない。`prompt=consent` は常に画面を出します。
 - scope に `offline_access` を含まず、`authorization_details` も Grant Management の操作も含まない。これらは常に明示的な画面を出します。
 - ブラウザが `Sec-Fetch-Site: same-origin` を送る、または `same-site` で `Origin` か `Referer` が `redirect_uri` の origin と一致する。cross-site のナビゲーションではスキップしません。

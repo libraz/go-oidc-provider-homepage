@@ -66,7 +66,7 @@ op.New(
 
 テンプレートが描画するフォームは、`SubmitAction` に 3 つの値を POST しなければなりません。`state_ref`、`csrf_token`、そして `ApprovedScopesField`（`approved_scopes`）という名前のフィールドで、承認した scope 名をスペースで連結した値を入れます。[`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) のように、1 つのボタンで要求されたすべての scope を承認するテンプレートは、すべての scope 名を送ります。scope ごとのチェックボックスにするなら、連結した値を組み立てるクライアント側のスクリプトが必要です。同梱の画面に拒否ボタンがないのも同じ理由です。必須の scope は外せません。送信にそれが含まれていなければ、OP は 4xx で応答します。
 
-`op.WithUI` は 1 回だけ呼べ、受け取るモードも 1 つなので、`op.HTMLUI` と `op.SPAUI` は択一です。`Login` と `Chooser` は `Consent` と同じ `op.HTMLUI` に並べられ、指定しない画面は組み込みのマークアップのままです。
+`op.WithUI` は 1 回だけ呼べ、受け取るモードも 1 つなので、`op.HTMLUI` と `op.SPAUI` は択一です。`Login` と `Chooser` は `Consent` と同じ `op.HTMLUI` に並べられ、指定しない画面は組み込みのマークアップのままです。自前の driver の上にテンプレートを重ねたい場合は、代わりに `op.DriverUI` へ、その driver を `Inner` にした `interaction.TemplateOverlayDriver` を渡します。
 
 ::: warning 言語は 1 つに固定される
 `ConsentTemplateData` にはロケールもメッセージ bundle も入っていないため、カスタムテンプレートは単一の言語でしか描画できません。複数の言語が要るなら、言語の選択をテンプレート側で行うか、解決済みの `locale` を prompt に載せる JSON ドライバを使ってください。
@@ -114,7 +114,7 @@ op.New(
 )
 ```
 
-SPA は prompt の `csrf_token` を `X-CSRF-Token` ヘッダにコピーして送ります。OP はそれを `__Host-oidc_csrf` cookie と照合します（double-submit パターン）。全体の流れは [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) で説明しています。
+`op.SPAUI` では、`SPAUI.ContentSecurityPolicy` が SPA シェルのポリシーになります。外部スクリプトの読み込み、インラインスクリプト、`<base>` 要素を使うバンドルは、独自の値を指定してください。SPA は prompt の `csrf_token` を `X-CSRF-Token` ヘッダにコピーして送ります。OP はそれを `__Host-oidc_csrf` cookie と照合します（double-submit パターン）。全体の流れは [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) で説明しています。
 
 ## どの経路でも書かなくていい部分
 

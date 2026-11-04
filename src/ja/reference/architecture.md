@@ -15,23 +15,32 @@ pageClass: pg-reference-architecture
 
 ```
 op/                         ← 公開 API（組み込み側はここを import）
-op/profile/                 ← OAuth 2.1 / FAPI 2.0 / FAPI-CIBA プロファイル
-op/feature/                 ← PAR / JAR / JARM / DPoP / mTLS / introspect / revoke / DCR / RAR / Grant Management
-op/grant/                   ← authorization_code、refresh_token、client_credentials、device_code、CIBA
-op/store/                   ← Store interface(サブストアの集合)+ contract test suite
+op/profile/                 ← OAuth 2.1 / OIDC Core / FAPI 2.0 / FAPI-CIBA プロファイル
+op/feature/                 ← PKCE / PAR / JAR / JARM / DPoP / mTLS / introspect / revoke
+op/grant/                   ← authorization_code、refresh_token、client_credentials、device_code、CIBA、JWT bearer
+op/audit/                   ← 監査イベントの定数とイベントカタログ
+op/authn/、op/ciba/         ← 組み込み側が実装する契約型(Authenticator、HintResolver など)。op が再エクスポート
+op/subject/                 ← public / pairwise の subject generator
+op/rs/                      ← リソースサーバ側: access token の検証器とミドルウェア
+op/store/                   ← Store interface(サブストアの集合)+ contract test suite(op/store/contract)
 op/storeadapter/{inmem,sql,redis,dynamodb,composite}
+                            ← ストアアダプタ。patterns はアダプタ実装者向けのヘルパー
 op/interaction/             ← ログイン UI 用 HTML / JSON ドライバの差し込み口
 op/devicecodekit, op/passkeykit, op/totpkit, op/recoverykit
                             ← 組み込み側が持つ部分のヘルパー(device の確認ページ、factor の登録)
 op/testkit/                 ← テスト用にそのまま使える provider
+cmd/op-client-secret        ← 静的クライアント用に client secret と保存用ハッシュを生成
+op/storeadapter/sql/cmd/op-schema
+                            ← SQL アダプタの migration ファイルを golang-migrate、goose、Flyway 向けに書き出す
 
 internal/                   ← 外部からは import 不可(Go の可視性)
   authn/                    ← LoginFlow オーケストレータ、Authenticator runtime
   authorizeendpoint、parendpoint、tokenendpoint、userinfo、
   introspectendpoint、revokeendpoint、registrationendpoint、
-  endsession、backchannel
+  devicecodeendpoint、cibaendpoint、grantmgmtendpoint、protectedresource、
+  endsession、backchannel、ssf
   jose、jwks、keys          ← 署名 / 検証 / 鍵セット
-  jar、dpop、mtls、pkce、sessions
+  jar、jarm、dpop、mtls、pkce、sessions、cimd、assertiongrant
   cookie、csrf、cors、httpx、redact、log、metrics
   discovery、scoperegistry、timex、i18n
 ```
@@ -45,10 +54,10 @@ internal/                   ← 外部からは import 不可(Go の可視性)
 | パス | ハンドラのパッケージ | 何を返すか | 公開条件 |
 |---|---|---|---|
 | `/.well-known/openid-configuration` | `internal/discovery` | OP の実効設定を discovery 文書として返す | 常時 |
-| `/jwks` | `internal/jwks` | 署名鍵セットの公開側（既定は ECDSA P-256、`RS256` なら RSA、切り替え中は両方。設定時は `use=enc` 鍵も） | 常時 |
+| `/jwks` | `internal/jwks` | 署名鍵セットの公開側 | 常時 |
 | `/.well-known/oauth-protected-resource`(+ パスのサフィックス) | `internal/protectedresource` | 宣言した保護リソースごとの RFC 9728 メタデータ | `WithProtectedResources` |
 | `/auth` | `internal/authorizeendpoint` | リクエストの解析、クライアントと `redirect_uri` の検証、interaction へのリダイレクト | `authorization_code` grant が有効な場合 |
-| `/interaction/{uid}` | `internal/authorizeendpoint` + `op/interaction` ドライバ | ログインと同意の手続き。HTML で描画するか、SPA へ JSON で返す。`op.SPAUI` を使うとルートは `LoginMount` に移る | `/auth` と同時 |
+| `/interaction/{uid}` | `internal/authorizeendpoint` + `op/interaction` ドライバ | ログインと同意の手続き。HTML で描画するか、SPA へ JSON で返す | `/auth` と同時 |
 | `/par` | `internal/parendpoint` | pushed authorization request を受け取り、一度限りの `request_uri` を返す | `feature.PAR` |
 | `/token` | `internal/tokenendpoint` | クライアント認証、認可コードとリフレッシュトークンの引き換え、トークン発行 | 常時 |
 | `/userinfo` | `internal/userinfo` | 提示されたアクセストークンが指す subject の claim | 常時 |
@@ -59,8 +68,13 @@ internal/                   ← 外部からは import 不可(Go の可視性)
 | `/grant_management/{grant_id}` | `internal/grantmgmtendpoint` | grant 1 件の照会と失効 | `WithGrantManagement` |
 | `/end_session` | `internal/endsession` | RP 起点のログアウト。バックチャネルの一斉通知もここから | `/auth` と同時（`authorization_code` grant） |
 | `/register` | `internal/registrationendpoint` | 動的クライアント登録と、クライアントごとの管理ルート | `WithDynamicRegistration` |
+| `/ssf/streams`<br>`/ssf/status`<br>`/ssf/verify`<br>`/ssf/poll/{stream_id}` | `internal/ssf` | Shared Signals transmitter。stream の設定、状態、検証、ポーリング | `WithSharedSignals` |
 
-バックチャネルログアウトに行がないのは、公開されるエンドポイントではないからです。`/end_session` から発火する送信専用の一斉通知であり、OP が各 RP の登録済み `backchannel_logout_uri` へ logout token を POST します。discovery 文書は実際に公開されたエンドポイントだけを広告するので、`feature.Introspect` を有効にしていない構成では `/introspect` を一切告知しません。
+- `/jwks`：既定は ECDSA P-256、`RS256` なら RSA、切り替え中は両方。設定時は `use=enc` 鍵も含みます。
+- `/interaction/{uid}`：`op.SPAUI` を使うとルートは `LoginMount` に移ります。
+- `/ssf/*`：メタデータは prefix の外の `/.well-known/ssf-configuration` が配信します。
+
+バックチャネルログアウトに行がないのは、公開されるエンドポイントではないからです。`/end_session` から発火する送信専用の一斉通知であり、OP が各 RP の登録済み `backchannel_logout_uri` へ logout token を POST します。discovery 文書は実際に公開されたエンドポイントだけを広告するので、`feature.Introspect` を有効にしていない構成では `/introspect` を一切告知しません。`Provider.Routes()` は、現在の構成で provider が登録した `http.ServeMux` パターンを返します。パス単位で振り分けるルータへ mount するときに使います。`op.NewReloadable` は、鍵のローテーションを反映するために作り直した provider へ差し替えられる provider を提供します。
 
 ## クロスカットなミドルウェア
 
@@ -229,7 +243,7 @@ JWT アクセストークンに対して `AccessTokens` の shadow row が保存
     <rect class="fg-box fg-box--accent" x="312" y="124" width="272" height="96" rx="8"/>
     <text class="fg-t2 fg-accent" x="328" y="152">rule と Decider</text>
     <text class="fg-xs" x="328" y="176">Primary 完了直後として扱う</text>
-    <text class="fg-xs" x="328" y="200">過去の factor は数えない</text>
+    <text class="fg-xs" x="328" y="200">セッションの amr が既済の step を示す</text>
     <path class="fg-leader" d="M584,172 H616 M616,68 V276"/>
     <path class="fg-edge fg-edge--thin" d="M616,68 H648" marker-end="url(#fg-a)"/>
     <path class="fg-edge fg-edge--thin" d="M616,172 H648" marker-end="url(#fg-a)"/>
@@ -351,6 +365,7 @@ internal/authn/CompiledLoginFlow
 | `DeviceCodes` | RFC 8628 のデバイス認可レコード | 永続 |
 | `CIBARequests` | OpenID Connect CIBA の backchannel authentication レコード | 永続 |
 | `Metadata` | OP 内部の key/value 状態（例: `subject_mode` マーカー） | 永続（未対応バックエンドは nil 可） |
+| `SSFStreams` / `SSFEvents` | Shared Signals の stream 設定と送信イベントのキュー。同じストレージ上に置き、任意の `store.SharedSignalsStore` を通して公開する | 永続。`WithSharedSignals` を使うときだけ必須 |
 | `AuthnLockouts` | subject ごとの認証失敗カウンタ。`store.AuthnLockoutProvider` 経由で解決される | 永続 |
 
 「揮発に置いてもよい」サブストアは [`composite`](/ja/use-cases/hot-cold-redis) アダプタ越しに Redis 層へ置けます。composite アダプタは構築時に、すべての `Kind` に振り分け先があることを要求します。ただし Shared Signals 系の kind と `AuthnLockouts` は、振り分けがなければ `WithDefault`、それもなければ `Clients` のバックエンドに従います。`composite.TxClusterKinds` の 7 要素は、すべて同じ比較可能なバックエンドに解決され、そのバックエンドが `store.Transactional` を実装していなければなりません。
@@ -386,7 +401,7 @@ in-memory、SQL、DynamoDB の adapter は両方を実装しています。ど�
 
 `RevokeSubject` が失効させるのは grant とトークンだけです。削除したユーザについて、ブラウザセッション、ロックアウトの記録、factor の記録まで OP が持つものをすべて消すには、ユーザストアが subject を解決しなくなってから `Provider.ForgetSubject` を呼びます。
 
-SQL を使う構成では、アップグレード前に `Store.Migrations()` の migration ファイルを適用してください。新しい列がないと `op.New` は起動を拒否します。
+SQL を使う構成では、アップグレード前に `Store.Migrations()` の migration ファイルを適用してください（自前の migration ツール向けには `op-schema export` で書き出せます）。新しい列がないと `op.New` は起動を拒否します。
 
 MFA factor のストア（`EmailOTPStore`、`TOTPStore`、`PasskeyStore`、`RecoveryStore`、`AuthnLockoutStore`）は `store.Store` のサブストアではありません。`LoginFlow` を組み立てる際に、対応する login-flow 値（`StepEmailOTP.Store`、`StepTOTP.Store`、`PrimaryPasskey.Store`、`StepRecoveryCode.Store`、`WithAuthnLockoutStore`）へ直接渡します。ロックアウトの store は、`WithStore` の値が `AuthnLockouts()` を持っていればそこからも取得されます。in-memory、SQL、DynamoDB adapter は同じ名前の accessor でこれらを公開します。[`examples/27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) は、同梱 SQL factor store と OP のコアテーブルを 1 つの DB で使う例です。自前バックエンドでは同じ契約を実装します。
 

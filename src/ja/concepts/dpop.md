@@ -121,6 +121,8 @@ DPoP 付きアクセストークンは `Authorization: DPoP <token>` で提示�
 
 `DPoP` proof ヘッダは 1 つだけでなければなりません。`DPoP` ヘッダが複数ある場合は、先頭が空で後続に有効な proof がある場合も含め、OP は拒否します。後続の値だけを選んだり、黙って bearer 経路へフォールバックしたりはしません。共有ゲートは `/par`、`/token`、`/device_authorization`、`/bc-authorize`（CIBA）でこの規則を適用し、`/userinfo` の proof 検証も同じ規則に従います。
 
+8 KiB を超える proof は、埋め込まれた `jwk` を解析する前に不正な proof（`invalid_request`）として拒否します。4096 bit の RSA 鍵を載せた proof でも 2 KB 未満なので、正当なクライアントがこの上限に達することはありません。
+
 ## Confirmation claim — `cnf.jkt`
 
 `/token` で最初に提示された proof が、どの鍵に結び付けるかを確定させます。OP は proof の `jwk` の RFC 7638 JWK thumbprint（SHA-256 ハッシュの対象となる JWK フィールドを RFC 7638 が正準化）を計算し、アクセストークンに `cnf.jkt` として書き込みます。以後、このアクセストークンを使うリクエストはすべて **同じ鍵** で署名された proof を提示する必要があり、リソースサーバは thumbprint を再計算して照合します。

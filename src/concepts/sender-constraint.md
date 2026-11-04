@@ -35,7 +35,7 @@ TLS protects the token while it is on the wire. Once the request reaches the app
 
 ## Two ways to bind in this library
 
-**DPoP (RFC 9449)** binds the token to a key the client signs with on every request. The proof is a small JWT (`htm`, `htu`, `iat`, `jti`, optional `ath` and `nonce`) attached as a `DPoP:` HTTP header. Works over plain HTTPS and does not require the client to hold a TLS certificate. Read [DPoP](/concepts/dpop) for the full mechanics.
+**DPoP (RFC 9449)** binds the token to a key the client signs with on every request. The proof is a small JWT (`htm`, `htu`, `iat`, `jti`, optional `ath` and `nonce`) attached as a `DPoP:` HTTP header. The OP checks `htu` against the endpoint URL it advertises in discovery, not a URL rebuilt from the request, so a proof signed for an internal address behind a proxy is refused. Works over plain HTTPS and does not require the client to hold a TLS certificate. Read [DPoP](/concepts/dpop) for the full mechanics.
 
 **mTLS (RFC 8705)** binds the token to the X.509 certificate the client presented during the TLS handshake. The OP records a SHA-256 thumbprint of the certificate as `cnf.x5t#S256` on the issued token, and the resource server verifies that the cert presented to it has the same thumbprint. Read [mTLS](/concepts/mtls) for the full mechanics.
 
@@ -54,7 +54,7 @@ TLS protects the token while it is on the wire. Once the request reaches the app
 | FAPI 2.0 Security Profile (confidential clients) | Yes | Yes |
 | FAPI 2.0 Message Signing | Inherits the Security Profile; DPoP nonce is optional | Inherits the Security Profile |
 
-The Final FAPI 2.0 Security Profile applies to confidential clients and requires sender-constrained tokens via **one of** these two methods; its Message Signing extension inherits that requirement and does not add a DPoP nonce requirement. This library accepts both for token binding. `op.WithProfile(profile.FAPI2Baseline)` imposes `RequiredAnyOf` over `[feature.DPoP, feature.MTLS]`. If neither is enabled, construction selects `feature.DPoP` as the default member; if you explicitly enable `feature.MTLS`, that choice satisfies the disjunction and DPoP is not added. This library uses `private_key_jwt` for token endpoint client authentication even when mTLS supplies the sender constraint; the Final Security Profile also permits mTLS there.
+The Final FAPI 2.0 Security Profile applies to confidential clients and requires sender-constrained tokens via **one of** these two methods; its Message Signing extension inherits that requirement and does not add a DPoP nonce requirement. This library accepts both for token binding. `op.WithProfile(profile.FAPI2Baseline)` imposes `RequiredAnyOf` over `[feature.DPoP, feature.MTLS]`. If neither is enabled, construction selects `feature.DPoP` as the default member; if you explicitly enable `feature.MTLS`, that choice satisfies the disjunction and DPoP is not added. Client authentication is independent of the binding: under the profile a client authenticates with `private_key_jwt`, or with `tls_client_auth` / `self_signed_tls_client_auth` when `feature.MTLS` is on, whichever token binding is in use.
 
 The selection guide below also covers public-client deployments supported by the library. Public clients are outside the Final Security Profile's client-scope requirement.
 

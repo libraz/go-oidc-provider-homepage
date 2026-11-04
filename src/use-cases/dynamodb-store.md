@@ -1,6 +1,6 @@
 ---
 title: DynamoDB storage
-description: Run go-oidc-provider on DynamoDB with deliberate table definitions, transactional device-code reservations, and read-time expiry checks independent of TTL cleanup.
+description: "Run go-oidc-provider on DynamoDB: the table definitions, transactional device-code reservations, and expiry checked at read time instead of relying on TTL."
 pageClass: pg-use-cases-dynamodb-store
 ---
 
@@ -15,7 +15,7 @@ Use the DynamoDB adapter when the OP's durable and volatile protocol state shoul
 The adapter is a separate module so applications that do not use DynamoDB do not pull the AWS SDK into their dependency graph.
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.4.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
 ```
 
 The application owns AWS credential resolution and region selection. Give the configured SDK client to the adapter:
@@ -119,7 +119,7 @@ Security-sensitive reads use strongly consistent `GetItem` calls. Global seconda
 
 ## Authentication-factor stores
 
-The DynamoDB adapter also exposes `TOTPs()`, `Passkeys()`, `RecoveryCodes()`, `EmailOTPs()`, and `AuthnLockouts()`. These stores sit outside `store.Store`; pass them directly to the matching login-flow `Step`. Their accessor names match the in-memory and SQL adapters, so the login-flow wiring can remain the same when moving the backend.
+The DynamoDB adapter also exposes `TOTPs()`, `Passkeys()`, `RecoveryCodes()`, `EmailOTPs()`, and `AuthnLockouts()`. These stores sit outside `store.Store`; pass them directly to the matching login-flow `Step`. Their accessor names match the in-memory and SQL adapters, so the login-flow wiring can remain the same when moving the backend. The user store is outside `store.Store` too: pass `Users()` to `op.WithUserStore` and `UserPasswords()` to the `Store` of `op.PrimaryPassword`.
 
 ## Run the example locally
 

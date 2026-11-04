@@ -92,6 +92,7 @@ Every example folder maps to one of the use-case pages below.
 | MCP clients that identify themselves by an HTTPS URL, with no pre-registration | none | [MCP authorization server](/use-cases/mcp-authorization-server) |
 | DPoP server nonce flow | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce flow](/use-cases/dpop-nonce) |
 | Protect an API with the OP's tokens (`op/rs`), mounted route by route | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [Protect an API](/use-cases/resource-server) |
+| Publish protected resource metadata (RFC 9728) for the APIs an OP fronts | none | [Protected resource metadata](/use-cases/protected-resource-metadata) |
 
 ### UI
 
@@ -115,6 +116,7 @@ Every example folder maps to one of the use-case pages below.
 | Rename SQL adapter tables | [`25-byo-table-names`](https://github.com/libraz/go-oidc-provider/tree/main/examples/25-byo-table-names) | [Persistent storage (SQL) § Renaming the tables](/use-cases/sql-store#renaming-the-tables) |
 | Implement a store from scratch | [`26-byo-store-from-scratch`](https://github.com/libraz/go-oidc-provider/tree/main/examples/26-byo-store-from-scratch) | [Bring your own store backend](/use-cases/byo-store) |
 | Hot/cold split (Redis volatile) | [`08-composite-hot-cold`](https://github.com/libraz/go-oidc-provider/tree/main/examples/08-composite-hot-cold), [`09-redis-volatile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/09-redis-volatile) | [Hot/cold + Redis](/use-cases/hot-cold-redis) |
+| Choose between SQL, DynamoDB, Redis hot/cold and a custom store | none | [Choosing a storage layout](/use-cases/storage-decision) |
 
 ### Scopes & claims
 
@@ -122,6 +124,7 @@ Every example folder maps to one of the use-case pages below.
 |---|---|---|
 | Public / internal scope split | [`60-scopes-public-private`](https://github.com/libraz/go-oidc-provider/tree/main/examples/60-scopes-public-private) | [Public / internal scopes](/use-cases/scopes) |
 | OIDC §5.5 claims request parameter | [`61-claims-request`](https://github.com/libraz/go-oidc-provider/tree/main/examples/61-claims-request) | [Claims request](/use-cases/claims-request) |
+| Rich authorization requests (RFC 9396) | none | [Rich authorization requests](/use-cases/authorization-details) |
 
 ### Authentication
 
@@ -133,6 +136,7 @@ Every example folder maps to one of the use-case pages below.
 | Sign in with a passkey instead of a password | [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [Passwordless passkey](/use-cases/passwordless-passkey) |
 | Bring your own user store | [`24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore) | [Bring your own user store](/use-cases/byo-userstore) |
 | Migrate bcrypt password hashes to argon2id on login | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [Migrating bcrypt passwords](/use-cases/legacy-passwords) |
+| An account page that requires a recent sign-in (`max_age`, `rs.RequireMaxAge`) | none | [Account page](/use-cases/account-page) |
 
 ### Advanced grants
 
@@ -142,6 +146,9 @@ Every example folder maps to one of the use-case pages below.
 | Device code (RFC 8628) | [`31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) | [Device Code](/use-cases/device-code) |
 | CIBA poll mode | [`32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) | [CIBA](/use-cases/ciba) |
 | Token Exchange (RFC 8693) | [`33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) | [Token Exchange](/use-cases/token-exchange) |
+| Exchange a trusted partner's signed assertion for an access token (RFC 7523) | none | [JWT bearer grant](/use-cases/jwt-bearer) |
+| Identity chaining across organisations: issue or redeem an ID-JAG (experimental) | none | [ID-JAG](/use-cases/id-jag) |
+| Long-lived grants the client can query, merge and revoke by id | none | [Grant management](/use-cases/grant-management) |
 
 ### Crypto & subjects
 
@@ -157,6 +164,7 @@ Every example folder maps to one of the use-case pages below.
 | First-party consent skip | [`40-first-party-skip-consent`](https://github.com/libraz/go-oidc-provider/tree/main/examples/40-first-party-skip-consent) | [First-party consent skip](/use-cases/first-party) |
 | Dynamic Client Registration (RFC 7591) | [`41-dynamic-registration`](https://github.com/libraz/go-oidc-provider/tree/main/examples/41-dynamic-registration) | [Dynamic Client Registration](/use-cases/dynamic-registration) |
 | Back-Channel Logout 1.0 | [`42-back-channel-logout`](https://github.com/libraz/go-oidc-provider/tree/main/examples/42-back-channel-logout) | [Back-Channel Logout](/use-cases/back-channel-logout) |
+| Register, update and remove RPs: static seeds and code seams | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [Client onboarding patterns](/use-cases/client-onboarding) |
 
 ### Operations
 

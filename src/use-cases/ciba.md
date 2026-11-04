@@ -98,7 +98,7 @@ provider, err := op.New(
 
   op.WithStaticClients(op.ConfidentialClient{
     ID:         "pos-terminal",
-    Secret:     posSecret,
+    Secret:     posSecret, // at least 32 bytes
     AuthMethod: op.AuthClientSecretBasic, // upgrade to private_key_jwt for FAPI-CIBA
     GrantTypes: []string{"urn:openid:params:grant-type:ciba"},
     Scopes:     []string{"openid", "profile"},
@@ -124,6 +124,8 @@ CIBA requires the OP to know **which user** the embedder's approval service shou
 
 ::: details `login_hint` vs `id_token_hint` vs `login_hint_token` — what's the difference?
 CIBA gives the consumption device three shapes for naming the user. **`login_hint`** is a free-form string the embedder interprets — email, account number, loyalty card. **`id_token_hint`** is a previously issued ID token. The OP verifies its signature against the OP keyset, its issuer, its `typ` header (a logout token or access token is refused), and that its audience is the authenticated client, then passes only the verified `sub` to your resolver. The OP does not enforce the hint token's expiry, because a terminal legitimately holds ID tokens from sessions that ended long ago. A pairwise client is rejected before the resolver because its `sub` is a per-sector pseudonym; use `login_hint` or `login_hint_token` for that client. **`login_hint_token`** is a signed JWT minted by some upstream system you trust (a federation IdP, a corporate directory) — your resolver verifies its signature, issuer, and audience according to that system's contract and maps it to a subject. The resolver must never parse the raw `id_token_hint` JWT.
+
+`op.HintKind` and its values (`op.HintLoginHint`, `op.HintIDTokenHint`, `op.HintLoginHintToken`) are declared in the package `op/ciba`; package `op` re-exports them as aliases, so a resolver written against either spelling compiles as one type.
 :::
 
 ::: details `HintResolver` — what's that?
@@ -235,11 +237,11 @@ Register every resource server URI a consumption device may request in the clien
 
 ## Sender-constrained CIBA records
 
-When DPoP or mTLS is used, `/bc-authorize` records the DPoP key thumbprint and/or the mTLS certificate thumbprint. At `/token`, the OP checks every binding on the record again before issuing a token. A request with both bindings needs both a matching DPoP proof and a matching mTLS certificate; one is not enough. A missing or mismatched proof makes the `auth_req_id` unredeemable (`400 invalid_grant`). On success, the token's `cnf` carries every binding the OP rechecked.
+When DPoP or mTLS is used, `/bc-authorize` records the DPoP key thumbprint and/or the mTLS certificate thumbprint. At `/token`, the OP checks every binding on the record again before issuing a token. A request with both bindings needs both a matching DPoP proof and a matching mTLS certificate; one is not enough. A missing or mismatched proof makes the `auth_req_id` unredeemable (`400 invalid_grant`). On success, the token's `cnf` carries every binding the OP rechecked. A DPoP proof's `htu` is checked against the endpoint URL the OP advertises in discovery (or its `mtls_endpoint_aliases` URL), not a URL rebuilt from the request.
 
 ## `amr` and `acr` in the CIBA id_token
 
-The id_token issued at the end of a CIBA flow carries the `acr` that the authentication device actually satisfied, which is the `acr` argument your callback passes to `CIBARequestStore.Approve`. It is not taken from the requested `acr_values`, and it is empty when the callback passes `""` (the expected choice for a deployment with no comparable ACR vocabulary). **`amr` is never populated**, because the CIBA request record carries no verified authentication-method signal; OIDC Core §2 treats `acr` and `amr` as separate claims. An RP that reads `amr` from a CIBA id_token should treat it as absent.
+The id_token issued at the end of a CIBA flow carries the `acr` that the authentication device actually satisfied, which is the `acr` argument your callback passes to `CIBARequestStore.Approve`. The access token carries the same `acr`, in JWT and opaque form alike. It is not taken from the requested `acr_values`, and it is empty when the callback passes `""` (the expected choice for a deployment with no comparable ACR vocabulary). **`amr` is never populated**, because the CIBA request record carries no verified authentication-method signal; OIDC Core §2 treats `acr` and `amr` as separate claims. An RP that reads `amr` from a CIBA id_token should treat it as absent.
 
 A redeemed request also records a consent grant for that client and subject. The tokens then resolve their subject at introspection and `/userinfo` (the pairwise value for a pairwise client), and a later `/auth` request for the same scopes can skip the consent screen.
 
@@ -249,9 +251,9 @@ A redeemed request also records a consent grant for that client and subject. The
 
 - `RequiredFeatures` = `[JAR]` — `/bc-authorize` requests must be JWT-Secured (RFC 9101).
 - `RequiredGrants` = `[CIBA]` — `op.New` fails if the CIBA grant is not enabled; the profile does not enable it for you.
-- `RequiredAnyOf` = `[[DPoP, MTLS]]` — sender constraint is mandatory; DPoP is selected by default unless the deployment explicitly enables mTLS.
+- `RequiredAnyOf` = `[[DPoP, MTLS]]` — sender constraint is mandatory; DPoP is selected by default unless the deployment explicitly enables mTLS. DPoP also needs a nonce source (`op.WithDPoPNonceSource`, see [DPoP nonce](/use-cases/dpop-nonce)); `op.New` refuses it otherwise.
 - `MaxAccessTokenTTL` = 10 min.
-- Client authentication = `private_key_jwt` (`client_secret_basic` rejected). mTLS may satisfy the sender-constraint requirement when `feature.MTLS` is configured, but not the `/token` client-auth method.
+- Client authentication = `private_key_jwt`, or with `feature.MTLS` `tls_client_auth` and `self_signed_tls_client_auth` (`client_secret_basic` rejected), at `/bc-authorize` and `/token` alike. Unlike the FAPI 2.0 profiles, FAPI-CIBA does not restrict a client assertion's `aud` to the issuer, and refresh tokens still rotate.
 - `RequiresAccessTokenRevocation` = true.
 - JAR enforcement on `/bc-authorize`: `iss` / `aud` / `exp` / `nbf` / `iat` / `jti` are all required; the library's `MaxRequestObjectAge` also caps the request object's `iat` age at 60 minutes. That is a library verification bound. Separately, FAPI-CIBA-ID1 §5.2.2 item 9 limits the signed authentication request's `nbf`/`exp` lifetime to 60 minutes; this is not FAPI 2.0 Message Signing Final §5.6, whose text covers ID-token signing. FAPI 2.0 Baseline and Message Signing keep `jti` optional; FAPI-CIBA opts into the stricter shape.
 - `requested_expiry > 600s` is a hard `invalid_request` under this library's FAPI-CIBA setting. The 10-minute ceiling comes from the historical FAPI-CIBA-ID1 profile and this library's constraints, not a section of the final FAPI 2.0 Security Profile. Vanilla CIBA keeps the silent-clamp posture.

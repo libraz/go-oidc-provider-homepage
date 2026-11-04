@@ -156,14 +156,14 @@ The eviction policy depends on which substores share the instance:
 | plus `ConsumedJTIs` | `noeviction` | Evicting a live replay marker lets a captured DPoP or `private_key_jwt` proof replay until it expires |
 | plus `Metadata` | not `allkeys-*` | The key holds the subject-issuance mode and has no TTL; losing it disables the public/pairwise switch check |
 
-Because `ConsumedJTIs` forces `noeviction`, the simplest layout keeps it on the durable side, as the example does. The Redis `Store` only implements these four substores; every other accessor returns `nil`, so it cannot be passed to `op.WithStore` on its own and is always paired with a durable backend through `composite`.
+Because `ConsumedJTIs` forces `noeviction`, the simplest layout keeps it on the durable side, as the example does. The Redis `Store` only implements these four substores; every other accessor returns `nil`, so it cannot be passed to `op.WithStore` on its own and is always paired with a durable backend through `composite`. The adapter also provides `DPoPNonceSource`, a DPoP server-nonce source shared by every replica ([DPoP nonce flow](/use-cases/dpop-nonce)); it is passed to `op.WithDPoPNonceSource`, not routed through `composite`.
 
 ## What goes where (default split)
 
 | Substore | Tier |
 |---|---|
 | `ClientStore` | durable (SQL) |
-| `UserStore` | durable (SQL) |
+| user store (outside `store.Store`) | durable (SQL): `durable.UserPasswords()` or `durable.Users()` goes to `op.PrimaryPassword` / `op.WithUserStore` |
 | `AuthorizationCodeStore` | durable (SQL — short-lived but in transactional cluster) |
 | `RefreshTokenStore` | durable (SQL) |
 | `GrantStore` | durable (SQL — in transactional cluster) |
@@ -184,6 +184,8 @@ Because `ConsumedJTIs` forces `noeviction`, the simplest layout keeps it on the 
 ::: details Why SessionStore can be either
 A volatile session store (eviction under memory pressure, no replication guarantees) is acceptable for many deployments — the worst case is a user re-authenticating. Some embedders want stronger durability so browser login state and the logout trigger/session snapshot survive restarts. Routing is the embedder's call (set via `composite.With(composite.Sessions, durable_or_volatile_store)`). `op.WithSessionDurabilityPosture(SessionDurabilityVolatile | SessionDurabilityDurable)` is a *declaration* the library does not enforce; it describes the durability of that logout trigger/session snapshot, not the BCL audience. `/end_session` snapshots the session before notifying, while eligible RP targets are derived independently from `GrantStore.ListClientIDsBySubject`. `bcl.no_sessions_for_subject` means a session-bearing logout notice found zero grant-derived RP targets; if eviction happens before the snapshot, neither the back-channel notification nor the audit event occurs. Keep trigger/snapshot durability findings separate from grant-derived zero-target events in SOC dashboards.
 :::
+
+The Redis session store keeps a set of session ids per subject, which is what `ForgetSubject` walks to delete every session of a subject. A session written by an earlier release joins that set (and the DynamoDB index) on its next `Touch`. One that is never touched again stays outside `ForgetSubject`'s reach and expires at its normal time, so after an upgrade, subject erasure is complete only once those sessions have been touched or have expired.
 
 ## Observability
 

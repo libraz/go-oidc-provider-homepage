@@ -1,6 +1,6 @@
 ---
 title: FAPI 2.0 Baseline
-description: Enable this library's FAPI2Baseline profile, which follows the Final FAPI 2.0 Security Profile, and decide client authentication, sender constraint, proxy handling and the server certificate.
+description: Turn on the FAPI 2.0 Security Profile (Final) with one option, then choose client authentication, sender constraint, proxy handling and the server certificate.
 pageClass: pg-use-cases-fapi2-baseline
 ---
 

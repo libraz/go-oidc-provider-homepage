@@ -1,6 +1,6 @@
 ---
 title: OFCS 再現レシピ
-description: OpenID Foundation Conformance Suite を go-oidc-provider に対して実行する手順 — どのプランがどの op-demo フラグに対応するか、関連する実装はどこにあるか、ベースラインをキャプチャして回帰差分を取る方法。
+description: OpenID Foundation Conformance Suite を go-oidc-provider に対して自分で実行する手順。プランごとの op-demo フラグと、ベースラインの取得・差分の取り方。
 pageClass: pg-compliance-ofcs-reproduce
 ---
 
@@ -8,7 +8,7 @@ pageClass: pg-compliance-ofcs-reproduce
 
 このページは、OpenID Foundation Conformance Suite（OFCS）を自分の環境でライブラリに対して実行するための runbook です。[OFCS 適合状況](/ja/compliance/ofcs)が「最新の実行で何が観測されたか」を記録するのに対し、本ページは「どう再現するか」と「各プランがどの `op.With...` オプションを使うか」を扱います。
 
-適合状況ページは、v1.4.0 のリリース候補（core のコミット [`6b37232`](https://github.com/libraz/go-oidc-provider/commit/6b3723292cb6763faf2aff35be9acbc3117888d8)）で `2026-10-22T16:26:08Z` に取得した run を要約しています。対象は OFCS `release-v5.3.3` です。JSON snapshot はローカルの gitignore 対象 artifact で、イメージの tag も digest も記録していません。再現に使う pin は、`conformance/docker-compose.yml` の既定である `release-v5.3.3` です。
+適合状況ページは、`2026-11-04T12:09:27Z` に core のコミット [`9fd0129a`](https://github.com/libraz/go-oidc-provider/commit/9fd0129a) で取得した run を要約しています。対象は OFCS `release-v5.3.3` です。JSON snapshot はローカルの gitignore 対象 artifact で、イメージの tag も digest も記録していません。再現に使う pin は、`conformance/docker-compose.yml` の既定である `release-v5.3.3` です。
 
 PASS / REVIEW / SKIPPED / WARNING の件数は [OFCS 適合状況](/ja/compliance/ofcs) にあります。自分の OP に同じプランを通すために必要な `op.With...` オプションは、このまま読み進めてください。
 
@@ -121,13 +121,15 @@ vanilla プロファイルは `op.WithProfile(profile.OIDCCore)` を宣言しま
 
 - `op.WithIssuer(...)` — discovery と ID token が広告する issuer URL。
 - `op.WithStore(...)` — ストレージ adapter(demo は `op/storeadapter/inmem`、本番は sql / redis adapter を使う想定)。
-- `op.WithKeyset(...)` — 署名 keyset（demo は ES256 の鍵 1 本）。
+- `op.WithKeyset(...)` — 署名 keyset（demo は鍵 1 本）。
+- `op.WithSigningAlgorithm(...)` — 発行に使うアルゴリズム 1 つ。demo を `RS256` で起動しない限り `ES256`。
 - `op.WithCookieKeys(...)` — cookie 暗号化用の AEAD 鍵。
 - `op.WithMountPrefix(...)` — OP handler を mount する URL prefix。
 - `op.WithStaticClients(...)` — seed クライアント（public + confidential trio）。
 - `op.WithLoginFlow(...)` — login orchestration。demo は `op.PrimaryPassword` を使用。
 - `op.WithFeature(feature.JAR)` — 非 FAPI プロファイル向けにオプトインで JAR を有効化します。discovery が（`none` を含まない）request object の署名 alg を広告するため、OFCS の request-object module は pass か skip のどちらかにきれいに分かれます。
-- `op.WithClaimsSupported(...)` — discovery が広告する claim 一覧。
+- `op.WithClaimsSupported(...)` と `op.WithACRValuesSupported(op.AAL1.ACRURI())` — discovery が広告する claim 一覧と、demo の AAL1 ログインで既定のポリシーが満たす唯一の `acr`。
+- `op.WithAllowPrivateNetwork(op.OutboundJWKS)` と `op.WithAllowPrivateNetwork(op.OutboundJAR)` — スイートは relying party 側の `jwks_uri` と `request_uri` の endpoint を loopback に置きます。本番の OP は、relying party が実際に private network 上にいる場合を除き、これを有効にしません。
 
 dynamic 系プラン（`oidcc-dynamic`、`*-rp-initiated-logout-*`）では、conformance ハーネスが DCR を既定で有効化します。`op.WithDynamicRegistration(op.DynamicRegistration{...})` を追加して `/register` を mount し、起動時に Initial Access Token を発行します。DCR なしの discovery surface を意図的に測りたい場合だけ `OP_ENABLE_DCR=0` を設定します。demo は `Open: true` で登録を受け付けます。OFCS のプランテンプレートに Initial Access Token を渡す枠がないためで、あわせて IAT も stdout に出力します。本番では `Open` を false のままにし、IAT は `Provider.IssueInitialAccessToken` で発行して log に出さないでください。詳しくは[動的クライアント登録](/ja/use-cases/dynamic-registration)を参照してください。
 

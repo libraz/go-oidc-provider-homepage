@@ -237,7 +237,7 @@ This works even when the RP can't store a client secret (SPA / native).
 
 ## Run the flow yourself
 
-`examples/01-minimal` runs this exact flow in one process: an OP with a public client plus a small RP that generates `state`, `nonce`, and the PKCE pair, then verifies the ID Token. Start there, sign in as `demo` / `demo`, and read the redirect URLs in the browser. `examples/03-fapi2` is the same flow hardened with PAR, `private_key_jwt` client authentication, and a DPoP-bound access token under `FAPI2Baseline`. The [OFCS results](/compliance/ofcs) cover the named Implementer's Draft plans.
+`examples/01-minimal` runs this exact flow in one process: an OP with a public client plus a small RP that generates `state`, `nonce`, and the PKCE pair, then verifies the ID Token. Start there, sign in as `demo` / `demo`, and read the redirect URLs in the browser. `examples/03-fapi2` is the same flow hardened with PAR, `private_key_jwt` client authentication, and a DPoP-bound access token under `FAPI2Baseline`. The [OFCS results](/compliance/ofcs) include the FAPI 2.0 Security Profile Final and Message Signing Final plans.
 
 ## Read next
 

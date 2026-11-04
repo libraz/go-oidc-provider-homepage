@@ -150,6 +150,7 @@ for _, def := range audit.Catalog() {
 | `audit.LoginFailed` | プライマリ credential が拒否された | warn | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `audit.LockoutStalled` | cross-factor lockout の CAS 競合で失敗試行をカウントせず中断した。その subject の失敗回数の枠は進まない | alert | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `audit.LockoutEngaged` | 失敗した試行によって、cross-factor の総当たり対策ロックが新たに成立した（password、TOTP、メール OTP、recovery code）。subject を `ActorID` として 1 回だけ発火し、ロック中の試行では再発火しない。ロック中のパスワード試行は誤ったパスワードとまったく同じ応答になるため、このイベントが「ユーザがログインできない」ことを運用者に知らせる合図になる | warn | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
+| `audit.StepBeginFailed`（`login.step_begin_failed`） | login flow の step が開始できなかった。プロンプトを出す前に拒否する factor でも記録が残る。`extras` は `step_kind` と `reason`（`not_enrolled`、`aborted`、`locked`、`not_enrolled_skipped`、`error`）を持つ。subject が確定していれば `actor_id` に入り、クライアントが中断したリクエストは記録しない | warn（`not_enrolled_skipped` は info。one-of step が、subject がどの factor も持たないために通過された場合） | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `audit.MFARequired` | **予約** — OP は requirement 専用イベントを発火しない | info | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `audit.MFASuccess` | 第 2 factor が受理された | info | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
 | `audit.MFAFailed` | 第 2 factor が拒否された | warn | [ユースケース: MFA / step-up](/ja/use-cases/mfa-step-up) |
@@ -275,6 +276,17 @@ interaction driver が応答を commit する前に render に失敗した場合
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
 | `audit.ClientAuthnFailure` | `/token`、`/par`、`/device_authorization`、`/bc-authorize` がクライアントを拒否（誤った secret、期限切れ assertion、alg 不一致、`private_key_jwt` の不在など） | warn | [ガイド: クライアントの種類](/ja/concepts/client-types) |
+| `audit.ClientAuthnPreviousSecret`（`client_authn.previous_secret`） | クライアントが、ローテーションの猶予期間中に旧 secret で `client_secret_basic` または `client_secret_post` の認証を行った。`extras["method"]` が方式を示し、secret 自体は添付しない。猶予期間が閉じる前に切り替えが必要なクライアントを見つけるために使う | warn | [ガイド: クライアントの種類](/ja/concepts/client-types) |
+
+### Client ID Metadata Document
+
+**Experimental**（`op.WithClientIDMetadataDocuments` と同じ）。URL 形式の `client_id` を OP が解決するときに発火します（[MCP 認可サーバ](/ja/use-cases/mcp-authorization-server)を参照）。
+
+| event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
+|---|---|---|---|
+| `audit.CIMDFetched`（`cimd.fetched`） | client ID metadata document を取得し、検証した | info | [ユースケース: MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
+| `audit.CIMDFetchFailed`（`cimd.fetch_failed`） | document の取得または検証に失敗した。`extras["reason"]` は `status`、`network`、`too_large`、`content_type`、`json`、`validation` のいずれかで、`validation` では `extras["error_code"]` に検証エラーコードが入る | warn | [ユースケース: MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
+| `audit.CIMDClientDenied`（`cimd.client_denied`） | `ClientIDMetadataDocuments.Allow` フックが `client_id` URL を拒否した | warn | [ユースケース: MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
 
 ### DCR
 
@@ -407,6 +419,7 @@ OAuth 2.0 Grant Management endpoint のイベントです。認証済み revoke 
 
 - 新しいイベントは、マイナーリリースで追加され得ます。
 - 既存のイベント名は、メジャーリリースで deprecation notice 付きでしか改名されません。
+- godoc で Experimental と記されたイベント（`audit.TokenExchangeIDJAGIssued` と `audit.CIMD*`）は、追跡している IETF ドラフトに従い、マイナーリリースで変わる場合があります。
 
 ダッシュボードや SIEM ルールはイベント名で固定し、出現順序や、このページに記載のない `extras` フィールドの形には依存しないでください。
 

@@ -72,7 +72,6 @@ import (
   "time"
 
   "github.com/libraz/go-oidc-provider/op"
-  "github.com/libraz/go-oidc-provider/op/grant"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -87,11 +86,9 @@ provider, err := op.New(
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
-  // Naming grant.DeviceCode replaces the default
-  // {authorization_code, refresh_token} pair: the device has no browser.
-  // WithDeviceCodeGrant mounts /device_authorization and requires the
-  // DeviceCodes substore.
-  op.WithGrants(grant.DeviceCode),
+  // WithDeviceCodeGrant adds the device-code grant to the default
+  // {authorization_code, refresh_token} set, mounts /device_authorization
+  // and requires the DeviceCodes substore.
   op.WithDeviceCodeGrant(op.DeviceCodeGrant{
     TTL:          10 * time.Minute, // optional; default 10 minutes
     PollInterval: 5 * time.Second,  // optional; default 5 seconds
@@ -106,11 +103,12 @@ provider, err := op.New(
 )
 ```
 
-`op.WithDeviceCodeGrant(...)` does three things:
+`op.WithDeviceCodeGrant(...)` does four things:
 
-1. Mounts `/device_authorization` at the configured endpoint path.
-2. Registers the device-code URN (`urn:ietf:params:oauth:grant-type:device_code`) at `/token`.
-3. Advertises `device_authorization_endpoint` and the URN in `grant_types_supported` in the discovery document.
+1. Adds `grant.DeviceCode` to the grant set, on top of whatever `op.WithGrants` lists (naming it in `op.WithGrants` as well is a no-op).
+2. Mounts `/device_authorization` at the configured endpoint path.
+3. Registers the device-code URN (`urn:ietf:params:oauth:grant-type:device_code`) at `/token`.
+4. Advertises `device_authorization_endpoint` and the URN in `grant_types_supported` in the discovery document.
 
 The grant resolves an end user at approval, so `op.New` fails unless a user store is set: `op.WithUserStore`, or the `Store` of an `op.PrimaryPassword` in `op.WithLoginFlow`.
 
@@ -292,7 +290,7 @@ When DPoP or mTLS is used, `/device_authorization` records the DPoP key thumbpri
 | `400 invalid_grant` | The `device_code` belongs to another client, or a DPoP / mTLS binding on the record is missing or does not match. |
 | `200 { access_token, ... }` | Approved. Treat it as a normal token response. |
 
-A successful poll returns an `access_token`, plus an `id_token` when the granted scope includes `openid`, plus a `refresh_token` when the client is registered for the `refresh_token` grant, `refresh_token` is in `WithGrants`, and the scope includes `openid` (and `offline_access` too under `op.WithStrictOfflineAccess`). The redemption records a consent grant for that client and subject, so the tokens resolve their subject at introspection and `/userinfo` (the pairwise value when the client is pairwise), and a later `/auth` request for the same scopes can skip the consent screen.
+A successful poll returns an `access_token`, plus an `id_token` when the granted scope includes `openid`, plus a `refresh_token` when the client is registered for the `refresh_token` grant, `refresh_token` is in the grant set (the default set has it), and the scope includes `openid` (and `offline_access` too under `op.WithStrictOfflineAccess`). The redemption records a consent grant for that client and subject, so the tokens resolve their subject at introspection and `/userinfo` (the pairwise value when the client is pairwise), and a later `/auth` request for the same scopes can skip the consent screen.
 
 ## Revoking a device when the user removes it
 

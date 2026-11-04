@@ -99,6 +99,10 @@ sentinel 比較は Go の `errors.Is` の既定どおり、ポインタ同一性
 | `op.ErrUserStoreRequired` | `configuration_error` | `WithUserStore` に nil を渡した |
 | `op.ErrKeysetRequired` | `configuration_error` | `WithKeyset` を渡していない、または空 |
 | `op.ErrCookieKeysRequired` | `configuration_error` | `authorization_code` grant が有効なのに `WithCookieKeys` を渡していない |
+| `op.ErrLoginFlowRequired` | `configuration_error` | `authorization_code` grant が有効なのに `WithLoginFlow` を渡していない |
+| `op.ErrAuthorizationCodeGrantRequired` | `configuration_error` | `WithGrants` が `grant.AuthorizationCode` を含まないまま、`WithLoginFlow`、`WithUI`、`WithInteractions`、`WithFirstPartyClients` のいずれかを明示的に設定した（`WithDefaults` の内側のオプションは数えない） |
+| `op.ErrAuthnLockoutStoreRequired` | `configuration_error` | login flow に失敗を数える step（password、第 2 factor、`CountFailures` 付きの `op.ExternalStep`）があるのに、`WithStore` からも `WithAuthnLockoutStore` からも lockout store が決まらない |
+| `op.ErrSubjectModeMismatch` | `configuration_error` | subject の戦略（public、pairwise、独自 generator）が、データのある grant store に記録済みのマーカーと食い違う。切り替えずに新しい issuer を用意する |
 | `op.ErrDynamicRegistrationDisabled` | `configuration_error` | `WithDynamicRegistration` 無しで `Provider.IssueInitialAccessToken` を呼んだ |
 | `op.ErrPairwiseSaltTooShort` | `configuration_error` | `WithPairwiseSubject` の salt が 32 byte 未満 |
 | `op.ErrSubjectGeneratorRequired` | `configuration_error` | `WithSubjectGenerator` に nil を渡した |
@@ -110,13 +114,29 @@ sentinel 比較は Go の `errors.Is` の既定どおり、ポインタ同一性
 | `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchangeGrant` に nil の policy を渡した |
 | `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchangeGrant` を 2 回呼んだ |
 
-次の 3 つの sentinel は、`op.New` ではなく構築後に返ります。
+次の 4 つの sentinel は、`op.New` ではなく構築後に返ります。
 
 | Sentinel | コード | 発生条件 |
 |---|---|---|
+| `op.ErrReloadIncompatible` | `configuration_error` | `Reloadable.Reload` に、実行中のオプションと置き換えられないオプションを渡した（issuer やルート集合の変更、有効な cookie・署名・MFA 鍵の削除、DPoP nonce source の変更）。返る error はこの sentinel をラップするので `errors.Is` で判別し、プロセスを再起動する |
 | `op.ErrLocaleNotRegistered` | `invalid_request` | `Provider.SetLocaleCookie` に、登録済みのどのバンドルにも一致しない locale を渡した |
 | `op.ErrSubjectInputEmpty` | `server_error` | 組み込みの subject generator が、空の内部 user ID で呼ばれた |
 | `op.ErrPairwiseSectorUnresolved` | `server_error` | `sector_identifier_uri` を持たず、`redirect_uri` のホストが 1 つに定まらないクライアントの pairwise subject |
+
+### 組み込み側が返す sentinel
+
+OP が生成するものではありません。組み込み側のコールバックが返すことで、通信路上の応答を選びます。いずれも `errors.Is` で判別します。
+
+| Sentinel | 返す場所 | 通信路上の結果 |
+|---|---|---|
+| `op.ErrFactorRetry` | `op.Authenticator`（`op.ExternalStep`）の `Begin` / `Continue`（ラップして返す） | credential の誤り。失敗として数え、同じプロンプトを再表示する |
+| `op.ErrFactorAbort` | `op.Authenticator`（ラップして返す） | ユーザ起因の失敗として、4xx で試行を終える |
+| `op.ErrUnknownCIBAUser` | `HintResolver.Resolve` | `/bc-authorize` が `unknown_user_id` を返す。それ以外の resolver エラーは `login_required` |
+| `op.ErrUnknownAssertionSubject` | `JWTBearerGrant.ResolveSubject` | `/token` が `access_denied` を返す。それ以外のエラーや空の subject は `server_error` |
+| `op.ErrIDJAGUnknownAudience` | `IDJAGIssuancePolicy.Allow`（experimental） | `/token` が `invalid_target` を返す |
+| `op.ErrIDJAGDenied` | `IDJAGIssuancePolicy.Allow`（experimental） | `/token` が `access_denied` を返す |
+
+`op/store` パッケージは、ストア実装が返す sentinel を定義しています。バックエンドをまたいでハンドラが `errors.Is` を使えるようにするためです。`store.ErrNotFound`（レコードがない。バックエンド固有の「行なし」は返さない）、`store.ErrAlreadyExists`（主キーまたは一意キーの重複）、`store.ErrAlreadyConsumed`（一度きりのレコードが使用済み、または失効済みの連鎖へのローテーション）、`store.ErrConflict`（compare-and-swap に負けた。呼び出し側は再試行してよい）、`store.ErrTxRequired`（閉じたトランザクションハンドル、またはバックエンドがトランザクション内でのみ公開する操作）です。`store.ErrPasswordHashUpdateUnsupported` は、`UserPasswordHashUpdater` が subject の新しいハッシュを保存できないときに返します。このとき OP は旧ハッシュを保持し、1 回だけログを出します。
 
 ::: tip 他の設定エラー
 プロファイルとオプションの衝突（たとえば `WithProfile(FAPI2Baseline)` と `WithAccessTokenFormat(Opaque)` の併用）は `*op.Error` を返し、`Code = configuration_error`、description に衝突したオプション名が入ります。これらは事前定義された sentinel ではないので、`op.IsServerError` を使うか、`.Code` を直接見て判別してください。拒否される構成の一覧は[オプション一覧](/ja/reference/options#op-new-が拒否する構成)にあります。
@@ -185,6 +205,8 @@ JSON 応答です。RFC 6749 §5.2 + RFC 9449(DPoP)。
 `401 invalid_client` は、クライアントが HTTP Basic で認証した場合に `WWW-Authenticate: Basic realm="oidc"` を載せます（realm は issuer URL ではなく固定文字列です）。`/userinfo` 自身の 401 は別系統で、`Bearer realm="userinfo"` を載せます（RFC 6749 §5.2）。
 
 refresh で `scope` を狭めて要求しても、ローテーション後のリフレッシュトークンは狭まりません。後継のトークンは、置き換えた元のトークンの scope を引き継ぎます。別のクライアントが提示した認可コードや、`redirect_uri` または PKCE の検証に失敗したコードは、コードを消費せずに `invalid_grant` を返します。grant が失効するのは、本当の再送のときだけです。
+
+`urn:ietf:params:oauth:grant-type:jwt-bearer` grant は、public クライアントや issuer の `AllowedClients` に含まれないクライアントに `unauthorized_client`、assertion の欠陥（未知の issuer、`typ` 不正、署名、claim、リプレイ）に `invalid_grant`、クライアントの登録 scope 外の scope（または `openid`）に `invalid_scope`、subject にアカウントがない有効な assertion に `access_denied` を返します。issuer の鍵ソースが利用できないときは `503 server_error`、resolver の障害は `500 server_error` です。assertion 単位の `reason` は `audit.JWTBearerRejected` に入ります。
 
 custom grant の dispatcher は、クライアントに帰属できる失敗を 4xx のカタログに残します。未対応 grant、クライアントの grant-type 制限、パラメータの不正または重複、scope / audience policy の失敗は、それぞれ `unsupported_grant_type`、`unauthorized_client`、`invalid_request`、`invalid_scope`、`invalid_target` になります。handler の panic、access token 形態の衝突、reserved claim の衝突、不正な token データ、OP の発行処理または backing store の障害など、dispatcher がクライアントに帰属できない障害は `500 server_error` になります。handler が返した `*op.Error` は、ラップされていてもコードが保持され、それ以外の handler error は既定で `400 invalid_grant` になります。
 

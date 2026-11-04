@@ -92,6 +92,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | 事前登録なしで、HTTPS URL で名乗る MCP クライアントを受け入れる | なし | [MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
 | DPoP のサーバ nonce フロー | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce](/ja/use-cases/dpop-nonce) |
 | OP のトークンで API（`op/rs`）を守り、ルートごとにマウントする | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [API を守る](/ja/use-cases/resource-server) |
+| OP が守る API の protected resource メタデータ（RFC 9728）を公開する | なし | [Protected resource メタデータ](/ja/use-cases/protected-resource-metadata) |
 
 ### UI
 
@@ -115,6 +116,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | SQL アダプタのテーブル名を差し替える | [`25-byo-table-names`](https://github.com/libraz/go-oidc-provider/tree/main/examples/25-byo-table-names) | [SQL ストア § テーブル名を差し替える](/ja/use-cases/sql-store#テーブル名を差し替える) |
 | ストアをゼロから実装する | [`26-byo-store-from-scratch`](https://github.com/libraz/go-oidc-provider/tree/main/examples/26-byo-store-from-scratch) | [ストアバックエンドを自前実装する](/ja/use-cases/byo-store) |
 | Hot / Cold 分離（Redis 揮発） | [`08-composite-hot-cold`](https://github.com/libraz/go-oidc-provider/tree/main/examples/08-composite-hot-cold)、[`09-redis-volatile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/09-redis-volatile) | [Hot / Cold 分離](/ja/use-cases/hot-cold-redis) |
+| SQL、DynamoDB、Redis の Hot / Cold 分離、自前ストアから選ぶ | なし | [ストレージ構成の選び方](/ja/use-cases/storage-decision) |
 
 ### スコープ / claim
 
@@ -122,6 +124,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 |---|---|---|
 | Public / Internal スコープ分離 | [`60-scopes-public-private`](https://github.com/libraz/go-oidc-provider/tree/main/examples/60-scopes-public-private) | [Public / Internal スコープ](/ja/use-cases/scopes) |
 | OIDC §5.5 claims リクエスト | [`61-claims-request`](https://github.com/libraz/go-oidc-provider/tree/main/examples/61-claims-request) | [Claims リクエスト](/ja/use-cases/claims-request) |
+| Rich authorization requests（RFC 9396） | なし | [Rich authorization requests](/ja/use-cases/authorization-details) |
 
 ### 認証
 
@@ -133,6 +136,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | パスワードの代わりに passkey でサインイン | [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [パスワードレス passkey](/ja/use-cases/passwordless-passkey) |
 | 既存ユーザストアの投影 | [`24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore) | [既存ユーザストアの投影](/ja/use-cases/byo-userstore) |
 | bcrypt のパスワードハッシュをログイン時に argon2id へ移行 | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) |
+| 直近のサインインを要求するアカウントページ（`max_age`、`rs.RequireMaxAge`） | なし | [アカウントページ](/ja/use-cases/account-page) |
 
 ### 拡張グラント
 
@@ -142,6 +146,9 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | Device Code (RFC 8628) | [`31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) | [Device Code](/ja/use-cases/device-code) |
 | CIBA poll mode | [`32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) | [CIBA](/ja/use-cases/ciba) |
 | Token Exchange (RFC 8693) | [`33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) | [Token Exchange](/ja/use-cases/token-exchange) |
+| 信頼するパートナーの署名付き assertion を access token と引き換える（RFC 7523） | なし | [JWT bearer grant](/ja/use-cases/jwt-bearer) |
+| 組織をまたぐアイデンティティチェーン: ID-JAG の発行と引き換え（experimental） | なし | [ID-JAG](/ja/use-cases/id-jag) |
+| クライアントが id で参照・マージ・失効できる長命な grant | なし | [Grant management](/ja/use-cases/grant-management) |
 
 ### 暗号と subject
 
@@ -157,6 +164,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | ファーストパーティ同意スキップ | [`40-first-party-skip-consent`](https://github.com/libraz/go-oidc-provider/tree/main/examples/40-first-party-skip-consent) | [ファーストパーティ同意スキップ](/ja/use-cases/first-party) |
 | Dynamic Client Registration（RFC 7591） | [`41-dynamic-registration`](https://github.com/libraz/go-oidc-provider/tree/main/examples/41-dynamic-registration) | [Dynamic Client Registration](/ja/use-cases/dynamic-registration) |
 | Back-Channel Logout 1.0 | [`42-back-channel-logout`](https://github.com/libraz/go-oidc-provider/tree/main/examples/42-back-channel-logout) | [Back-Channel Logout](/ja/use-cases/back-channel-logout) |
+| RP の登録・更新・削除: 静的 seed とコード上の差し込み口 | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding) |
 
 ### 運用
 

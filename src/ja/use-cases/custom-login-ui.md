@@ -62,6 +62,12 @@ op.New(
 
 `inputType` はテンプレートの parse 時に `template.FuncMap` で渡す関数で、`interaction.FieldPassword` を `password`、`interaction.FieldEmail` を `email`、`interaction.FieldHidden` を `hidden`、それ以外を `text` に対応させます。テンプレートからはこれらの定数と直接比較できないためです。定義は [`examples/37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) にあります。
 
+## 自前の driver を書く場合
+
+自前の driver（`op.DriverUI`）は `interaction.Prompt` を受け取り、描画を自分で行います。拒否された送信のあとに再表示される prompt は `Prompt.Error`（SPA の通信路上では `error`）を持ち、その中身は `Code` と `Message` を持つ `interaction.PromptError` です。`interaction.PromptErrorCredentialsRejected` は認証情報が拒否されたときの code で、アカウントの有無にかかわらず同じ値になります。`Message` は `Prompt.Locale` での code の文言で、OP にロケール解決器がない場合は空になるため、その場合は `Code` で代用してください。未知の code は汎用の失敗として扱います。`interaction.PromptErrorMessageKey(code)` は code の i18n カタログキーを返し、閉じた集合の外の code では空文字列を返します。この通知は一度きりで、新しいリクエストから作られた prompt には付きません。
+
+factor 選択 prompt の `Type` は `interaction.PromptTypeChooseFactor`、`Data` は `interaction.FactorChoicePromptData` です。`Options` を描画し、選ばれた option の `Kind` をフォームのフィールド `interaction.FactorChoiceField`（`factor`）で送信します。`interaction.FactorOption` は `Label` キーと、prompt のロケールで解決された `LabelText` を持ちます。`FieldSpec.LabelText` も同様です。
+
 ## すべてのログインページで共通の CSP
 
 `Login.ContentSecurityPolicy` の規則は [`PageTemplate.ContentSecurityPolicy`](/ja/use-cases/custom-consent-ui#カスタムテンプレートの-csp) と同じです。空ならライブラリの既定値で、サブリソースはすべてブロックされます。空でない値は `op.New` の実行時に検証されます。

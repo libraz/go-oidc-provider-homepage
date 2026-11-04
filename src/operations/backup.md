@@ -70,6 +70,7 @@ The OP itself is stateless. Recovery posture is entirely a property of your `sto
 | `Interactions` | low | n/a | per-attempt; users retry |
 | `ConsumedJTIs` | **must not restore** | — | restoring a `jti` set rolls back replay protection |
 | `Passkeys`, `TOTPs`, `EmailOTPs`, `Recovery` | **critical** | minutes | MFA factor records; loss locks users out |
+| `SSFStreams`, `SSFEvents` (when `WithSharedSignals` is on) | medium | hours | receiver stream configuration and the queue of SETs not yet delivered; losing a stream makes the receiver `POST` it again, losing the queue loses undelivered events |
 | `Metadata` | high | hours | the subject-issuance mode (public, pairwise, or custom) the OP checks at start-up; small, written once, carries no TTL |
 | `AuthnLockouts` (`WithAuthnLockoutStore`, or the `WithStore` value's own) | medium | hours | password, TOTP, email-OTP and recovery-code failure counters over a rolling 24 h window; an older copy only resets guess budgets and lifts active locks |
 
@@ -109,14 +110,15 @@ Back up the durable DynamoDB tables with the account's point-in-time recovery or
 
 ### Redis adapter (`storeadapter/redis`)
 
-The bundled Redis adapter implements the volatile substores plus one small durable record:
+The bundled Redis adapter implements the volatile substores plus two durable records:
 
 - `Sessions` (`WithSessionDurabilityPosture` records which placement you chose)
 - `Interactions`
 - `ConsumedJTIs`, the replay-defence set. Unlike the first two it must not be evicted: run it on a `noeviction` instance, or route it to a durable backend through the composite store.
-- `Metadata`, a hash with no TTL that holds the subject-issuance mode. It is the one Redis key whose loss does not heal itself; keep it on a persistent instance (or in a durable backend) rather than a purely volatile one.
+- `Metadata`, a hash with no TTL that holds the subject-issuance mode. It does not heal itself when lost; keep it on a persistent instance (or in a durable backend) rather than a purely volatile one.
+- `SSFStreams` and `SSFEvents`, the Shared Signals transmitter state, carry no TTL. An evicted event is a SET never delivered, so keep them on a `noeviction` or persistent instance, or route them to a durable backend.
 
-A DPoP server-nonce source is a separate seam you implement, not a Redis substore of the adapter.
+The adapter also provides `Store.DPoPNonceSource`, the shared DPoP server-nonce state; it is one small key that a restart or eviction replaces with a fresh value (see [Multi-instance deployment](/operations/multi-instance#dpop-server-nonce-store)).
 
 RDB snapshots and AOF persistence are the standard Redis options:
 

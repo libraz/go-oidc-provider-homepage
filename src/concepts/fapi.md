@@ -156,9 +156,11 @@ Confidential clients have to prove their identity to the token endpoint. The FAP
 
 | Method | Source | What the client presents | OP-side verification |
 |---|---|---|---|
-| **`private_key_jwt`** | OIDC Core §9 | A short JWT (`iss`, `sub` = its `client_id`, `aud` = the authorization server's issuer URL as a string under the Final FAPI profile, `exp`, `jti`) signed by a registered private key, posted as `client_assertion` on `/token` | Verify the signature against the client's registered JWKS |
+| **`private_key_jwt`** | OIDC Core §9 | A short JWT signed by a registered private key, posted as `client_assertion` on `/token` | Verify the signature against the client's registered JWKS |
 | **`tls_client_auth`** | RFC 8705 §2.1.1 | An X.509 certificate presented during the TLS handshake | Validate the chain against a configured trust anchor and match against the registered subject DN / SAN |
 | **`self_signed_tls_client_auth`** | RFC 8705 §2.2 | A self-signed X.509 certificate | Match the certificate's public key against the client's registered JWKS (no CA-chain walk) |
+
+- **`private_key_jwt`**: The JWT carries `iss`, `sub` (its `client_id`), `aud` (the authorization server's issuer URL as a string under the Final FAPI profile), `exp` and `jti`.
 
 Both classes avoid the `client_secret_basic` failure mode (a long-lived shared secret leaks once and remains compromised until it is replaced).
 
@@ -190,7 +192,7 @@ FAPI is a *profile* — it does not reinvent OAuth or OIDC. It tightens how the 
 | **`redirect_uri` in PAR** | required | inherited | n/a (no redirect) |
 | **Refresh-token rotation** | prohibited except extraordinary circumstances | inherited | profile-specific |
 | **Sender-constrained access tokens** | required | inherited | profile-specific |
-| **Library option to enable** | `op.WithProfile(profile.FAPI2Baseline)` | `op.WithProfile(profile.FAPI2MessageSigning)` | `op.WithProfile(profile.FAPICIBA)` |
+| **`op.WithProfile` argument** | `profile.FAPI2Baseline` | `profile.FAPI2MessageSigning` | `profile.FAPICIBA` |
 
 A few rows deserve a short prose note.
 
@@ -248,6 +250,8 @@ Options that conflict with the profile cause `op.New` to refuse to start; the co
 | DPoP nonce source | `op.WithDPoPNonceSource` is required with DPoP under `FAPI2MessageSigning` and `FAPICIBA`. This is the library's preset, not a MUST of the Final specifications |
 | `profile.FAPICIBA` | `grant.CIBA` must be enabled (it is not auto-enabled); CIBA default and maximum expiry at most 10 minutes |
 | Responses | every response carries an `x-fapi-interaction-id`: the request's value, or a generated one |
+
+The two behaviours behind the client-assertion `aud` and refresh-token rows are exposed as `profile.RequiresIssuerAssertionAudience` and `profile.ForbidsRefreshTokenRotation`, both true for the two FAPI 2.0 profiles and false for `profile.FAPICIBA`. The `startup.profile` audit record reports the resolved result in its `refresh_rotation` field, which is `false` when the profile keeps one refresh token for its lifetime.
 
 To select the library's Message Signing profile, use `profile.FAPI2MessageSigning` instead of `profile.FAPI2Baseline`; when DPoP is active, also configure `WithDPoPNonceSource`. [FAPI 2.0 Message Signing](/use-cases/fapi2-message-signing) lists what changes for the embedder. The conformance suite covers both settings; see [OFCS status](/compliance/ofcs).
 

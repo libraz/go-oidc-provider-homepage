@@ -24,7 +24,7 @@ pageClass: pg-use-cases-custom-chooser-ui
 | Render the chooser inside a SPA | `op.WithUI(op.SPAUI{...})` or `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` |
 | Change how accounts are grouped or switched | session-store / authenticator logic, not the template |
 
-The `Chooser` template is deliberately narrow. It swaps the template only; the template cannot choose arbitrary subjects, mint sessions, or bypass the OP's state machine.
+The `Chooser` template is deliberately narrow. It swaps the template only; the template cannot choose arbitrary subjects, mint sessions, or bypass the OP's state machine. To lay the template over a driver of your own, pass an `interaction.TemplateOverlayDriver` with that driver as `Inner` to `op.DriverUI`.
 
 ## Template contract
 
@@ -124,6 +124,8 @@ Each `op.PageTemplate` has its own `ContentSecurityPolicy` field, so the chooser
 The template never performs the switch; it only returns the chosen session identifier. The OP checks that the identifier belongs to the active chooser group and refuses a foreign or expired `session_id` with a 4xx. If the chosen session expired or was signed out in the meantime, the RP receives `login_required`.
 
 If the chosen session cannot serve the request (the request has `prompt=login`, the session is older than `max_age`, or its `acr` does not meet `acr_values`), the OP does not fail the request. It runs the login factors for that account again.
+
+The picked account goes through the same `LoginFlow` rules, `Decider` and risk step-up as a returning session, so a rule or a denial applies to a pick as it does to any other sign-in. A pick that re-authenticates rotates the picked session record with the new `auth_time`, `acr` and `amr`.
 
 ## Who owns the chooser
 

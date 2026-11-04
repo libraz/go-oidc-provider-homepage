@@ -98,9 +98,11 @@ pageClass: pg-use-cases-mfa-step-up
 | `op.RuleACR(acr, step)` | リクエストの `acr_values` に `acr` が含まれる |
 | `op.RuleWhen(pred, step)` | `op.LoginContext` に対する自前の条件が true を返す |
 
+`op.LoginContext` はリクエストの情報に加えて、`AAL`（ここまでに到達した水準。再利用されたセッションの水準とこの試行の水準のうち高い方）、`SessionReused`（既存のセッションが `Primary` の代わりになっている）、`Identity.AuthenticationContext`（`amr`、`acr`、セッション再利用時は `auth_time`）を持ちます。独自の `op.ACRPolicy` の `Resolve` にも同じ値が渡されます。
+
 OP は次のように評価します。
 
-- `Primary` の後、ルールを宣言順に調べ、条件に合い、まだ実行されていない最初のルールのステップを実行します。実行したらもう一度調べ、どれにも合わなくなったら認証は完了です。
+- `Primary` の後、ルールを宣言順に調べ、条件に合い、まだ実行されていない最初のルールのステップを実行します。実行したらもう一度調べ、どれにも合わなくなったら認証は完了です。`op.StepCaptcha` をステップに持つルールは、並び順にかかわらず他のルールより先に調べます。同じ種類のルール同士は宣言順を保ちます。
 - 同じ種類のステップは 1 つのルールにしか置けません。繰り返したフローは `op.New` が拒否します。
 - `When` が nil のルール（`op.Rule{Then: step}` の構造体リテラルも含む）は常に合致します。条件が panic した場合も合致として扱います。条件に欠陥があっても、認証要素を飛ばさず要求する側に倒れます。
 - `Primary` は利用者を特定できなければなりません。`op.StepTOTP`、`op.StepEmailOTP`、`op.StepRecoveryCode` は特定済みのユーザを検証するものなので、`Primary` に置くと `op.New` が拒否します。`op.PrimaryPassword`、`op.PrimaryPasskey`、[`op.ExternalStep`](/ja/use-cases/custom-authenticator) のいずれかの後ろのルールに置いてください。`Primary`（またはそこに置いた `StepOneOf`）の `op.PrimaryPasskey` はパスワードレスのログインになり、`RequireUserVerification` を設定しないと `op.New` が失敗します。
@@ -186,7 +188,7 @@ op.New(
 )
 ```
 
-このルールは `acr_values` に対する単純な一致判定です。セッションがすでに同等以上の認証を持っていても、指定した認証要素を実行します。どの認証要素を使うかを OP が選ぶことはありません。
+このルールは `acr_values` に対する単純な一致判定です。指定した認証要素を実行し、どの認証要素を使うかを OP が選ぶことはありません。再利用されたセッションでは、セッションがすでにその要素を持っていればステップは完了済みとして扱われます（[再利用されたセッション上のルール](#再利用されたセッション上のルール) を参照）。
 
 発行される `id_token` の `acr` には、ログインが実際に到達した水準だけが載ります。判定は `ACRPolicy` が行い、既定のポリシーは、要求された値が標準の URI で、そのレベルがログインの到達水準以下のときに満たされたとみなします。
 
@@ -216,15 +218,20 @@ op.New(
 
 キーは空にできず、値は `op.AAL1` から `op.AAL3` の範囲に限られます。標準 URI と同じキーには、その URI 本来のレベルを指定してください。map は `op.New` に渡した後で変更しないでください。既定のポリシーまたは `op.ACRLevels` を使うとき、`op.WithACRValuesSupported` にポリシーが解決できない値があると、`op.New` が拒否します。OP が報告できない値を広告することになるためです。独自の `ACRPolicy` は検査の対象外です。
 
-セッションに記録されるのは、到達したレベルの標準 URI です。そのため、独自の `acr` を要求するリクエストは既存のセッションでは処理されず、セッションがすでに AAL2 を持っていても必ず再認証になります。
+セッションに記録されるのは、到達したレベルの標準 URI です。既存のセッションは、要求された値のいずれかを、そのレベルについて `ACRPolicy` が受け入れるとき、`acr_values`（または essential な `acr`）を満たします。上の `op.ACRLevels` なら、AAL2 のセッションは `acr_values=urn:example:mfa` に再利用され、AAL1 のセッションは再認証になります。
+
+独自の `op.ACRPolicy` では、この判定に `Satisfies(ctx, requested, internal, completed)` が呼ばれます。`internal` にはセッションのレベル、`completed` にはセッションが代わりを務めるステップの種類が渡されます。セッションから応答する場合、`Resolve` も同じ一覧を `LoginContext.CompletedSteps` で受け取ります。したがって `Satisfies` が緩いと、既存のセッションがステップアップを飛ばすのも同じ程度に許されます。
 
 ### 再利用されたセッション上のルール
 
-ログインなしで、既存のセッションだけでリクエストを処理できる場合があります。たとえば、キャッシュ済みの grant が scope を満たしている場合や、クライアントがファーストパーティの場合です。OP はその方法で code を発行する前に、`Primary` が完了し、他に何も実行していないものとして、`Decider` とルールを評価します。ルールがステップを要求すれば、OP は発行せず、セッションの subject からチェーンを実行します。`prompt=none` なら `interaction_required` を返します。
+ログインなしで、既存のセッションだけでリクエストを処理できる場合があります。たとえば、キャッシュ済みの grant が scope を満たしている場合や、クライアントがファーストパーティの場合です。OP はその方法で code を発行する前に、`Primary` と、セッションがすでに代わりを務めているステップを完了済みとして、`Decider` とルールを評価します。ルールがステップを要求すれば、OP は発行せず、セッションの subject からチェーンを実行します。`prompt=none` なら `interaction_required` を返します。
 
 ルールを設計するときの注意点は次のとおりです。
 
-- セッションで以前に完了した認証要素は、ルールを満たしません。`RuleAlways(StepTOTP)` は、セッションだけで処理できるはずの認可のたびに、もう一度 TOTP を要求します。必要な場面だけにしたければ、`RuleClient`、`RuleScope`、`RuleACR` で範囲を絞ってください。
+- ルールのステップは、セッションの `amr` がそのステップの記録するものを持っていれば完了済みとして扱われます。パスワードは `pwd`、TOTP・recovery code・メール OTP は `otp`、passkey は `hwk`（ステップが user verification を要求しない場合は `swk` も）です。`RuleAlways(StepTOTP)` は、セッションが `otp` を持っていれば、シングルサインオンのたびには再度要求しなくなります。パスワードだけのセッションには、引き続き要求します。
+- 3 つの `otp` 要素は互いの代わりになります。メール OTP で作られたセッションは TOTP を指定するルールを満たします。ID Token が同じ `amr` と水準で報告するためです。`op.StepOneOf` は、含まれるステップのいずれかが満たされれば完了済みです。`op.ExternalStep` と `op.StepCaptcha` は `amr` を残さないため、ログインのたびに再度要求されます。
+- 新しい認証要素が必要な RP は、`max_age` や `prompt=login` を送るか、セッションの水準を超える essential な `acr` を要求してください。
+- `IfNoneEnrolled: op.UnenrolledSkip` の `StepOneOf` は、そのステップのどれにも登録していないユーザを止めません。セッションで処理され、`prompt=none` なら code を返します。登録の確認に失敗したときは、そのステップは必須として扱われます。
 - 再利用されたセッション上のステップアップでは、発行されるトークンの `acr`、`amr`、`auth_time` に、セッションの値とステップアップの認証要素の両方が残ります。リスク assessor にはセッションの認証方法が見え、ルールには `Primary` が完了済みに見えます。
 - captcha のルールとリスク駆動のルールは、この再利用の判定には使われません。チェーンの内側でだけ動きます。
 - 再利用されたセッション上のステップアップは、`login.*` ではなく `mfa.*` イベントとして監査されます。
@@ -270,14 +277,16 @@ recovery code の prompt の `AttemptsRemaining` は、失敗した提出をあ�
 
 ライブラリは一般的な認証要素向けに、すぐ使えるステップを同梱しています。
 
-| Step | 検証対象 | ストレージ interface |
+| Step | 検証対象 | ストア型（`Store` フィールド） |
 |---|---|---|
-| `op.PrimaryPassword` | ユーザ名 / email + パスワード | `store.UserPasswords()` |
-| `op.PrimaryPasskey` | WebAuthn / パスキーを primary の認証要素として | `store.Passkeys()` |
-| `op.StepTOTP` | RFC 6238 TOTP、AES-256-GCM 静止時暗号化 | `store.TOTPs()` |
-| `op.StepEmailOTP` | メール配信 one-time code | `store.EmailOTPs()` |
-| `op.StepRecoveryCode` | 単発 recovery code | `store.RecoveryCodes()` |
-| `op.StepCaptcha` | hCaptcha / Turnstile / 自前 verifier | n/a |
+| `op.PrimaryPassword` | ユーザ名 / email + パスワード | `store.UserPasswordStore` |
+| `op.PrimaryPasskey` | WebAuthn / パスキーを primary の認証要素として | `store.PasskeyStore` |
+| `op.StepTOTP` | RFC 6238 TOTP、AES-256-GCM 静止時暗号化 | `store.TOTPStore` |
+| `op.StepEmailOTP` | メール配信 one-time code | `store.EmailOTPStore` |
+| `op.StepRecoveryCode` | 単発 recovery code | `store.RecoveryStore` |
+| `op.StepCaptcha` | hCaptcha / Turnstile / 自前 verifier | n/a（`Verifier`） |
+
+同梱アダプタは、これらを具象の `*Store` 型から返します（`st.UserPasswords()`、`st.Passkeys()`、`st.TOTPs()`、`st.EmailOTPs()`、`st.RecoveryCodes()`）。`store.Store` interface のメソッドではありません。
 
 各ステップの**ストレージ**は組み込み側の責任です。ライブラリはユーザレコードもパスワードハッシュも所有しません。リファレンスの `inmem` アダプタは、例とテストには十分です。本番では、既存のユーザテーブルに合わせて `op/store/*` のサブストアを実装してください。
 
@@ -290,7 +299,7 @@ WebAuthn の Relying Party ID はドメイン名でなければならず、ブ�
 
 `op.PrimaryPasskey` に `AAGUIDAllowlist` を設定すると、登録 ceremony は `direct` の attestation conveyance に切り替わります。attestation のない AAGUID は自己申告にすぎず、ソフトウェア authenticator が承認済みのモデルを名乗るだけで登録できてしまうためです。そのため allowlist には `AttestationRoots`（attestation 証明書チェーンのトラストアンカー。OP は FIDO MDS を取得しません）が必須で、roots のない allowlist は `op.New` が拒否します。ユーザエージェントの attestation プロンプトが出ることを想定してください。チェーンを検証できない登録は、allowlist と照合されずに拒否されます。プロンプトの出ない ceremony を保つには allowlist を空のままにします。
 
-`RequireUserVerification: true` は passkey の登録とログインの両方に適用されます。PIN や biometric などの user-verification gesture が必要で、presence-only の登録や assertion は拒否されます。登録時の credential がログインでも使えるように、`op/passkeykit` に渡す設定と `op.PrimaryPasskey` を共有してください。
+`RequireUserVerification: true` は passkey の登録とログインの両方に適用されます。PIN や biometric などの user-verification gesture が必要で、presence-only の登録や assertion は拒否されます。user verification は保存済み credential の値ではなく、assertion ごとのフラグから読み取ります。この設定がない場合、presence-only の assertion は 1 要素として扱われ、`amr` は `swk`、AAL1 で、AAL2 には届きません。登録時の credential がログインでも使えるように、`op/passkeykit` に渡す設定と `op.PrimaryPasskey` を共有してください。
 :::
 
 ## TOTP の登録（enrolment）

@@ -156,9 +156,11 @@ Confidential クライアントは token endpoint に対して自身の身元を
 
 | 方式 | 出典 | 提示するもの | OP 側の検証 |
 |---|---|---|---|
-| **`private_key_jwt`** | OIDC Core §9 | 登録済みの秘密鍵で署名した短い JWT（`iss`、`sub` = 自分の `client_id`、`aud` = Final FAPI プロファイルでは認可サーバの issuer 識別子を文字列で指定、`exp`、`jti`）を `client_assertion` として `/token` 要求に乗せる | 登録済み JWKS で署名検証 |
+| **`private_key_jwt`** | OIDC Core §9 | 登録済みの秘密鍵で署名した短い JWT を `client_assertion` として `/token` 要求に乗せる | 登録済み JWKS で署名検証 |
 | **`tls_client_auth`** | RFC 8705 §2.1.1 | TLS ハンドシェイクで提示する X.509 証明書 | 構成済みのトラストアンカーに対してチェーン検証し、登録済みの subject DN / SAN と突き合わせ |
 | **`self_signed_tls_client_auth`** | RFC 8705 §2.2 | 自己署名の X.509 証明書 | CA チェーンは辿らず、証明書の公開鍵を登録済み JWKS と突き合わせ |
+
+- **`private_key_jwt`**：JWT には `iss`、`sub`（自分の `client_id`）、`aud`（Final FAPI プロファイルでは認可サーバの issuer 識別子を文字列で指定）、`exp`、`jti` を入れる。
 
 いずれも `client_secret_basic` の落とし穴（長寿命の共有秘密が一度漏れると、交換するまで侵害され続ける）を回避します。
 
@@ -190,7 +192,7 @@ FAPI は **プロファイル** であり、OAuth や OIDC を作り直してい
 | **PAR 内の `redirect_uri`** | 必須 | 継承 | 対象外（リダイレクトなし）|
 | **リフレッシュトークンのローテーション** | 例外的な状況を除き禁止 | 継承 | プロファイル依存 |
 | **送信者制約付きアクセストークン** | 必須 | 継承 | プロファイル依存 |
-| **ライブラリでの有効化オプション** | `op.WithProfile(profile.FAPI2Baseline)` | `op.WithProfile(profile.FAPI2MessageSigning)` | `op.WithProfile(profile.FAPICIBA)` |
+| **`op.WithProfile` に渡す値** | `profile.FAPI2Baseline` | `profile.FAPI2MessageSigning` | `profile.FAPICIBA` |
 
 いくつかの行について補足します。
 
@@ -248,6 +250,8 @@ op.New(
 | DPoP nonce source | `FAPI2MessageSigning` と `FAPICIBA` で DPoP を使う場合は `op.WithDPoPNonceSource` が必須。本ライブラリのプリセットであり、最終版仕様の MUST ではない |
 | `profile.FAPICIBA` | `grant.CIBA` を有効にしておく必要がある（自動では有効化されない）。CIBA の既定・最大有効期間は 10 分以内 |
 | レスポンス | すべてのレスポンスに `x-fapi-interaction-id` が付く。リクエストに値があればそれを、なければ生成した値を返す |
+
+表の client assertion `aud` とリフレッシュトークンの 2 行の挙動は、`profile.RequiresIssuerAssertionAudience` と `profile.ForbidsRefreshTokenRotation` として公開されています。どちらも 2 つの FAPI 2.0 プロファイルでは true、`profile.FAPICIBA` では false です。`startup.profile` 監査レコードの `refresh_rotation` フィールドは、プロファイルが 1 つのリフレッシュトークンを存続期間中保つ場合に `false` になります。
 
 ライブラリの Message Signing プロファイルを選ぶ場合は、`profile.FAPI2Baseline` を `profile.FAPI2MessageSigning` に差し替えます。DPoP を使う場合は `WithDPoPNonceSource` も構成してください。組み込み側で何が変わるかは [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) にまとめています。適合性テストは両プランを検査します（[OFCS 適合状況](/ja/compliance/ofcs)）。
 

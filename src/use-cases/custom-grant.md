@@ -17,7 +17,7 @@ The code path every grant runs through once the dispatcher has identified it: sc
 :::
 
 ::: warning Use the standard grants when you can
-Custom grants exist for the cases where the standard catalog (`authorization_code`, `client_credentials`, `refresh_token`, `urn:ietf:params:oauth:grant-type:device_code`, `urn:ietf:params:oauth:grant-type:token-exchange`, CIBA) genuinely does not fit. The handler decides who the subject is and whether the request deserves a token, and everything it decides is its own responsibility: how it verifies the input, which subject it names, and (for handler-signed tokens) the sender binding. Pick a custom grant only when the standard ones force a worse design.
+Custom grants exist for the cases where the standard catalog (`authorization_code`, `client_credentials`, `refresh_token`, `urn:ietf:params:oauth:grant-type:device_code`, `urn:ietf:params:oauth:grant-type:token-exchange`, `urn:ietf:params:oauth:grant-type:jwt-bearer`, CIBA) genuinely does not fit. The handler decides who the subject is and whether the request deserves a token, and everything it decides is its own responsibility: how it verifies the input, which subject it names, and (for handler-signed tokens) the sender binding. Pick a custom grant only when the standard ones force a worse design.
 :::
 
 ## Registering a handler
@@ -73,7 +73,7 @@ Construction-time errors:
 | `op.ErrCustomGrantDuplicate` | a handler with the same Name was already registered |
 | `op.ErrCustomGrantSecretLikeExempt` | `ParamPolicy.DupesAllowed` named a security-sensitive parameter |
 
-`Name()` is compared byte-for-byte with every grant the OP implements: `authorization_code`, `refresh_token`, `client_credentials`, the Device Code and CIBA URNs, and the RFC 8693 token-exchange URN. The comparison applies whether or not that built-in grant is enabled, so a custom handler can never take over one of them; choose a deployment-owned URN instead.
+`Name()` is compared byte-for-byte with every grant the OP implements: `authorization_code`, `refresh_token`, `client_credentials`, the Device Code, CIBA and jwt-bearer (RFC 7523) URNs, and the RFC 8693 token-exchange URN. A jwt-bearer trust and subject mapping goes through `op.WithJWTBearerGrant`; see [JWT bearer grant](/use-cases/jwt-bearer). The comparison applies whether or not that built-in grant is enabled, so a custom handler can never take over one of them; choose a deployment-owned URN instead.
 
 ## The handler interface
 
@@ -236,7 +236,7 @@ op.ParamPolicy{
 }
 ```
 
-Security-sensitive parameter names (`grant_type` / `client_id` / `client_secret` / `code` / `code_verifier` / `refresh_token` / `subject_token` / `actor_token` / `password` / `client_assertion` / `client_assertion_type`) cannot be in `DupesAllowed` — listing them yields `op.ErrCustomGrantSecretLikeExempt` at construction time so a misconfigured handler cannot downgrade the credential surface.
+Security-sensitive parameter names (`grant_type` / `client_id` / `client_secret` / `code` / `code_verifier` / `refresh_token` / `subject_token` / `actor_token` / `password` / `client_assertion` / `client_assertion_type` / `assertion`) cannot be in `DupesAllowed` — listing them yields `op.ErrCustomGrantSecretLikeExempt` at construction time so a misconfigured handler cannot downgrade the credential surface.
 
 ## What the OP enforces around your handler
 

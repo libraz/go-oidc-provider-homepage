@@ -55,6 +55,7 @@ package main
 
 import (
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
@@ -77,6 +78,7 @@ func main() {
     op.WithStore(st),
     op.WithKeyset(keys.Keyset()),
     op.WithCookieKeys(keys.CookieKey),
+    op.WithLogger(slog.Default()),
     op.WithLoginFlow(flow),
     op.WithStaticClients(op.PublicClient{
       ID:           "demo-rp",
@@ -94,7 +96,7 @@ func main() {
 }
 ```
 
-`WithIssuer`、`WithStore`、`WithKeyset` があれば、`/.well-known/openid-configuration` と `/oidc/jwks` は応答します。`WithCookieKeys` と `WithLoginFlow` は authorization-code grant を有効にすると必須になり、この grant は既定で有効なので、実際に動く OP の入力は 5 つです。ユーザが関わるエンドポイント（authorize / token / userinfo）には、さらに 1 件以上のクライアント（`WithStaticClients`）が必要です。各必須オプションが要る理由は [はじめに: 最小構成の OP](/ja/getting-started/minimal) にまとめています。
+`WithIssuer`、`WithStore`、`WithKeyset` があれば、`/.well-known/openid-configuration` と `/oidc/jwks` は応答します。`WithCookieKeys` と `WithLoginFlow` は authorization-code grant を有効にすると必須になり、この grant は既定で有効なので、実際に動く OP の入力は 5 つです。`WithLogger` は必須ではありませんが、指定しないと OP は request 時のログと audit record を破棄し、起動時にその旨を警告します。`op.WithProfile` を宣言していないため、OP は `profile.OAuth21` として動作し、すべての authorization-code リクエストに PKCE が必要です。同梱の RP は PKCE を送ります（[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照）。ユーザが関わるエンドポイント（authorize / token / userinfo）には、さらに 1 件以上のクライアント（`WithStaticClients`）が必要です。各必須オプションが要る理由は [はじめに: 最小構成の OP](/ja/getting-started/minimal) にまとめています。
 
 ## OP が公開するもの
 

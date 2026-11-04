@@ -1,6 +1,6 @@
 ---
 title: OFCS conformance status
-description: How go-oidc-provider runs against the OpenID Foundation Conformance Suite — the nine plans, the latest results, why every failure fails by design, and what REVIEW means.
+description: "How go-oidc-provider runs against the OpenID Foundation Conformance Suite: the nine plans, the latest results, why each failure is by design, what REVIEW means."
 pageClass: pg-compliance-ofcs
 ---
 

@@ -158,14 +158,14 @@ Redis アダプタには Redis 7.0 以降が必要です（セッションの ch
 | さらに `ConsumedJTIs` | `noeviction` | 有効な再利用防止マーカーが追い出されると、盗まれた DPoP や `private_key_jwt` の proof が期限まで再利用できる |
 | さらに `Metadata` | `allkeys-*` は不可 | このキーは subject 発行モードを保持し、TTL を持たない。失うと public / pairwise の切り替え検査が無効になる |
 
-`ConsumedJTIs` が `noeviction` を要求するので、最も単純な構成は example のとおり、これを永続側に置くことです。Redis の `Store` が実装するのはこの 4 つのサブストアだけで、ほかのアクセサは `nil` を返します。そのため単独では `op.WithStore` に渡せず、常に `composite` で永続バックエンドと組み合わせます。
+`ConsumedJTIs` が `noeviction` を要求するので、最も単純な構成は example のとおり、これを永続側に置くことです。Redis の `Store` が実装するのはこの 4 つのサブストアだけで、ほかのアクセサは `nil` を返します。そのため単独では `op.WithStore` に渡せず、常に `composite` で永続バックエンドと組み合わせます。このアダプタは、全レプリカで共有する DPoP のサーバ nonce source として `DPoPNonceSource` も提供します（[DPoP nonce フロー](/ja/use-cases/dpop-nonce)）。`composite` には通さず、`op.WithDPoPNonceSource` に渡します。
 
 ## 既定の分離
 
 | サブストア | 保存先 |
 |---|---|
 | `ClientStore` | 永続（SQL） |
-| `UserStore` | 永続（SQL） |
+| ユーザストア（`store.Store` の外） | 永続（SQL）: `durable.UserPasswords()` か `durable.Users()` を `op.PrimaryPassword` / `op.WithUserStore` に渡す |
 | `AuthorizationCodeStore` | 永続（SQL — 短寿命だがトランザクションクラスタ内） |
 | `RefreshTokenStore` | 永続（SQL） |
 | `GrantStore` | 永続（SQL — トランザクションクラスタ内） |
@@ -186,6 +186,8 @@ Redis アダプタには Redis 7.0 以降が必要です（セッションの ch
 ::: details SessionStore がどちらにもなる理由
 揮発セッションストア（メモリ圧で追い出される、複製保証無し）は、多くの構成で許容範囲です — 最悪ケースでもユーザの再認証で済みます。一方、ブラウザのログイン状態と logout の起点 / session snapshot を再起動後も保持したい組み込み側は、より強い耐久性を求めます。ルーティング自体は組み込み側の選択で、`composite.With(composite.Sessions, durableOrVolatileStore)` で行います。`op.WithSessionDurabilityPosture(SessionDurabilityVolatile | SessionDurabilityDurable)` はライブラリ側で強制しない *宣言* で、logout の起点 / session snapshot の耐久性を示すものであり、BCL の audience を示すものではありません。`/end_session` は通知前に session を snapshot し、eligible な RP target は `GrantStore.ListClientIDsBySubject` から独立して grant 由来で解決します。`bcl.no_sessions_for_subject` は session を伴う logout 通知で grant 由来の RP target が 0 件だったことを示します。snapshot 前に eviction が起きた場合は back-channel 通知も監査イベントも発生しません。SOC dashboard では、起点 / snapshot の耐久性に関する欠落と grant 由来 zero-target event を別の概念として扱ってください。
 :::
+
+Redis のセッションストアは subject ごとにセッション ID の集合を持ち、`ForgetSubject` はこの集合をたどって subject のセッションをすべて削除します。以前のリリースが書いたセッションは、次の `Touch` でこの集合（DynamoDB ではインデックス）に加わります。その後 `Touch` されないセッションは `ForgetSubject` の対象外のまま、通常の期限で失効します。そのため、アップグレード後の subject 消去が完全になるのは、そうしたセッションが `Touch` されるか失効したあとです。
 
 ## 観測性
 

@@ -40,7 +40,7 @@ The vocabulary every later page assumes. These pages are not about flows or toke
 
 The three grants most deployments use. Read them in order: refresh tokens build on the authorization code flow, and client credentials is easiest to understand by comparing it with it.
 
-- [Authorization Code + PKCE](/concepts/authorization-code-pkce) — the default user-facing flow. PKCE is mandatory for public clients and recommended for everyone.
+- [Authorization Code + PKCE](/concepts/authorization-code-pkce) — the default user-facing flow. PKCE is required for every client unless the deployment declares the `OIDCCore` profile.
 - [Refresh tokens](/concepts/refresh-tokens) — how long-lived sessions work, rotation, and the reuse-detection rule from RFC 9700.
 - [Client Credentials](/concepts/client-credentials) — service-to-service. No user, no refresh token, just a client authenticating to itself.
 

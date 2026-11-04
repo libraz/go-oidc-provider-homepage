@@ -1,6 +1,6 @@
 ---
 title: Sessions and logout
-description: How the OP encodes browser sessions, chooser-group and current-session RP-Initiated Logout, bounded Back-Channel Logout, and the deliberate lack of Front-Channel Logout.
+description: How the OP models browser sessions, scopes RP-Initiated Logout to one session or the chooser group, bounds Back-Channel Logout, and skips Front-Channel Logout.
 pageClass: pg-concepts-sessions-and-logout
 ---
 
@@ -82,7 +82,7 @@ GET /end_session?id_token_hint=<id_token>&post_logout_redirect_uri=<uri>&state=<
 The OP does the following:
 
 1. Verifies the `id_token_hint`: its signature, that `aud` names a registered client, and that `typ` is absent or `JWT` (a logout token or access token is refused). An expired ID Token is accepted, because a user logging out from a stale tab is the common case.
-2. Shows a confirmation page unless the hint's `sub` matches the subject of the session cookie. A hint for a different subject, or no hint, always gets the page.
+2. Shows a confirmation page unless the hint's `sub` matches the subject of the session cookie and the logout ends no other account. A hint for a different subject, or no hint, always gets the page, and so does a matching hint when the logout would also end other accounts signed in on the same browser.
 3. Resolves the logout scope and deletes the selected session rows.
 4. If the `post_logout_redirect_uri` is registered for the client, redirects the browser back with `state` echoed.
 
@@ -106,7 +106,7 @@ When `/end_session` terminates a session, the OP `POST`s a signed `logout_token`
 
 This is server-to-server. The browser is not involved, so it works whether the user closed the tab or switched browsers; the public session logout entry point is `/end_session`.
 
-The library guards the outbound HTTP request with the same SSRF deny-list as JWKS / sector_identifier_uri: no private networks unless the embedder explicitly opts in. Failures are logged via `audit.LogoutBackChannelFailed`. Successes via `audit.LogoutBackChannelDelivered`. A session-bearing logout notice whose grant-derived RP audience is empty emits `audit.BCLNoSessionsForSubject` — useful for distinguishing "no RP targets resolved" from "delivery failed".
+The library guards the outbound HTTP request with the same SSRF deny-list as JWKS / sector_identifier_uri: no private networks unless the embedder opts in with `op.WithAllowPrivateNetwork(op.OutboundBackchannel)`. Redirects are never followed. `BackchannelLogout.Transport` swaps in a custom `http.RoundTripper` (an internal CA, shared instrumentation) without lifting the deny-list. Failures are logged via `audit.LogoutBackChannelFailed`. Successes via `audit.LogoutBackChannelDelivered`. A session-bearing logout notice whose grant-derived RP audience is empty emits `audit.BCLNoSessionsForSubject` — useful for distinguishing "no RP targets resolved" from "delivery failed".
 
 Detached fan-out has two independent time limits: `BackchannelLogout.Timeout` (passed through `op.WithBackchannelLogout`) bounds one RP's HTTP delivery (5 seconds by default), while `BackchannelLogout.FanOutBudget` bounds the whole detached fan-out (30 seconds by default). The latter is a global event budget, not the per-RP timeout; `Provider.Shutdown(ctx)` also drains fan-outs that are still running.
 

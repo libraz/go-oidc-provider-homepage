@@ -55,6 +55,7 @@ package main
 
 import (
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
@@ -77,6 +78,7 @@ func main() {
     op.WithStore(st),
     op.WithKeyset(keys.Keyset()),
     op.WithCookieKeys(keys.CookieKey),
+    op.WithLogger(slog.Default()),
     op.WithLoginFlow(flow),
     op.WithStaticClients(op.PublicClient{
       ID:           "demo-rp",
@@ -94,7 +96,7 @@ func main() {
 }
 ```
 
-`WithIssuer`, `WithStore`, and `WithKeyset` are enough for `/.well-known/openid-configuration` and `/oidc/jwks` to answer. `WithCookieKeys` and `WithLoginFlow` are required once the authorization-code grant is enabled, which it is by default, so a runnable OP takes five inputs. Anything that involves a user (authorize, token, userinfo) also needs at least one client (`WithStaticClients`). [Getting started: minimal OP](/getting-started/minimal) walks through why each required option exists.
+`WithIssuer`, `WithStore`, and `WithKeyset` are enough for `/.well-known/openid-configuration` and `/oidc/jwks` to answer. `WithCookieKeys` and `WithLoginFlow` are required once the authorization-code grant is enabled, which it is by default, so a runnable OP takes five inputs. `WithLogger` is not required, but without it the OP discards request-time logs and audit records and warns about it at start-up. No `op.WithProfile` is declared, so the OP runs `profile.OAuth21` and every authorization-code request needs PKCE; the bundled RP sends it (see [Declaring a security profile](/use-cases/security-profile)). Anything that involves a user (authorize, token, userinfo) also needs at least one client (`WithStaticClients`). [Getting started: minimal OP](/getting-started/minimal) walks through why each required option exists.
 
 ## What the OP exposes
 

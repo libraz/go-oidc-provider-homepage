@@ -70,6 +70,7 @@ OP 自体はステートレスです。復旧方針は完全に `store.Store` �
 | `Interactions` | 低 | n/a | 試行ごとの状態。ユーザが自分でリトライする |
 | `ConsumedJTIs` | **復元してはならない** | — | `jti` の集合を復元すると replay 防御が巻き戻る |
 | `Passkeys`、`TOTPs`、`EmailOTPs`、`Recovery` | **最優先** | 数分 | MFA factor のレコード。喪失するとユーザがロックアウトされる |
+| `SSFStreams`, `SSFEvents`（`WithSharedSignals` 有効時） | 中 | 数時間 | receiver の stream 設定と、未配信の SET のキュー。stream が失われると receiver が再度 `POST` し、キューが失われると未配信の event も失われる |
 | `Metadata` | 高 | 数時間 | 起動時に OP が確認する subject の発行モード（public / pairwise / custom）。小さく、一度書いたら変わらず、TTL を持たない |
 | `AuthnLockouts`（`WithAuthnLockoutStore`、または `WithStore` の値が持つもの） | 中 | 数時間 | パスワード、TOTP、メール OTP、recovery code の失敗回数を 24 時間のローリングウィンドウで保持。古いコピーから戻しても、試行回数の枠がリセットされ、成立中のロックが解除されるだけ |
 
@@ -111,14 +112,15 @@ DynamoDB の永続テーブルは、アカウントの point-in-time recovery �
 
 ### Redis アダプタ（`storeadapter/redis`）
 
-同梱の Redis アダプタが実装するのは、揮発サブストアと、永続を要する小さなレコード 1 つです。
+同梱の Redis アダプタが実装するのは、揮発サブストアと、永続を要する 2 種類のレコードです。
 
 - `Sessions`（どちらの配置にしたかは `WithSessionDurabilityPosture` で宣言します）
 - `Interactions`
 - `ConsumedJTIs`（replay 防御の集合）。前の 2 つと違って追い出してはいけません。`noeviction` のインスタンスで動かすか、composite store 経由で永続バックエンドに振り分けてください。
-- `Metadata`。subject の発行モードを持つ、TTL なしの hash です。失われても自然には復旧しない、Redis 上で唯一のキーです。純粋な揮発インスタンスではなく、永続化されたインスタンス（または永続バックエンド）に置いてください。
+- `Metadata`。subject の発行モードを持つ、TTL なしの hash です。失われても自然には復旧しません。純粋な揮発インスタンスではなく、永続化されたインスタンス（または永続バックエンド）に置いてください。
+- `SSFStreams` と `SSFEvents`。Shared Signals の transmitter の状態で、TTL を持ちません。追い出された event は届かない SET になるため、`noeviction` か永続化されたインスタンスに置くか、永続バックエンドに振り分けてください。
 
-DPoP の server-nonce source は組み込み側が実装する別の差し込み口で、アダプタの Redis サブストアではありません。
+アダプタは共有 DPoP server-nonce の状態を `Store.DPoPNonceSource` として提供します。1 つの小さなキーで、再起動や追い出しがあっても新しい値に置き換わるだけです（[マルチインスタンス展開](/ja/operations/multi-instance#dpop-server-nonce-ストア) を参照）。
 
 標準の選択肢は RDB snapshot と AOF persistence です。
 

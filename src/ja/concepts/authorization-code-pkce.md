@@ -237,7 +237,7 @@ PKCE はコードを **正規 RP のみが知る秘密** にバインドしま�
 
 ## 自分でフローを動かす
 
-`examples/01-minimal` が、このフローを 1 プロセスで動かします。公開クライアントを登録した OP と、`state`・`nonce`・PKCE のペアを生成して ID トークンを検証する小さな RP が立ち上がります。`demo` / `demo` でサインインし、ブラウザ上でリダイレクト URL を確認してみてください。`examples/03-fapi2` は同じフローを `FAPI2Baseline` 下で PAR、`private_key_jwt` クライアント認証、DPoP バインドのアクセストークンにより強化した例です。[OFCS の結果](/ja/compliance/ofcs) は、名前を明記した Implementer's Draft のテストプランを対象としています。
+`examples/01-minimal` が、このフローを 1 プロセスで動かします。公開クライアントを登録した OP と、`state`・`nonce`・PKCE のペアを生成して ID トークンを検証する小さな RP が立ち上がります。`demo` / `demo` でサインインし、ブラウザ上でリダイレクト URL を確認してみてください。`examples/03-fapi2` は同じフローを `FAPI2Baseline` 下で PAR、`private_key_jwt` クライアント認証、DPoP バインドのアクセストークンにより強化した例です。[OFCS の結果](/ja/compliance/ofcs) には、FAPI 2.0 Security Profile Final と Message Signing Final のプランが含まれます。
 
 ## 次に読むもの
 

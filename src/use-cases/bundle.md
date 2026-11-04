@@ -1,6 +1,6 @@
 ---
 title: Comprehensive bundle
-description: A reference wiring that combines the options a typical embedder reaches for — password plus TOTP login flow, captcha rule, public and confidential clients, first-party consent skip, SPA login UI, token lifetimes, and a JSON logger.
+description: One reference OP with password + TOTP sign-in, a captcha rule, public and confidential clients, first-party consent skip, an SPA login UI and token lifetimes.
 ---
 
 # Use case — Comprehensive bundle
@@ -17,13 +17,14 @@ description: A reference wiring that combines the options a typical embedder rea
 | Second factor | `op.RuleAlways(op.StepTOTP{...})` | Every login also needs a TOTP code. |
 | Captcha | `op.RuleAfterFailedAttempts(5, op.StepCaptcha{...})` | Fires from the fifth failed attempt in a session; the verifier is a stub that always passes. |
 | Clients | `op.WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...})` | A browser app and a `client_secret_basic` backend client. |
+| Profile | `op.WithProfile(profile.OAuth21)` | PKCE on every authorization-code request (the default when no profile is set). |
 | Consent | `op.WithFirstPartyClients(...)` | The browser app skips the consent screen ([First-party consent skip](/use-cases/first-party)). |
 | Login UI | `op.WithUI(op.SPAUI{LoginMount, StaticDir})` | The OP serves the shared SPA bundle at `/login` ([SPA / custom interaction](/use-cases/spa-custom-interaction)). |
 | Token lifetimes | `op.WithAccessTokenTTL`, `op.WithRefreshTokenTTL` | 2 minutes and 7 days, against defaults of 5 minutes and 30 days. |
 | Scope titles | `op.WithScope(op.PublicScope(...))` | Overrides for `profile` and `email`; see [Public / internal scopes](/use-cases/scopes). |
 | Logging | `op.WithLogger(*slog.Logger)` | A JSON `slog` handler on stdout. |
 
-A `ConfidentialClient` that authenticates with `client_secret_basic` or `client_secret_post` must carry a `Secret` (hashed on registration) or a pre-computed `SecretHash`; `op.New` refuses one with neither.
+A `ConfidentialClient` that authenticates with `client_secret_basic` or `client_secret_post` must carry a `Secret` (hashed on registration, at least 32 bytes) or a pre-computed `SecretHash`; `op.New` refuses one with neither or with a shorter `Secret`. `op.NewClientSecret` mints a matching pair.
 
 ## The login chain
 
@@ -44,7 +45,7 @@ flow := op.LoginFlow{
 }
 ```
 
-The rules are checked again when `/auth` could answer from an existing session, and a session's earlier factors do not count toward them. Because `RuleAlways` matches on every pass, this OP asks for TOTP again on each such request: the chain runs from the session's subject, and `prompt=none` answers `interaction_required`. Captcha rules are skipped in that check, and risk-driven rules fire only inside a full login chain. To ask for the second factor only for sensitive clients or scopes, swap `RuleAlways` for `RuleClient`, `RuleScope` or `RuleACR`; [MFA / step-up](/use-cases/mfa-step-up) covers the full rule vocabulary, including `RuleRisk` and `LoginFlow.Risk`.
+The rules are checked again when `/auth` could answer from an existing session, and a step counts as done when the session's `amr` already records it. A session that passed TOTP carries `otp`, so `RuleAlways` does not ask for the code again on single sign-on; a session that holds only `pwd` is asked, the chain runs from the session's subject, and `prompt=none` answers `interaction_required`. Captcha rules are skipped in that check, and risk-driven rules fire only inside a full login chain. To ask for the second factor only for sensitive clients or scopes, swap `RuleAlways` for `RuleClient`, `RuleScope` or `RuleACR`; [MFA / step-up](/use-cases/mfa-step-up) covers the full rule vocabulary, including `RuleRisk` and `LoginFlow.Risk`.
 
 ## Run it
 

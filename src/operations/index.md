@@ -20,6 +20,7 @@ The library deliberately stays out of HTTP-lifecycle and infra concerns: there i
 | [JWKS endpoint](/operations/jwks) | what `/jwks` advertises, cache headers, ETag, RP cache behaviour |
 | [Multi-instance deployment](/operations/multi-instance) | running more than one OP replica — DPoP nonce sharing, session placement, sticky vs round-robin |
 | [Observability](/operations/observability) | logging (`*slog.Logger`), tracing (`otelhttp` middleware), Prometheus, request-IDs |
+| [Shared Signals](/operations/shared-signals) | running the OP as an SSF transmitter that pushes or serves CAEP and RISC events to receivers |
 | [Backup & disaster recovery](/operations/backup) | what to back up, what to skip, RPO targets per substore |
 | [Storage maintenance](/operations/storage-maintenance) | applying SQL schema changes in order, scheduling retention GC, watching the sweep |
 
@@ -32,7 +33,7 @@ The library deliberately stays out of HTTP-lifecycle and infra concerns: there i
 | Tracing instrumentation inside endpoint handlers | the public surface is an `http.Handler`; wrap with `otelhttp.NewMiddleware` once at the seam |
 | Rate limiting | upstream — Cloudflare, Envoy, or a Go middleware of your choice. The OP defines the `rate_limit.exceeded` audit-event constant as shared vocabulary for that middleware to emit; the OP does not fire the event itself, nor does it implement the limiter |
 | Health checks | embedder territory; the OP has no opinion about liveness vs readiness for your stack |
-| Background workers | the OP is stateless across requests and runs no cleanup job. Expiring old rows is the store's responsibility |
+| Background workers | the OP is stateless across requests and runs no cleanup job. Expiring old rows is the store's responsibility. The one exception is the Shared Signals push worker, which exists only with `op.WithSharedSignals()` |
 
 ## Operational philosophy
 
@@ -40,7 +41,7 @@ A handful of decisions cascade through every page in this section:
 
 1. **One backend per transactional cluster.** The composite store refuses to split authorization codes, refresh tokens, grants, PARs, JWT and opaque access tokens, and grant revocations across two backends. See [Hot/cold split](/use-cases/hot-cold-redis).
 2. **Sessions and interactions may be volatile; the replay set may not.** `Sessions` and `Interactions` can live on Redis without persistence, and eviction is a normal operating mode: the OP records the gap in the audit stream instead of failing open. `ConsumedJTIs` (the replay-defence set) is the exception. Evicting a live entry reopens the replay window it closed, so it needs a `noeviction` Redis or a durable backend. See [Multi-instance deployment](/operations/multi-instance).
-3. **No cleanup job in the OP.** Expiring old rows is the store's job. The SQL adapter exposes `GC` for your scheduler to call, and the Redis adapter uses native TTLs. The only detached work is back-channel logout delivery, which `Provider.Shutdown` drains.
+3. **No cleanup job in the OP.** Expiring old rows is the store's job. The SQL adapter exposes `GC` for your scheduler to call, and the Redis adapter uses native TTLs. The only detached work is back-channel logout delivery and, when Shared Signals is on, its push worker, which `Provider.Shutdown` drains and stops.
 4. **Configuration changes require a new `Provider`.** Rotating keys, changing the statically seeded clients or scopes: each constructs a new `*Provider` and replaces the handler. See [Key rotation](/operations/key-rotation) for the supervisor-side pattern.
 
 ## Where to start

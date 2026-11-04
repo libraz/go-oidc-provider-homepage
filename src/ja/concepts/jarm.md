@@ -161,7 +161,7 @@ JARM は特定の CVE リスクを単独で潰す唯一の対策ではありま�
 
 JARM は `feature.JARM` で制限されています（`op/feature/feature.go`）。有効化の経路は 2 つです。
 
-**プロファイル経由。** `op.WithProfile(profile.FAPI2MessageSigning)` は PAR / JAR と並んで JARM を必須機能集合に追加します（`op/profile/constraints.go` — `RequiredFeatures`）。このプロファイル下で `feature.JARM` が無いと、ビルド時バリデータが OP の構築を拒否します。
+**プロファイル経由。** `op.WithProfile(profile.FAPI2MessageSigning)` は PAR / JAR と並んで JARM を必須機能集合に追加します（`op/profile/constraints.go` — `RequiredFeatures`）。`op.WithProfile` が `feature.JARM` を自動で有効にするため、`op.WithFeature` を別途呼ぶ必要はありません。
 
 ```go
 import (

@@ -27,7 +27,8 @@ The line between the two: anything that **collects credentials and binds a subje
 ## The interface
 
 ```go
-package op
+// Declared in op/authn; package op re-exports it as op.Authenticator.
+package authn
 
 type Authenticator interface {
     // Type returns the FactorType this authenticator implements.
@@ -262,7 +263,7 @@ Three things in this code carry the security of the factor:
 
 - **The subject travels in `Scratch`, not in the form.** The user types only the code, and `Verify` checks it against the code issued to that subject. Looking a code up without a subject would let one user's code match another's.
 - **Known and unknown numbers look the same.** Real deployments also match the timing, for example by handing the SMS to a queue so the unknown branch does the same work.
-- **A wrong code is a rejected credential, not a server fault.** The error from `Begin` or `Continue` is classified by sentinel: an error wrapping `op.ErrFactorRetry` records a failure (login context, audit, observer) and presents the same prompt again; one wrapping `op.ErrFactorAbort` ends the attempt with a 4xx for a failure the user caused; any other error is a server fault and ends the request with HTTP 500. Returning the prompt again with a nil error is not recorded as a failure, which is why this example counts the guess in `OTPs.Verify`.
+- **A wrong code is a rejected credential, not a server fault.** The error from `Begin` or `Continue` is classified by sentinel: an error wrapping `op.ErrFactorRetry` records a failure (login context, audit, observer) and presents the same prompt again carrying `error.code` `credentials_rejected`; one wrapping `op.ErrFactorAbort` ends the attempt with a 4xx for a failure the user caused; any other error is a server fault and ends the request with HTTP 500. Returning the prompt again with a nil error is not recorded as a failure, which is why this example counts the guess in `OTPs.Verify`.
 
 ### 2. Plug it into a `LoginFlow`
 
@@ -294,6 +295,8 @@ When the factor runs after another one, as here, the `Subject` in your `Result` 
 
 An `ExternalStep` after `Primary`, as here, can join the cross-factor lockout counter the built-in second factors share by setting `CountFailures: true`; each `op.ErrFactorRetry` then counts one failure. At `Primary` no subject is bound yet, so `op.New` rejects the flag there and the remote verifier's own lockout applies. Without it, rate limiting for an SMS code belongs in your `OTPStore`.
 
+An `ExternalStep` inside an `op.StepOneOf` is offered only to subjects who can complete it. Implement `op.EnrollmentChecker` on the authenticator to report that; without it the step counts as enrolled for every subject.
+
 ### 3. Render the prompts in your UI
 
 With the default HTML driver nothing more is needed. It renders an unknown prompt type as a generic form built from `Inputs`: the page title is the message-bundle entry named after `Prompt.Type`, and each field label is the entry named by `FieldSpec.Label` (the key itself when no bundle defines it). Register the strings with `op.WithLocaleBundle` ([i18n](/use-cases/i18n)).
@@ -310,7 +313,7 @@ With the JSON driver, the SPA reads the prompt at `/interaction/{uid}` (or `Logi
 }
 ```
 
-The SPA renders a phone input and POSTs `{ "state_ref": "...", "values": { "phone": "+1..." } }` back to the same URL with the `X-CSRF-Token` header. The next response is the `myorg.sms.collect_code` prompt; the SPA posts `{ "state_ref": "...", "values": { "code": "123456" } }`. Once the code matches, the OP continues with the next rule or consent and finally returns the terminal response; [SPA / custom interaction](/use-cases/spa-custom-interaction) walks through that envelope.
+When the OP has a locale resolver, each input also carries `label_text` (`label` resolved in the prompt's `locale`), and a prompt shown again after a rejected credential carries `error` with a `code` and a localised `message`. The SPA renders a phone input and POSTs `{ "state_ref": "...", "values": { "phone": "+1..." } }` back to the same URL with the `X-CSRF-Token` header. The next response is the `myorg.sms.collect_code` prompt; the SPA posts `{ "state_ref": "...", "values": { "code": "123456" } }`. Once the code matches, the OP continues with the next rule or consent and finally returns the terminal response; [SPA / custom interaction](/use-cases/spa-custom-interaction) walks through that envelope.
 
 ## Registration step (prompt=create) {#registration-step}
 

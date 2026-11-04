@@ -1,6 +1,6 @@
 ---
 title: Clock skew and replay windows
-description: Clock, replay, reauthentication, passkey-challenge, and remote-JWKS freshness rules in go-oidc-provider, with the defaults and bounded limits that affect deployment review.
+description: Clock skew, replay, reauthentication, passkey challenge and remote JWKS freshness rules in go-oidc-provider, with the defaults and limits to review.
 pageClass: pg-security-clock-and-replay
 ---
 
@@ -29,7 +29,7 @@ The implication for embedders: **NTP / chronyd is mandatory**. The OP trusts its
 | Artifact | Defense | Default window | Verify path |
 |---|---|---|---|
 | Authorization code | one-time consumption + TTL | `DefaultAuthCodeTTL = 60 s` | [/concepts/authorization-code-pkce](/concepts/authorization-code-pkce) |
-| Refresh token (rotation grace) | acceptance of the just-rotated previous token | `refresh.GraceTTLDefault = 60 s` (configurable via `op.WithRefreshGracePeriod`) | [/concepts/refresh-tokens](/concepts/refresh-tokens) |
+| Refresh token (rotation grace) | acceptance of the just-rotated previous token | `refresh.GraceTTLDefault = 60 s` (configurable via `op.WithRefreshGracePeriod`; `profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` do not rotate refresh tokens, so there is no window and the option is an `op.New` error) | [/concepts/refresh-tokens](/concepts/refresh-tokens) |
 | DPoP proof — `iat` window | symmetric tolerance around server time | 60 s | [/concepts/dpop](/concepts/dpop) |
 | DPoP proof — `jti` cache | dedup against replay | approximately 120 s | [/concepts/dpop](/concepts/dpop) |
 | JAR (RFC 9101) request object — `jti` cache | dedup against replay | server-bounded expiry: `max(exp, now + max-age)`, capped at `now + max(max-age, maxLifetime)`, then clock skew | [/security/design-judgments#dj-6](/security/design-judgments#dj-6) |
@@ -38,6 +38,7 @@ The implication for embedders: **NTP / chronyd is mandatory**. The OP trusts its
 | Back-Channel Logout token | OP signs once, RP dedups | OP does not enforce a `jti` cache; RP-side responsibility | [/use-cases/back-channel-logout](/use-cases/back-channel-logout) |
 | ID Token | `iat` + `exp` | `exp - iat = defaultIDTokenTTL = 10 min` (fixed, independent of the request's access-token TTL) | [/concepts/tokens](/concepts/tokens) |
 | Access token (JWT or opaque) | `iat` + `exp` | `DefaultAccessTokenTTL = 5 min`, capped at `AccessTokenTTLMax = 24 h` (the library caps every FAPI profile enum at 10 min; this is a library / legacy-profile constraint, not a 10-minute requirement in FAPI 2.0 Security Profile Final §6.1) | [/concepts/tokens](/concepts/tokens) |
+| JWT bearer assertion (RFC 7523 §2.1) | `exp` within 5 min of now, ±60 s leeway on `exp` / `nbf` / `iat`, and a single-use `jti` | jti marked with `expiresAt = assertion.exp + leeway` (60 s), keyed `jwtbearer:<issuer>:<jti>` | [/reference/options](/reference/options) (`WithJWTBearerGrant`) |
 | Refresh token (absolute lifetime) | `exp` from issuance | `timex.RefreshTokenTTLDefault = 30 days` | [/concepts/refresh-tokens](/concepts/refresh-tokens) |
 | `client_assertion` (private_key_jwt) | `iat` + `exp` + `jti` dedup, ±60 s leeway; an empty or over-256-byte `jti` is rejected as malformed | jti marked with `expiresAt = assertion.exp + leeway` (60 s), capped at `now + maxAssertionLifetime + leeway` | [/concepts/client-types](/concepts/client-types) |
 
@@ -166,12 +167,12 @@ The artifact's *use* defines the defense:
 | Authorization code | spent on first use | `AuthorizationCodeStore` |
 | Refresh token | rotated on every redemption; reuse after the grace window revokes the chain | `RefreshTokenStore` |
 | PAR `request_uri` | consumed when a code is emitted | `PushedAuthRequestStore` |
-| DPoP proof, `client_assertion`, JAR request object | explicit `jti`, deduplicated | `ConsumedJTIStore` |
+| DPoP proof, `client_assertion`, JAR request object, JWT bearer assertion | explicit `jti`, deduplicated | `ConsumedJTIStore` |
 | Back-Channel `logout_token` | dedup left to the receiving RP | the RP |
 
 ## Recommended deployment knobs
 
-`ConsumedJTIStore` (declared in `op/store/jti.go`) is the contract every `jti`-based defense routes through. DPoP, JAR, and `client_assertion` all call `Mark(ctx, key, expiresAt)` on the same substore; keys are namespaced as `dpop:<JKT>:<JTI>`, `clientassertion:<clientID>:<jti>`, and `jar:<use>:<clientID>:<jti>`, with `:` and `%` in the client ID percent-escaped, so proofs, clients, and request uses cannot collide.
+`ConsumedJTIStore` (declared in `op/store/jti.go`) is the contract every `jti`-based defense routes through. DPoP, JAR, `client_assertion` and the JWT bearer grant all call `Mark(ctx, key, expiresAt)` on the same substore; keys are namespaced as `dpop:<JKT>:<JTI>`, `clientassertion:<clientID>:<jti>`, `jar:<use>:<clientID>:<jti>` and `jwtbearer:<issuer>:<jti>`, with `:` and `%` in the client ID percent-escaped, so proofs, clients, and request uses cannot collide.
 
 For multi-instance deployments, the substore must be shared across instances or every instance must be sticky-routed for the lifetime of a given `jti`. Backing it with the in-memory implementation across multiple replicas defeats the defense — replica A and replica B will each accept the same proof exactly once. A shared Redis is the typical choice, run with `noeviction` or routed to a durable backend: a cache that evicts live markers under memory pressure reopens the replay window on every eviction cycle, not once. the deployment guidance in [/operations/multi-instance](/operations/multi-instance) discusses the volatile / durable split that this implies.
 

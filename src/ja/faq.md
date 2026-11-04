@@ -80,7 +80,7 @@ pageClass: pg-faq
 | `WithCookieKeys` | ブラウザフローのセッション cookie と CSRF cookie を暗号化できない |
 | `WithLoginFlow` | サインインできるユーザがいないため、最初の本番リクエストで失敗する代わりに起動を拒否する |
 
-エラーには欠けている項目名が入るので、タイポは実行時の謎ではなく起動時の失敗として現れます。`op.New` は、`WithLoginFlow` の 2 回指定や、シークレットのない `client_secret_basic` の静的クライアントなど、動作しない組み合わせも拒否します。個別の条件は [必須オプション](/ja/getting-started/required-options) にまとめています。
+エラーには欠けているオプションがすべて列挙されるので、タイポは実行時の謎ではなく起動時の失敗として現れます。`op.New` は、`WithLoginFlow` の 2 回指定や、secret がない、または 32 バイト未満の `client_secret_basic` の静的クライアント（`op.NewClientSecret` で適切な secret を生成できます）など、動作しない組み合わせも拒否します。個別の条件は [必須オプション](/ja/getting-started/required-options) にまとめています。
 
 ::: tip 推奨パターン
 32 バイトの cookie 鍵を環境ごとに 1 度 `crypto/rand` で生成し、config やシークレットマネージャー経由で渡してください。RP も含めた全体の構成は [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) にあります。
@@ -289,7 +289,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 可能です。主な経路は次の 3 つです。
 
 - **同梱 HTML ドライバを残し、ロケール bundle で文言を上書き。** `op.WithLocaleBundle` を使うと、seed の `en` / `ja` bundle 上に変更したいキーだけを重ねられます — 同意画面の文言はこのキー単位の上書きでカバーできるので、ブランド・コピー差し替えはこちらで足ります。詳細は [ユースケース: i18n / ロケール解決](/ja/use-cases/i18n)。
-- **`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡してテンプレートを差し替える。** OP は組み込み側の `*html/template.Template` を `ConsentTemplateData` で描画し、state / CSRF / 同意永続化は引き続き OP が担当します。詳細は [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui)。
+- **`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡してテンプレートを差し替える。** `Consent` は `op.PageTemplate` で、その `Template` に組み込み側の `*html/template.Template` を渡すと、OP が `ConsentTemplateData` で描画し、state / CSRF / 同意永続化は引き続き OP が担当します。詳細は [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui)。
 - **`op.SPAUI` を使って画面ごと自前で描画。** 同意プロンプトが状態ルートで JSON として返るので、SPA で描画できます。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)。
 
 <div id="auth-mfa" class="faq-anchor"></div>
@@ -306,7 +306,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### リスクスコアが高いときだけ MFA を挟める？
 
-`RiskAssessor` を設定し、`LoginFlow.Rules` に `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` のような rule を追加します。`RiskOutcome.Score` がしきい値を選び、rule の第2引数が実行する step です。詳細は [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa) を参照してください。
+`LoginFlow.Risk` に `RiskAssessor` を設定し、`LoginFlow.Rules` に `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` のような rule を追加します。`RiskOutcome.Score` がしきい値を選び、rule の第2引数が実行する step です。詳細は [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa) を参照してください。
 
 <div id="logout" class="faq-anchor"></div>
 

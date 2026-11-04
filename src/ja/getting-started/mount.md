@@ -181,7 +181,7 @@ OP は TLS 終端 ingress の背後で動く想定です。`op.WithTrustedProxie
 
 未設定の間、OP は `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を無視し、監査・リスク判定・レート判定にはピアアドレスを使います。これらのヘッダを持つリクエストが最初に届いた時点で、設定済みの logger に警告を Provider ごとに 1 回だけ出力します。
 
-proxy 側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。
+proxy 側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`feature.MTLS` を有効にしていないと `op.New` が `op.WithMTLSProxy` を拒否します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。
 :::
 
 ## 安全に停止する

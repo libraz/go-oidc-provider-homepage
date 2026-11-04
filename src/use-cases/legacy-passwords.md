@@ -55,9 +55,9 @@ The shipped adapters differ:
 | `op/storeadapter/sql` | updates the `oidc_users` row |
 | `op/storeadapter/dynamodb` | updates the user item |
 | `op/storeadapter/inmem` | updates in memory |
-| `op/storeadapter/composite` | forwards to the backend routed for users, and returns `store.ErrPasswordHashUpdateUnsupported` when that backend's user store is not an updater |
+| `op/storeadapter/composite` | has no user store; pass a durable backend's own `UserPasswords()` |
 
-Check the composite case when you split users from the rest. The conversion only runs if the backend that holds the users can write the hash back, so route the users to a durable backend whose `UserPasswords()` implements the updater, and pass that as the `PrimaryPassword` store, as [`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) does.
+The composite adapter carries no user store, so when you split users from the rest, hand the durable backend's `UserPasswords()` (which implements the updater) to `PrimaryPassword.Store` directly, as [`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) does.
 
 ::: warning Other login paths must accept argon2id too
 Once `UpdatePasswordHash` has rewritten a user's hash, any other place in your application that checks that user's password with bcrypt directly (a legacy login form, a password-change screen, an API that takes the password) fails for that user. Pick the verifier from the stored prefix, using `op.VerifyPassword` for argon2id:

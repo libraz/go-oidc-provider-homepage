@@ -79,7 +79,7 @@ pageClass: pg-use-cases-storage-decision
 `sql` アダプタはスキーマ一式を同梱しているので、組み込み側が OIDC テーブルを設計する必要はありません。`New(db, dialect)` が SQLite / MySQL 8.0+ / PostgreSQL 14+ に対して（対応する `SQLite()` / `MySQL()` / `Postgres()` dialect 経由で）ストアを構築し、アダプタが自身の `oidc_*` テーブルを所有します。
 
 - **migration ツールがない場合**: deploy job からストアの `Migrate(ctx)` を 1 回呼びます。`Migrations()` のファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録するので、同じ呼び出しで新規 DB の作成も古い DB の更新もできます。
-- **migration ツールがある場合**: そのツールで `Migrations()` を適用します。golang-migrate は `x-migrations-table=oidc_schema_migrations` でバージョンテーブルを共有でき、goose、Flyway、Atlas は自前の履歴テーブルを使います。
+- **migration ツールがある場合**: そのツールで `Migrations()` を適用します。golang-migrate は `x-migrations-table=oidc_schema_migrations` でバージョンテーブルを共有でき、goose、Flyway、Atlas は自前の履歴テーブルを使います。`op-schema export` は goose と Flyway の形式でファイルを書き出します。
 - **レビュー用**: ストアの `Schema()` は、dialect 固有の現行の完全な DDL を（`WithNaming` の上書きを適用済みの状態で）返します。アダプタが前提とするスキーマと本番スキーマを、レビューで差分比較できます。
 
 以前のリリースで作成した DB では、最初のリクエスト前に、それ以降のリリースすべての `Store.Migrations()` の migration ファイルを順番に適用してください（内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります）。カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。ファイルが追加する MySQL のインデックスと照合順序は [SQL ガイド](/ja/use-cases/sql-store#sql-migration-before-first-request)で扱い、ロールアウトと GC の順序は [ストレージの保守](/ja/operations/storage-maintenance)にまとめています。
@@ -113,6 +113,7 @@ Redis か SQL かの選択は「そのデータが短寿命かどうか」では
 | **永続側（SQL）必須** | `AuthorizationCodeStore`、`RefreshTokenStore`、`GrantStore`、`PushedAuthRequestStore`、`AccessTokenRegistry`、`OpaqueAccessTokenStore`、`GrantRevocationStore` | トランザクションクラスタのメンバー — 1 つの整合性ドメインでコミット / CAS されます。Redis アダプタはこれらに `nil` を返すので、`composite` は永続側の外へルートできません。 |
 | **Redis 向き（揮発）** | `InteractionStore` | 短寿命・高頻度生成で、単体では失っても差し支えなく（ユーザはログインをやり直す）、クラスタの *外* にあります。 |
 | **永続側、または `noeviction` の Redis** | `ConsumedJTIStore` | クラスタの外ですが、再利用防止マーカーが追い出されると、盗まれた DPoP や `private_key_jwt` の proof が再利用できてしまいます。Redis に置けるのは追い出しをしないインスタンスだけで、そのインスタンスでは、ほかのサブストア向けに `volatile-*` や `allkeys-*` を使えません。 |
+| **永続側** | `AuthnLockouts` | クラスタの外ですが、brute-force カウンタは subject をキーにしており、再起動後も残り、全レプリカで共有される必要があります。SQL と DynamoDB のアダプタは実装していますが、Redis アダプタは実装していません。ルートしない場合は `Clients` に従います。password や second-factor の step を持つ login flow は、lockout ストアが解決されないと `op.New` が失敗します（[`op.WithAuthnLockoutStore`](/ja/reference/options)）。 |
 | **組み込み側の判断** | `SessionStore` | どちらの保存先にもルートできます。`WithSessionDurabilityPosture` は logout の起点 / session snapshot の耐久性を宣言します。BCL の target は grant 由来で解決され、`bcl.no_sessions_for_subject` は eligible RP target が 0 件だった session 付き logout を記録します。 |
 
 直感に反するメンバーが PAR です: `request_uri` は短寿命で *揮発に見えます* が、OP はこれを認可コードの経路の中で消費するため、クラスタに属し永続側に留まります。サブストア単位の正式な表、サブストアごとの Redis の追い出しポリシー、必須バックエンドが `nil` のときの `op.New` のガードレールは [Hot / Cold 分離](/ja/use-cases/hot-cold-redis) のページにあります。

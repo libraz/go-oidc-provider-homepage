@@ -104,7 +104,7 @@ Some embedders run a small set of trusted apps — a flagship web client, an int
 
 The skip applies only when all of these hold:
 
-- The user already has a session. The skip never invents a subject.
+- The user has a session, or the request has to sign the user in first (no session, `prompt=login`, `max_age`, or an ACR step-up). In the second case the grant is bound to the subject that sign-in establishes; the skip never invents a subject. The account chooser (`prompt=select_account`) and registration (`prompt=create`) still show the screen.
 - The request does not carry `prompt=consent`, which always shows the screen.
 - The scopes do not include `offline_access`, and the request carries no `authorization_details` and no Grant Management action. Those always get an explicit screen.
 - The browser sends `Sec-Fetch-Site: same-origin`, or `same-site` with an `Origin` or `Referer` that matches the `redirect_uri` origin. A cross-site navigation never skips.

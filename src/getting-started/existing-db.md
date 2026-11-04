@@ -1,6 +1,6 @@
 ---
 title: Integrate with an existing database
-description: Add an OP to an application that already has a users table and a database, in six steps from the subject column to retiring a user.
+description: Add an OP to an application that already has a users table and a database, in seven steps from the subject column to retiring a user and testing the wiring.
 pageClass: pg-getting-started-existing-db
 ---
 
@@ -39,9 +39,9 @@ func (u users) FindByUsername(ctx context.Context, login string) (*store.User, e
 func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error) // PHC argon2id, or the legacy hash as stored
 ```
 
-`FindBySubject` loads the claims for the ID token and `/userinfo`, `FindByUsername` turns a login identifier into a subject, and `ReadPasswordHash` returns the stored hash. PostgreSQL spells query placeholders `$1`, `$2`, not `?`. [Bring your own user store](/use-cases/byo-userstore) covers the contract and the claim types.
+`FindBySubject` loads the user's claims, `FindByUsername` turns a login identifier into a subject, and `ReadPasswordHash` returns the stored hash. The claims a scope releases are served from `/userinfo`, as OpenID Connect Core §5.4 specifies when an access token is issued; the ID token carries them only for the scopes listed in `op.WithIDTokenScopeClaims`, such as `op.WithIDTokenScopeClaims("profile", "email")`. PostgreSQL spells query placeholders `$1`, `$2`, not `?`. [Bring your own user store](/use-cases/byo-userstore) covers the contract and the claim types.
 
-**bcrypt hashes.** The OP verifies argon2id natively. A users table that holds bcrypt hashes needs `PrimaryPassword.LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()}` in step 4, and `ReadPasswordHash` returns each hash exactly as stored. Without the scheme the OP finds no verifier for a `$2a$`, `$2b$` or `$2y$` hash and every such user fails to sign in. The first unrecognised hash logs one WARN per process, naming neither the user nor the hash, so check the logger set with `op.WithLogger`. With the scheme set, each hash is rewritten as argon2id on its owner's next successful login when the store also implements `store.UserPasswordHashUpdater`; [Migrating bcrypt passwords](/use-cases/legacy-passwords) covers that write-back.
+**bcrypt hashes.** The OP verifies argon2id natively. A users table that holds bcrypt hashes needs `PrimaryPassword.LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()}` in step 4, and `ReadPasswordHash` returns each hash exactly as stored. Without the scheme the OP finds no verifier for a `$2a$`, `$2b$` or `$2y$` hash and every such user fails to sign in. The first unrecognised hash logs one WARN per process, naming neither the user nor the hash, so check the logger set with `op.WithLogger`. With the scheme set, each hash is rewritten as argon2id on its owner's next successful login when the store also implements `store.UserPasswordHashUpdater`; [Migrating bcrypt passwords](/use-cases/legacy-passwords) covers that write-back. Leave `UserPasswordHashUpdater` unimplemented while another application still verifies passwords against the same column, because it cannot read the argon2id hash written back.
 
 ## 3. Apply the OP's migrations
 
@@ -183,7 +183,7 @@ op.WithStaticClients(op.ConfidentialClient{
 }),
 ```
 
-Start-up writes a client that is missing from the store, but refuses one whose stored record differs from the definition. An edit (a new redirect URI, a rotated secret) is therefore applied by `op.SyncStaticClients(ctx, st, seeds...)` from a deploy job before the new version starts. To keep the plaintext out of the configuration, set `SecretHash` to the hash `go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` prints for it. [Client onboarding](/use-cases/client-onboarding) covers dynamic registration and an admin API.
+Start-up writes a client that is missing from the store, but refuses one whose stored record differs from the definition. An edit (a new redirect URI, a rotated secret) is therefore applied by `op.SyncStaticClients(ctx, st, seeds...)` from a deploy job before the new version starts. A plaintext `Secret` shorter than 32 bytes is refused at `op.New`; `op.NewClientSecret()` returns a random secret together with its hash. To keep the plaintext out of the configuration, set `SecretHash` to the hash `go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` prints for it. [Client onboarding](/use-cases/client-onboarding) covers dynamic registration and an admin API.
 
 ::: tip An older relying party
 Two defaults can stop a relying party that predates them. The OP requires PKCE on every authorization-code request, so a confidential client that sends no `code_challenge` is refused. `op.WithProfile(profile.OIDCCore)` (`github.com/libraz/go-oidc-provider/op/profile`) makes PKCE optional for confidential clients. The OP also signs with ES256, so a client that accepts only RS256 ID tokens needs `op.WithSigningAlgorithm(op.AlgRS256)` together with an RSA key of 2048 bits or more in `op.WithKeyset`. See [Declaring a security profile](/use-cases/security-profile) and [Required options](/getting-started/required-options).
@@ -199,6 +199,27 @@ Decide whether you are disabling the user or erasing them.
 - **Erase.** Make your user store answer `store.ErrNotFound` for the subject, then call `Provider.ForgetSubject(ctx, subject)`. It runs `RevokeSubject` itself and also deletes the subject's browser sessions, lockout record and second-factor records. It refuses with a `configuration_error` while any user store still resolves the subject, so the order is enforced.
 
 Your own user row is yours to delete in both cases. [Deleted and disabled users](/use-cases/byo-userstore#deleted-and-disabled-users) lists what each call reaches and what it leaves behind.
+
+## 7. Test the wiring
+
+`op/testkit` runs a provider on an https `httptest` server and serves each sign-in step as JSON, so a test can drive the whole login with a stock cookie jar and read each prompt's fields from the response instead of parsing HTML. The built-in HTML pages set `__Host-` cookies with `Secure`, which Go's cookie jar does not send over plain http, so a test against an http listener would have to replay them by hand. Pass your own store, login flow and client through `testkit.WithOptions`; each replaces the matching testkit default:
+
+```go
+p := testkit.NewProvider(t, testkit.WithOptions(
+    op.WithStore(st),
+    op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{
+        Store:         users{db},
+        LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()},
+    }}),
+    op.WithStaticClients(op.ConfidentialClient{ /* as in step 5 */ }),
+))
+jar, _ := cookiejar.New(nil)
+client := p.HTTPClient(jar)
+```
+
+`/oidc/auth` redirects to `/oidc/interaction/{uid}`. A GET there returns the prompt with its `state_ref` and the fields to fill, and sets the `__Host-oidc_csrf` cookie. Submit the values as JSON, `{"state_ref": "...", "values": {...}}`, with `Origin` set to the issuer and `X-CSRF-Token` echoing the cookie; the cookie is re-issued at each step. Unless the client is in `op.WithFirstPartyClients`, a consent prompt follows: `testkit.IsConsentPrompt` detects it, and `testkit.ApprovedScopesFrom` builds the `approved_scopes` value that approves every scope it lists. The last response redirects to the client's `redirect_uri` with the code.
+
+If your relying party needs RS256 ID tokens (the tip in step 5), add `testkit.WithSigningAlgorithm(op.AlgRS256)` next to `testkit.WithOptions` so the test signs as production does. `p.SignedJWT(claims)` signs with the provider's own key, which is how a test builds an `id_token_hint` for `/oidc/end_session`; it is not a way to sign a client assertion.
 
 ## Read next
 

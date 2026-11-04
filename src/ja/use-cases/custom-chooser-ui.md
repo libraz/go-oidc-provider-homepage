@@ -24,7 +24,7 @@ pageClass: pg-use-cases-custom-chooser-ui
 | chooser を SPA の中で描画する | `op.WithUI(op.SPAUI{...})` または `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` |
 | アカウントのグループ化や切替のロジックを変える | テンプレートではなく session store / authenticator 側 |
 
-`Chooser` テンプレートは意図的に狭い差し込み口です。差し替えるのはテンプレートだけで、テンプレートが任意の subject を選んだり、セッションを発行したり、OP の状態遷移を迂回したりすることはできません。
+`Chooser` テンプレートは意図的に狭い差し込み口です。差し替えるのはテンプレートだけで、テンプレートが任意の subject を選んだり、セッションを発行したり、OP の状態遷移を迂回したりすることはできません。自前の driver の上にテンプレートを重ねたい場合は、`op.DriverUI` へ、その driver を `Inner` にした `interaction.TemplateOverlayDriver` を渡します。
 
 ## テンプレートの契約
 
@@ -124,6 +124,8 @@ provider, err := op.New(
 テンプレートは切り替えそのものを実行しません。選ばれたセッションの識別子を返すだけです。OP はその識別子が有効な chooser group に属することを確認し、他の group のものや期限切れの `session_id` は 4xx で拒否します。選ばれたセッションが、その間に期限切れになったりサインアウトされたりしていた場合、RP は `login_required` を受け取ります。
 
 選ばれたセッションでリクエストを処理できない場合（リクエストに `prompt=login` がある、セッションが `max_age` より古い、`acr` が `acr_values` を満たさない）、OP はリクエストを失敗させません。そのアカウントのログイン認証要素を、もう一度実行します。
+
+選ばれたアカウントは、戻ってきたセッションと同じ `LoginFlow` の rule、`Decider`、リスクに応じたステップアップを通ります。そのため、rule や拒否の判定は、ほかのサインインと同様に選択にも適用されます。選択によって再認証が走った場合、選ばれたセッションのレコードは新しい `auth_time`、`acr`、`amr` でローテーションされます。
 
 ## chooser の所有者
 

@@ -20,7 +20,7 @@ OIDC Core 1.0 §3.1.2.1 では、RP が `/auth` に `prompt` 要求パラメー�
 
 ライブラリはこれを **chooser group** として実装しています。1 つのブラウザがサインインしているセッションの集まりを OP のセッションマネージャが保持し、アカウントの追加、有効なセッションの切り替え、全体のサインアウトを行います。
 
-RP-Initiated Logout はこの group を対象にします。`logout_scope` なしの `/end_session` は、chooser group のすべてのセッションを破棄します。`logout_scope=current`（受け付ける値はこれだけで、1 回だけ指定します）は有効なセッションだけを破棄し、cookie を残ったセッションに向け直します。空値、未知の値、重複した `logout_scope` は HTTP 400 になり、group は変更されません。セッションと一致しない `id_token_hint` では、ユーザの確認が必要で、確認を省略することはできません。
+RP-Initiated Logout はこの group を対象にします。`logout_scope` なしの `/end_session` は、chooser group のすべてのセッションを破棄します。`logout_scope=current`（受け付ける値はこれだけで、1 回だけ指定します）は有効なセッションだけを破棄し、cookie を残ったセッションに向け直します。空値、未知の値、重複した `logout_scope` は HTTP 400 になり、group は変更されません。セッションと一致しない `id_token_hint` では、ユーザの確認が必要で、確認を省略することはできません。一致する hint で確認を省略できるのは、そのアカウントだけが終了する場合です。同じブラウザにサインインしている他のアカウントも一緒に終了する場合は、OP がユーザに確認を求めます。
 
 ::: details このページで触れる仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — §3.1.2.1（`prompt` パラメータ）、§3.1.2.4（同意との相互作用）
@@ -118,7 +118,7 @@ JSON ドライバ（`op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})`�
 
 組み込み側が実装するセッション用の interface は `store.SessionStore`（`Save`、`Find`、`Touch`、`Delete`、`ListByChooserGroup`）だけで、自前のセッションバックエンドを使う場合にだけ必要です。
 
-選択の後も、通常のリクエスト検査は適用されます。選ばれたセッションが、リクエストの `max_age` に対して古い、`acr_values` を満たさない、またはリクエストに `prompt=login` が付いている場合は、リクエストを失敗させず、そのアカウントに再認証を求めます。
+選択の後も、通常のリクエスト検査は適用されます。選ばれたセッションが、リクエストの `max_age` に対して古い、`acr_values` を満たさない、またはリクエストに `prompt=login` が付いている場合は、リクエストを失敗させず、そのアカウントに再認証を求めます。選ばれたアカウントは、戻ってきたセッションと同様に、`LoginFlow` のルール、`Decider`、リスクに応じたステップアップも通ります。再認証になった選択では、選ばれたセッションが新しい `auth_time`、`acr`、`amr` でローテーションされます。
 
 ## 続きはこちら
 

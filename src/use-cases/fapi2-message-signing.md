@@ -1,6 +1,6 @@
 ---
 title: FAPI 2.0 Message Signing
-description: What profile.FAPI2MessageSigning changes for the embedder compared with FAPI2Baseline, as a checklist of signed request objects, JARM, signed introspection and the DPoP nonce source.
+description: "What profile.FAPI2MessageSigning adds over FAPI2Baseline: signed request objects, JARM, signed introspection and a DPoP nonce source, as a checklist."
 pageClass: pg-use-cases-fapi2-message-signing
 ---
 
@@ -58,7 +58,7 @@ When `/introspect` is mounted, every successful response uses the RFC 9701 JWT f
 
 ### A DPoP nonce source is required while DPoP is active
 
-`op.New` fails with `profile.FAPI2MessageSigning requires WithDPoPNonceSource because DPoP is active` when DPoP is on and no nonce source is configured. DPoP is on if you enabled `feature.DPoP`, and also when you enabled neither DPoP nor `feature.MTLS`, because the profile then selects DPoP itself. An OP that chooses `feature.MTLS` for sender constraint needs no nonce source.
+`op.New` fails with `WithProfile(profile.FAPI2MessageSigning) requires a DPoP nonce source because DPoP is active` when DPoP is on and no nonce source is configured. DPoP is on if you enabled `feature.DPoP`, and also when you enabled neither DPoP nor `feature.MTLS`, because the profile then selects DPoP itself. An OP that chooses `feature.MTLS` for sender constraint needs no nonce source.
 
 This requirement belongs to this library's preset. The Final FAPI 2.0 Security Profile and Message Signing specifications make DPoP nonces optional, so a conformance claim does not depend on it. With the source configured, `/token`, `/par` and `/userinfo` answer a proof without an accepted nonce with `use_dpop_nonce` and a fresh `DPoP-Nonce` header ([DPoP nonce flow](/use-cases/dpop-nonce)). `profile.FAPICIBA` carries the same requirement.
 

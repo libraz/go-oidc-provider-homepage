@@ -260,6 +260,8 @@ Doing neither — pure offline JWT validation, no introspection, no audit subscr
 
 By default, `GET /userinfo` (OIDC Core §5.3) with the access token returns a JSON document of the user's claims, scoped to whatever the access token's scopes allow. OIDC also defines a JWT-shaped response; this library returns a signed response when the client sends `Accept: application/jwt`, and registered encryption metadata can make it a nested signed-and-encrypted JWE.
 
+A signed response always carries the OP's `iss` and the requesting client's `aud`; a claim source cannot supply `iss`, `aud` or any other reserved JWT claim name.
+
 The curl example uses an unbound Bearer token. For a DPoP-bound token, use `Authorization: DPoP` and supply a valid `DPoP` proof header.
 
 ```sh

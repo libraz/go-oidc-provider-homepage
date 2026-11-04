@@ -66,7 +66,7 @@ op.New(
 
 The form your template renders must POST three values to `SubmitAction`: `state_ref`, `csrf_token`, and a field named `ApprovedScopesField` (`approved_scopes`) holding the approved scope names joined by spaces. A template that approves every requested scope with one button, as [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) does, posts all of them. Per-scope checkboxes need client-side script to build the joined value; the bundled screen has no decline button for the same reason. A required scope cannot be dropped: the OP answers 4xx when the submission omits one.
 
-`op.WithUI` may be called once and takes one mode, so `op.HTMLUI` and `op.SPAUI` are alternatives. `Login` and `Chooser` can sit in the same `op.HTMLUI` as `Consent`; a page you leave out keeps the built-in markup.
+`op.WithUI` may be called once and takes one mode, so `op.HTMLUI` and `op.SPAUI` are alternatives. `Login` and `Chooser` can sit in the same `op.HTMLUI` as `Consent`; a page you leave out keeps the built-in markup. To lay the template over a driver of your own, pass an `interaction.TemplateOverlayDriver` with that driver as `Inner` to `op.DriverUI` instead.
 
 ::: warning One fixed language
 `ConsentTemplateData` carries no locale and no message bundle, so a custom template renders a single language. If you need several, choose the language in the template yourself, or use the JSON driver, whose prompts carry the resolved `locale`.
@@ -114,7 +114,7 @@ op.New(
 )
 ```
 
-The SPA copies `csrf_token` from the prompt into the `X-CSRF-Token` header; the OP compares it with the `__Host-oidc_csrf` cookie (double-submit pattern). [SPA / custom interaction](/use-cases/spa-custom-interaction) walks through the whole flow.
+Under `op.SPAUI`, `SPAUI.ContentSecurityPolicy` sets the policy of the SPA shell; a bundle that loads external scripts, uses inline scripts or a `<base>` element must supply its own. The SPA copies `csrf_token` from the prompt into the `X-CSRF-Token` header; the OP compares it with the `__Host-oidc_csrf` cookie (double-submit pattern). [SPA / custom interaction](/use-cases/spa-custom-interaction) walks through the whole flow.
 
 ## What you don't have to write either way
 

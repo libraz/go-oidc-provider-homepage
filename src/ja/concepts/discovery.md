@@ -82,7 +82,7 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `response_types_supported` | 認可エンドポイントが受け付ける response type。ブラウザ認可を使う構成では `code` のみ（OIDC Core の "code flow"）を広告します。`client_credentials` だけの OP では認可エンドポイントを mount しないため、空配列になります。 |
 | `response_modes_supported` | 認可エンドポイントの応答方式: `query`、`form_post`、加えて JARM 有効時は `query.jwt`、`fragment.jwt`、`form_post.jwt`、`jwt`。 |
 | `authorization_response_iss_parameter_supported` | 常に `true`。すべての認可応答に `iss` が付きます（RFC 9207）。 |
-| `id_token_signing_alg_values_supported` | ID トークンの署名に使う JWS アルゴリズム。OP 署名鍵は ECDSA P-256 のため、本ライブラリは `ES256` のみを公開します。 |
+| `id_token_signing_alg_values_supported` | ID トークンの署名に使う JWS アルゴリズム。本ライブラリは OP が署名に使う 1 つのアルゴリズムだけを公開します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定した場合は `RS256` です。 |
 | `request_parameter_supported` / `request_uri_parameter_supported` | JAR を有効にした場合だけ `true`。それ以外は `false`。 |
 | `request_object_signing_alg_values_supported` | JAR の `request=` パラメータで受理する JWS アルゴリズム: `RS256`、`PS256`、`ES256`、`EdDSA`。FAPI profile では `PS256`、`ES256`、`EdDSA` に絞られます。JAR を有効にした場合のみ出力。 |
 | `token_endpoint_auth_methods_supported` | クライアントが `/token` で認証する方式。既定のリストには `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`none` が含まれ、FAPI profile では絞り込まれます。introspection と revocation の auth method リストからは、confidential caller を必須とするため `none` が意図的に除かれます。`feature.MTLS` を有効にすると、リストには `tls_client_auth` と `self_signed_tls_client_auth` も加わります。mTLS エンドポイントの metadata は `mtls_endpoint_aliases` で別に広告します。 |
@@ -92,6 +92,7 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `scopes_supported` | public な scope。標準の OIDC scope と、`op.WithScope(...)` で public として登録した scope です。private な scope は載りません。 |
 | `dpop_signing_alg_values_supported` | DPoP 機能（RFC 9449）を有効化した場合のみ。 |
 | `require_pushed_authorization_requests` | PAR を必須とするプロファイル（FAPI 2.0 系）でのみ `true` として出力。 |
+| `acr_values_supported` | `acr_values` で受け付ける認証コンテキストクラス。`op.WithACRValuesSupported(...)` を設定した場合のみ出力。ACR ポリシーが解決できない値は `op.New` が拒否するため、AAL URI 以外の値は `op.WithACRPolicy` で宣言します。 |
 | `claims_parameter_supported` | 既定は `true`。OIDC §5.5 の `claims` request を広告・処理しない場合は `op.WithClaimsParameterDisabled()` を渡す。 |
 | `authorization_details_types_supported` | `authorization_details` で受理する RFC 9396 の `type` 値。`op.WithAuthorizationDetailTypes(...)` を組み込んだときのみ出現。 |
 | `grant_management_endpoint` | grant management エンドポイントの URL。`op.WithGrantManagement(...)` を組み込んだときのみ出現。 |

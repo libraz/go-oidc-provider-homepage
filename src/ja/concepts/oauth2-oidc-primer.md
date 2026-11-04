@@ -201,7 +201,7 @@ Authorization: Bearer eyJ...access_token...
   <figcaption class="fig-note"><code>/token</code> より前はすべてブラウザを経由します。<code>state</code> と <code>code_challenge</code> をこれほど早い段階で送るのはそのためで、戻ってきたリダイレクトを送り出したリクエストに結び付けられるのはこの 2 つだけです。トークン要求はブラウザのレーンを飛び越える、ブラウザには見えない直接のバックチャネル通信です。</figcaption>
 </figure>
 
-PKCE の部分（`/auth` への redirect に付く `code_challenge` と、`POST /token` で送る `code_verifier`）は、悪意あるアプリが横取りした認可コードを使えないようにする仕組みです。詳しくは [認可コードフロー + PKCE](/ja/concepts/authorization-code-pkce) を参照してください。
+PKCE の部分（`/auth` への redirect に付く `code_challenge` と、`POST /token` で送る `code_verifier`）は、悪意あるアプリが横取りした認可コードを使えないようにする仕組みです。`op.WithProfile` を指定しない OP は、すべての認可リクエストで PKCE を要求します（`profile.OAuth21`）。`profile.OIDCCore` を指定すると、confidential client では任意になります。詳しくは [認可コードフロー + PKCE](/ja/concepts/authorization-code-pkce) を参照してください。
 
 ## このサイトでよく出てくる用語
 

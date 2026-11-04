@@ -6,7 +6,7 @@ pageClass: pg-getting-started-required-options
 
 # 必須オプション
 
-`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow` の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
+`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。必須オプションが複数欠けている場合は 1 つのエラーにまとめて報告し、各項目の sentinel には引き続き `errors.Is` で一致します。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow` の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
 
 <figure class="fig">
   <div class="fig-head">常に必須の 3 つと、認可コードグラントで加わる 2 つ</div>
@@ -159,7 +159,7 @@ op.WithLoginFlow(op.LoginFlow{
 
 起動できることと、使えることは別です。次のオプションは起動には不要ですが、実際の OP のほとんどが設定します。
 
-- `op.WithStaticClients(...)` または `op.WithDynamicRegistration(...)`: どちらかがないと、クライアントは認証できません。静的に登録する confidential client が `client_secret_basic` または `client_secret_post` を使う場合は、シークレットが必要です。ないと `op.New` が拒否します。
+- `op.WithStaticClients(...)` または `op.WithDynamicRegistration(...)`: どちらかがないと、クライアントは認証できません。静的に登録する confidential client が `client_secret_basic` または `client_secret_post` を使う場合は、32 バイト以上の平文 `Secret` か `SecretHash` が必要です。ないと `op.New` が拒否します。`op.NewClientSecret` が対応する secret とハッシュの組を返します。
 - `op.WithScope(...)`: `api:read` のような独自の scope を登録します。標準の OIDC scope は登録不要です。
 - `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。`op.WithLogger` を設定しない場合、`op.New` が構成について出す起動時の診断（claim をどの user store から読むかを示す `claim_source` の行 など）は `slog.Default()` に出ますが、型が違うため外した claim の WARN のようなリクエスト時の記録は破棄されます。最初の起動から `op.WithLogger` を設定してください。
 

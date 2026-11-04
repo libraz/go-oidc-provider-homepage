@@ -1,6 +1,6 @@
 ---
 title: 既存のデータベースに組み込む
-description: users テーブルとデータベースを持つ既存アプリケーションに OP を組み込む手順を、subject 列の用意からユーザの無効化・消去まで 6 ステップで示します。
+description: users テーブルとデータベースを持つ既存アプリケーションに OP を組み込む手順を、subject 列の用意からユーザの無効化・消去、組み込みのテストまで 7 ステップで示します。
 pageClass: pg-getting-started-existing-db
 ---
 
@@ -39,9 +39,9 @@ func (u users) FindByUsername(ctx context.Context, login string) (*store.User, e
 func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error) // PHC argon2id、または保存済みのレガシーハッシュそのまま
 ```
 
-`FindBySubject` は ID トークンと `/userinfo` 用の claim を読み、`FindByUsername` はログイン識別子を subject に変換し、`ReadPasswordHash` は保存済みのハッシュを返します。PostgreSQL ではクエリのプレースホルダが `?` ではなく `$1`、`$2` になります。契約の詳細と claim の型は [既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照してください。
+`FindBySubject` はユーザの claim を読み、`FindByUsername` はログイン識別子を subject に変換し、`ReadPasswordHash` は保存済みのハッシュを返します。スコープが開示する claim は、アクセストークンを発行する場合の OpenID Connect Core §5.4 の規定どおり `/userinfo` から返ります。ID トークンに載るのは `op.WithIDTokenScopeClaims` に挙げたスコープの claim だけで、たとえば `op.WithIDTokenScopeClaims("profile", "email")` と指定します。PostgreSQL ではクエリのプレースホルダが `?` ではなく `$1`、`$2` になります。契約の詳細と claim の型は [既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照してください。
 
-**bcrypt のハッシュ。** OP が標準で検証できるのは argon2id です。users テーブルに bcrypt のハッシュがある場合は、ステップ 4 で `PrimaryPassword.LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()}` を設定し、`ReadPasswordHash` は各ハッシュを保存されたまま返します。この scheme を設定しないと、`$2a$`、`$2b$`、`$2y$` のハッシュを検証できる仕組みが OP になく、該当ユーザは全員サインインに失敗します。認識できないハッシュを最初に見つけたとき、プロセスごとに 1 回だけ WARN ログを出します。ユーザもハッシュも含まれないので、`op.WithLogger` で渡したロガーを確認してください。scheme を設定し、ストアが `store.UserPasswordHashUpdater` も実装していれば、各ハッシュは所有者が次にサインインに成功したとき argon2id に書き換えられます。この書き戻しは [bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) で説明しています。
+**bcrypt のハッシュ。** OP が標準で検証できるのは argon2id です。users テーブルに bcrypt のハッシュがある場合は、ステップ 4 で `PrimaryPassword.LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()}` を設定し、`ReadPasswordHash` は各ハッシュを保存されたまま返します。この scheme を設定しないと、`$2a$`、`$2b$`、`$2y$` のハッシュを検証できる仕組みが OP になく、該当ユーザは全員サインインに失敗します。認識できないハッシュを最初に見つけたとき、プロセスごとに 1 回だけ WARN ログを出します。ユーザもハッシュも含まれないので、`op.WithLogger` で渡したロガーを確認してください。scheme を設定し、ストアが `store.UserPasswordHashUpdater` も実装していれば、各ハッシュは所有者が次にサインインに成功したとき argon2id に書き換えられます。この書き戻しは [bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) で説明しています。同じ列でパスワードを検証している別のアプリケーションが残っている間は、`UserPasswordHashUpdater` を実装しないでください。書き戻された argon2id のハッシュを、そのアプリケーションは検証できません。
 
 ## 3. OP の migration を適用する
 
@@ -183,7 +183,7 @@ op.WithStaticClients(op.ConfidentialClient{
 }),
 ```
 
-起動時、ストアに無いクライアントは書き込まれますが、保存済みのレコードが定義と食い違うクライアントがあると起動を拒否します。そのため、定義の変更（redirect URI の追加、シークレットのローテーションなど）は、新しいバージョンを起動する前にデプロイジョブから `op.SyncStaticClients(ctx, st, seeds...)` で反映します。平文を設定に置きたくない場合は、`go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` が出力するハッシュを `SecretHash` に設定します。動的登録や管理 API は [クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding) を参照してください。
+起動時、ストアに無いクライアントは書き込まれますが、保存済みのレコードが定義と食い違うクライアントがあると起動を拒否します。そのため、定義の変更（redirect URI の追加、シークレットのローテーションなど）は、新しいバージョンを起動する前にデプロイジョブから `op.SyncStaticClients(ctx, st, seeds...)` で反映します。平文の `Secret` が 32 byte に満たないと `op.New` が拒否します。`op.NewClientSecret()` を使うと、ランダムなシークレットとそのハッシュを一度に得られます。平文を設定に置きたくない場合は、`go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` が出力するハッシュを `SecretHash` に設定します。動的登録や管理 API は [クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding) を参照してください。
 
 ::: tip 古い RP
 既定値のうち 2 つが、それより前に作られた RP を止めることがあります。OP は認可コードのリクエストすべてに PKCE を要求するため、`code_challenge` を送らない confidential client は拒否されます。`op.WithProfile(profile.OIDCCore)`（`github.com/libraz/go-oidc-provider/op/profile`）を指定すると、confidential client では PKCE が任意になります。また OP は ES256 で署名するため、RS256 の ID トークンしか受け付けないクライアントには、`op.WithSigningAlgorithm(op.AlgRS256)` と、`op.WithKeyset` に渡す 2048 ビット以上の RSA 鍵が必要です。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) と [必須オプション](/ja/getting-started/required-options) を参照してください。
@@ -199,6 +199,27 @@ OP はクライアントへ claim を渡す前に同意画面を表示します�
 - **消去**: ユーザストアがその subject に `store.ErrNotFound` を返すようにしてから、`Provider.ForgetSubject(ctx, subject)` を呼びます。`RevokeSubject` は内部で実行され、さらにブラウザのセッション、lockout の記録、第 2 要素のレコードも削除します。ユーザストアのどれかがまだその subject を解決する間は `configuration_error` で拒否するので、順序は強制されます。
 
 どちらの場合も、自分のユーザ行を削除するのは組み込み側の役割です。それぞれの呼び出しが届く範囲と残るものは [削除・無効化したユーザ](/ja/use-cases/byo-userstore#deleted-and-disabled-users) にまとめています。
+
+## 7. 組み込みをテストする
+
+`op/testkit` は https の `httptest` サーバ上でプロバイダを動かし、サインインの各ステップを JSON で返します。そのため、テストは標準の cookie jar のままログイン全体を進められ、各プロンプトの入力項目も HTML を解析せずにレスポンスから読めます。組み込みの HTML ページは `__Host-` 付きの `Secure` cookie を設定し、Go の cookie jar はこれを平文 http では送りません。http のリスナに対するテストでは、cookie を手で付け直すことになります。自前のストア、ログインフロー、クライアントは `testkit.WithOptions` で渡します。渡したものが testkit の既定値を置き換えます。
+
+```go
+p := testkit.NewProvider(t, testkit.WithOptions(
+    op.WithStore(st),
+    op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{
+        Store:         users{db},
+        LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()},
+    }}),
+    op.WithStaticClients(op.ConfidentialClient{ /* ステップ 5 と同じ */ }),
+))
+jar, _ := cookiejar.New(nil)
+client := p.HTTPClient(jar)
+```
+
+`/oidc/auth` は `/oidc/interaction/{uid}` にリダイレクトします。そこへ GET すると、`state_ref` と入力すべき項目を含むプロンプトが返り、`__Host-oidc_csrf` cookie が設定されます。値は `{"state_ref": "...", "values": {...}}` の JSON で送り、`Origin` に issuer を、`X-CSRF-Token` に cookie の値を指定します。cookie はステップごとに発行し直されます。クライアントが `op.WithFirstPartyClients` に含まれていなければ、続いて同意のプロンプトが出ます。`testkit.IsConsentPrompt` で判定し、`testkit.ApprovedScopesFrom` で、提示されたスコープをすべて承認する `approved_scopes` の値を作ります。最後のレスポンスは、コードを付けてクライアントの `redirect_uri` にリダイレクトします。
+
+RP が RS256 の ID トークンを必要とする場合（ステップ 5 の tip）は、`testkit.WithOptions` と並べて `testkit.WithSigningAlgorithm(op.AlgRS256)` を渡し、本番と同じアルゴリズムで署名させます。`p.SignedJWT(claims)` はプロバイダ自身の鍵で署名するので、`/oidc/end_session` に渡す `id_token_hint` をテストで作るときに使えます。クライアントの assertion への署名には使えません。
 
 ## 続きはこちら
 

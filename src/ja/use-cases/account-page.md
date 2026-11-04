@@ -1,6 +1,6 @@
 ---
 title: アカウントページ
-description: 同じ OP の OIDC クライアントとしてアカウントページを作ります。max_age と auth_time で直近のサインインを求め、rs.RequireMaxAge で API を守り、TOTP を置き換える前に totpkit.Verify で再検証します。
+description: 同じ OP のクライアントとしてアカウントページを作ります。max_age で直近のサインインを求め、rs.RequireMaxAge で API を守り、totpkit で TOTP を再検証します。
 pageClass: pg-use-cases-account-page
 ---
 
