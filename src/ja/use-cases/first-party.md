@@ -41,9 +41,18 @@ op.New(
 )
 ```
 
-`op.New` は構築時にリストを検査します。掲載する ID は `WithStaticClients` にも登録されている必要があり、なければ `unknown client_id` で失敗します。[Dynamic Client Registration](/ja/use-cases/dynamic-registration) で作られたクライアントは、リストに書いてもファーストパーティになりません。
+`op.New` は構築時にリストを検査します。掲載する ID は `WithStaticClients` にも登録されている必要があり、なければ `unknown client_id` で失敗します。リストが受け付けるのはこの ID だけです。自前のクライアントストアにしか存在しないクライアントや、[Dynamic Client Registration](/ja/use-cases/dynamic-registration) で作られたクライアントは、リストに書いてもファーストパーティになりません。
 
-リスト掲載のクライアントに対して、`/auth` はユーザに代わって同意の grant を作り、同意画面なしで認可コードを発行します。リスト外のクライアントには通常どおり同意画面を表示します。`prompt=none` の場合、リスト外のクライアントは `consent_required` になりますが、リスト掲載のクライアントは認可コードを受け取ります。
+リスト掲載のクライアントに対して、`/auth` はユーザに代わって同意の grant を作り、同意画面なしで認可コードを発行します。ユーザが先にサインインする必要がある場合も同じです。セッションがない場合、リクエストが `prompt=login` を持つ場合、ステップアップが必要な場合が該当し、grant はそのサインインで確立された subject に紐づきます。リスト外のクライアントには通常どおり同意画面を表示します。`prompt=none` の場合、リスト外のクライアントは `consent_required` になりますが、リスト掲載のクライアントは認可コードを受け取ります。
+
+### ユーザに同意画面が表示される場合
+
+リスト掲載のクライアントでも、同意画面が出なくなるわけではありません。次の場合は引き続き表示されます。
+
+- リクエストが `offline_access` を求めている、または `prompt=consent`、`authorization_details`、Grant Management のアクションを含む。
+- ブラウザが自社の origin からのリクエストと報告していない。アドレスバーへの直接入力やブックマークからの遷移は `Sec-Fetch-Site: none`、他サイトからのリンクは `cross-site` になります。同一 site の RP ページから始まったナビゲーションは、`Origin` か `Referer` が `redirect_uri` の origin と一致する場合だけ信頼されます。
+- リクエストが `prompt=create`（新規登録）、`prompt=select_account`（アカウント選択）、またはアカウント選択画面からの別アカウント追加サインインである。これらはサインイン済みの subject とは別の subject を結びつけるためです。
+- クライアントがリストにない。自己登録されたクライアントはすべてここに含まれます。
 
 ### スキップが効く条件
 
@@ -52,13 +61,13 @@ op.New(
 | 条件 | 理由 |
 |---|---|
 | クライアントがリストにある | 運用者の判断。 |
-| ユーザがすでにセッションを持っている | grant を結びつける subject を、スキップが新たに作ることはない。 |
+| リクエストが `prompt=create` でも `prompt=select_account` でもない | 新規登録とアカウント選択は別の subject を結びつけるため、ユーザに確認する。 |
 | リクエストに `prompt=consent` がない | RP が明示した prompt を、OP 側の方針より優先する。 |
 | scope に `offline_access` を含まない | 長期のリフレッシュ grant は、必ずユーザが確認する。 |
 | `authorization_details` も Grant Management のアクションもない | リッチな認可リクエストと grant の変更には、必ず明示的な画面を出す。 |
 | ブラウザが same-origin のリクエストと報告している、または same-site で `Origin` か `Referer` が `redirect_uri` の origin と一致する | `Sec-Fetch-Site` により、cross-site のページが自動付与を引き起こすのを防ぐ。cross-site のナビゲーションや、Fetch Metadata ヘッダを送らないクライアントには同意画面を出す。 |
 
-スキップが省くのは同意画面だけです。認可コードを発行する前に `LoginFlow` の rule と `Decider` は評価されるので、クライアントや scope を守る rule がステップアップを要求できます（`prompt=none` なら `interaction_required` を返します）。`op.TriggerBeforeToken` で登録した対話も、引き続き実行されます。
+スキップが subject を新たに作ることはありません。grant の対象は、確立済みセッションの subject か、同じリクエスト内のサインインで結びつく subject です。省くのは同意画面だけです。認可コードを発行する前に `LoginFlow` の rule と `Decider` は評価されるので、クライアントや scope を守る rule がステップアップを要求できます（`prompt=none` なら `interaction_required` を返します）。`op.TriggerBeforeToken` で登録した対話も、引き続き実行されます。
 
 ## 監査
 
@@ -66,12 +75,12 @@ op.New(
 
 ## 排他関係
 
-`op.WithFirstPartyClients` は FAPI 2.0 プロファイルと組み合わせられません。これは本ライブラリのポリシーです。プロファイルはファーストパーティの自動同意を認めませんが、OIDC Core は事前の同意や管理者同意によって認可判断を確立することを認めています。`op.New` が組み合わせを拒否するので、信頼境界に関する判断を明示せざるを得ません。
+`op.WithFirstPartyClients` は FAPI 2.0 プロファイルと組み合わせられません。これは本ライブラリのポリシーです。プロファイルはファーストパーティの自動同意を認めませんが、OIDC Core は事前の同意や管理者同意によって認可判断を確立することを認めています。`op.New` は FAPI 2.0 を名指しする設定エラーで失敗するので、信頼境界に関する判断を明示せざるを得ません。
 
 ## 本番運用の注意
 
 ::: danger 信頼の拡張
-`WithFirstPartyClients` への掲載は、意図的な信頼の拡張です。本番運用では、リストを組み込み側の組織が所有するクライアントのレジストリ（典型的には起動時に読むクライアントテーブルのカラム）から作る必要があります。ハードコードしたスライスは避けてください。第三者クライアントがリストに混入すると、ユーザの拒否権が失われます。
+`WithFirstPartyClients` への掲載は、意図的な信頼の拡張です。本番運用では、リストを組み込み側の組織が所有するクライアントだけに限定し、一致が必須の `WithStaticClients` の一覧と並べてレビュー対象の設定に置いてください。ID の追加がコードレビューの対象になります。第三者クライアントがリストに混入すると、ユーザの拒否権が失われます。
 :::
 
 ## 続きはこちら
