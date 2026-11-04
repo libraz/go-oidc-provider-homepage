@@ -41,7 +41,7 @@ flow := op.LoginFlow{
 provider, err := op.New(
   /* ... */
   op.WithLoginFlow(flow),
-  op.WithSPAUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web"}),
+  op.WithUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web"}),
 )
 ```
 
@@ -75,9 +75,9 @@ Other `StepOneOf` rules at `Primary`:
 
 ## The interaction UI must run WebAuthn
 
-The browser's `navigator.credentials.get()` call is script, and the assertion it produces goes back to the OP in the prompt's reply. The built-in HTML driver renders no client-side script, so no user could finish the step. `op.New` refuses the combination with an error that names `WithSPAUI` and `WithInteractionDriver`.
+The browser's `navigator.credentials.get()` call is script, and the assertion it produces goes back to the OP in the prompt's reply. The built-in HTML driver renders no client-side script, so no user could finish the step. `op.New` refuses the combination with an error that names `WithUI`, `SPAUI` and `DriverUI`.
 
-Use `op.WithSPAUI` with a front end that runs the ceremony and renders the factor-choice prompt, or your own `interaction.Driver`. A driver the library did not write is assumed capable. The SPA bundle the numbered examples share handles both prompts, which is why example 29 needs no UI of its own. The factor labels come from the i18n keys `auth.factor.password` and `auth.factor.passkey`; a factor kind without a catalogue entry shows its kind string. See [SPA / custom interaction](/use-cases/spa-custom-interaction) for the prompt protocol.
+Use `op.WithUI(op.SPAUI{...})` with a front end that runs the ceremony and renders the factor-choice prompt, or `op.DriverUI` with your own `interaction.Driver`. A driver the library did not write is assumed capable. The SPA bundle the numbered examples share handles both prompts, which is why example 29 needs no UI of its own. The factor labels come from the i18n keys `auth.factor.password` and `auth.factor.passkey`; a factor kind without a catalogue entry shows its kind string. See [SPA / custom interaction](/use-cases/spa-custom-interaction) for the prompt protocol.
 
 ::: warning Passkeys need a domain, not an IP
 A WebAuthn Relying Party ID must be a domain name, and browsers reject an IP literal for it. For local development, bind the issuer to `localhost` and set [`op.WithAllowLocalhostLoopback()`](/reference/options). Production relying parties belong behind https.

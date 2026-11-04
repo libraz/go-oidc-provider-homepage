@@ -41,7 +41,7 @@ flow := op.LoginFlow{
 provider, err := op.New(
   /* ... */
   op.WithLoginFlow(flow),
-  op.WithSPAUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web"}),
+  op.WithUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web"}),
 )
 ```
 
@@ -75,9 +75,9 @@ passkey が単独で置かれると、それがログインの唯一の要素に
 
 ## 対話 UI は WebAuthn を実行できること
 
-ブラウザの `navigator.credentials.get()` はスクリプトで、その結果の assertion はプロンプトへの返信として OP に戻ります。組み込みの HTML driver はクライアント側のスクリプトを出力しないため、このステップを完了できるユーザがいません。`op.New` はこの組み合わせを、`WithSPAUI` と `WithInteractionDriver` に触れたエラーで拒否します。
+ブラウザの `navigator.credentials.get()` はスクリプトで、その結果の assertion はプロンプトへの返信として OP に戻ります。組み込みの HTML driver はクライアント側のスクリプトを出力しないため、このステップを完了できるユーザがいません。`op.New` はこの組み合わせを、`WithUI`、`SPAUI`、`DriverUI` に触れたエラーで拒否します。
 
-ceremony を実行して認証要素選択プロンプトも表示できるフロントエンドを `op.WithSPAUI` で使うか、自前の `interaction.Driver` を使います。ライブラリ外で作った driver は、対応できるものとみなされます。番号付き example が共有する SPA バンドルは両方のプロンプトを処理するので、example 29 は専用の UI を持ちません。認証要素のラベルは i18n キー `auth.factor.password` と `auth.factor.passkey` から引きます。カタログにない kind は、kind の文字列がそのまま表示されます。プロンプトのプロトコルは[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)を参照してください。
+ceremony を実行して認証要素選択プロンプトも表示できるフロントエンドを `op.WithUI(op.SPAUI{...})` で使うか、自前の `interaction.Driver` を `op.DriverUI` で使います。ライブラリ外で作った driver は、対応できるものとみなされます。番号付き example が共有する SPA バンドルは両方のプロンプトを処理するので、example 29 は専用の UI を持ちません。認証要素のラベルは i18n キー `auth.factor.password` と `auth.factor.passkey` から引きます。カタログにない kind は、kind の文字列がそのまま表示されます。プロンプトのプロトコルは[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)を参照してください。
 
 ::: warning passkey に必要なのは IP ではなくドメイン
 WebAuthn の Relying Party ID はドメイン名でなければならず、ブラウザは IP リテラルを拒否します。ローカル開発では、issuer を `localhost` にし、[`op.WithAllowLocalhostLoopback()`](/ja/reference/options) を設定します。本番の relying party は https の背後に置いてください。

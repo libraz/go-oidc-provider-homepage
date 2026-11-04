@@ -162,7 +162,7 @@ op.New(
 - **The CSP replaces the whole header.** An empty `ContentSecurityPolicy` keeps the default, `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin`. A value you declare replaces all of it, `sandbox` included, so keeping `sandbox allow-forms allow-same-origin` is your decision: without `allow-forms` the confirmation form cannot submit. The value passes through `interaction.NormalizeCSP` at `op.New`, which refuses directives that are not yours to relax, and again at render time; if it fails then, the strict default stays.
 - **Failure is closed.** The template is rendered into a buffer first. If execution fails, the OP sends its fixed error page with `500` and no partial output.
 - **Unchanged.** `Referrer-Policy` stays `same-origin` because the confirmation POST depends on a same-origin `Origin`. The error page is not templated.
-- **Composes with `op.WithSPAUI`.** Logout is rendered by the server in SPA mode too, and `op.SPAUI` has no logout route.
+- **Applies in every `op.WithUI` mode.** Logout is rendered by the server in SPA mode too, and `op.SPAUI` has no logout route.
 
 ## Sessions in a SPA
 

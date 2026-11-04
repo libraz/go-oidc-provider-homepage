@@ -68,7 +68,7 @@ Where the line falls:
 | FAPI 2.0 settings drift apart | `op.WithProfile(profile.FAPI2Baseline)` | [one switch](#fapi) |
 | Your users table cannot move | a three-method projection of your table | [users table](#users-table) |
 | Cookie and CSRF details | a fixed scheme keyed by one 32-byte secret | [cookies](#cookies) |
-| Login UI in a SPA | `op.WithSPAUI` or the JSON driver | [SPA](#spa) |
+| Login UI in a SPA | `op.WithUI(op.SPAUI{...})` or the JSON driver | [SPA](#spa) |
 | "We follow the RFC" is not evidence | a conformance-suite run per release | [conformance](#conformance) |
 | Refresh-token theft and retry storms | rotation with a grace window and reuse detection | [rotation](#rotation) |
 | A `/metrics` route you did not ask for | counters on your registry, no route | [metrics](#metrics) |
@@ -151,14 +151,14 @@ op.New(
 
 The protocol engine should decide what prompt is next; your frontend should decide how it looks. Those are separate jobs.
 
-`op.WithSPAUI(op.SPAUI{...})` swaps the default HTML pages for a JSON-backed SPA flow, and lets the OP serve the shell and its static assets. Your SPA (React, Vue, Svelte, Angular) fetches each prompt as JSON under `LoginMount/state/{uid}` and posts its response back. The protocol engine keeps the state machine.
+`op.WithUI(op.SPAUI{...})` swaps the default HTML pages for a JSON-backed SPA flow, and lets the OP serve the shell and its static assets. Your SPA (React, Vue, Svelte, Angular) fetches each prompt as JSON under `LoginMount/state/{uid}` and posts its response back. The protocol engine keeps the state machine.
 
 ```go
 op.New(
   /* required options */
   op.WithCookieKeys(cookieKey),
   op.WithLoginFlow(flow),
-  op.WithSPAUI(op.SPAUI{
+  op.WithUI(op.SPAUI{
     LoginMount: "/login",
     StaticDir:  "../internal/webui/static",
   }),
@@ -166,7 +166,7 @@ op.New(
 ```
 
 ::: info UI mount options
-`op.WithSPAUI`, `op.WithConsentUI`, and `op.WithChooserUI` are runnable integration points. Use `WithSPAUI` when the OP should mount a SPA shell, `WithConsentUI` for a server-rendered consent template, and `WithChooserUI` for a server-rendered account chooser. The lower-level `interaction.JSONDriver` remains available when you want to own the router and state fetch loop yourself. See [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login).
+`op.WithUI` takes one mode, and each is a runnable integration point. Use `op.SPAUI` when the OP should mount a SPA shell, and `op.HTMLUI` with `Consent`, `Chooser` or `Login` for server-rendered templates. The lower-level `interaction.JSONDriver` (inside `op.DriverUI`) remains available when you want to own the router and state fetch loop yourself. See [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login).
 :::
 
 ::: info SPA-safe error rendering

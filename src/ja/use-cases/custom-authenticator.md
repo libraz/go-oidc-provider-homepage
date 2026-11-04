@@ -295,7 +295,7 @@ op.New(
 
 既定の HTML ドライバなら、追加の作業はありません。未知の prompt 種別は、`Inputs` から汎用のフォームとして描画されます。ページタイトルは `Prompt.Type` と同じ名前のメッセージバンドルのキー、各フィールドのラベルは `FieldSpec.Label` が指すキーから引かれ、バンドルに無ければキーがそのまま表示されます。文字列は `op.WithLocale` で登録します（[i18n](/ja/use-cases/i18n)）。
 
-JSON ドライバでは、SPA が `/interaction/{uid}` で prompt を受け取ります（`op.WithSPAUI` では `LoginMount/state/{uid}`）。レスポンスは `Prompt` そのものです。SPA は `state_ref` を送信にそのまま入れて返し、フィールドの値は `values` に入れます。`FieldSpec` のメンバー名は snake_case で、`kind` はフィールド種別の名前です。
+JSON ドライバでは、SPA が `/interaction/{uid}` で prompt を受け取ります（`op.SPAUI` では `LoginMount/state/{uid}`）。レスポンスは `Prompt` そのものです。SPA は `state_ref` を送信にそのまま入れて返し、フィールドの値は `values` に入れます。`FieldSpec` のメンバー名は snake_case で、`kind` はフィールド種別の名前です。
 
 ```json
 {

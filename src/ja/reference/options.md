@@ -19,7 +19,7 @@ pageClass: pg-reference-options
 
 | 層 | オプション | 参照先 |
 |---|---|---|
-| まずここから | `WithIssuer`、`WithStore`、`WithKeyset`。`authorization_code` が有効な間は `WithCookieKeys` と `WithLoginFlow`。続いて `WithProfile`。そのうえで多くの場合、`WithStaticClients`、`WithLogger`、`WithMountPrefix`、`WithTrustedProxies`、`WithSPAUI` または `WithConsentUI` / `WithLoginUI`、`WithPrometheus`、`WithAuditLogger` | [必須と条件付き必須](#必須と条件付き必須)、[プロファイル / feature / grant](#プロファイル-feature-grant)、[クライアント / 登録](#クライアント-登録)、[観測](#観測) |
+| まずここから | `WithIssuer`、`WithStore`、`WithKeyset`。`authorization_code` が有効な間は `WithCookieKeys` と `WithLoginFlow`。続いて `WithProfile`。そのうえで多くの場合、`WithStaticClients`、`WithLogger`、`WithMountPrefix`、`WithTrustedProxies`、`WithUI`、`WithPrometheus`、`WithAuditLogger` | [必須と条件付き必須](#必須と条件付き必須)、[プロファイル / feature / grant](#プロファイル-feature-grant)、[クライアント / 登録](#クライアント-登録)、[観測](#観測) |
 | ユースケース別 | 追加する機能に合うセクションを選びます。サインイン、UI、トークン、discovery とエンドポイント、subject 戦略、追加 grant、RAR と Grant Management、JWE、mTLS とプロキシ | [認証 / LoginFlow](#認証-loginflow)、[UI](#ui)、[トークン](#トークン)、[Discovery / エンドポイント](#discovery-エンドポイント)、[subject 戦略](#subject-戦略)、[grant](#grant-device-code-ciba-custom-token-exchange)、[認可機能](#認可機能-rar-grant-management-protected-resource-metadata)、[暗号化（JWE）](#暗号化（jwe）)、[mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク) |
 | ほとんど不要 | 開発・テスト用の切り替え（`WithAllowInsecureBackchannelLogoutForDev`、`WithAllowLocalhostLoopback`）とテスト用の注入（`WithClock`）。本番では有効にしません。`WithAllowPrivateNetwork*` 系は別扱いで、プライベートネットワーク上の RP に届くためのネットワーク到達性の設定であり、本番でも正当に使います | [mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク)、[運用方針](#運用方針) |
 
@@ -132,7 +132,7 @@ pageClass: pg-reference-options
 - **SPA クライアント向けに CORS を開けたい** → `WithCORSOrigins(...)`。[ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) を参照。
 - **Prometheus メトリクスを出したい** → `WithPrometheus(registry)`。ライブラリは `/metrics` を公開しないため、ハンドラの公開はルータ側で行います。[ユースケース: Prometheus メトリクス](/ja/use-cases/prometheus) を参照。
 - **監査ログをアプリログとは別の出力先に流したい** → `WithAuditLogger(*slog.Logger)`。[Audit イベントカタログ](/ja/reference/audit-events) を参照。
-- **ブラウザの SPA にログイン画面を任せたい** → `WithSPAUI(op.SPAUI{LoginMount: ...})`。`WithInteractionDriver(interaction.Driver)` は、ブラウザ以外のフロントエンドや、HTML 以外を描画する driver 用に取っておきます。`WithSPAUI` の下ではログイン・同意・アカウント選択を SPA が担い、設定した driver が、SPA が `<LoginMount>/state` から取得するプロンプトを描画・解釈します（未指定なら `interaction.JSONDriver`）。`WithSPAUI` と同梱の HTML driver（`interaction.HTMLDriver`、`interaction.TemplateOverlayDriver`）の併用は `op.New` が拒否します。独自 driver を `WithSPAUI` と併用する場合は、JSON のプロンプトエンベロープを返す必要があります。[ユースケース: SPA 向け対話のカスタマイズ](/ja/use-cases/spa-custom-interaction) を参照。
+- **ブラウザの SPA にログイン画面を任せたい** → `WithUI(op.SPAUI{LoginMount: ...})`。`WithUI(op.DriverUI{Driver: ...})` は、ブラウザ以外のフロントエンドや、HTML 以外を描画する driver 用に取っておきます。`op.SPAUI` の下ではログイン・同意・アカウント選択を SPA が担い、SPA が `<LoginMount>/state` から取得するプロンプトは JSON（`interaction.JSONDriver`）で描画されます。[ユースケース: SPA 向け対話のカスタマイズ](/ja/use-cases/spa-custom-interaction) を参照。
 
 ## オプションの合成
 
@@ -165,7 +165,7 @@ pageClass: pg-reference-options
 |---|---|---|---|
 | `WithProfile` | `profile.Profile` | 本ライブラリの `profile.OAuth21`（OAuth 2.1: すべての authorization-code request に PKCE。既定）、`profile.OIDCCore`（OpenID Connect Core 1.0 の形: confidential client では PKCE 任意。他のプロファイルとは組み合わせられず、組み合わせると `op.New` が失敗する）、または FAPI プロファイルを宣言。FAPI プロファイルでは mTLS が明示されていない場合に DPoP を既定の送信者制約方式として選択。プロファイルが要求する feature は自動で有効化されるが、**grant** が足りない場合は `op.New` が失敗し、有効化に必要なオプション名をエラーが示す。 | `profile.OAuth21` |
 | `WithFeature` | `feature.Flag`(1 呼び出しで 1 つ、繰り返し可) | PAR / DPoP / mTLS / JAR / JARM / introspect / revoke を個別に有効化 | 控えめな既定 |
-| `WithGrants` | `...grant.Type`(可変長) | `/token` で受け付ける grant を限定。単一値なので、複数の helper から option を合成する場合は渡す前に grant 集合をまとめてください。既定の集合を置き換えます。`WithLoginFlow`、`WithSPAUI`、`WithConsentUI`、`WithChooserUI`、`WithInteractions`、`WithFirstPartyClients` を明示的に設定したまま `grant.AuthorizationCode` を含めないと、`op.New` は `op.ErrAuthorizationCodeGrantRequired` で失敗します。`device_code` や CIBA の claim の取得元になっている login flow と、`WithDefaults` の中のオプションは数えません | `authorization_code`、`refresh_token` |
+| `WithGrants` | `...grant.Type`(可変長) | `/token` で受け付ける grant を限定。単一値なので、複数の helper から option を合成する場合は渡す前に grant 集合をまとめてください。既定の集合を置き換えます。`WithLoginFlow`、`WithUI`、`WithInteractions`、`WithFirstPartyClients` を明示的に設定したまま `grant.AuthorizationCode` を含めないと、`op.New` は `op.ErrAuthorizationCodeGrantRequired` で失敗します。`device_code` や CIBA の claim の取得元になっている login flow と、`WithDefaults` の中のオプションは数えません | `authorization_code`、`refresh_token` |
 | `WithScope` | `op.Scope`(1 呼び出しで 1 つ。`op.PublicScope` / `op.InternalScope` コンストラクタを利用) | scope カタログを拡張 | `openid`、`profile`、`email`、`address`、`phone`、`offline_access` |
 | `WithOpenIDScopeOptional` | _(引数なし)_ | OAuth 2.0 単独（`scope` に `openid` を含まない）を許容 | `openid` 必須 |
 | `WithStrictOfflineAccess` | _(引数なし)_ | `refresh_token` の発行を `offline_access` の同意取得時に限定 | 緩やかな既定（`openid` が付与されれば発行） |
@@ -208,8 +208,7 @@ pageClass: pg-reference-options
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
 | `WithLoginFlow` | `op.LoginFlow` | `Step` + `Rule` の宣言的 DAG。`LoginFlow.Primary` は subject を確定させる step でなければならない。`StepTOTP`・`StepEmailOTP`・`StepRecoveryCode` は既知の subject を前提とするため、subject を確定する primary の後に `Rule` の step として置く。違反すると `op.New` が失敗する。`Primary`（またはそこに置いた `StepOneOf`）の `PrimaryPasskey` はパスワードレスのログインになり、`RequireUserVerification` が必須で、未設定なら `op.New` が失敗する。独自の `op.Authenticator` は `op.ExternalStep` で組み込み、risk assessor は `LoginFlow.Risk` に指定する | なし |
-| `WithInteractionDriver` | `interaction.Driver` | 対話レイヤのトランスポート全体を差し替え（HTML ドライバ / SPA ドライバ / 独自実装） | 同梱の HTML ドライバ |
-| `WithInteractions` | `...op.Interaction`(可変長) | ドライバの上に重ねる、資格情報以外の追加画面（T&C、KYC など）。`consent` と `chooser` は組み込み画面の名前で、この名前の要素は `op.New` が拒否する | consent のみ |
+| `WithInteractions` | `...op.Interaction`(可変長) | `WithUI` で選んだモードが描画する、資格情報以外の追加画面（T&C、KYC など）。`consent` と `chooser` は組み込み画面の名前で、この名前の要素は `op.New` が拒否する | consent のみ |
 | `WithLoginAttemptObserver` | `op.LoginAttemptObserver` | `RuleAfterFailedAttempts` 用の失敗回数集計 | なし |
 | `WithMFAEncryptionKeys` | 32 byte の鍵 | TOTP シークレットを AES-256-GCM で保存時暗号化 | なし |
 | `WithAuthnLockoutStore` | `store.AuthnLockoutStore` | 組み込みの password / TOTP / email-OTP / recovery-code ステップが共有する、subject 単位の失敗カウンタを永続化 | `WithStore` の値が持つ `AuthnLockouts()` |
@@ -231,19 +230,19 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
-| `WithSPAUI` | `op.SPAUI`(構造体: `LoginMount` / `StaticDir` / `ContentSecurityPolicy`) | SPA の入口と静的アセット一式を OP 側で公開し、interaction の状態も JSON で提供。route になるのは `LoginMount` だけ。`ContentSecurityPolicy` は SPA の入口に付く既定のポリシーを置き換える（後述） | 無効 |
-| `WithLogoutUI` | `op.LogoutUI`(構造体: `ConfirmTemplate` / `SignedOutTemplate`(どちらも `*html/template.Template` で必須)と `ContentSecurityPolicy`) | RP-Initiated Logout の 2 つのページ（確認ページとサインアウト完了ページ）を組み込み側テンプレートで描画。確認テンプレートは `Fields` を range で出力する必要があり、宣言した CSP は既定のヘッダ全体を置き換え、`WithSPAUI` と併用できる。[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照 | 同梱ページ |
-| `WithConsentUI` | `op.ConsentUI`(`*html/template.Template` をラップ) | 同意画面を組み込み側テンプレートで描画。state / CSRF / 永続化は OP が担当 | 同梱テンプレート |
-| `WithChooserUI` | `op.ChooserUI`(`*html/template.Template` をラップ) | `prompt=select_account` を組み込み側テンプレートで描画 | 同梱テンプレート |
-| `WithLoginUI` | `op.LoginUI`(`*html/template.Template` をラップ) | 同意・チューザ・パスキー以外のすべてのサインイン prompt(パスワード、TOTP、メール OTP、リカバリ、factor 選択、captcha、自前 Step)を 1 つの組み込み側テンプレートで描画。[カスタムログイン UI](/ja/use-cases/custom-login-ui)を参照 | 同梱テンプレート |
+| `WithUI` | `op.HTMLUI`、`op.SPAUI`、`op.DriverUI` のうちちょうど 1 つ | サインイン・同意・アカウント選択の描画方式を選ぶ。単一値で、有効なモードは 1 つだけなので組み合わせの問題は生じない。ブラウザのサインイン系オプションで、`authorization_code` なしで設定すると `op.New` が失敗する。各モードは下記 | `op.HTMLUI{}`（組み込みの HTML ページ） |
+| `op.HTMLUI` | 構造体: `Login` / `Consent` / `Chooser`（それぞれ `op.PageTemplate`: `Template *html/template.Template` と `ContentSecurityPolicy`） | 組み込みのページを描画し、`Template` を設定した画面だけを差し替える。state / CSRF / 永続化は OP が担当。`Template` が nil の画面は組み込みのマークアップのまま。`Login` は同意・チューザ・パスキー以外のすべてのサインイン prompt（パスワード、TOTP、メール OTP、リカバリ、factor 選択、captcha、自前 Step）を担う。[カスタムログイン UI](/ja/use-cases/custom-login-ui)を参照 | 組み込みのマークアップ |
+| `op.SPAUI` | 構造体: `LoginMount` / `StaticDir` / `ContentSecurityPolicy` | SPA の入口と静的アセット一式を OP 側で公開し、interaction の状態も JSON で提供。route になるのは `LoginMount` だけ。`ContentSecurityPolicy` は SPA の入口に付く既定のポリシーを置き換える（後述） | なし |
+| `op.DriverUI` | 構造体: `Driver interaction.Driver` | 自前のドライバ（サーバ側レンダラ、外部フロントエンド向けの JSON ドライバなど）で prompt を描画。自前のドライバや、独自の translator を持つ `interaction.HTMLDriver` にページテンプレートを重ねるときは、`interaction.TemplateOverlayDriver` を渡す | なし |
+| `WithLogoutUI` | `op.LogoutUI`(構造体: `ConfirmTemplate` / `SignedOutTemplate`(どちらも `*html/template.Template` で必須)と `ContentSecurityPolicy`) | RP-Initiated Logout の 2 つのページ（確認ページとサインアウト完了ページ）を組み込み側テンプレートで描画。確認テンプレートは `Fields` を range で出力する必要があり、宣言した CSP は既定のヘッダ全体を置き換え、どの `WithUI` モードでも有効。[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照 | 同梱ページ |
 | `WithCORSOrigins` | `...string` | API CORS に追加する明示 origin。redirect URI の origin は API CORS 用には自動導出されるが、interaction と end-session の ceremony check は issuer origin + この明示リストだけを許可 | API route は自動導出、ceremony は issuer のみ |
 | `WithDefaultLocale` | `op.Locale`(BCP 47 タグ) | canonical BCP 47 の既定 UI locale。未登録の default は `op.New` が拒否 | `"en"` |
 | `WithLocale` | `op.LocaleBundle`(1 呼び出しで 1 つ、繰り返し可) | 同梱 HTML ドライバ用のロケール別メッセージバンドルを登録 | 英語 + 日本語の初期バンドル |
 | `WithPreferredLocaleStore` | `op.PreferredLocaleStore` | §L.2 優先順序の先頭で参照されるユーザ単位ロケール上書き | なし |
 
-`WithSPAUI` は `WithConsentUI` および `WithLoginUI` と相互排他です。いずれも SPA が引き取る描画面を受け持つためです。`WithSPAUI.LoginMount` だけが SPA route になります。同意画面は login interaction state surface を使い、logout の確認ページは通常の end-session flow に残り、サーバが描画します。見た目を変えるには `WithLogoutUI` を使います。`WithChooserUI` は `WithSPAUI` と同時指定できますが、SPA モードではアカウント選択も JSON の状態取得を通じて SPA が描画します。そのため chooser テンプレートは使われず、`op.New` が構造化された警告を出します。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
+`WithUI` が受け取るモードは 1 つだけなので、モードどうしが衝突することはありません。`SPAUI.LoginMount` だけが SPA route になります。同意画面とアカウント選択は login interaction state surface を使い、logout の確認ページは通常の end-session flow に残り、サーバが描画します。見た目を変えるには `WithLogoutUI` を使います。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
 
-SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には、既定の `Content-Security-Policy` が付きます。値は `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` です。インライン script、外部 origin、`<base>` 要素を使う bundle は `SPAUI.ContentSecurityPolicy` を指定してください。値は `ConsentUI.ContentSecurityPolicy` と同じ規則で検証され、拒否された値は `op.New` が失敗します。アセットの応答にはポリシーが付きません。詳細は [SPA カスタムインタラクション](/ja/use-cases/spa-custom-interaction#入口の-content-security-policy)を参照してください。
+SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には、既定の `Content-Security-Policy` が付きます。値は `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` です。インライン script、外部 origin、`<base>` 要素を使う bundle は `SPAUI.ContentSecurityPolicy` を指定してください。値は `PageTemplate.ContentSecurityPolicy` と同じ規則で検証され、拒否された値は `op.New` が失敗します。アセットの応答にはポリシーが付きません。詳細は [SPA カスタムインタラクション](/ja/use-cases/spa-custom-interaction#入口の-content-security-policy)を参照してください。
 
 ceremony の origin は issuer と same-site でなければなりません。`login.example.com` と `op.example.com` のような issuer の sibling は、ここに列挙すれば利用できますが、完全に別サイトの origin は CORS header を受け取っても interaction / end-session ceremony は動きません。`__Host-` cookie が `SameSite` の制約で送信されず、endpoint が 404 を返すためです。UI は issuer 自身か same-site の sibling host に置いてください。cookie 属性は変更できません。
 
@@ -384,13 +383,12 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | すでに確定した subject を前提とする `LoginFlow.Primary` | primary の step が動く時点では subject がまだ決まっていない |
 | `consent` / `chooser` という名前の `WithInteractions` 要素 | 組み込み画面の名前として予約済み |
 | 単一値のオプションの 2 回指定、または同じ設定を決める 2 つのオプション（[オプションの合成](#オプションの合成)を参照） | 後の呼び出しが前の設定を黙って置き換えてしまう |
-| `WithSPAUI` と、組み込みの HTML interaction driver（`interaction.HTMLDriver` または `interaction.TemplateOverlayDriver`。値・ポインタのどちらも）の併用 | SPA は `<LoginMount>/state/{uid}` から JSON の prompt envelope を取得するため、HTML を受け取ってしまう。`WithInteractionDriver` を外すか、JSON envelope を返す driver を使う |
-| `WithSPAUI` と `WithConsentUI` の併用 | どちらも consent 画面を所有する |
-| `WithSPAUI` と `WithLoginUI` の併用 | どちらもサインイン prompt を所有する |
+| `WithUI` に nil を渡す。`Template` のないページに `ContentSecurityPolicy` を指定した `HTMLUI`。`LoginMount` が空、または `/` で始まらない `SPAUI`、あるいはアクセスできるディレクトリではない `StaticDir`。`Driver` が nil の `DriverUI`、または `Inner` が nil の `interaction.TemplateOverlayDriver`。`interaction.NormalizeCSP` が拒否する `ContentSecurityPolicy` | 描画できないモード、または OP が送れないポリシー |
+| `WithGrants` に `grant.AuthorizationCode` がないのに `WithUI` を設定（`WithDefaults` の外） | `WithUI` が描画する prompt は authorization code フローのもの。`op.New` は `op.ErrAuthorizationCodeGrantRequired` を返す |
 | 2 回目の `WithLogoutUI`、nil の `ConfirmTemplate` または `SignedOutTemplate`、`interaction.NormalizeCSP` が拒否する `ContentSecurityPolicy`、`Fields` の全要素を出力しない確認テンプレート | リクエスト時に失敗するログアウト画面や、OP が送れないポリシーになる |
 | 2 回目の `WithIDTokenScopeClaims`、引数なし、空の名前・`openid`・`offline_access`・未登録の名前、ID Token が予約している claim を `Claims` に含む custom scope | claim を開放しない scope や、OP が自分で署名する claim と衝突する scope になる |
 | `PreviousSecret` と `PreviousSecretHash` を両方持つ、または `PreviousSecretExpiresAt` のない `ConfidentialClient` のシード。`WithHighEntropyClientSecrets` のもとでの平文の `PreviousSecret`（Argon2id でハッシュされる）や Argon2id の `PreviousSecretHash` | 決して受理されない旧シークレットや、high-entropy の検証器が読めないハッシュになる |
-| 組み込み HTML ドライバ上の `PrimaryPasskey` ステップ（`TemplateOverlayDriver` を値・ポインタのどちらで渡した場合も含む） | ドライバが script を出力しないため、WebAuthn の ceremony を完了できるユーザがいない。`WithSPAUI` か、ceremony を実行する `WithInteractionDriver` を使う |
+| 組み込み HTML ドライバ上の `PrimaryPasskey` ステップ（`TemplateOverlayDriver` を値・ポインタのどちらで渡した場合も含む） | ドライバが script を出力しないため、WebAuthn の ceremony を完了できるユーザがいない。`SPAUI` か、ceremony を実行するドライバを持つ `DriverUI` を使う |
 | 既定のポリシーまたは `op.ACRLevels` が解決できない `WithACRValuesSupported` の値、空のキー・`AAL1`〜`AAL3` 以外の値・誤ったレベルの標準 URI キーを持つ `op.ACRLevels` | OP が報告できない acr を広告してしまう |
 | 負の `WithCIBADefaultExpiresIn` / `WithCIBAPollInterval`、`profile.FAPICIBA` で 10 分を超える CIBA の既定・最大有効期限 | 許容範囲外 |
 | secret のない `ConfidentialClient` シード、`jwks` と `jwks_uri` を両方持つクライアントレコード | RFC 7591 §2 が両者の併用を禁じており、空の secret ハッシュは空の `client_secret` を受理してしまう |

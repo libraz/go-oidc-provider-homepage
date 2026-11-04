@@ -11,20 +11,20 @@ pageClass: pg-use-cases-custom-chooser-ui
 - **セッションの意味論**: ブラウザが chooser group（サインイン済みの複数アカウント）を持ち、ユーザが選んだアカウントが次の `sub` を決める。
 - **描画面**: アカウントの一覧を表示し、選ばれた `SessionID` を POST するページ。
 
-[マルチアカウント選択](/ja/use-cases/multi-account) は前者を扱います。このページは後者を扱います。ブランド付きでサーバ描画のアカウント選択画面を持ちつつ、state、CSRF、セッションの切り替えは OP に任せるには、`op.WithChooserUI` を使います。
+[マルチアカウント選択](/ja/use-cases/multi-account) は前者を扱います。このページは後者を扱います。ブランド付きでサーバ描画のアカウント選択画面を持ちつつ、state、CSRF、セッションの切り替えは OP に任せるには、`op.HTMLUI{Chooser: ...}` を使います。
 
-> **ソース:** [`examples/12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) は、既定の HTML interaction ドライバで `op.WithChooserUI` を使う例です。JSON ドライバ / SPA 経路は [`examples/13-multi-account`](https://github.com/libraz/go-oidc-provider/tree/main/examples/13-multi-account) と対比してください。
+> **ソース:** [`examples/12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) は、組み込みの HTML ページで `op.HTMLUI{Chooser: ...}` を使う例です。JSON ドライバ / SPA 経路は [`examples/13-multi-account`](https://github.com/libraz/go-oidc-provider/tree/main/examples/13-multi-account) と対比してください。
 
 ## 使いどころ
 
 | 目的 | 使うもの |
 |---|---|
-| 同梱 chooser をそのまま使う | オプション不要。既定 HTML ドライバが描画 |
-| chooser の HTML / 文言 / レイアウトだけ変え、サーバ描画に留める | `op.WithChooserUI(op.ChooserUI{Template: tmpl})` |
-| chooser を SPA の中で描画する | `op.WithSPAUI` または `op.WithInteractionDriver(interaction.JSONDriver{})` |
+| 同梱 chooser をそのまま使う | オプション不要。組み込みの HTML ページが描画 |
+| chooser の HTML / 文言 / レイアウトだけ変え、サーバ描画に留める | `op.WithUI(op.HTMLUI{Chooser: op.PageTemplate{Template: tmpl}})` |
+| chooser を SPA の中で描画する | `op.WithUI(op.SPAUI{...})` または `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` |
 | アカウントのグループ化や切替のロジックを変える | テンプレートではなく session store / authenticator 側 |
 
-`WithChooserUI` は意図的に狭い差し込み口です。差し替えるのはテンプレートだけで、テンプレートが任意の subject を選んだり、セッションを発行したり、OP の状態遷移を迂回したりすることはできません。
+`Chooser` テンプレートは意図的に狭い差し込み口です。差し替えるのはテンプレートだけで、テンプレートが任意の subject を選んだり、セッションを発行したり、OP の状態遷移を迂回したりすることはできません。
 
 ## テンプレートの契約
 
@@ -57,14 +57,15 @@ tmpl := template.Must(template.New("chooser").Parse(`
 
 provider, err := op.New(
   /* 必須オプション */
-  op.WithInteractionDriver(interaction.HTMLDriver{}),
-  op.WithChooserUI(op.ChooserUI{Template: tmpl}),
+  op.WithUI(op.HTMLUI{
+    Chooser: op.PageTemplate{Template: tmpl},
+  }),
 )
 ```
 
 フィールド名は OP との契約です。`state_ref`、`csrf_token`、`SessionIDField` が指す名前（`session_id`）のフィールドは、送信フォームに残してください。「アカウント追加」のリンクは、`AddAccountURL` が空でないときだけ表示します。`RequirePAR`（たとえば FAPI 2.0）の配備では、クエリ文字列だけの `/auth` URL は拒否されるため、OP はこのフィールドを空にします。
 
-`op.ChooserUI` にも `ContentSecurityPolicy` フィールドがあります。同意画面のものとは別に宣言するのは、2 つのテンプレートが別々の origin から読み込む場合があるためです。空文字は厳格な既定値（`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`）を使い、スタイルシートや画像も読み込めません。独自のポリシーは `op.New` の実行時に `interaction.NormalizeCSP` で正規化されます。`form-action` は拒否され、`frame-ancestors` と `base-uri` は指定する場合は厳密に `'none'` でなければなりません。欠けている保護の directive は自動で追加されます。拒否されたポリシーは、`interaction.ErrCSPNotPermitted` で `op.New` を失敗させます。テンプレートに必要なアセットの directive だけを追加し、script は無効のままにしてください。
+`op.PageTemplate` ごとに `ContentSecurityPolicy` フィールドがあるので、chooser のポリシーは同意画面のものとは別に宣言します。2 つのテンプレートが別々の origin から読み込む場合があるためです。空文字は厳格な既定値（`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`）を使い、スタイルシートや画像も読み込めません。独自のポリシーは `op.New` の実行時に `interaction.NormalizeCSP` で正規化されます。`form-action` は拒否され、`frame-ancestors` と `base-uri` は指定する場合は厳密に `'none'` でなければなりません。欠けている保護の directive は自動で追加されます。拒否されたポリシーは、`interaction.ErrCSPNotPermitted` で `op.New` を失敗させます。テンプレートに必要なアセットの directive だけを追加し、script は無効のままにしてください。
 
 ## 流れ
 
@@ -124,15 +125,15 @@ provider, err := op.New(
 
 選ばれたセッションでリクエストを処理できない場合（リクエストに `prompt=login` がある、セッションが `max_age` より古い、`acr` が `acr_values` を満たさない）、OP はリクエストを失敗させません。そのアカウントのログイン認証要素を、もう一度実行します。
 
-## SPA interaction との優先関係
+## chooser の所有者
 
-`op.WithSPAUI` を使う場合、chooser の描画は JSON の状態エンドポイントを通じて SPA が受け持ちます。`WithSPAUI` と `WithChooserUI` が同時に設定されている場合は SPA が優先され、chooser テンプレートは無視されて `op.New` が警告をログに出します。配備ごとに UI の所有者を 1 つに絞ってください。
+`op.SPAUI` を使う場合、chooser の描画は JSON の状態エンドポイントを通じて SPA が受け持ちます。`op.WithUI` が受け取るモードは配備ごとに 1 つなので、chooser の所有者は渡すモードで決まります。
 
-| UI の所有者 | オプション |
+| UI の所有者 | `op.WithUI` に渡す値 |
 |---|---|
-| OP によるサーバ描画 HTML | `op.WithChooserUI` |
-| OP がマウントする SPA の入口 | `op.WithSPAUI` |
-| 自前ルータが SPA を配信 | `op.WithInteractionDriver(interaction.JSONDriver{})` |
+| OP によるサーバ描画 HTML | `op.HTMLUI{Chooser: ...}` |
+| OP がマウントする SPA の入口 | `op.SPAUI{...}` |
+| 自前ルータが SPA を配信 | `op.DriverUI{Driver: interaction.JSONDriver{}}` |
 
 ## 本番運用メモ
 

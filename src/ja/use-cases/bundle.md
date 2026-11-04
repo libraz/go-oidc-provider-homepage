@@ -18,7 +18,7 @@ description: 典型的な組み込み側が使うオプションを組み合わ�
 | Captcha | `op.RuleAfterFailedAttempts(5, op.StepCaptcha{...})` | セッション内で 5 回失敗した時点から発動する。verifier は常に成功するスタブ。 |
 | クライアント | `op.WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...})` | ブラウザアプリと、`client_secret_basic` を使うバックエンド。 |
 | 同意 | `op.WithFirstPartyClients(...)` | ブラウザアプリは同意画面を省略する（[ファーストパーティ同意スキップ](/ja/use-cases/first-party)）。 |
-| ログイン UI | `op.WithSPAUI(op.SPAUI{LoginMount, StaticDir})` | OP が共有の SPA バンドルを `/login` で配信する（[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)）。 |
+| ログイン UI | `op.WithUI(op.SPAUI{LoginMount, StaticDir})` | OP が共有の SPA バンドルを `/login` で配信する（[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)）。 |
 | トークン有効期限 | `op.WithAccessTokenTTL`、`op.WithRefreshTokenTTL` | 2 分と 7 日。既定は 5 分と 30 日。 |
 | scope の表示名 | `op.WithScope(op.PublicScope(...))` | `profile` と `email` の上書き。[Public / Internal スコープ](/ja/use-cases/scopes)を参照。 |
 | ログ | `op.WithLogger(*slog.Logger)` | 標準出力への JSON `slog` ハンドラ。 |

@@ -101,9 +101,9 @@ RP-Initiated Logout はこの group を対象にします。`logout_scope` な�
 
 ## 実装
 
-`prompt=select_account` 用の interaction は組み込みです。有効な chooser group の全アカウントと `AddAccountURL` を並べた `interaction.ChooserPromptData` を返します。既定の HTML ドライバでは、同梱のテンプレートが一覧を描画し、ユーザは選んだ `SessionID` を POST で送り返します。サーバ描画の流れを保ったままテンプレートだけを自前にしたいときは、`op.WithChooserUI(op.ChooserUI{Template: tmpl})` を渡します。
+`prompt=select_account` 用の interaction は組み込みです。有効な chooser group の全アカウントと `AddAccountURL` を並べた `interaction.ChooserPromptData` を返します。既定の HTML ドライバでは、同梱のテンプレートが一覧を描画し、ユーザは選んだ `SessionID` を POST で送り返します。サーバ描画の流れを保ったままテンプレートだけを自前にしたいときは、`op.WithUI(op.HTMLUI{Chooser: op.PageTemplate{Template: tmpl}})` を渡します。
 
-JSON ドライバ（`op.WithInteractionDriver(interaction.JSONDriver{})`）では、SPA が同じデータを JSON で受け取り、`SessionID` を POST で送り返します。`op.WithSPAUI` を使う場合は、`WithChooserUI` が同時に指定されていても chooser は SPA が受け持ちます。このときテンプレートは無視され、`op.New` が警告をログに出します。
+JSON ドライバ（`op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})`）では、SPA が同じデータを JSON で受け取り、`SessionID` を POST で送り返します。`op.SPAUI` を使う場合も、chooser は同じように SPA が受け持ちます。
 
 アカウントを追加するには、手で組み立てた URL ではなく、prompt の `AddAccountURL` を使います。元の `/auth` リクエストに `prompt=login` と chooser group を示す内部マーカーを付けたもので、OP は、ブラウザがその group の cookie をまだ持っている間だけマーカーを有効にします。素の `prompt=login` は現在のアカウントを置き換えます。`RequirePAR`（たとえば FAPI 2.0）の配備では、クエリ文字列の `/auth` URL は拒否されるため、OP は `AddAccountURL` を空にします。その場合は「アカウント追加」リンクを隠してください。
 

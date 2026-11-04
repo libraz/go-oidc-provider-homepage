@@ -122,21 +122,23 @@ The user does not see "this is a first-party app" in the consent flow. The trust
 
 ## How the library invokes consent UI
 
-When a prompt is needed, the library hands control to the embedder-supplied `op.ConsentUI` template (registered via `op.WithConsentUI(...)`). The template renders HTML; the library handles state, CSRF, the `__Host-oidc_csrf` double-submit cookie, and persistence.
+When a prompt is needed, the library hands control to the embedder-supplied consent template (the `Consent` field of `op.HTMLUI`, passed to `op.WithUI`). The template renders HTML; the library handles state, CSRF, the `__Host-oidc_csrf` double-submit cookie, and persistence.
 
 ```go
-op.WithConsentUI(op.ConsentUI{
-    Template: myConsentTemplate, // *template.Template
+op.WithUI(op.HTMLUI{
+    Consent: op.PageTemplate{
+        Template: myConsentTemplate, // *template.Template
+    },
 })
 ```
 
-The template receives the client (ID, display name, logo, and the other client metadata), the requested scopes (and any deltas relative to an existing grant), and the CSRF token to embed in the form. Scopes marked `Required` cannot be deselected. `ConsentUI.ContentSecurityPolicy` sets the page's CSP; the default forbids every subresource, so a branded template that loads a stylesheet, logo, or font must declare those origins. On `POST` from the form, the library validates the CSRF, parses the approved scope set, writes the `Grant` row, and continues the authorize flow. A tampered or stale submission is answered with a 4xx, and cancelling the screen redirects back with `access_denied`.
+The template receives the client (ID, display name, logo, and the other client metadata), the requested scopes (and any deltas relative to an existing grant), and the CSRF token to embed in the form. Scopes marked `Required` cannot be deselected. `PageTemplate.ContentSecurityPolicy` sets the page's CSP; the default forbids every subresource, so a branded template that loads a stylesheet, logo, or font must declare those origins. On `POST` from the form, the library validates the CSRF, parses the approved scope set, writes the `Grant` row, and continues the authorize flow. A tampered or stale submission is answered with a 4xx, and cancelling the screen redirects back with `access_denied`.
 
 For RFC 9396 `authorization_details`, coverage uses deep equality: a new element or a changed member forces consent, even when the scope set is already covered. The built-in consent contract exposes scope approval; it has no separate per-detail approval or narrowing control. After ordinary consent, the requested details are persisted with the grant.
 
-For SPAs that render consent client-side (e.g. inside a React shell that already drives the login form), use `op.WithSPAUI(...)` when the OP should also mount the shell and static assets. In that mode the browser lands on `LoginMount/{uid}` and the SPA fetches prompt state from `LoginMount/state/{uid}`. If your own router serves the shell, use the lower-level `op.WithInteractionDriver(interaction.JSONDriver{})` path instead; then the state endpoint remains `/interaction/{uid}`.
+For SPAs that render consent client-side (e.g. inside a React shell that already drives the login form), use `op.WithUI(op.SPAUI{...})` when the OP should also mount the shell and static assets. In that mode the browser lands on `LoginMount/{uid}` and the SPA fetches prompt state from `LoginMount/state/{uid}`. If your own router serves the shell, use the lower-level `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` path instead; then the state endpoint remains `/interaction/{uid}`.
 
-`WithSPAUI` and `WithConsentUI` are mutually exclusive because they both own the consent rendering surface. The constructor refuses both at once. See the [SPA custom interaction use case](/use-cases/spa-custom-interaction) for the route shapes and trade-off.
+`WithUI` takes one mode, so a SPA and a consent template are alternatives rather than a combination. See the [SPA custom interaction use case](/use-cases/spa-custom-interaction) for the route shapes and trade-off.
 
 ## Consent revocation
 
@@ -168,5 +170,5 @@ Together the emitted consent events let an SOC dashboard distinguish "this user 
 ## Read next
 
 - [Use case: first-party clients](/use-cases/first-party) — operator-side scope catalogue, `op.WithFirstPartyClients`, and the audit posture.
-- [Use case: custom consent UI](/use-cases/custom-consent-ui) — wiring `op.ConsentUI`, the template contract, and CSRF handling.
+- [Use case: custom consent UI](/use-cases/custom-consent-ui) — wiring `op.HTMLUI{Consent: ...}`, the template contract, and CSRF handling.
 - [Reference: audit events](/reference/audit-events) — every audit event the library emits, with the matching extras.

@@ -170,7 +170,7 @@ handler, _ := op.New(
   op.WithLoginFlow(op.LoginFlow{
     Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   }),
-  op.WithSPAUI(op.SPAUI{
+  op.WithUI(op.SPAUI{
     LoginMount: "/login",
     StaticDir:  "../internal/webui/static",
   }),
@@ -178,7 +178,7 @@ handler, _ := op.New(
 ```
 
 ::: info UI ownership options
-`op.WithSPAUI`, `op.WithConsentUI`, and `op.WithChooserUI` cover the common UI ownership modes: OP-mounted SPA shell, custom consent template, and custom account chooser template. `interaction.JSONDriver` is still the lower-level route when you want your own router to serve the shell. See [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login), [Use case: SPA](/use-cases/spa-custom-interaction), and [Custom consent UI](/use-cases/custom-consent-ui).
+`op.WithUI` takes one of three modes: `op.SPAUI` (OP-mounted SPA shell), `op.HTMLUI` (the built-in pages with your own login, consent or account chooser templates), or `op.DriverUI` (your own `interaction.Driver`). `interaction.JSONDriver` is still the lower-level route when you want your own router to serve the shell. See [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login), [Use case: SPA](/use-cases/spa-custom-interaction), and [Custom consent UI](/use-cases/custom-consent-ui).
 :::
 
 ### 5. Persist on a real database, split hot from cold

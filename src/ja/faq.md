@@ -258,15 +258,13 @@ op.WithDPoPNonceSource(src)
 ### SPA からログイン / 同意を扱うには？
 
 ```go
-op.WithSPAUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web/dist"})
+op.WithUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web/dist"})
 ```
 
-`op.WithSPAUI` は、各プロンプト（`auth.password` / `consent.scope` / `interaction.chooser` ほか）を `LoginMount/state/{uid}` で JSON として返し、`StaticDir` を指定すれば SPA の入口を `LoginMount/{uid}` で配信します。SPA（React / Vue / Svelte / Angular / vanilla、フレームワーク不問）はそこからプロンプトを取得し、`{state_ref, values}` を `X-CSRF-Token` ヘッダ（`prompt.csrf_token` をそのまま返す double-submit cookie）と共に POST します。終端で返る `{type:"redirect", location}` または `{type:"form_post", …}` のエンベロープを、ドキュメントレベルで届ければ完了です。パスワードを間違えると、`error` 付きの同じプロンプトが返り、ラベルは解決済みの `label_text` として届きます。ブラウザの SPA には `interaction.JSONDriver` を使わないでください。終端の応答が素の `302` になり、`fetch()` では辿れないためです。
+`op.SPAUI` は、各プロンプト（`auth.password` / `consent.scope` / `interaction.chooser` ほか）を `LoginMount/state/{uid}` で JSON として返し、`StaticDir` を指定すれば SPA の入口を `LoginMount/{uid}` で配信します。SPA（React / Vue / Svelte / Angular / vanilla、フレームワーク不問）はそこからプロンプトを取得し、`{state_ref, values}` を `X-CSRF-Token` ヘッダ（`prompt.csrf_token` をそのまま返す double-submit cookie）と共に POST します。終端で返る `{type:"redirect", location}` または `{type:"form_post", …}` のエンベロープを、ドキュメントレベルで届ければ完了です。パスワードを間違えると、`error` 付きの同じプロンプトが返り、ラベルは解決済みの `label_text` として届きます。ブラウザの SPA には `interaction.JSONDriver` を使わないでください。終端の応答が素の `302` になり、`fetch()` では辿れないためです。
 
 ::: info UI マウントオプション
-`op.WithSPAUI` は SPA の入口と JSON の状態取得面を OP 側でマウントします。このモードでは SPA の入口は `LoginMount/{uid}`、プロンプト JSON は `LoginMount/state/{uid}` です。`op.WithConsentUI` / `op.WithChooserUI` は同意画面とアカウント選択画面を組み込み側 HTML テンプレートで描画します。`op.WithLogoutUI` は `/end_session` の 2 つのページの見た目を変えるオプションで、`op.WithSPAUI` と併用できます。`interaction.JSONDriver`（状態取得エンドポイントは `/interaction/{uid}`）は、ブラウザ以外のクライアントや独自ドライバのために残っています。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) と [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
-
-`WithSPAUI` と `WithConsentUI` は相互排他です。`WithChooserUI` は `WithSPAUI` と同時指定できますが、SPA モードでは chooser テンプレートは使われず、chooser の描画も SPA が受け持つことを示す警告が出ます。
+`op.WithUI` が受け取るモードは 1 つです。`op.SPAUI` は SPA の入口と JSON の状態取得面を OP 側でマウントします。このモードでは SPA の入口は `LoginMount/{uid}`、プロンプト JSON は `LoginMount/state/{uid}` です。`op.HTMLUI` の `Consent` / `Chooser` は同意画面とアカウント選択画面を組み込み側 HTML テンプレートで描画します。`op.WithLogoutUI` は `/end_session` の 2 つのページの見た目を変えるオプションで、どのモードでも有効です。`op.DriverUI` に渡した `interaction.JSONDriver`（状態取得エンドポイントは `/interaction/{uid}`）は、ブラウザ以外のクライアントや独自ドライバのために残っています。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) と [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
 :::
 
 ::: details SPA-safe なエラー描画
@@ -288,8 +286,8 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 可能です。主な経路は次の 3 つです。
 
 - **同梱 HTML ドライバを残し、ロケール bundle で文言を上書き。** `op.WithLocale` を使うと、seed の `en` / `ja` bundle 上に変更したいキーだけを重ねられます — 同意画面の文言はこのキー単位の上書きでカバーできるので、ブランド・コピー差し替えはこちらで足ります。詳細は [ユースケース: i18n / ロケール解決](/ja/use-cases/i18n)。
-- **`op.WithConsentUI` でテンプレートを差し替える。** OP は組み込み側の `*html/template.Template` を `ConsentTemplateData` で描画し、state / CSRF / 同意永続化は引き続き OP が担当します。詳細は [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui)。
-- **`op.WithSPAUI` を使って画面ごと自前で描画。** 同意プロンプトが状態ルートで JSON として返るので、SPA で描画できます。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)。
+- **`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡してテンプレートを差し替える。** OP は組み込み側の `*html/template.Template` を `ConsentTemplateData` で描画し、state / CSRF / 同意永続化は引き続き OP が担当します。詳細は [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui)。
+- **`op.SPAUI` を使って画面ごと自前で描画。** 同意プロンプトが状態ルートで JSON として返るので、SPA で描画できます。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)。
 
 <div id="auth-mfa" class="faq-anchor"></div>
 

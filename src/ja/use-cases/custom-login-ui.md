@@ -1,27 +1,29 @@
 ---
 title: カスタムログイン UI
-description: op.WithLoginUI で、すべてのサインイン prompt を 1 つの HTML テンプレートで描画します。テンプレートが戻すべき値、ガード、CSP を説明します。
+description: op.HTMLUI の Login で、すべてのサインイン prompt を 1 つの HTML テンプレートで描画します。テンプレートが戻すべき値、ガード、CSP を説明します。
 ---
 
 # ユースケース — カスタムログイン UI
 
-同梱のサインイン画面でも動きますが、マークアップはライブラリのものです。`op.WithLoginUI` を使うと、画面を自前のテンプレートに差し替えられます。state、CSRF、認証情報の検証、RP へのリダイレクトは引き続き OP が担当します。
+同梱のサインイン画面でも動きますが、マークアップはライブラリのものです。`op.HTMLUI` の `Login` フィールドを使うと、画面を自前のテンプレートに差し替えられます。state、CSRF、認証情報の検証、RP へのリダイレクトは引き続き OP が担当します。
 
-1 つのテンプレートが、同意・アカウントチューザ・パスキーを除くすべてのサインイン prompt を描画します。パスワード、TOTP、メール OTP、リカバリコード、factor 選択、captcha、自前の `Step` の prompt、`op.WithInteractions` で宣言した prompt が対象です。同意には [`op.WithConsentUI`](/ja/use-cases/custom-consent-ui)、チューザには [`op.WithChooserUI`](/ja/use-cases/custom-chooser-ui) があります。パスキーの prompt とエラーページは、組み込みのドライバのままです。
+1 つのテンプレートが、同意・アカウントチューザ・パスキーを除くすべてのサインイン prompt を描画します。パスワード、TOTP、メール OTP、リカバリコード、factor 選択、captcha、自前の `Step` の prompt、`op.WithInteractions` で宣言した prompt が対象です。同意には [`HTMLUI.Consent`](/ja/use-cases/custom-consent-ui)、チューザには [`HTMLUI.Chooser`](/ja/use-cases/custom-chooser-ui) があり、同じ `op.HTMLUI` に並べられます。パスキーの prompt とエラーページは、組み込みのドライバのままです。
 
 ```go
 tmpl := template.Must(template.ParseFiles("login.html"))
 
 op.New(
   /* 必須オプション */
-  op.WithLoginUI(op.LoginUI{
-    Template:              tmpl,
-    ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:",
+  op.WithUI(op.HTMLUI{
+    Login: op.PageTemplate{
+      Template:              tmpl,
+      ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:",
+    },
   }),
 )
 ```
 
-このオプションは 1 回だけ呼べます。`op.WithSPAUI` とは併用できず、HTML を返すドライバの上でのみ意味を持ちます。HTML を返さない `op.WithInteractionDriver` とは組み合わせないでください。`Template` が nil だと `op.New` が失敗します。
+`op.WithUI` は 1 回だけ呼べ、受け取るモードも 1 つなので、`op.HTMLUI` は `op.SPAUI` と択一です。テンプレートは組み込みの HTML ページに重ねられます。自前のドライバに重ねるときは、`op.DriverUI{Driver: interaction.TemplateOverlayDriver{Inner: 自前のドライバ, LoginTemplate: tmpl}}` を渡します。`Template` を指定せずに `ContentSecurityPolicy` だけ指定すると `op.New` が失敗します。
 
 ## テンプレートが受け取るもの
 
@@ -62,7 +64,7 @@ op.New(
 
 ## すべてのログインページで共通の CSP
 
-`LoginUI.ContentSecurityPolicy` の規則は [`ConsentUI.ContentSecurityPolicy`](/ja/use-cases/custom-consent-ui#カスタムテンプレートの-csp) と同じです。空ならライブラリの既定値で、サブリソースはすべてブロックされます。空でない値は `op.New` の実行時に検証されます。
+`Login.ContentSecurityPolicy` の規則は [`PageTemplate.ContentSecurityPolicy`](/ja/use-cases/custom-consent-ui#カスタムテンプレートの-csp) と同じです。空ならライブラリの既定値で、サブリソースはすべてブロックされます。空でない値は `op.New` の実行時に検証されます。
 
 このポリシーはすべてのログイン prompt で共通です。captcha のウィジェットを読み込むために `script-src` を緩めると、パスワードや TOTP のページも緩みます。指定するのはホストだけにし、`'unsafe-inline'` は使わないでください。ページには CSRF トークンと continuation の state が載っているためです。
 

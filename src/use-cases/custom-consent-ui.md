@@ -1,6 +1,6 @@
 ---
 title: Custom consent UI
-description: Customise consent with op.WithConsentUI, locale bundles, or the JSON driver while respecting the provider's CSP policy and ceremony-origin rules.
+description: Customise consent with op.HTMLUI, locale bundles, or the JSON driver while respecting the provider's CSP policy and ceremony-origin rules.
 ---
 
 # Use case — Custom consent UI
@@ -14,8 +14,8 @@ The bundled consent page works, but you will usually want your own logo, copy, p
 | You want to change | Use | The OP keeps |
 |---|---|---|
 | Strings only (wording, translation) | Path 1: `op.WithLocale` | bundled HTML, CSP, CSRF |
-| The page's markup, server-rendered | Path 2: `op.WithConsentUI` | state, CSRF, consent persistence |
-| Everything, rendered in a SPA | Path 3: `interaction.JSONDriver` or `op.WithSPAUI` | state, CSRF, consent persistence |
+| The page's markup, server-rendered | Path 2: `op.HTMLUI{Consent: ...}` | state, CSRF, consent persistence |
+| Everything, rendered in a SPA | Path 3: `op.DriverUI` with `interaction.JSONDriver`, or `op.SPAUI` | state, CSRF, consent persistence |
 
 ::: details Specs referenced on this page
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — §3.1.2.4 (authorization decision and consent)
@@ -51,20 +51,22 @@ See [i18n / locale negotiation](/use-cases/i18n) for the key catalogue and how t
 
 ## Path 2 — Custom consent template (server-rendered)
 
-When you want branded HTML but still want the OP to own state, CSRF, and consent persistence, pass `op.WithConsentUI` with a parsed `*html/template.Template`. The template receives `interaction.ConsentTemplateData`: `Client` (name, logo, policy and terms URLs), `Scopes` (each with `Name`, `Description`, `Required`), `StateRef`, `CSRFToken`, `ApprovedScopesField`, `SubmitMethod`, and `SubmitAction`.
+When you want branded HTML but still want the OP to own state, CSRF, and consent persistence, pass `op.HTMLUI{Consent: ...}` to `op.WithUI`, with a parsed `*html/template.Template` inside an `op.PageTemplate`. The template receives `interaction.ConsentTemplateData`: `Client` (name, logo, policy and terms URLs), `Scopes` (each with `Name`, `Description`, `Required`), `StateRef`, `CSRFToken`, `ApprovedScopesField`, `SubmitMethod`, and `SubmitAction`.
 
 ```go
 tmpl := template.Must(template.ParseFiles("consent.html"))
 
 op.New(
   /* required options */
-  op.WithConsentUI(op.ConsentUI{Template: tmpl}),
+  op.WithUI(op.HTMLUI{
+    Consent: op.PageTemplate{Template: tmpl},
+  }),
 )
 ```
 
 The form your template renders must POST three values to `SubmitAction`: `state_ref`, `csrf_token`, and a field named `ApprovedScopesField` (`approved_scopes`) holding the approved scope names joined by spaces. A template that approves every requested scope with one button, as [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) does, posts all of them. Per-scope checkboxes need client-side script to build the joined value; the bundled screen has no decline button for the same reason. A required scope cannot be dropped: the OP answers 4xx when the submission omits one.
 
-`op.WithConsentUI` may be called once and cannot be combined with `op.WithSPAUI`; `op.New` fails in either case.
+`op.WithUI` may be called once and takes one mode, so `op.HTMLUI` and `op.SPAUI` are alternatives. `Login` and `Chooser` can sit in the same `op.HTMLUI` as `Consent`; a page you leave out keeps the built-in markup.
 
 ::: warning One fixed language
 `ConsentTemplateData` carries no locale and no message bundle, so a custom template renders a single language. If you need several, choose the language in the template yourself, or use the JSON driver, whose prompts carry the resolved `locale`.
@@ -72,7 +74,7 @@ The form your template renders must POST three values to `SubmitAction`: `state_
 
 ### CSP for a custom template
 
-`op.ConsentUI` has a `ContentSecurityPolicy` field. An empty value selects the library default (`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`), which blocks every subresource. A template that loads a stylesheet, logo, or webfont then renders unstyled, and the OP never sees a failure because the browser does the blocking.
+`op.PageTemplate` has a `ContentSecurityPolicy` field. An empty value selects the library default (`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`), which blocks every subresource. A template that loads a stylesheet, logo, or webfont then renders unstyled, and the OP never sees a failure because the browser does the blocking.
 
 A non-empty value is normalized by `interaction.NormalizeCSP` when `op.New` runs. You may add the `style-src`, `img-src`, `font-src`, or `script-src` your template needs, with these exceptions:
 
@@ -108,7 +110,7 @@ import "github.com/libraz/go-oidc-provider/op/interaction"
 
 op.New(
   /* required options */
-  op.WithInteractionDriver(interaction.JSONDriver{}),
+  op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}}),
 )
 ```
 
@@ -124,7 +126,7 @@ The SPA copies `csrf_token` from the prompt into the `X-CSRF-Token` header; the 
 | Session lookup / consent persistence | yes |
 | Rendering the redirect back to the RP after approval | yes |
 
-Path 1 keeps the bundled CSP and HTML. In Path 2, declare your asset origins in `ConsentUI.ContentSecurityPolicy`; do not try to add `form-action` for the RP redirect. In Path 3, your own page sets the CSP it needs.
+Path 1 keeps the bundled CSP and HTML. In Path 2, declare your asset origins in `Consent.ContentSecurityPolicy`; do not try to add `form-action` for the RP redirect. In Path 3, your own page sets the CSP it needs.
 
 The OP checks the POST's `Origin` / `Referer` against the issuer origin and any origin you passed to `op.WithCORSOrigins`. A client's `redirect_uri` origin does not qualify, so a page on another client's origin cannot submit interaction or end-session state.
 

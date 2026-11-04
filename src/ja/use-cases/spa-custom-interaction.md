@@ -15,8 +15,8 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 ::: info どのオプションを使うか
 | 目的 | 使うもの |
 |---|---|
-| ログイン全体を扱う SPA（React、Vue、Svelte など） | `op.WithSPAUI(op.SPAUI{LoginMount: "/login"})`。OP が状態エンドポイント `/login/state/{uid}` を公開し、`StaticDir` を設定すれば入口とアセットも配信します。最後のリダイレクトは、SPA が辿れる JSON のエンベロープに変換されます。設定した driver が、SPA が `/login/state/{uid}` から取得するプロンプトを描画・解釈します（未指定なら `interaction.JSONDriver{}`）。 |
-| ブラウザ以外のクライアント、または HTML 以外を描画するドライバ | `op.WithInteractionDriver(...)`（たとえば `interaction.JSONDriver{}`）。状態エンドポイントは `/interaction/{uid}` で、最後の応答は RP への素の `302` です。`fetch()` ではこれを辿れません。 |
+| ログイン全体を扱う SPA（React、Vue、Svelte など） | `op.WithUI(op.SPAUI{LoginMount: "/login"})`。OP が状態エンドポイント `/login/state/{uid}` を公開し、`StaticDir` を設定すれば入口とアセットも配信します。最後のリダイレクトは、SPA が辿れる JSON のエンベロープに変換され、プロンプトは JSON（`interaction.JSONDriver`）で描画されます。 |
+| ブラウザ以外のクライアント、または HTML 以外を描画するドライバ | `op.WithUI(op.DriverUI{Driver: ...})`（たとえば `interaction.JSONDriver{}`）。状態エンドポイントは `/interaction/{uid}` で、最後の応答は RP への素の `302` です。`fetch()` ではこれを辿れません。 |
 
 このページは SPA の経路を扱います。通しで動く例は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) です。名前に反して、同梱のバンドルは素の HTML、CSS、JS です。
 :::
@@ -35,22 +35,27 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 - **CSP（Content Security Policy）**: ページが読み込んでよいリソースの種類をブラウザに伝えるレスポンスヘッダ（`Content-Security-Policy: default-src 'none'; ...`）です。OP 自身の HTML ページは厳格なポリシーを持つので、悪意ある `error_description` が XSS に化けることはありません。
 :::
 
-> **ソース:** [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) は `op.WithSPAUI` で OP 側に SPA をマウントする構成です。[`examples/16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction) は `JSONDriver` を独自ドライバで包む例です。[`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) は本番に近い組み合わせで、SPA interaction、永続状態用の MySQL、セッション・interaction・消費済み JTI 用の Redis を一緒に動かします。バンドルはビルド手順なしで動かすために手書きですが、接続点はフレームワークに依存しません。
+> **ソース:** [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) は `op.SPAUI` で OP 側に SPA をマウントする構成です。[`examples/16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction) は `JSONDriver` を独自ドライバで包む例です。[`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) は本番に近い組み合わせで、SPA interaction、永続状態用の MySQL、セッション・interaction・消費済み JTI 用の Redis を一緒に動かします。バンドルはビルド手順なしで動かすために手書きですが、接続点はフレームワークに依存しません。
 
 ## UI の方式を選ぶ {#choosing-a-ui-path}
 
-| やりたいこと | オプション | 併用できるもの | 競合するもの |
-|---|---|---|---|
-| OP 標準のページをそのまま使う | なし（HTML ドライバが既定） | すべて | なし |
-| OP のページを自前のマークアップにする | `op.WithLoginUI`、`op.WithConsentUI`、`op.WithChooserUI`、`op.WithLogoutUI` | 相互に併用可。`op.WithLocale` による文言の上書きも併用可 | `op.WithConsentUI` または `op.WithLoginUI` と `op.WithSPAUI` の併用は、いずれも `op.New` が失敗します（どちらかを `op.WithDefaults` で包んだ場合を除く）。`op.WithChooserUI` と `op.WithSPAUI` の併用は、SPA 側が chooser テンプレートを覆うため起動時に警告を出すだけです |
-| すべての画面を SPA が担う | `op.WithSPAUI` | `op.WithLogoutUI`（ログアウトのページはサーバ描画のまま）。JSON のプロンプトエンベロープを返す driver を渡した `op.WithInteractionDriver`（`WithSPAUI` の下では `interaction.JSONDriver{}` が既定） | `op.WithConsentUI` と `op.WithLoginUI`（失敗）、`op.WithChooserUI`（警告つきで無視）、同梱の HTML driver（`interaction.HTMLDriver`、`interaction.TemplateOverlayDriver`）を渡した `op.WithInteractionDriver`（失敗） |
-| OP から HTML を出さない、または独自のフロントエンドを使う | `op.WithInteractionDriver`（例: `interaction.JSONDriver{}`） | テンプレート系のオプションは HTML ドライバ用なので、別の形式を描画するドライバには効きません | ブラウザの SPA には `op.WithSPAUI` を使ってください。このドライバの終端応答は `fetch()` が追えない `302` です |
+`op.WithUI` が受け取るモードは 1 つだけです。やりたいことに合う行を選び、その値を渡してください。モードどうしを組み合わせることはなく、衝突を調整する必要もありません。
 
-組み込みの HTML ドライバはクライアント側スクリプトを描画しないため、`PrimaryPasskey` ステップには `op.WithSPAUI` か、ceremony を実行するドライバが必要です。
+| やりたいこと | `op.WithUI` に渡すもの |
+|---|---|
+| OP 標準のページをそのまま使う | 何も渡さない（組み込みの HTML ページが既定）、または `op.HTMLUI{}` |
+| OP のページを自前のマークアップにする（1 画面でも複数画面でも） | `op.HTMLUI{Login: ..., Consent: ..., Chooser: ...}`。各フィールドは `op.PageTemplate` で、指定しない画面は組み込みのマークアップのままです |
+| すべての画面を SPA が担う | `op.SPAUI{LoginMount: "/login", StaticDir: ...}` |
+| OP から HTML を出さない、または独自のフロントエンドを使う | `op.DriverUI{Driver: ...}`（例: `interaction.JSONDriver{}`）。ブラウザの SPA には代わりに `op.SPAUI` を使ってください。このドライバの終端応答は `fetch()` が追えない `302` です |
+| 独自のドライバにページテンプレートを重ねる | `op.DriverUI{Driver: interaction.TemplateOverlayDriver{Inner: 独自のドライバ, ConsentTemplate: ...}}` |
+
+`op.WithLogoutUI` は独立したオプションで、どのモードでも有効です。ログアウトのページは常にサーバ描画なので、上のどの行とも併用できます。`op.WithLocale` による文言の上書きは、組み込みのページに効きます。
+
+組み込みの HTML ドライバはクライアント側スクリプトを描画しないため、`PrimaryPasskey` ステップには `op.SPAUI` か、ceremony を実行するドライバを持つ `op.DriverUI` が必要です。
 
 ## アーキテクチャ
 
-`op.WithSPAUI` を使うと、`/auth` はブラウザを `LoginMount/{uid}` にリダイレクトします。SPA は `LoginMount/state/{uid}` で OP と通信します。
+`op.SPAUI` を使うと、`/auth` はブラウザを `LoginMount/{uid}` にリダイレクトします。SPA は `LoginMount/state/{uid}` で OP と通信します。
 
 | メソッド | パス | 役割 |
 |---|---|---|
@@ -60,7 +65,7 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 | `POST` | `LoginMount/state/{uid}` | 現在の prompt に対するユーザの送信を受ける |
 | `DELETE` | `LoginMount/state/{uid}` | 進行中の interaction をキャンセルする |
 
-`op.SPAUI` のうちルーティングに影響するフィールドは `LoginMount` だけです。同意は同じ状態ルートを通り、ログアウトの確認は通常の `/end_session` のフローに残り、サーバが描画します。ログアウト画面の見た目を変えるには `op.WithLogoutUI` を使います。`op.WithSPAUI` と併用できます（[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照）。
+`op.SPAUI` のうちルーティングに影響するフィールドは `LoginMount` だけです。同意は同じ状態ルートを通り、ログアウトの確認は通常の `/end_session` のフローに残り、サーバが描画します。ログアウト画面の見た目を変えるには `op.WithLogoutUI` を使います。`op.SPAUI` を含むどのモードでも有効です（[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照）。
 
 <figure class="fig">
   <div class="fig-head">SPA が各画面を JSON で取りにいく</div>
@@ -133,7 +138,7 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 ```go
 provider, err := op.New(
   /* 必須オプション */
-  op.WithSPAUI(op.SPAUI{
+  op.WithUI(op.SPAUI{
     LoginMount: "/login",
     StaticDir:  "./web/dist", // 省略可。OP が入口とアセットを配信する
   }),
@@ -152,7 +157,7 @@ mux.Handle("GET /login/{uid}", spaShell) // 自前の index.html を返す
 mux.Handle("/", provider)                // /login/state/{uid} とプロトコルのエンドポイントは OP が持つ
 ```
 
-`op.WithSPAUI` を使わない場合、既定のドライバは HTML ドライバです。`op.WithInteractionDriver(interaction.JSONDriver{})` だけを渡すと、同じ JSON の契約が `/interaction/{uid}` に移りますが、そこでの終端の応答は `fetch()` で読めない `302` です。ブラウザの SPA には `op.WithSPAUI` を使ってください。
+`op.WithUI` を使わない場合、既定は組み込みの HTML ページです。`op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` を渡すと、同じ JSON の契約が `/interaction/{uid}` に移りますが、そこでの終端の応答は `fetch()` で読めない `302` です。ブラウザの SPA には `op.SPAUI` を使ってください。
 
 ### 入口の Content-Security-Policy
 
@@ -162,7 +167,7 @@ OP が入口を配信する場合（`StaticDir` を指定した場合）、そ�
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-そのため、bundle の script は OP と同じ origin から読み込み、インライン script と `<base>` 要素は使えません（`base-uri 'none'` が禁止します。パスは `LoginMount/{uid}` を基準に解決される形で書いてください）。インライン script、他の origin、`<base>` が必要な bundle は、`op.SPAUI.ContentSecurityPolicy` を指定します。空でない値は既定を置き換え、`op.ConsentUI.ContentSecurityPolicy` と同じ規則で検証されます。`frame-ancestors` を外した値や `form-action` を含む値のように、規則に反する値は `op.New` が失敗します。
+そのため、bundle の script は OP と同じ origin から読み込み、インライン script と `<base>` 要素は使えません（`base-uri 'none'` が禁止します。パスは `LoginMount/{uid}` を基準に解決される形で書いてください）。インライン script、他の origin、`<base>` が必要な bundle は、`op.SPAUI.ContentSecurityPolicy` を指定します。空でない値は既定を置き換え、`op.PageTemplate.ContentSecurityPolicy` と同じ規則で検証されます。`frame-ancestors` を外した値や `form-action` を含む値のように、規則に反する値は `op.New` が失敗します。
 
 ### フロントエンドのコード
 
@@ -462,4 +467,4 @@ SPA が別の origin にあるときは、その origin を `op.WithCORSOrigins`
 
 ## SPA 全体を作らずに同意画面を変える
 
-同意画面の文言だけを変えるなら、`op.WithLocale` でキーを重ねます。同梱の HTML ドライバがそれを使い、CSP と CSRF の扱いもそのまま残ります。トランスポートは OP に任せたままマークアップを自前にしたいなら、`op.WithConsentUI` を使います。ただし `op.WithSPAUI` とは同時に使えません。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) と [i18n / ロケール解決](/ja/use-cases/i18n) を参照してください。
+同意画面の文言だけを変えるなら、`op.WithLocale` でキーを重ねます。同梱の HTML ドライバがそれを使い、CSP と CSRF の扱いもそのまま残ります。トランスポートは OP に任せたままマークアップを自前にしたいなら、`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡します。有効なモードは 1 つなので、`op.SPAUI` とは択一です。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) と [i18n / ロケール解決](/ja/use-cases/i18n) を参照してください。

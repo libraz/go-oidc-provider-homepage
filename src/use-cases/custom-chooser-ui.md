@@ -11,20 +11,20 @@ pageClass: pg-use-cases-custom-chooser-ui
 - the **session semantics**: the browser holds a chooser group with several signed-in accounts, and the account the user picks decides the next `sub`;
 - the **rendering surface**: the page that lists those accounts and POSTs the chosen `SessionID`.
 
-[Multi-account chooser](/use-cases/multi-account) covers the first. This page covers the second: use `op.WithChooserUI` for a branded, server-rendered account picker while the OP keeps state, CSRF, and the session switch.
+[Multi-account chooser](/use-cases/multi-account) covers the first. This page covers the second: use `op.HTMLUI{Chooser: ...}` for a branded, server-rendered account picker while the OP keeps state, CSRF, and the session switch.
 
-> **Source:** [`examples/12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) demonstrates `op.WithChooserUI` with the default HTML interaction driver. Compare [`examples/13-multi-account`](https://github.com/libraz/go-oidc-provider/tree/main/examples/13-multi-account) for the JSON-driver / SPA path.
+> **Source:** [`examples/12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) demonstrates `op.HTMLUI{Chooser: ...}` on the built-in HTML pages. Compare [`examples/13-multi-account`](https://github.com/libraz/go-oidc-provider/tree/main/examples/13-multi-account) for the JSON-driver / SPA path.
 
 ## When to use it
 
 | Need | Use |
 |---|---|
-| Keep the bundled chooser | no option; the default HTML driver renders it |
-| Change chooser HTML / copy / layout while staying server-rendered | `op.WithChooserUI(op.ChooserUI{Template: tmpl})` |
-| Render the chooser inside a SPA | `op.WithSPAUI` or `op.WithInteractionDriver(interaction.JSONDriver{})` |
+| Keep the bundled chooser | no option; the built-in HTML pages render it |
+| Change chooser HTML / copy / layout while staying server-rendered | `op.WithUI(op.HTMLUI{Chooser: op.PageTemplate{Template: tmpl}})` |
+| Render the chooser inside a SPA | `op.WithUI(op.SPAUI{...})` or `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` |
 | Change how accounts are grouped or switched | session-store / authenticator logic, not the template |
 
-`WithChooserUI` is deliberately narrow. It swaps the template only; the template cannot choose arbitrary subjects, mint sessions, or bypass the OP's state machine.
+The `Chooser` template is deliberately narrow. It swaps the template only; the template cannot choose arbitrary subjects, mint sessions, or bypass the OP's state machine.
 
 ## Template contract
 
@@ -57,14 +57,15 @@ tmpl := template.Must(template.New("chooser").Parse(`
 
 provider, err := op.New(
   /* required options */
-  op.WithInteractionDriver(interaction.HTMLDriver{}),
-  op.WithChooserUI(op.ChooserUI{Template: tmpl}),
+  op.WithUI(op.HTMLUI{
+    Chooser: op.PageTemplate{Template: tmpl},
+  }),
 )
 ```
 
 The field names are part of the OP contract. Keep `state_ref`, `csrf_token`, and the field named by `SessionIDField` (`session_id`) in the submitted form. Render the "add account" link only when `AddAccountURL` is non-empty: under `RequirePAR` (for example FAPI 2.0) a bare query-string `/auth` URL would be refused, so the OP leaves the field empty.
 
-`op.ChooserUI` also has a `ContentSecurityPolicy` field, declared separately from the consent one because the two templates may load from different origins. An empty value uses the strict default (`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`), which blocks stylesheets and images too. A custom policy is normalized by `interaction.NormalizeCSP` when `op.New` runs: `form-action` is forbidden, `frame-ancestors` and `base-uri` must be exactly `'none'` when present, and missing protections are appended. A refused policy fails `op.New` with `interaction.ErrCSPNotPermitted`. Add only the asset directives the template needs, and keep scripts off.
+Each `op.PageTemplate` has its own `ContentSecurityPolicy` field, so the chooser declares its policy separately from the consent one; the two templates may load from different origins. An empty value uses the strict default (`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`), which blocks stylesheets and images too. A custom policy is normalized by `interaction.NormalizeCSP` when `op.New` runs: `form-action` is forbidden, `frame-ancestors` and `base-uri` must be exactly `'none'` when present, and missing protections are appended. A refused policy fails `op.New` with `interaction.ErrCSPNotPermitted`. Add only the asset directives the template needs, and keep scripts off.
 
 ## Flow
 
@@ -124,15 +125,15 @@ The template never performs the switch; it only returns the chosen session ident
 
 If the chosen session cannot serve the request (the request has `prompt=login`, the session is older than `max_age`, or its `acr` does not meet `acr_values`), the OP does not fail the request. It runs the login factors for that account again.
 
-## SPA interaction precedence
+## Who owns the chooser
 
-`op.WithSPAUI` makes the SPA own the chooser surface through the JSON state envelope. If both `WithSPAUI` and `WithChooserUI` are configured, the SPA wins, the chooser template is ignored, and `op.New` logs a warning. Use one ownership mode per deployment:
+`op.SPAUI` makes the SPA own the chooser surface through the JSON state envelope. `op.WithUI` takes one mode per deployment, so the chooser owner follows from the mode you pass:
 
-| UI owner | Option |
+| UI owner | Value for `op.WithUI` |
 |---|---|
-| OP server-rendered HTML | `op.WithChooserUI` |
-| SPA shell mounted by the OP | `op.WithSPAUI` |
-| Your own router serves the SPA | `op.WithInteractionDriver(interaction.JSONDriver{})` |
+| OP server-rendered HTML | `op.HTMLUI{Chooser: ...}` |
+| SPA shell mounted by the OP | `op.SPAUI{...}` |
+| Your own router serves the SPA | `op.DriverUI{Driver: interaction.JSONDriver{}}` |
 
 ## Production notes
 

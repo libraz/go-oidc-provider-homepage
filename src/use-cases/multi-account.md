@@ -101,9 +101,9 @@ RP-Initiated Logout works on that group. `/end_session` without `logout_scope` d
 
 ## Wiring
 
-The library ships a built-in interaction for `prompt=select_account`. It emits an `interaction.ChooserPromptData` listing every account in the active chooser group plus an `AddAccountURL`. With the default HTML driver the bundled template renders the list and the user POSTs back the chosen `SessionID`. Pass `op.WithChooserUI(op.ChooserUI{Template: tmpl})` to keep that server-rendered flow with your own template.
+The library ships a built-in interaction for `prompt=select_account`. It emits an `interaction.ChooserPromptData` listing every account in the active chooser group plus an `AddAccountURL`. With the default HTML driver the bundled template renders the list and the user POSTs back the chosen `SessionID`. Pass `op.WithUI(op.HTMLUI{Chooser: op.PageTemplate{Template: tmpl}})` to keep that server-rendered flow with your own template.
 
-With the JSON driver (`op.WithInteractionDriver(interaction.JSONDriver{})`), the SPA receives the same data as JSON and posts back the `SessionID`. Under `op.WithSPAUI` the SPA owns the chooser even if `WithChooserUI` is also set; the template is ignored and `op.New` logs a warning.
+With the JSON driver (`op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})`), the SPA receives the same data as JSON and posts back the `SessionID`. Under `op.SPAUI` the SPA owns the chooser the same way.
 
 Adding an account needs the `AddAccountURL` from the prompt, not a hand-built URL. It is the original `/auth` request with `prompt=login` plus private markers naming the chooser group, and the OP honours the markers only while the browser still presents that group's cookie. A bare `prompt=login` replaces the current account. Under `RequirePAR` (for example FAPI 2.0) the OP leaves `AddAccountURL` empty, because a query-string `/auth` URL would be refused; hide the "add account" link in that case.
 

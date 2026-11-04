@@ -114,7 +114,7 @@ openssl rand -hex 32 > cookie.key
 
 `PrimaryPassword` のストアが ID トークンと `/userinfo` の claim も供給するので、`op.WithUserStore` は不要です。`op.New` が起動を拒否する条件は [必須オプション](/ja/getting-started/required-options)、既存の users テーブルを使って動かせる版は [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) にあります。
 
-**サインイン画面。** UI のオプションを指定しなければ、OP 組み込みの HTML のログイン画面と同意画面（`interaction.HTMLDriver`）が使われます。ログインと同意を自前の SPA に任せるなら `op.WithSPAUI`（[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)）、自前のサーバサイド描画のページにするなら独自の `interaction.Driver` を `op.WithInteractionDriver` に渡します。`op.WithConsentUI` が差し替えるのは同意画面のテンプレートだけで、ログイン画面は組み込みのままです（[カスタム同意 UI](/ja/use-cases/custom-consent-ui)）。
+**サインイン画面。** `op.WithUI` を指定しなければ、OP 組み込みの HTML のログイン画面と同意画面（`interaction.HTMLDriver`）が使われます。ログインと同意を自前の SPA に任せるなら `op.WithUI(op.SPAUI{...})`（[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)）、自前のサーバサイド描画のページにするなら独自の `interaction.Driver` を `op.DriverUI{Driver: ...}` に渡します。`op.HTMLUI{Consent: ...}` が差し替えるのは同意画面のテンプレートだけで、ログイン画面は組み込みのままです（[カスタム同意 UI](/ja/use-cases/custom-consent-ui)）。
 
 **既存のサーバに載せる。** 上の `ListenAndServe` は OP を単体で動かす形です。すでにルータを持つアプリケーションでは、`http.StripPrefix` で包まず、そのルータのルートに自分のルートと並べて handler を登録します。
 

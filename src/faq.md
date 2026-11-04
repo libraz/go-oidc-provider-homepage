@@ -258,15 +258,13 @@ Because the transactional cluster invariant says the substores that take part in
 ### How do I drive login / consent from a SPA?
 
 ```go
-op.WithSPAUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web/dist"})
+op.WithUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web/dist"})
 ```
 
-`op.WithSPAUI` serves each prompt (`auth.password`, `consent.scope`, `interaction.chooser`, …) as JSON at `LoginMount/state/{uid}`, and the SPA shell at `LoginMount/{uid}` when `StaticDir` is set. The SPA — React, Vue, Svelte, Angular, or vanilla — fetches the prompt, POSTs `{state_ref, values}` back with the `X-CSRF-Token` header echoing `prompt.csrf_token` (double-submit cookie), and delivers the terminal `{type:"redirect", location}` or `{type:"form_post", …}` envelope. A rejected password comes back as the same prompt with `error` set, and labels arrive resolved in `label_text`. Do not use `interaction.JSONDriver` for a browser SPA: its terminal response is a plain `302` that `fetch()` cannot follow.
+`op.SPAUI` serves each prompt (`auth.password`, `consent.scope`, `interaction.chooser`, …) as JSON at `LoginMount/state/{uid}`, and the SPA shell at `LoginMount/{uid}` when `StaticDir` is set. The SPA — React, Vue, Svelte, Angular, or vanilla — fetches the prompt, POSTs `{state_ref, values}` back with the `X-CSRF-Token` header echoing `prompt.csrf_token` (double-submit cookie), and delivers the terminal `{type:"redirect", location}` or `{type:"form_post", …}` envelope. A rejected password comes back as the same prompt with `error` set, and labels arrive resolved in `label_text`. Do not use `interaction.JSONDriver` for a browser SPA: its terminal response is a plain `302` that `fetch()` cannot follow.
 
 ::: info UI mount options
-Use `op.WithSPAUI` when the OP should mount the SPA shell and JSON state surface for you. In that mode the shell lives at `LoginMount/{uid}` and prompt JSON at `LoginMount/state/{uid}`. Use `op.WithConsentUI` and `op.WithChooserUI` when you want server-rendered HTML templates for consent or account selection. `op.WithLogoutUI` restyles the two `/end_session` pages and composes with `op.WithSPAUI`. `interaction.JSONDriver` (state endpoint `/interaction/{uid}`) remains for non-browser clients and custom drivers. See [SPA / custom interaction](/use-cases/spa-custom-interaction), [Custom chooser UI](/use-cases/custom-chooser-ui), [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login), and [`examples/12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui).
-
-`WithSPAUI` and `WithConsentUI` are mutually exclusive. `WithChooserUI` can be supplied with `WithSPAUI`, but SPA mode shadows the chooser template and emits a warning because the SPA owns the chooser surface.
+`op.WithUI` takes one mode. Use `op.SPAUI` when the OP should mount the SPA shell and JSON state surface for you. In that mode the shell lives at `LoginMount/{uid}` and prompt JSON at `LoginMount/state/{uid}`. Use `op.HTMLUI` with `Consent` or `Chooser` when you want server-rendered HTML templates for consent or account selection. `op.WithLogoutUI` restyles the two `/end_session` pages and applies in every mode. `interaction.JSONDriver` inside `op.DriverUI` (state endpoint `/interaction/{uid}`) remains for non-browser clients and custom drivers. See [SPA / custom interaction](/use-cases/spa-custom-interaction), [Custom chooser UI](/use-cases/custom-chooser-ui), [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login), and [`examples/12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui).
 :::
 
 ::: details SPA-safe error rendering
@@ -288,8 +286,8 @@ Redirect-URI origins never authorize cross-origin interaction or end-session cer
 Yes. There are three supported paths:
 
 - **Stay on the bundled HTML driver and rebrand via locale bundles.** `op.WithLocale` overrides any consent string by key — the seed `en` / `ja` bundles cover the rendered surface and you ship overlays for the keys you care about. See [Use case: i18n / locale negotiation](/use-cases/i18n).
-- **Pass `op.WithConsentUI` and own the template.** The OP renders your `*html/template.Template` with `ConsentTemplateData` and still owns state, CSRF, and persistence. See [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui).
-- **Use `op.WithSPAUI` and own the markup.** The consent prompt arrives as JSON at the state route, and your SPA renders it. See [SPA / custom interaction](/use-cases/spa-custom-interaction).
+- **Pass `op.HTMLUI{Consent: ...}` to `op.WithUI` and own the template.** The OP renders your `*html/template.Template` with `ConsentTemplateData` and still owns state, CSRF, and persistence. See [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui).
+- **Use `op.SPAUI` and own the markup.** The consent prompt arrives as JSON at the state route, and your SPA renders it. See [SPA / custom interaction](/use-cases/spa-custom-interaction).
 
 <div id="auth-mfa" class="faq-anchor"></div>
 

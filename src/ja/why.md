@@ -68,7 +68,7 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
 | FAPI 2.0 の設定が複数箇所でずれる | `op.WithProfile(profile.FAPI2Baseline)` | [スイッチひとつ](#fapi) |
 | ユーザテーブルを動かせない | 既存テーブルを 3 メソッドで投影するだけ | [ユーザテーブル](#users-table) |
 | cookie と CSRF の細部 | 32 バイト鍵 1 つで決まる固定の方式 | [cookie](#cookies) |
-| SPA でのログイン UI | `op.WithSPAUI` または JSON driver | [SPA](#spa) |
+| SPA でのログイン UI | `op.WithUI(op.SPAUI{...})` または JSON driver | [SPA](#spa) |
 | 「RFC に従っています」は証拠にならない | リリースごとの適合性テストの実行 | [適合性](#conformance) |
 | リフレッシュトークンの盗難と再試行の集中 | 猶予期間付きのローテーションと再利用検知 | [ローテーション](#rotation) |
 | 頼んでいない `/metrics` ルート | ルートは作らず、利用者のレジストリにカウンタを登録 | [メトリクス](#metrics) |
@@ -151,14 +151,14 @@ op.New(
 
 次に出す画面を決めるのはプロトコル処理側の仕事で、その画面をどう見せるかはフロントエンドの仕事です。この 2 つは分けて考える必要があります。
 
-`op.WithSPAUI(op.SPAUI{...})` を使うと、標準の HTML 画面を、JSON で状態を受け渡しする SPA 向けの対話に差し替えられます。SPA の入口と静的ファイルも OP 側で公開できます。SPA（React / Vue / Svelte / Angular など）は `LoginMount/state/{uid}` から次に表示すべき状態を JSON で取得し、入力結果を POST で返します。状態遷移はライブラリが担当し、表示は SPA が担当します。
+`op.WithUI(op.SPAUI{...})` を使うと、標準の HTML 画面を、JSON で状態を受け渡しする SPA 向けの対話に差し替えられます。SPA の入口と静的ファイルも OP 側で公開できます。SPA（React / Vue / Svelte / Angular など）は `LoginMount/state/{uid}` から次に表示すべき状態を JSON で取得し、入力結果を POST で返します。状態遷移はライブラリが担当し、表示は SPA が担当します。
 
 ```go
 op.New(
   /* 必須オプション */
   op.WithCookieKeys(cookieKey),
   op.WithLoginFlow(flow),
-  op.WithSPAUI(op.SPAUI{
+  op.WithUI(op.SPAUI{
     LoginMount: "/login",
     StaticDir:  "../internal/webui/static",
   }),
@@ -166,7 +166,7 @@ op.New(
 ```
 
 ::: info UI マウントオプション
-`op.WithSPAUI` / `WithConsentUI` / `WithChooserUI` は、OP 側で SPA の入口を公開する構成、独自の同意テンプレート、独自のアカウント選択テンプレートを扱うためのオプションです。より細かく制御したい場合は `interaction.JSONDriver` を使い、SPA の配信を自前のルータで行えます。実例は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) を参照してください。
+`op.WithUI` は 3 つのモードのうち 1 つを受け取り、どれもそのまま動かせる接続点です。OP 側で SPA の入口を公開するなら `op.SPAUI`、サーバ描画の独自テンプレート（ログイン・同意・アカウント選択）なら `op.HTMLUI` の `Login` / `Consent` / `Chooser` を使います。より細かく制御したい場合は `op.DriverUI` に `interaction.JSONDriver` を渡し、SPA の配信を自前のルータで行えます。実例は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) を参照してください。
 :::
 
 ::: info SPA-safe なエラー描画

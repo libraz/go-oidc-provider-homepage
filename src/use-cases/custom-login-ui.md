@@ -1,27 +1,29 @@
 ---
 title: Custom login UI
-description: Render every sign-in prompt with one HTML template through op.WithLoginUI, and what the template must echo back, guard, and declare in its CSP.
+description: Render every sign-in prompt with one HTML template through op.HTMLUI, and what the template must echo back, guard, and declare in its CSP.
 ---
 
 # Use case — Custom login UI
 
-The bundled sign-in pages work, but they carry the library's markup. `op.WithLoginUI` replaces them with a template of yours while the OP keeps owning state, CSRF, credential checks, and the redirect back to the RP.
+The bundled sign-in pages work, but they carry the library's markup. The `Login` field of `op.HTMLUI` replaces them with a template of yours while the OP keeps owning state, CSRF, credential checks, and the redirect back to the RP.
 
-One template serves every sign-in prompt except consent, the account chooser, and passkey: password, TOTP, email OTP, recovery code, factor choice, captcha, your own `Step` prompts, and prompts declared through `op.WithInteractions`. Consent has [`op.WithConsentUI`](/use-cases/custom-consent-ui) and the chooser has [`op.WithChooserUI`](/use-cases/custom-chooser-ui); passkey prompts and error pages stay with the built-in driver.
+One template serves every sign-in prompt except consent, the account chooser, and passkey: password, TOTP, email OTP, recovery code, factor choice, captcha, your own `Step` prompts, and prompts declared through `op.WithInteractions`. Consent has [`HTMLUI.Consent`](/use-cases/custom-consent-ui) and the chooser has [`HTMLUI.Chooser`](/use-cases/custom-chooser-ui), which sit in the same `op.HTMLUI`; passkey prompts and error pages stay with the built-in driver.
 
 ```go
 tmpl := template.Must(template.ParseFiles("login.html"))
 
 op.New(
   /* required options */
-  op.WithLoginUI(op.LoginUI{
-    Template:              tmpl,
-    ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:",
+  op.WithUI(op.HTMLUI{
+    Login: op.PageTemplate{
+      Template:              tmpl,
+      ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:",
+    },
   }),
 )
 ```
 
-The option may be called once, cannot be combined with `op.WithSPAUI`, and is meaningful only on top of a driver that returns HTML. Do not pair it with a non-HTML `op.WithInteractionDriver`. A nil `Template` fails `op.New`.
+`op.WithUI` may be called once and takes one mode, so `op.HTMLUI` is an alternative to `op.SPAUI`. The template is laid over the built-in HTML pages. To lay it over a driver of your own, pass `op.DriverUI{Driver: interaction.TemplateOverlayDriver{Inner: yourDriver, LoginTemplate: tmpl}}`. A `ContentSecurityPolicy` without a `Template` fails `op.New`.
 
 ## What the template receives
 
@@ -62,7 +64,7 @@ The option may be called once, cannot be combined with `op.WithSPAUI`, and is me
 
 ## One CSP for every login page
 
-`LoginUI.ContentSecurityPolicy` follows the rules of [`ConsentUI.ContentSecurityPolicy`](/use-cases/custom-consent-ui#csp-for-a-custom-template): empty keeps the library default, which blocks every subresource, and a non-empty value is validated when `op.New` runs.
+`Login.ContentSecurityPolicy` follows the rules of [`PageTemplate.ContentSecurityPolicy`](/use-cases/custom-consent-ui#csp-for-a-custom-template): empty keeps the library default, which blocks every subresource, and a non-empty value is validated when `op.New` runs.
 
 The policy is shared by every login prompt. Loosening `script-src` so a captcha widget can load also loosens the password and TOTP pages. Name hosts only, and never `'unsafe-inline'`: the page holds the CSRF token and the continuation state.
 

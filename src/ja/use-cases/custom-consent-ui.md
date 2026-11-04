@@ -1,6 +1,6 @@
 ---
 title: カスタム同意 UI
-description: op.WithConsentUI、ロケール bundle、JSON ドライバで、provider の CSP 制約と ceremony の origin ルールを守りながら同意画面をカスタマイズします。
+description: op.HTMLUI、ロケール bundle、JSON ドライバで、provider の CSP 制約と ceremony の origin ルールを守りながら同意画面をカスタマイズします。
 ---
 
 # ユースケース — カスタム同意 UI
@@ -14,8 +14,8 @@ description: op.WithConsentUI、ロケール bundle、JSON ドライバで、pro
 | 変えたいもの | 使うもの | OP が持ち続けるもの |
 |---|---|---|
 | 文言だけ（言い回し、翻訳） | 経路 1: `op.WithLocale` | 同梱の HTML、CSP、CSRF |
-| ページのマークアップ（サーバ描画） | 経路 2: `op.WithConsentUI` | state、CSRF、同意の永続化 |
-| すべて（SPA で描画） | 経路 3: `interaction.JSONDriver` または `op.WithSPAUI` | state、CSRF、同意の永続化 |
+| ページのマークアップ（サーバ描画） | 経路 2: `op.HTMLUI{Consent: ...}` | state、CSRF、同意の永続化 |
+| すべて（SPA で描画） | 経路 3: `interaction.JSONDriver` を渡した `op.DriverUI`、または `op.SPAUI` | state、CSRF、同意の永続化 |
 
 ::: details このページで触れる仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — §3.1.2.4（認可判断と同意）
@@ -51,20 +51,22 @@ scope の行は bundle のキーではありません。各行には、登録し
 
 ## 経路 2 — カスタム同意テンプレート（サーバ描画）
 
-ブランド付きの HTML を使いつつ、state、CSRF、同意の永続化は OP に任せたい場合は、parse 済みの `*html/template.Template` を `op.WithConsentUI` で渡します。テンプレートには `interaction.ConsentTemplateData` が渡されます。参照できるのは `Client`（名前、ロゴ、ポリシーと利用規約の URL）、`Scopes`（各 scope の `Name`、`Description`、`Required`）、`StateRef`、`CSRFToken`、`ApprovedScopesField`、`SubmitMethod`、`SubmitAction` です。
+ブランド付きの HTML を使いつつ、state、CSRF、同意の永続化は OP に任せたい場合は、parse 済みの `*html/template.Template` を `op.PageTemplate` に入れ、`op.HTMLUI{Consent: ...}` として `op.WithUI` に渡します。テンプレートには `interaction.ConsentTemplateData` が渡されます。参照できるのは `Client`（名前、ロゴ、ポリシーと利用規約の URL）、`Scopes`（各 scope の `Name`、`Description`、`Required`）、`StateRef`、`CSRFToken`、`ApprovedScopesField`、`SubmitMethod`、`SubmitAction` です。
 
 ```go
 tmpl := template.Must(template.ParseFiles("consent.html"))
 
 op.New(
   /* 必須オプション */
-  op.WithConsentUI(op.ConsentUI{Template: tmpl}),
+  op.WithUI(op.HTMLUI{
+    Consent: op.PageTemplate{Template: tmpl},
+  }),
 )
 ```
 
 テンプレートが描画するフォームは、`SubmitAction` に 3 つの値を POST しなければなりません。`state_ref`、`csrf_token`、そして `ApprovedScopesField`（`approved_scopes`）という名前のフィールドで、承認した scope 名をスペースで連結した値を入れます。[`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) のように、1 つのボタンで要求されたすべての scope を承認するテンプレートは、すべての scope 名を送ります。scope ごとのチェックボックスにするなら、連結した値を組み立てるクライアント側のスクリプトが必要です。同梱の画面に拒否ボタンがないのも同じ理由です。必須の scope は外せません。送信にそれが含まれていなければ、OP は 4xx で応答します。
 
-`op.WithConsentUI` は 1 回だけ呼べます。`op.WithSPAUI` と同時には使えず、どちらの場合も `op.New` が失敗します。
+`op.WithUI` は 1 回だけ呼べ、受け取るモードも 1 つなので、`op.HTMLUI` と `op.SPAUI` は択一です。`Login` と `Chooser` は `Consent` と同じ `op.HTMLUI` に並べられ、指定しない画面は組み込みのマークアップのままです。
 
 ::: warning 言語は 1 つに固定される
 `ConsentTemplateData` にはロケールもメッセージ bundle も入っていないため、カスタムテンプレートは単一の言語でしか描画できません。複数の言語が要るなら、言語の選択をテンプレート側で行うか、解決済みの `locale` を prompt に載せる JSON ドライバを使ってください。
@@ -72,7 +74,7 @@ op.New(
 
 ### カスタムテンプレートの CSP
 
-`op.ConsentUI` には `ContentSecurityPolicy` フィールドがあります。空文字なら、ライブラリの既定値（`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`）を使います。この既定値はサブリソースをすべて禁じます。スタイルシート、ロゴ、Web フォントを読み込むテンプレートはスタイルの当たらない見た目になりますが、ブロックするのはブラウザなので、OP 側には失敗が見えません。
+`op.PageTemplate` には `ContentSecurityPolicy` フィールドがあります。空文字なら、ライブラリの既定値（`default-src 'none'; style-src 'none'; frame-ancestors 'none'; base-uri 'none'`）を使います。この既定値はサブリソースをすべて禁じます。スタイルシート、ロゴ、Web フォントを読み込むテンプレートはスタイルの当たらない見た目になりますが、ブロックするのはブラウザなので、OP 側には失敗が見えません。
 
 空でない値は、`op.New` の実行時に `interaction.NormalizeCSP` で正規化されます。テンプレートが必要とする `style-src`、`img-src`、`font-src`、`script-src` は追加できます。例外は次のとおりです。
 
@@ -108,7 +110,7 @@ import "github.com/libraz/go-oidc-provider/op/interaction"
 
 op.New(
   /* 必須オプション */
-  op.WithInteractionDriver(interaction.JSONDriver{}),
+  op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}}),
 )
 ```
 
@@ -124,7 +126,7 @@ SPA は prompt の `csrf_token` を `X-CSRF-Token` ヘッダにコピーして�
 | セッションの参照と同意の永続化 | yes |
 | 承認後の RP へのリダイレクト | yes |
 
-経路 1 は、同梱の CSP と HTML をそのまま使います。経路 2 では、`ConsentUI.ContentSecurityPolicy` にアセットの origin を宣言します。RP へのリダイレクトのために `form-action` を足してはいけません。経路 3 では、自前のページが必要な CSP を自分で設定します。
+経路 1 は、同梱の CSP と HTML をそのまま使います。経路 2 では、`Consent.ContentSecurityPolicy` にアセットの origin を宣言します。RP へのリダイレクトのために `form-action` を足してはいけません。経路 3 では、自前のページが必要な CSP を自分で設定します。
 
 OP は、POST の `Origin` / `Referer` を、issuer の origin と `op.WithCORSOrigins` で渡した origin に対して照合します。クライアントの `redirect_uri` の origin は対象に含まれないため、別のクライアントの origin にあるページが interaction や end-session の state を送信することはできません。
 

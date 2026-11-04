@@ -122,21 +122,23 @@ grant は同意画面から作られるものに限りません。device code、
 
 ## 同意 UI の呼び出し方
 
-プロンプトが必要になると、本ライブラリは組み込み側の `op.ConsentUI` テンプレート（`op.WithConsentUI(...)` で登録）に制御を渡します。テンプレートが HTML をレンダリングし、本ライブラリが state、CSRF、`__Host-oidc_csrf` の double-submit cookie、永続化を担当します。
+プロンプトが必要になると、本ライブラリは組み込み側の同意テンプレート（`op.HTMLUI` の `Consent` フィールドを `op.WithUI` に渡して登録）に制御を渡します。テンプレートが HTML をレンダリングし、本ライブラリが state、CSRF、`__Host-oidc_csrf` の double-submit cookie、永続化を担当します。
 
 ```go
-op.WithConsentUI(op.ConsentUI{
-    Template: myConsentTemplate, // *template.Template
+op.WithUI(op.HTMLUI{
+    Consent: op.PageTemplate{
+        Template: myConsentTemplate, // *template.Template
+    },
 })
 ```
 
-テンプレートには、クライアント（ID、表示名、ロゴなどのクライアントメタデータ）、要求 scope（既存 grant に対する delta があればそれも）、フォームに埋め込む CSRF トークンが渡されます。`Required` が付いた scope はユーザが外せません。`ConsentUI.ContentSecurityPolicy` は同意ページの CSP を指定します。既定ではすべてのサブリソースを禁止するため、スタイルシート、ロゴ、フォントを読み込むテンプレートは、その origin を宣言してください。フォームの `POST` を受けて、本ライブラリは CSRF を検証し、承認された scope 集合を解析し、`Grant` 行を書き込み、authorize フローを継続します。改竄された送信や古い送信には 4xx を返し、画面をキャンセルすると `access_denied` でリダイレクトします。
+テンプレートには、クライアント（ID、表示名、ロゴなどのクライアントメタデータ）、要求 scope（既存 grant に対する delta があればそれも）、フォームに埋め込む CSRF トークンが渡されます。`Required` が付いた scope はユーザが外せません。`PageTemplate.ContentSecurityPolicy` は同意ページの CSP を指定します。既定ではすべてのサブリソースを禁止するため、スタイルシート、ロゴ、フォントを読み込むテンプレートは、その origin を宣言してください。フォームの `POST` を受けて、本ライブラリは CSRF を検証し、承認された scope 集合を解析し、`Grant` 行を書き込み、authorize フローを継続します。改竄された送信や古い送信には 4xx を返し、画面をキャンセルすると `access_denied` でリダイレクトします。
 
 RFC 9396 の `authorization_details` は deep equality でカバー判定します。新しい要素やメンバの変更があれば、scope 集合が既にカバーされていても同意を求めます。組み込みの同意契約が扱うのは scope の承認で、detail ごとの承認・絞り込み UI はありません。通常の同意が完了すると、要求された detail は grant と一緒に永続化されます。
 
-クライアント側で同意を描画する SPA（ログインフォームをすでに扱っている React アプリなど）では、SPA の入口と静的アセットも OP にマウントさせたい場合に `op.WithSPAUI(...)` を使います。このモードではブラウザは `LoginMount/{uid}` に着地し、SPA はプロンプトの状態を `LoginMount/state/{uid}` から取得します。SPA 本体を自前のルータで配信する場合は、低レベルな `op.WithInteractionDriver(interaction.JSONDriver{})` 経路を使います。この場合、状態取得エンドポイントは `/interaction/{uid}` のままです。
+クライアント側で同意を描画する SPA（ログインフォームをすでに扱っている React アプリなど）では、SPA の入口と静的アセットも OP にマウントさせたい場合に `op.WithUI(op.SPAUI{...})` を使います。このモードではブラウザは `LoginMount/{uid}` に着地し、SPA はプロンプトの状態を `LoginMount/state/{uid}` から取得します。SPA 本体を自前のルータで配信する場合は、低レベルな `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` 経路を使います。この場合、状態取得エンドポイントは `/interaction/{uid}` のままです。
 
-`WithSPAUI` と `WithConsentUI` はどちらも同意描画面を所有するため相互排他です。コンストラクタは両方同時には受け付けません。route 形と使い分けは [SPA のカスタム対話画面](/ja/use-cases/spa-custom-interaction) を参照してください。
+`WithUI` が受け取るモードは 1 つなので、SPA と同意テンプレートは組み合わせではなく択一です。route 形と使い分けは [SPA のカスタム対話画面](/ja/use-cases/spa-custom-interaction) を参照してください。
 
 ## 同意の失効
 
@@ -168,5 +170,5 @@ Grant Management による失効が成功すると `grant_management.revoked` �
 ## 次に読む
 
 - [ユースケース: ファーストパーティクライアント](/ja/use-cases/first-party) — 操作者側の scope カタログ、`op.WithFirstPartyClients`、監査の方針。
-- [ユースケース: カスタム同意 UI](/ja/use-cases/custom-consent-ui) — `op.ConsentUI` の設定、テンプレート契約、CSRF の扱い。
+- [ユースケース: カスタム同意 UI](/ja/use-cases/custom-consent-ui) — `op.HTMLUI{Consent: ...}` の設定、テンプレート契約、CSRF の扱い。
 - [リファレンス: 監査イベント](/ja/reference/audit-events) — 本ライブラリが発火するすべての監査イベントと付随する extras。

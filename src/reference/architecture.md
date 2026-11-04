@@ -48,7 +48,7 @@ The boundary is enforced structurally: external code cannot reach into `internal
 | `/jwks` | `internal/jwks` | the public half of the signing keyset: ECDSA P-256 by default, RSA with `RS256`, and both while switching (plus `use=enc` keys when configured) | always |
 | `/.well-known/oauth-protected-resource` (+ path suffix) | `internal/protectedresource` | RFC 9728 metadata for each declared protected resource | `WithProtectedResources` |
 | `/auth` | `internal/authorizeendpoint` | request parsing, client and `redirect_uri` validation, the redirect into interaction | when the `authorization_code` grant is enabled |
-| `/interaction/{uid}` | `internal/authorizeendpoint` + the `op/interaction` driver | the login and consent ceremony, rendered as HTML or served as JSON to an SPA. With `WithSPAUI` the route moves to `LoginMount` | with `/auth` |
+| `/interaction/{uid}` | `internal/authorizeendpoint` + the `op/interaction` driver | the login and consent ceremony, rendered as HTML or served as JSON to an SPA. With `op.SPAUI` the route moves to `LoginMount` | with `/auth` |
 | `/par` | `internal/parendpoint` | pushed authorization requests, returning a one-time `request_uri` | `feature.PAR` |
 | `/token` | `internal/tokenendpoint` | client authentication, code and refresh redemption, token issuance | always |
 | `/userinfo` | `internal/userinfo` | claims for the subject behind a presented access token | always |

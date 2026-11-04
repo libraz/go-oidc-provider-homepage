@@ -15,8 +15,8 @@ The library models that UX as a pluggable `interaction.Driver`. The default driv
 ::: info Which option do I use?
 | Goal | Use |
 |---|---|
-| A SPA (React, Vue, Svelte, ...) that handles the whole login | `op.WithSPAUI(op.SPAUI{LoginMount: "/login"})`. The OP mounts the state endpoint `/login/state/{uid}`; with `StaticDir` set it also serves the shell and assets. The OP converts the final redirect into a JSON envelope the SPA can follow. The configured driver renders and parses the prompts the SPA fetches from `/login/state/{uid}`, `interaction.JSONDriver{}` when none is set. |
-| A non-browser client, or a driver that renders something other than HTML | `op.WithInteractionDriver(...)`, for example `interaction.JSONDriver{}`. The state endpoint is `/interaction/{uid}`, and the final response is the plain `302` to the RP, which `fetch()` cannot follow. |
+| A SPA (React, Vue, Svelte, ...) that handles the whole login | `op.WithUI(op.SPAUI{LoginMount: "/login"})`. The OP mounts the state endpoint `/login/state/{uid}`; with `StaticDir` set it also serves the shell and assets. The OP converts the final redirect into a JSON envelope the SPA can follow, and renders the prompts as JSON (`interaction.JSONDriver`). |
+| A non-browser client, or a driver that renders something other than HTML | `op.WithUI(op.DriverUI{Driver: ...})`, for example `interaction.JSONDriver{}`. The state endpoint is `/interaction/{uid}`, and the final response is the plain `302` to the RP, which `fetch()` cannot follow. |
 
 This page covers the SPA path. [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) shows it end to end; despite the name, its bundle is plain HTML, CSS, and JS.
 :::
@@ -35,22 +35,27 @@ This page covers the SPA path. [`examples/10-react-login`](https://github.com/li
 - **CSP (Content Security Policy)**: a response header (`Content-Security-Policy: default-src 'none'; ...`) that tells the browser which resources a page may load. The OP's own HTML pages carry a strict policy, so a hostile `error_description` cannot become XSS.
 :::
 
-> **Sources:** [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) is the OP-mounted SPA wiring through `op.WithSPAUI`. [`examples/16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction) wraps `JSONDriver` in a custom driver. [`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) is the production-shaped combination: SPA interaction, MySQL for durable state, and Redis for sessions, interactions, and consumed JTIs. The bundle there is hand-rolled so it runs without a build step; the seam is framework-neutral.
+> **Sources:** [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) is the OP-mounted SPA wiring through `op.SPAUI`. [`examples/16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction) wraps `JSONDriver` in a custom driver. [`examples/17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) is the production-shaped combination: SPA interaction, MySQL for durable state, and Redis for sessions, interactions, and consumed JTIs. The bundle there is hand-rolled so it runs without a build step; the seam is framework-neutral.
 
 ## Choosing a UI path {#choosing-a-ui-path}
 
-| You want | Option | Combines with | Conflicts with |
-|---|---|---|---|
-| The OP's own pages as they are | none (the HTML driver is the default) | everything | nothing |
-| The OP's pages in your markup | `op.WithLoginUI`, `op.WithConsentUI`, `op.WithChooserUI`, `op.WithLogoutUI` | each other; locale overlays through `op.WithLocale` | `op.WithConsentUI` and `op.WithLoginUI` each fail `op.New` together with `op.WithSPAUI` (unless one of the two is wrapped in `op.WithDefaults`); `op.WithChooserUI` with `op.WithSPAUI` only logs a startup warning, because the SPA shadows the chooser template |
-| A SPA that owns every screen | `op.WithSPAUI` | `op.WithLogoutUI` (the logout pages stay server-rendered); `op.WithInteractionDriver` with a driver that emits the JSON prompt envelope (`interaction.JSONDriver{}` is the default under `WithSPAUI`) | `op.WithConsentUI` and `op.WithLoginUI` (fail), `op.WithChooserUI` (ignored, with a warning), `op.WithInteractionDriver` with a bundled HTML driver (`interaction.HTMLDriver`, `interaction.TemplateOverlayDriver`; fails) |
-| No HTML from the OP, or a front end of your own | `op.WithInteractionDriver`, for example `interaction.JSONDriver{}` | the template options belong to the HTML driver, so they do not apply to a driver that renders something else | a browser SPA should use `op.WithSPAUI` instead, because the driver's terminal response is a `302` that `fetch()` cannot follow |
+`op.WithUI` takes exactly one mode, so you pick the row that matches what you want and pass its value. The modes do not combine, and there is nothing to reconcile.
 
-The built-in HTML driver renders no client-side script, so a `PrimaryPasskey` step needs `op.WithSPAUI` or a driver that runs the ceremony.
+| You want | Pass to `op.WithUI` |
+|---|---|
+| The OP's own pages as they are | nothing (the built-in HTML pages are the default), or `op.HTMLUI{}` |
+| The OP's pages in your markup, one screen or several | `op.HTMLUI{Login: ..., Consent: ..., Chooser: ...}`; each field is an `op.PageTemplate`, and a screen you leave out keeps the built-in markup |
+| A SPA that owns every screen | `op.SPAUI{LoginMount: "/login", StaticDir: ...}` |
+| No HTML from the OP, or a front end of your own | `op.DriverUI{Driver: ...}`, for example `interaction.JSONDriver{}`. A browser SPA should use `op.SPAUI` instead, because the driver's terminal response is a `302` that `fetch()` cannot follow |
+| Your own driver plus page templates | `op.DriverUI{Driver: interaction.TemplateOverlayDriver{Inner: yourDriver, ConsentTemplate: ...}}` |
+
+`op.WithLogoutUI` is a separate option that applies in every mode: the logout pages stay server-rendered, so it composes with all of the rows above. Locale overlays through `op.WithLocale` apply to the built-in pages.
+
+The built-in HTML driver renders no client-side script, so a `PrimaryPasskey` step needs `op.SPAUI` or an `op.DriverUI` whose driver runs the ceremony.
 
 ## Architecture
 
-With `op.WithSPAUI`, `/auth` redirects the browser to `LoginMount/{uid}`. The SPA then talks to the OP at `LoginMount/state/{uid}`:
+With `op.SPAUI`, `/auth` redirects the browser to `LoginMount/{uid}`. The SPA then talks to the OP at `LoginMount/state/{uid}`:
 
 | Method | Path | Role |
 |---|---|---|
@@ -60,7 +65,7 @@ With `op.WithSPAUI`, `/auth` redirects the browser to `LoginMount/{uid}`. The SP
 | `POST` | `LoginMount/state/{uid}` | the user's submission for the current prompt |
 | `DELETE` | `LoginMount/state/{uid}` | cancel the in-flight interaction |
 
-`LoginMount` is the only routing field of `op.SPAUI`. Consent goes through the same state route, and the logout confirmation stays on the normal `/end_session` flow, rendered by the server. To restyle the logout pages, use `op.WithLogoutUI`, which composes with `op.WithSPAUI` (see [Brand the logout pages](/concepts/sessions-and-logout#brand-the-logout-pages)).
+`LoginMount` is the only routing field of `op.SPAUI`. Consent goes through the same state route, and the logout confirmation stays on the normal `/end_session` flow, rendered by the server. To restyle the logout pages, use `op.WithLogoutUI`, which applies in every mode, `op.SPAUI` included (see [Brand the logout pages](/concepts/sessions-and-logout#brand-the-logout-pages)).
 
 <figure class="fig">
   <div class="fig-head">The SPA asks for each screen as JSON</div>
@@ -133,7 +138,7 @@ With `op.WithSPAUI`, `/auth` redirects the browser to `LoginMount/{uid}`. The SP
 ```go
 provider, err := op.New(
   /* required options */
-  op.WithSPAUI(op.SPAUI{
+  op.WithUI(op.SPAUI{
     LoginMount: "/login",
     StaticDir:  "./web/dist", // optional: the OP serves the shell and assets
   }),
@@ -152,7 +157,7 @@ mux.Handle("GET /login/{uid}", spaShell) // returns your index.html
 mux.Handle("/", provider)                // the OP owns /login/state/{uid} and the protocol endpoints
 ```
 
-Without `op.WithSPAUI` the default driver is the HTML driver. Passing `op.WithInteractionDriver(interaction.JSONDriver{})` alone moves the same JSON contract to `/interaction/{uid}`, but the terminal response there is a `302` that a `fetch()` call cannot read, so a browser SPA should use `op.WithSPAUI`.
+Without `op.WithUI` the default is the built-in HTML pages. Passing `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` moves the same JSON contract to `/interaction/{uid}`, but the terminal response there is a `302` that a `fetch()` call cannot read, so a browser SPA should use `op.SPAUI`.
 
 ### Content-Security-Policy of the shell
 
@@ -162,7 +167,7 @@ When the OP serves the shell (`StaticDir` set), the response carries a default `
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
 ```
 
-The bundle must therefore load its script from the OP's own origin, with no inline script and no `<base>` element (`base-uri 'none'` forbids it; use paths that resolve against `LoginMount/{uid}`). A bundle that needs inline scripts, other origins, or a `<base>` sets `op.SPAUI.ContentSecurityPolicy`. A non-empty value replaces the default and is checked by the same rules as `op.ConsentUI.ContentSecurityPolicy`, so `op.New` fails on a value those rules reject, such as one that drops `frame-ancestors` or sets `form-action`.
+The bundle must therefore load its script from the OP's own origin, with no inline script and no `<base>` element (`base-uri 'none'` forbids it; use paths that resolve against `LoginMount/{uid}`). A bundle that needs inline scripts, other origins, or a `<base>` sets `op.SPAUI.ContentSecurityPolicy`. A non-empty value replaces the default and is checked by the same rules as `op.PageTemplate.ContentSecurityPolicy`, so `op.New` fails on a value those rules reject, such as one that drops `frame-ancestors` or sets `form-action`.
 
 ### Frontend snippet
 
@@ -462,4 +467,4 @@ When the SPA lives on another origin, add that origin with `op.WithCORSOrigins`.
 
 ## Custom consent UI without a full SPA
 
-To change only the consent wording, overlay keys with `op.WithLocale`; the bundled HTML driver picks them up and you keep its CSP and CSRF handling. To own the consent markup while the OP keeps the transport, use `op.WithConsentUI`, which cannot be combined with `op.WithSPAUI`. See [Custom consent UI](/use-cases/custom-consent-ui) and [i18n / locale negotiation](/use-cases/i18n).
+To change only the consent wording, overlay keys with `op.WithLocale`; the bundled HTML driver picks them up and you keep its CSP and CSRF handling. To own the consent markup while the OP keeps the transport, pass `op.HTMLUI{Consent: ...}` to `op.WithUI`; it is an alternative to `op.SPAUI`, since one mode is active at a time. See [Custom consent UI](/use-cases/custom-consent-ui) and [i18n / locale negotiation](/use-cases/i18n).

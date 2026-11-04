@@ -18,7 +18,7 @@ description: A reference wiring that combines the options a typical embedder rea
 | Captcha | `op.RuleAfterFailedAttempts(5, op.StepCaptcha{...})` | Fires from the fifth failed attempt in a session; the verifier is a stub that always passes. |
 | Clients | `op.WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...})` | A browser app and a `client_secret_basic` backend client. |
 | Consent | `op.WithFirstPartyClients(...)` | The browser app skips the consent screen ([First-party consent skip](/use-cases/first-party)). |
-| Login UI | `op.WithSPAUI(op.SPAUI{LoginMount, StaticDir})` | The OP serves the shared SPA bundle at `/login` ([SPA / custom interaction](/use-cases/spa-custom-interaction)). |
+| Login UI | `op.WithUI(op.SPAUI{LoginMount, StaticDir})` | The OP serves the shared SPA bundle at `/login` ([SPA / custom interaction](/use-cases/spa-custom-interaction)). |
 | Token lifetimes | `op.WithAccessTokenTTL`, `op.WithRefreshTokenTTL` | 2 minutes and 7 days, against defaults of 5 minutes and 30 days. |
 | Scope titles | `op.WithScope(op.PublicScope(...))` | Overrides for `profile` and `email`; see [Public / internal scopes](/use-cases/scopes). |
 | Logging | `op.WithLogger(*slog.Logger)` | A JSON `slog` handler on stdout. |

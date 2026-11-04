@@ -48,7 +48,7 @@ internal/                   ← 外部からは import 不可(Go の可視性)
 | `/jwks` | `internal/jwks` | 署名鍵セットの公開側（既定は ECDSA P-256、`RS256` なら RSA、切り替え中は両方。設定時は `use=enc` 鍵も） | 常時 |
 | `/.well-known/oauth-protected-resource`(+ パスのサフィックス) | `internal/protectedresource` | 宣言した保護リソースごとの RFC 9728 メタデータ | `WithProtectedResources` |
 | `/auth` | `internal/authorizeendpoint` | リクエストの解析、クライアントと `redirect_uri` の検証、interaction へのリダイレクト | `authorization_code` grant が有効な場合 |
-| `/interaction/{uid}` | `internal/authorizeendpoint` + `op/interaction` ドライバ | ログインと同意の手続き。HTML で描画するか、SPA へ JSON で返す。`WithSPAUI` を使うとルートは `LoginMount` に移る | `/auth` と同時 |
+| `/interaction/{uid}` | `internal/authorizeendpoint` + `op/interaction` ドライバ | ログインと同意の手続き。HTML で描画するか、SPA へ JSON で返す。`op.SPAUI` を使うとルートは `LoginMount` に移る | `/auth` と同時 |
 | `/par` | `internal/parendpoint` | pushed authorization request を受け取り、一度限りの `request_uri` を返す | `feature.PAR` |
 | `/token` | `internal/tokenendpoint` | クライアント認証、認可コードとリフレッシュトークンの引き換え、トークン発行 | 常時 |
 | `/userinfo` | `internal/userinfo` | 提示されたアクセストークンが指す subject の claim | 常時 |

@@ -126,7 +126,7 @@ for _, pattern := range provider.Routes() {
 
 `WithMountPrefix("/identity")` を指定すると、エンドポイントは `/identity` 配下（`/identity/token`、`/identity/auth`）に置かれ、discovery は `/.well-known/openid-configuration` のままです。それ以外のパスは `/no-such-page` も含めて組み込み側のハンドラに届き、404 も組み込み側のものになります。
 
-パターンの集合は設定に応じて変わります。オプションのエンドポイント、`WithSPAUI`、`WithMountPrefix`、`WithGrantManagement` が項目を追加・移動・削除するため、一覧を手で書かず、`Routes()` からループを組んでください。パターンは `net/http` の構文で、HTTP メソッドは含みません。メソッドの検査はハンドラが行うためです。別のルータを使う場合は、`{name}`（1 セグメント。例: `/login/state/{uid}`）をそのルータの単一セグメント用パラメータ形式に、`{path...}`（残りのパス全体。例: `/login/assets/{path...}`）を catch-all 形式に読み替えます。
+パターンの集合は設定に応じて変わります。オプションのエンドポイント、`op.SPAUI`、`WithMountPrefix`、`WithGrantManagement` が項目を追加・移動・削除するため、一覧を手で書かず、`Routes()` からループを組んでください。パターンは `net/http` の構文で、HTTP メソッドは含みません。メソッドの検査はハンドラが行うためです。別のルータを使う場合は、`{name}`（1 セグメント。例: `/login/state/{uid}`）をそのルータの単一セグメント用パラメータ形式に、`{path...}`（残りのパス全体。例: `/login/assets/{path...}`）を catch-all 形式に読み替えます。
 
 `WithMountPrefix` が動かすのはプロトコルのエンドポイントだけです。`SPAUI.LoginMount` は絶対パスで、`LoginMount: "/login"` なら mount prefix にかかわらず、SPA の入口が `/login`、state エンドポイントが `/login/state/{uid}` に置かれます。OP を `/identity` 配下に置き、ログイン画面もその下に置きたい場合は `LoginMount: "/identity/login"` と書きます。
 
@@ -170,7 +170,7 @@ OP がルータに載せるものは、意図的に絞ってあります。
 | `/auth`、`/token`、`/userinfo` | リクエスト時間の histogram middleware |
 | `/end_session` | OpenTelemetry の HTTP サーバ span middleware |
 | オプション: `/par`、`/introspect`、`/revoke`、`/register`、`/device_authorization`、`/bc-authorize`、`/grant_management` | `/debug/pprof` の公開 |
-| `/interaction/{uid}`（ログイン・同意画面）。`WithSPAUI` を使うときは `LoginMount` 配下のパス | 汎用の IP 別 rate limiter |
+| `/interaction/{uid}`（ログイン・同意画面）。`op.SPAUI` を使うときは `LoginMount` 配下のパス | 汎用の IP 別 rate limiter |
 
 OP は **業務** メトリクスとログ・監査イベントを、`op.WithPrometheus`、`op.WithLogger`、`op.WithAuditLogger` を通じて、利用者が所有する出力先に流します。OpenTelemetry のスパンは作りません。**HTTP ライフサイクルの観測は組み込み側の責務です。** `otelhttp` や `promhttp.InstrumentHandler` で、自分の SRE 規約に合わせてルータをラップしてください。
 

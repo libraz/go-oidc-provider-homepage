@@ -114,7 +114,7 @@ openssl rand -hex 32 > cookie.key
 
 The store behind `PrimaryPassword` also supplies the ID token and `/userinfo` claims, so `op.WithUserStore` is not needed. [Required options](/getting-started/required-options) names what `op.New` refuses to start without, and [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) is the runnable version with an existing users table.
 
-**The sign-in pages.** Without a UI option the OP renders its built-in HTML login and consent pages (`interaction.HTMLDriver`). `op.WithSPAUI` hands login and consent to your own SPA ([SPA / custom interaction](/use-cases/spa-custom-interaction)), and `op.WithInteractionDriver` with your own `interaction.Driver` serves your own server-rendered pages. `op.WithConsentUI` swaps the consent template alone and leaves the login page built in ([Custom consent UI](/use-cases/custom-consent-ui)).
+**The sign-in pages.** Without `op.WithUI` the OP renders its built-in HTML login and consent pages (`interaction.HTMLDriver`). `op.WithUI(op.SPAUI{...})` hands login and consent to your own SPA ([SPA / custom interaction](/use-cases/spa-custom-interaction)), and `op.DriverUI{Driver: ...}` with your own `interaction.Driver` serves your own server-rendered pages. `op.HTMLUI{Consent: ...}` swaps the consent template alone and leaves the login page built in ([Custom consent UI](/use-cases/custom-consent-ui)).
 
 **Inside your existing server.** `ListenAndServe` above runs the OP on its own. In an application that already has a router, mount the handler at the root of that router next to your own routes instead of wrapping it in `http.StripPrefix`:
 

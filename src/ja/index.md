@@ -170,7 +170,7 @@ handler, _ := op.New(
   op.WithLoginFlow(op.LoginFlow{
     Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   }),
-  op.WithSPAUI(op.SPAUI{
+  op.WithUI(op.SPAUI{
     LoginMount: "/login",
     StaticDir:  "../internal/webui/static",
   }),
@@ -178,7 +178,7 @@ handler, _ := op.New(
 ```
 
 ::: info UI オプション
-`op.WithSPAUI` / `op.WithConsentUI` / `op.WithChooserUI` は、OP 側で SPA の入口を公開する構成、独自の同意テンプレート、独自のアカウント選択テンプレートを扱うためのオプションです。SPA の配信を自前のルータで行いたい場合は `interaction.JSONDriver` も使えます。詳細は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) と [ユースケース: SPA](/ja/use-cases/spa-custom-interaction) を参照してください。
+`op.WithUI` は 3 つのモードのうち 1 つを受け取ります。OP 側で SPA の入口を公開する `op.SPAUI`、組み込みページにログイン・同意・アカウント選択の独自テンプレートを差し込む `op.HTMLUI`、自前の `interaction.Driver` を使う `op.DriverUI` です。SPA の配信を自前のルータで行いたい場合は `interaction.JSONDriver` も使えます。詳細は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) と [ユースケース: SPA](/ja/use-cases/spa-custom-interaction) を参照してください。
 :::
 
 ### 5. 永続ストアと揮発ストアを分離する
