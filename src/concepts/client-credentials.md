@@ -105,12 +105,12 @@ handler, err := op.New(
 )
 ```
 
-A registered client opts in through `GrantTypes`. A static `client_secret_basic` / `client_secret_post` client must carry `Secret` (or a pre-computed `SecretHash`); `op.New` refuses one without. For `private_key_jwt`, use `op.PrivateKeyJWTClient` with the public JWKS.
+A registered client opts in through `GrantTypes`. A static `client_secret_basic` / `client_secret_post` client must carry `Secret` (or a pre-computed `SecretHash`); `op.New` refuses one without, and refuses a plaintext `Secret` shorter than 32 bytes (`op.NewClientSecret` returns a secret and its hash). For `private_key_jwt`, use `op.PrivateKeyJWTClient` with the public JWKS.
 
 ```go
 op.WithStaticClients(op.ConfidentialClient{
   ID:         "service-a",
-  Secret:     "rotate-me",
+  Secret:     "service-a-secret-at-least-32-bytes-long", // 32 bytes or more
   AuthMethod: op.AuthClientSecretBasic, // the default when empty
   GrantTypes: []string{"client_credentials"},
   Scopes:     []string{"read:things", "write:things"},

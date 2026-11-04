@@ -91,7 +91,7 @@ provider, err := op.New(
   op.WithStaticClients(
     op.ConfidentialClient{
       ID:           "billing-app",
-      Secret:       "rotate-me",
+      Secret:       "billing-app-secret-at-least-32-bytes-0123", // 32 バイト以上
       AuthMethod:   op.AuthClientSecretBasic,
       RedirectURIs: []string{"https://billing.example.com/callback"},
       Scopes:       []string{"openid", "profile"},
@@ -255,7 +255,7 @@ iat, err := provider.IssueInitialAccessToken(ctx, op.InitialAccessTokenSpec{
 op.WithStaticClients(
   op.ConfidentialClient{
     ID:         "control-plane",
-    Secret:     "rotate-me",
+    Secret:     "control-plane-secret-at-least-32-bytes-0123", // 32 バイト以上
     AuthMethod: op.AuthClientSecretBasic,
     GrantTypes: []string{"client_credentials"},
     Scopes:     []string{"client.read", "client.write"},

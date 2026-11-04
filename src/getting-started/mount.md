@@ -54,7 +54,8 @@ http.ListenAndServe(":8080", mux)
 
 ```go [chi]
 r := chi.NewRouter()
-r.Mount("/", provider)
+r.Mount("/oidc", provider) // the same path as WithMountPrefix (default "/oidc")
+r.Handle("/.well-known/*", provider)
 http.ListenAndServe(":8080", r)
 ```
 
@@ -68,7 +69,7 @@ http.ListenAndServe(":8080", r)
 
 ## Choose the URL prefix
 
-The handler routes on full request paths, so mount it at the root of your router and let the library decide where its endpoints live. Do not wrap it in `http.StripPrefix`: the stripped path no longer matches any endpoint. To move the endpoints, use `WithMountPrefix`:
+The handler routes on full request paths, so the router must pass the path through unchanged and the library decides where its endpoints live. On net/http and gin that means registering the handler at the root. On chi, `Mount` it at the same path you gave `WithMountPrefix` (default `/oidc`) and route `/.well-known/*` to it at the root, because the discovery document sits outside the prefix. `r.Mount("/", provider)` panics when the router already has a `/*` catch-all. Do not wrap the handler in `http.StripPrefix`: the stripped path no longer matches any endpoint. To move the endpoints, use `WithMountPrefix`:
 
 ```go
 op.New(

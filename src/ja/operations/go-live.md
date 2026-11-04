@@ -30,6 +30,7 @@ outline: 2
 ## 運用
 
 - `op.WithLogger` を設定する。未設定だと、構成時の警告や、自前ストアに足りない任意 capability を挙げるログ行は `slog.Default()` に出ますが、リクエスト時の記録はすべて破棄されます。[observability](/ja/operations/observability)を参照してください。
+- コンテナのメモリ上限に、ハッシュ計算用の `GOMAXPROCS × 64 MiB` を見込む。パスワードの検証も `client_secret` の検証も、1 回あたり 64 MiB・約 90 ms の Argon2id を実行し、同時実行は `GOMAXPROCS` までです。高頻度の machine-to-machine クライアントは `op.WithHighEntropyClientSecrets` でこのコストを避けられます。[サービス間（client_credentials）](/ja/use-cases/client-credentials)を参照してください。
 - すべてのレプリカで、session、grant、replay 防御の集合のストアを共有する。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
 - 停止時は先に HTTP サーバを止め、そのあとで `Provider.Shutdown` を呼ぶ。キューに残った back-channel logout の送信が完了します。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
 - ハンドラを `op.NewReloadable` で作っている場合は、鍵やオプションの変更を `Reload` で反映し、起動時と再読み込みのたびに同じオプション一覧を使う。[鍵ローテーション](/ja/operations/key-rotation)を参照してください。

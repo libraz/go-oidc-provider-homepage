@@ -31,17 +31,36 @@ func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error)
 The SQL adapter owns the OP's tables. Open it on your existing connection and apply its migrations with the migration tool you already run:
 
 ```go
-db, err := sql.Open("pgx", dsn) // your existing database
+db, err := sql.Open("mysql", dsn) // your existing database
 if err != nil {
     log.Fatal(err)
 }
-st, err := oidcsql.New(db, oidcsql.Postgres()) // op/storeadapter/sql
+st, err := oidcsql.New(db, oidcsql.MySQL()) // op/storeadapter/sql
 if err != nil {
     log.Fatal(err)
 }
 // Either apply st.Migrations() with your migration tool,
 // or run err = st.Migrate(ctx) once from a deploy job.
 ```
+
+With golang-migrate, hand `st.Migrations()` to the `iofs` source and give the OP its own version table. The blank import `github.com/golang-migrate/migrate/v4/database/mysql` registers the `mysql://` driver:
+
+```go
+src, err := iofs.New(st.Migrations(), ".")
+if err != nil {
+    log.Fatal(err)
+}
+m, err := migrate.NewWithSourceInstance("iofs", src,
+    "mysql://user:pass@tcp(db:3306)/app?x-migrations-table=oidc_schema_migrations")
+if err != nil {
+    log.Fatal(err)
+}
+if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+    log.Fatal(err)
+}
+```
+
+The OP's files and your application's migrations are both numbered from 1. Sharing the default `schema_migrations` table would make the OP's migrations look already applied, so they would be skipped. If you pass an existing `*sql.DB` to `mysql.WithInstance` instead of a URL, open it with `multiStatements=true` in the DSN, because each file holds several statements. For PostgreSQL, see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
 
 `Store.Migrations()` returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. Without a migration tool, `Store.Migrate(ctx)` applies them in order and records the progress in the `oidc_schema_migrations` table; call it once from a deploy job rather than from every replica's startup, with a context long enough for the DDL. The `oidc_users` table they create stays empty while your own user store serves the users, and needs no sync. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
 
@@ -120,6 +139,10 @@ op.WithStaticClients(op.ConfidentialClient{
 ```
 
 Start-up writes a client that is missing from the store, but refuses one whose stored record differs from the definition. An edit (a new redirect URI, a rotated secret) is therefore applied by `op.SyncStaticClients(ctx, st, seeds...)` from a deploy job before the new version starts. To keep the plaintext out of the configuration, set `SecretHash` to the hash `go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` prints for it. [Client onboarding](/use-cases/client-onboarding) covers dynamic registration and an admin API.
+
+::: tip An older relying party
+Two defaults can stop a relying party that predates them. The OP requires PKCE on every authorization-code request, so a confidential client that sends no `code_challenge` is refused. `op.WithProfile(profile.OIDCCore)` (`github.com/libraz/go-oidc-provider/op/profile`) makes PKCE optional for confidential clients. The OP also signs with ES256, so a client that accepts only RS256 ID tokens needs `op.WithSigningAlgorithm(op.AlgRS256)` together with an RSA key of 2048 bits or more in `op.WithKeyset`. See [Declaring a security profile](/use-cases/security-profile) and [Required options](/getting-started/required-options).
+:::
 
 The OP shows a consent screen before it releases claims to a client. When the relying party is your own application, list its ID with `op.WithFirstPartyClients("my-app")` to skip that screen. The ID must also be declared in `op.WithStaticClients`, and a FAPI 2.0 profile refuses the option. [First-party consent skip](/use-cases/first-party) explains the trust decision it encodes.
 

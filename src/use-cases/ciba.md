@@ -112,7 +112,7 @@ provider, err := op.New(
 2. Registers the CIBA URN (`urn:openid:params:grant-type:ciba`) at `/token`.
 3. Advertises `backchannel_authentication_endpoint`, `backchannel_token_delivery_modes_supported: ["poll"]`, and `backchannel_user_code_parameter_supported: false` in discovery. When JAR is also enabled, discovery adds `backchannel_authentication_request_signing_alg_values_supported`.
 
-The CIBA substore (`store.CIBARequestStore`) is required. The in-memory, SQL, and DynamoDB adapters each ship one; the SQL adapter persists to the `oidc_ciba_requests` table on sqlite, mysql, and postgres. The Redis adapter returns `nil` for this substore, so on a Redis-based deployment route `CIBARequests` to a durable tier (SQL or in-memory) through the composite adapter. `op.New` requires both `Store.CIBARequests()` and a `HintResolver`, whether the grant is activated with `op.WithCIBA(...)` or with `op.WithGrants(grant.CIBA, ...)`.
+The CIBA substore (`store.CIBARequestStore`) is required. The in-memory, SQL, and DynamoDB adapters each ship one; the SQL adapter persists to the `oidc_ciba_requests` table on sqlite, mysql, and postgres. The Redis adapter returns `nil` for this substore, so on a Redis-based deployment route `CIBARequests` to a durable tier (SQL or in-memory) through the composite adapter. `op.New` requires both `Store.CIBARequests()` and a `HintResolver`, and the resolver can only be supplied through `op.WithCIBA(...)`. `op.WithGrants(grant.CIBA)` on its own is refused; alongside `op.WithCIBA(...)` it is a no-op, because `op.WithCIBA(...)` already adds the grant.
 
 CIBA resolves an end user from the hint, so `op.New` also needs a user store: `op.WithUserStore`, or the `Store` of an `op.PrimaryPassword` in `op.WithLoginFlow`.
 

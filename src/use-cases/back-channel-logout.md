@@ -88,11 +88,10 @@ Per-client `BackchannelLogoutURI` opts the RP in:
 
 ```go
 op.WithStaticClients(op.PublicClient{
-  ID:                               "rp-a",
-  RedirectURIs:                     []string{"https://rp-a.example.com/callback"},
-  Scopes:                           []string{"openid", "profile"},
-  BackchannelLogoutURI:             "https://rp-a.example.com/oidc/backchannel-logout",
-  BackchannelLogoutSessionRequired: false, // sid is not supported; sub identifies the user
+  ID:                   "rp-a",
+  RedirectURIs:         []string{"https://rp-a.example.com/callback"},
+  Scopes:               []string{"openid", "profile"},
+  BackchannelLogoutURI: "https://rp-a.example.com/oidc/backchannel-logout",
 })
 ```
 
@@ -154,7 +153,7 @@ During detached target resolution, a client-registry transport fault is recorded
 `op.WithBackchannelFanOutBudget` changes the whole-event budget. It is independent of `op.WithBackchannelLogoutTimeout`, which limits each RP request. When the budget expires, remaining targets are recorded as failed and the detached work converges; `Provider.Shutdown(ctx)` waits for outstanding fan-outs when the process is draining.
 
 ::: tip `backchannel_logout_session_supported` is `false`
-Discovery advertises it as `false`, and that follows directly from grant-based resolution: the OP cannot prove that an OP-side session identifier belongs to a particular RP, so a `sid` is never copied into a Logout Token. RPs must key their local session teardown on `sub`. Keep `BackchannelLogoutSessionRequired` false or omit it; `true` is unsupported and rejected.
+Discovery advertises it as `false`, and that follows directly from grant-based resolution: the OP cannot prove that an OP-side session identifier belongs to a particular RP, so a `sid` is never copied into a Logout Token. RPs must key their local session teardown on `sub`. The typed seed structs have no field for it. A client that registers dynamically with `backchannel_logout_session_required: true` in its metadata is rejected, so leave it `false` or omit it.
 :::
 
 ## When the fan-out resolves nothing

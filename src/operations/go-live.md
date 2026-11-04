@@ -30,6 +30,7 @@ Each item states what must be true before production and links to the page that 
 ## Running it
 
 - `op.WithLogger` is set. Without it, construction warnings and the line that names optional store capabilities a custom store lacks go to `slog.Default()`, and every request-time record is discarded. See [Observability](/operations/observability).
+- The container memory limit allows `GOMAXPROCS × 64 MiB` for hashing. Each password check and each `client_secret` check runs Argon2id at 64 MiB and about 90 ms, and checks run concurrently up to `GOMAXPROCS`. A high-rate machine-to-machine client avoids the cost with `op.WithHighEntropyClientSecrets`. See [Service-to-service (client_credentials)](/use-cases/client-credentials).
 - Replicas share the session, grant and replay-set stores. See [Multi-instance deployment](/operations/multi-instance).
 - Shutdown stops the HTTP server first and then calls `Provider.Shutdown`, so queued back-channel logout deliveries finish. See [Multi-instance deployment](/operations/multi-instance#graceful-shutdown-and-detached-logout).
 - If the handler is built with `op.NewReloadable`, a key or option change is applied with `Reload`, and the same option list is used at startup and on every reload. See [Key rotation](/operations/key-rotation#reload-without-a-restart).

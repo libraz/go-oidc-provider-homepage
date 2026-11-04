@@ -104,12 +104,12 @@ handler, err := op.New(
 )
 ```
 
-登録クライアント側でも `GrantTypes` で明示します。静的に登録する `client_secret_basic` / `client_secret_post` のクライアントには `Secret`（または計算済みの `SecretHash`）が必須で、無いと `op.New` が拒否します。`private_key_jwt` では公開 JWKS を渡した `op.PrivateKeyJWTClient` を使います。
+登録クライアント側でも `GrantTypes` で明示します。静的に登録する `client_secret_basic` / `client_secret_post` のクライアントには `Secret`（または計算済みの `SecretHash`）が必須で、無いと `op.New` が拒否します。平文の `Secret` が 32 バイト未満の場合も拒否されます（`op.NewClientSecret` は secret とそのハッシュを返します）。`private_key_jwt` では公開 JWKS を渡した `op.PrivateKeyJWTClient` を使います。
 
 ```go
 op.WithStaticClients(op.ConfidentialClient{
   ID:         "service-a",
-  Secret:     "rotate-me",
+  Secret:     "service-a-secret-at-least-32-bytes-long", // 32 バイト以上
   AuthMethod: op.AuthClientSecretBasic, // 空なら既定でこの値
   GrantTypes: []string{"client_credentials"},
   Scopes:     []string{"read:things", "write:things"},

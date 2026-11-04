@@ -101,6 +101,64 @@ An RP that follows discovery never notices, but an operator writing proxy rules 
 Once RPs have stored your issuer string, every change breaks them. Fix the canonical form before the first RP integrates: pick a hostname you will not need to retire, decide the subpath shape, and never let a load balancer rewrite the host or scheme in transit. The library catches most boot-time mistakes, but it cannot see a TLS-terminating proxy that strips the path or downcases the host downstream.
 :::
 
+## Run the RP and the OP in separate containers
+
+The issuer must be `https`, and the browser and the RP's back-channel calls must both reach it under the same host. With the RP and the OP in separate containers, that takes a TLS-terminating proxy, a name both sides resolve, and a CA the RP trusts. This recipe uses Caddy's internal CA and `op.dev.test` as the host.
+
+```yaml
+services:
+  caddy:
+    image: caddy:2
+    ports: ["443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks:
+      default:
+        aliases: [op.dev.test] # the RP container resolves the issuer host to caddy
+  op:
+    build: ./op # listens on plain http :8080
+    environment:
+      ISSUER: https://op.dev.test
+  rp:
+    build: ./rp
+    environment:
+      OIDC_ISSUER: https://op.dev.test
+      SSL_CERT_FILE: /certs/ca-bundle.crt
+    volumes:
+      - ./certs:/certs:ro
+volumes:
+  caddy_data:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+```
+
+```
+# Caddyfile
+op.dev.test {
+    tls internal
+    reverse_proxy op:8080
+}
+```
+
+1. **Resolve the host on both sides.** Add `127.0.0.1 op.dev.test` to the host's `/etc/hosts` so the browser reaches the published port 443. The network alias does the same for the RP container. Do not pick a `.localhost` name: those resolve to loopback (RFC 6761 §6.3), so inside the RP container the name would point back at the RP itself.
+2. **Tell the OP it sits behind a proxy.** Caddy forwards plain http to the OP, so the OP sees `http` unless the peer is trusted. List the compose subnet; Caddy's `reverse_proxy` sends `X-Forwarded-Proto` and `X-Forwarded-Host` by default:
+
+   ```go
+   op.New(
+       op.WithIssuer(os.Getenv("ISSUER")), // https://op.dev.test
+       op.WithTrustedProxies("172.28.0.0/16"), // the compose network
+       // ... other options
+   )
+   ```
+
+   Without `op.WithTrustedProxies`, scheme-derived checks such as the DPoP `htu` comparison fail against the `https` issuer. See [Client IP and `WithTrustedProxies`](/getting-started/mount#client-ip-and-withtrustedproxies) and the [Go-live checklist](/operations/go-live).
+3. **Trust Caddy's root CA in the RP.** Once Caddy has started, copy its root certificate out with `docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./certs/caddy-root.crt`. Go reads `SSL_CERT_FILE` instead of the system bundle rather than in addition to it, so build `ca-bundle.crt` by appending the root to a system bundle (`cat /etc/ssl/certs/ca-certificates.crt ./certs/caddy-root.crt > ./certs/ca-bundle.crt`, using the bundle from the RP's own image). Without the public roots in it, the RP's calls to other HTTPS hosts fail.
+4. **Trust it in the browser.** `caddy trust` on the host installs the same root. A lost `caddy_data` volume generates a new CA, so repeat step 3 after one.
+
 ## Read next
 
 - [Authorization Code + PKCE flow](/concepts/authorization-code-pkce) — the common flow whose `iss` echo (RFC 9207) depends on the canonical issuer.

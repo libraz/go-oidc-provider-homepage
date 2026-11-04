@@ -54,7 +54,8 @@ http.ListenAndServe(":8080", mux)
 
 ```go [chi]
 r := chi.NewRouter()
-r.Mount("/", provider)
+r.Mount("/oidc", provider) // WithMountPrefix と同じパス（既定は "/oidc"）
+r.Handle("/.well-known/*", provider)
 http.ListenAndServe(":8080", r)
 ```
 
@@ -68,7 +69,7 @@ http.ListenAndServe(":8080", r)
 
 ## URL の prefix を決める
 
-ハンドラは完全なリクエストパスで振り分けます。ルータのルートに載せ、エンドポイントの置き場所はライブラリに任せてください。`http.StripPrefix` で包むと、削られたパスがどのエンドポイントにも一致しなくなります。エンドポイントを動かすには `WithMountPrefix` を使います。
+ハンドラは完全なリクエストパスで振り分けるので、ルータはパスを書き換えずに渡す必要があり、エンドポイントの置き場所はライブラリが決めます。net/http と gin では、ハンドラをルートに登録します。chi では `WithMountPrefix` に渡したのと同じパス（既定は `/oidc`）に `Mount` し、discovery ドキュメントは prefix の外にあるため `/.well-known/*` もルートでハンドラに振り分けます。ルータにすでに `/*` の catch-all がある状態で `r.Mount("/", provider)` を呼ぶと panic します。`http.StripPrefix` で包むと、削られたパスがどのエンドポイントにも一致しなくなります。エンドポイントを動かすには `WithMountPrefix` を使います。
 
 ```go
 op.New(

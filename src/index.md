@@ -147,7 +147,7 @@ handler, _ := op.New(
   op.WithGrants(grant.ClientCredentials),
   op.WithStaticClients(op.ConfidentialClient{
     ID: "backend-service",
-    Secret: "cc-demo-secret-rotate-me",
+    Secret: "cc-demo-secret-rotate-me-0123456789abcdef",
     AuthMethod: op.AuthClientSecretBasic,
     GrantTypes: []string{"client_credentials"},
     Scopes: []string{"api:read"},

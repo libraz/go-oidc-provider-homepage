@@ -112,7 +112,7 @@ provider, err := op.New(
 2. CIBA URN（`urn:openid:params:grant-type:ciba`）を `/token` に登録
 3. discovery に `backchannel_authentication_endpoint`、`backchannel_token_delivery_modes_supported: ["poll"]`、`backchannel_user_code_parameter_supported: false` を出力。JAR も有効な場合は `backchannel_authentication_request_signing_alg_values_supported` も出力
 
-CIBA サブストア（`store.CIBARequestStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_ciba_requests` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `CIBARequests` を永続的な層（SQL か in-memory）に振り分けてください。`op.WithCIBA(...)` で有効にしても `op.WithGrants(grant.CIBA, ...)` で有効にしても、`op.New` は `Store.CIBARequests()` と `HintResolver` の両方を必須とします。
+CIBA サブストア（`store.CIBARequestStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_ciba_requests` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `CIBARequests` を永続的な層（SQL か in-memory）に振り分けてください。`op.New` は `Store.CIBARequests()` と `HintResolver` の両方を必須とし、resolver を渡せるのは `op.WithCIBA(...)` だけです。`op.WithGrants(grant.CIBA)` 単独は拒否され、`op.WithCIBA(...)` と併記しても、`op.WithCIBA(...)` がすでに grant を追加するため何も起きません。
 
 CIBA は hint からエンドユーザを解決するため、`op.New` にはユーザストアも必要です。`op.WithUserStore` か、`op.WithLoginFlow` 内の `op.PrimaryPassword` の `Store` のどちらかを指定してください。
 

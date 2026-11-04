@@ -88,11 +88,10 @@ JOSE ヘッダには `typ: logout+jwt` が入るので、RP は他の種別の�
 
 ```go
 op.WithStaticClients(op.PublicClient{
-  ID:                               "rp-a",
-  RedirectURIs:                     []string{"https://rp-a.example.com/callback"},
-  Scopes:                           []string{"openid", "profile"},
-  BackchannelLogoutURI:             "https://rp-a.example.com/oidc/backchannel-logout",
-  BackchannelLogoutSessionRequired: false, // sid は非対応。ユーザ識別には sub を使う
+  ID:                   "rp-a",
+  RedirectURIs:         []string{"https://rp-a.example.com/callback"},
+  Scopes:               []string{"openid", "profile"},
+  BackchannelLogoutURI: "https://rp-a.example.com/oidc/backchannel-logout",
 })
 ```
 
@@ -171,7 +170,7 @@ detached の通知先解決中に client registry への transport 障害が起�
 `op.WithBackchannelFanOutBudget` はイベント全体の予算を変更します。各 RP のリクエストを制限する `op.WithBackchannelLogoutTimeout` とは独立しています。予算が切れると残りの通知先も失敗として記録され、detached 処理は収束します。プロセス終了時は `Provider.Shutdown(ctx)` が実行中の fan-out を待ちます。
 
 ::: tip `backchannel_logout_session_supported` は `false`
-discovery はこれを `false` として広告します。これは grant ベースの解決から直接導かれる帰結です。OP 側の session 識別子が特定の RP のものであることを OP は証明できないため、`sid` を Logout Token に載せることはありません。RP は `sub` を手がかりにローカル session を破棄してください。`BackchannelLogoutSessionRequired` は false のままにするか省略してください。true は非対応で拒否されます。
+discovery はこれを `false` として広告します。これは grant ベースの解決から直接導かれる帰結です。OP 側の session 識別子が特定の RP のものであることを OP は証明できないため、`sid` を Logout Token に載せることはありません。RP は `sub` を手がかりにローカル session を破棄してください。型付きのクライアント定義には、このためのフィールドがありません。動的登録でメタデータに `backchannel_logout_session_required: true` を指定したクライアントは拒否されるので、`false` のままにするか省略してください。
 :::
 
 ## 通知先が 0 件になったとき

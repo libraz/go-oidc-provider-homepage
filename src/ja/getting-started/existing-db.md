@@ -31,17 +31,36 @@ func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error)
 OP のテーブルは SQL アダプタが管理します。既存の接続でアダプタを開き、すでに使っている migration ツールで migration を適用します。
 
 ```go
-db, err := sql.Open("pgx", dsn) // 既存のデータベース
+db, err := sql.Open("mysql", dsn) // 既存のデータベース
 if err != nil {
     log.Fatal(err)
 }
-st, err := oidcsql.New(db, oidcsql.Postgres()) // op/storeadapter/sql
+st, err := oidcsql.New(db, oidcsql.MySQL()) // op/storeadapter/sql
 if err != nil {
     log.Fatal(err)
 }
 // st.Migrations() を migration ツールで適用するか、
 // deploy job から err = st.Migrate(ctx) を 1 回実行する。
 ```
+
+golang-migrate では、`st.Migrations()` を `iofs` ソースに渡し、OP 専用のバージョンテーブルを指定します。`github.com/golang-migrate/migrate/v4/database/mysql` を blank import すると、`mysql://` ドライバが登録されます。
+
+```go
+src, err := iofs.New(st.Migrations(), ".")
+if err != nil {
+    log.Fatal(err)
+}
+m, err := migrate.NewWithSourceInstance("iofs", src,
+    "mysql://user:pass@tcp(db:3306)/app?x-migrations-table=oidc_schema_migrations")
+if err != nil {
+    log.Fatal(err)
+}
+if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
+    log.Fatal(err)
+}
+```
+
+OP のファイルとアプリケーション自身の migration は、どちらも 1 番から採番されます。既定の `schema_migrations` テーブルを共有すると、OP の migration が適用済みとみなされて飛ばされるため、別のテーブルを指定します。URL ではなく既存の `*sql.DB` を `mysql.WithInstance` に渡す場合は、各ファイルが複数の文を含むため、DSN に `multiStatements=true` を付けて開いてください。PostgreSQL は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照してください。
 
 `Store.Migrations()` は、golang-migrate の命名規則に沿った migration ファイルを `fs.FS` として返します。構成で使わないテーブルのものも含め、すべて適用してください。migration ツールがない場合は、`Store.Migrate(ctx)` がファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録します。各レプリカの起動時ではなく deploy job から 1 回だけ、DDL に十分な長さの context で呼んでください。作成される `oidc_users` テーブルは、自前のユーザーストアがユーザーを返している間は空のままで、同期は要りません。適用順は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)、テーブルの一覧は [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) にあります。
 
@@ -120,6 +139,10 @@ op.WithStaticClients(op.ConfidentialClient{
 ```
 
 起動時、ストアに無いクライアントは書き込まれますが、保存済みのレコードが定義と食い違うクライアントがあると起動を拒否します。そのため、定義の変更（redirect URI の追加、シークレットのローテーションなど）は、新しいバージョンを起動する前にデプロイジョブから `op.SyncStaticClients(ctx, st, seeds...)` で反映します。平文を設定に置きたくない場合は、`go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` が出力するハッシュを `SecretHash` に設定します。動的登録や管理 API は [クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding) を参照してください。
+
+::: tip 古い RP
+既定値のうち 2 つが、それより前に作られた RP を止めることがあります。OP は認可コードのリクエストすべてに PKCE を要求するため、`code_challenge` を送らない confidential client は拒否されます。`op.WithProfile(profile.OIDCCore)`（`github.com/libraz/go-oidc-provider/op/profile`）を指定すると、confidential client では PKCE が任意になります。また OP は ES256 で署名するため、RS256 の ID トークンしか受け付けないクライアントには、`op.WithSigningAlgorithm(op.AlgRS256)` と、`op.WithKeyset` に渡す 2048 ビット以上の RSA 鍵が必要です。[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) と [必須オプション](/ja/getting-started/required-options) を参照してください。
+:::
 
 OP はクライアントへ claim を渡す前に同意画面を表示します。RP が自社のアプリケーションであれば、`op.WithFirstPartyClients("my-app")` にその ID を指定すると同意画面を省略できます。指定する ID は `op.WithStaticClients` でも宣言されている必要があり、FAPI 2.0 プロファイルではこのオプションを指定すると起動を拒否します。このオプションが表す信頼の判断は [ファーストパーティ同意スキップ](/ja/use-cases/first-party) で説明しています。
 

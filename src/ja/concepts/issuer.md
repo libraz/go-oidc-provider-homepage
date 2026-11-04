@@ -101,6 +101,64 @@ discovery をたどる RP がこの違いに気付くことはありませんが
 RP がいったん issuer 文字列を保存したら、変更はすべて RP を壊します。最初の RP が連携する前に正規形を決めてください。手放さずに済むホスト名を選び、subpath の形を決め、ロードバランサに途中で host や scheme を書き換えさせないことです。本ライブラリは起動時の典型的なミスのほとんどを捕まえますが、TLS を終端するプロキシが下流で path を削ったり host を小文字化したりするのは検出できません。
 :::
 
+## RP と OP を別コンテナで動かす
+
+issuer は `https` でなければならず、ブラウザと RP のバックチャネル通信の両方が、同じホスト名でそこに到達できる必要があります。RP と OP を別コンテナにすると、TLS を終端するプロキシ、双方が解決できる名前、RP が信頼する CA が要ります。ここでは Caddy の内部 CA と、ホスト名 `op.dev.test` を使います。
+
+```yaml
+services:
+  caddy:
+    image: caddy:2
+    ports: ["443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    networks:
+      default:
+        aliases: [op.dev.test] # RP コンテナは issuer のホスト名を caddy に解決する
+  op:
+    build: ./op # plain http の :8080 で待ち受ける
+    environment:
+      ISSUER: https://op.dev.test
+  rp:
+    build: ./rp
+    environment:
+      OIDC_ISSUER: https://op.dev.test
+      SSL_CERT_FILE: /certs/ca-bundle.crt
+    volumes:
+      - ./certs:/certs:ro
+volumes:
+  caddy_data:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+```
+
+```
+# Caddyfile
+op.dev.test {
+    tls internal
+    reverse_proxy op:8080
+}
+```
+
+1. **両側でホスト名を解決させる。** ホストの `/etc/hosts` に `127.0.0.1 op.dev.test` を足すと、ブラウザが公開した 443 番ポートに届きます。RP コンテナでは network alias が同じ役割を果たします。`.localhost` の名前は選ばないでください。この名前は loopback に解決される（RFC 6761 §6.3）ため、RP コンテナの中では RP 自身を指してしまいます。
+2. **OP にプロキシの背後にいることを伝える。** Caddy は plain http で OP に転送するため、peer を信頼しない限り OP は `http` と見なします。compose のサブネットを渡します。Caddy の `reverse_proxy` は、既定で `X-Forwarded-Proto` と `X-Forwarded-Host` を送ります。
+
+   ```go
+   op.New(
+       op.WithIssuer(os.Getenv("ISSUER")), // https://op.dev.test
+       op.WithTrustedProxies("172.28.0.0/16"), // compose のネットワーク
+       // ... 他のオプション
+   )
+   ```
+
+   `op.WithTrustedProxies` が無いと、DPoP の `htu` 比較のようにスキームから導く検査が、`https` の issuer に対して失敗します。[ルータへのマウント](/ja/getting-started/mount)の「クライアント IP と `WithTrustedProxies`」と [本番投入チェックリスト](/ja/operations/go-live) を参照してください。
+3. **RP に Caddy のルート CA を信頼させる。** Caddy が起動したら、`docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./certs/caddy-root.crt` でルート証明書を取り出します。Go は `SSL_CERT_FILE` をシステムのバンドルに追加するのではなく、置き換えて読みます。そのため、システムのバンドルにこのルートを連結して `ca-bundle.crt` を作ります（RP 自身のイメージのバンドルを使い、`cat /etc/ssl/certs/ca-certificates.crt ./certs/caddy-root.crt > ./certs/ca-bundle.crt`）。公開ルートが含まれていないと、RP から他の HTTPS ホストへの通信が失敗します。
+4. **ブラウザにも信頼させる。** ホストで `caddy trust` を実行すると、同じルートがインストールされます。`caddy_data` ボリュームを失うと新しい CA が作られるので、その場合は手順 3 をやり直してください。
+
 ## 次に読む
 
 - [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) — RFC 9207 の `iss` エコーは正規形の issuer に依存します。
