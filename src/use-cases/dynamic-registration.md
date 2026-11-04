@@ -101,7 +101,7 @@ import (
 
 provider, err := op.New(
   /* required options */
-  op.WithDynamicRegistration(op.RegistrationOption{
+  op.WithDynamicRegistration(op.DynamicRegistration{
     AllowedGrantTypes:    []string{"authorization_code", "refresh_token"},
     AllowedResponseTypes: []string{"code"},
   }),
@@ -114,14 +114,14 @@ iat, err := provider.IssueInitialAccessToken(ctx, op.InitialAccessTokenSpec{
 })
 ```
 
-`op.WithDynamicRegistration` implicitly activates `feature.DynamicRegistration`, mounts `/register`, and surfaces `registration_endpoint` in the discovery document. Do not also pass `feature.DynamicRegistration` to `op.WithFeature`: the constructor rejects the duplicate so the registration policy has a single owner.
+`op.WithDynamicRegistration` mounts `/register` and surfaces `registration_endpoint` in the discovery document. There is no separate feature flag to enable; this option is the only switch, so the registration policy has a single owner.
 
 ## Open registration and default scope
 
-When `RegistrationOption.Open` is `true`, the OP accepts `POST /register` without an Initial Access Token — anyone reachable on the network can mint a client. The library narrows the resulting trust by **persisting an empty scope set whenever the request omits `scope`**: such a client cannot ask for any scope at `/auth` until it updates its registration.
+When `DynamicRegistration.Open` is `true`, the OP accepts `POST /register` without an Initial Access Token — anyone reachable on the network can mint a client. The library narrows the resulting trust by **persisting an empty scope set whenever the request omits `scope`**: such a client cannot ask for any scope at `/auth` until it updates its registration.
 
 ```go
-op.WithDynamicRegistration(op.RegistrationOption{
+op.WithDynamicRegistration(op.DynamicRegistration{
   Open:                          true,
   AllowedGrantTypes:             []string{"authorization_code", "refresh_token"},
   AllowedResponseTypes:          []string{"code"},
@@ -269,7 +269,7 @@ The OP deletes the client and its RAT, and invokes optional in-tree `store.Revok
 
 When the configured grant store implements `store.GrantSubjectLister`, the handler snapshots a clone of the client and a bounded page from `ListSubjectsByClient` **before** deleting the client. If the grant store also implements `store.GrantClientLister`, the OP can build the back-channel coordinator for this path and send Logout Tokens from the pre-delete snapshot. This ordering matters because looking up the URI after deletion would find no client. The page is deliberately bounded; a store must implement the query with a `limit+1` bound rather than materializing every grant.
 
-Custom stores can receive the same snapshot through `RegistrationOption.OnClientDeletedSnapshot`:
+Custom stores can receive the same snapshot through `DynamicRegistration.OnClientDeletedSnapshot`:
 
 ```go
 import (
@@ -281,7 +281,7 @@ import (
 
 provider, err := op.New(
   /* issuer, store, keyset, and other required options */
-  op.WithDynamicRegistration(op.RegistrationOption{
+  op.WithDynamicRegistration(op.DynamicRegistration{
     OnClientDeletedSnapshot: func(ctx context.Context, client *store.Client, subjects []string) error {
       // Revoke application-owned records and/or deliver custom logout notices.
       return nil
@@ -292,7 +292,7 @@ _ = provider
 _ = err
 ```
 
-`RegistrationOption.OnClientDeleted` is the client-ID-only variant of the same hook. Hook errors are logged after the deletion and do not change the successful `204` response, so custom cleanup must be retryable and observable.
+`DynamicRegistration.OnClientDeleted` is the client-ID-only variant of the same hook. Hook errors are logged after the deletion and do not change the successful `204` response, so custom cleanup must be retryable and observable.
 
 ## When to use it
 

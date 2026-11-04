@@ -64,7 +64,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **OpenID Connect Prompt Create 1.0** | <span class="status-pill full">full</span> (`LoginFlow.Registration` を設定すると `prompt=create` を受け付け、`prompt_values_supported` で公開します) | `internal/authorize`, `internal/authn`, `internal/discovery` |
 | **OpenID Connect Front-Channel Logout 1.0** | <span class="status-pill out">out</span>（iframe / third-party-cookie 依存の通知方式は意図的に非実装。Back-Channel Logout を使う） | — |
 | **OpenID Connect Session Management 1.0** | <span class="status-pill out">out</span>（サードパーティ cookie 依存のため。Back-Channel を推奨） | — |
-| **OpenID Connect CIBA Core 1.0** | <span class="status-pill partial">partial</span>（poll 配信のみ。ping / push は対象外） | `internal/ciba`、`internal/cibaendpoint`、`op.WithCIBA` |
+| **OpenID Connect CIBA Core 1.0** | <span class="status-pill partial">partial</span>（poll 配信のみ。ping / push は対象外） | `internal/ciba`、`internal/cibaendpoint`、`op.WithCIBAGrant` |
 
 ## OAuth 2.0 系 RFC
 
@@ -76,7 +76,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **RFC 7009** Token Revocation | <span class="status-pill full">full</span>（`feature.Revoke` で有効化。リフレッシュトークンを失効させると、そのローテーションチェーンは長さに関係なく全体が、加えて grant のアクセストークンが失効する。同じクライアントでのユーザの別のリフレッシュチェーンは引き続き使える） | `internal/revokeendpoint` |
 | **RFC 7521** Assertion Framework | <span class="status-pill partial">partial</span>（`private_key_jwt` クライアント認証と JWT bearer authorization grant。SAML bearer grant と `client_secret_jwt` は意図的に非実装） | `internal/clientauth`、`internal/assertiongrant` |
 | **RFC 7523** JWT Bearer Assertions for Client Auth and Authorization Grants | <span class="status-pill partial">partial</span>（`private_key_jwt`。`jti` が空または長すぎる assertion は拒否し、クライアントの JWKS 取得で障害が起きたときは `invalid_client` ではなく 503 を返す。`urn:ietf:params:oauth:grant-type:jwt-bearer` grant は、明示的に信頼した issuer の assertion について実装済みで、assertion はすべて `jti` で単回使用。`client_secret_jwt` は非実装で、登録時点で `invalid_client_metadata` として拒否） | `internal/clientauth`、`internal/assertiongrant`、`internal/tokenendpoint` |
-| **RFC 7591** Dynamic Client Registration | <span class="status-pill partial">partial</span>（`feature.DynamicRegistration` で制限。`software_statement` は `invalid_software_statement` で拒否。`jwks` と `jwks_uri` の両方を持つクライアントレコードは、§2 が併用を禁じているため、あらゆる経路で拒否） | `internal/registrationendpoint` |
+| **RFC 7591** Dynamic Client Registration | <span class="status-pill partial">partial</span>（`op.WithDynamicRegistration` で有効化。`software_statement` は `invalid_software_statement` で拒否。`jwks` と `jwks_uri` の両方を持つクライアントレコードは、§2 が併用を禁じているため、あらゆる経路で拒否） | `internal/registrationendpoint` |
 | **RFC 7592** DCR Management | <span class="status-pill partial">partial</span>（read / update / delete を実装。PUT の省略はフィールド削除ではなくサーバの既定値へのリセットとして扱い、応答での `client_secret` 再掲は `none` → confidential への auth method 昇格、または明示的な rotation 要求のいずれかに限定） | `internal/registrationendpoint` |
 | **RFC 7636** PKCE | <span class="status-pill full">full</span>（`S256` のみ。`plain` は拒否） | `internal/pkce` |
 | **RFC 7662** Token Introspection | <span class="status-pill full">full</span>（`feature.Introspect` で有効化。有効なリフレッシュトークンには `token_type` を付けない。リソースサーバがアクセストークンと取り違えないようにするため） | `internal/introspectendpoint` |
@@ -85,7 +85,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 | **RFC 8414** Authorization Server Metadata | <span class="status-pill full">full</span> | `internal/discovery` |
 | **RFC 8485** Vectors of Trust | <span class="status-pill partial">partial</span>（ACR/AAL マッピング経由で消費） | `op/aal.go`、`op/acr.go` |
 | **RFC 8628** Device Authorization Grant | <span class="status-pill full">full</span>（`op.WithDeviceCodeGrant` で有効化。`slow_down` の段階的な延長は `LastPolledAt` と原子的に永続化。引き換え時に `store.Grant` を記録するため、失効と pairwise の `/userinfo` がトークンに届く。`op/devicecodekit` が総当たり対策と、grant 配下を連鎖して失効させる `Revoke` を同梱し、`Deps.Grants` を渡せば grant レコードも削除する） | `internal/devicecode`、`internal/devicecodeendpoint`、`op/devicecodekit` |
-| **RFC 8693** OAuth 2.0 Token Exchange | <span class="status-pill full">full</span>（`op.WithTokenExchange` で有効化。actor が subject と異なる場合は `act` チェーン必須で、subject_token 自身のチェーンを 5 段まで入れ子にして引き継ぐ。発行したトークンは subject_token の grant の配下に置かれ、grant を失効させると一緒に失効する。cnf はリクエストの DPoP / mTLS で再バインド） | `internal/customgrant/tokenexchange` |
+| **RFC 8693** OAuth 2.0 Token Exchange | <span class="status-pill full">full</span>（`op.WithTokenExchangeGrant` で有効化。actor が subject と異なる場合は `act` チェーン必須で、subject_token 自身のチェーンを 5 段まで入れ子にして引き継ぐ。発行したトークンは subject_token の grant の配下に置かれ、grant を失効させると一緒に失効する。cnf はリクエストの DPoP / mTLS で再バインド） | `internal/customgrant/tokenexchange` |
 | **RFC 8705** OAuth 2.0 mTLS Client Auth & Cert-Bound Tokens | <span class="status-pill full">full</span>（`feature.MTLS` は証明書バインドアクセストークン、`mtls_endpoint_aliases`、クライアントを認証するすべてのエンドポイントでの `tls_client_auth` / `self_signed_tls_client_auth` によるクライアント認証を接続） | `internal/mtls` |
 | **RFC 8707** Resource Indicators | <span class="status-pill partial">partial</span>（authorize / token / device / CIBA での正規化と client 許可リスト検証を実装。組み込み grant は現在、多くの発行経路を単一 resource 値に絞る） | `internal/resourceindicator`、`internal/authorize`、`internal/tokenendpoint`、`internal/devicecodeendpoint`、`internal/cibaendpoint` |
 | **RFC 8725** JWT Best Current Practices | <span class="status-pill full">full</span>（alg 許可リスト、typ チェック） | `internal/jose` |

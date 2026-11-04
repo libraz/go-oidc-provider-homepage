@@ -15,7 +15,7 @@ provider, err := op.New(
 )
 ```
 
-`profile.OAuth21` changes that one rule only. It does not require PAR, cap token lifetimes, restrict client-authentication methods, or require sender-constrained tokens. Those controls belong to the applicable FAPI profiles; use [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) when that is the target profile. Its wire string in discovery and plan slugs is `baseline`, which is easy to mistake for FAPI 2.0 Baseline; the Go identifier is `profile.OAuth21`.
+`profile.OAuth21` changes that one rule only. It does not require PAR, cap token lifetimes, restrict client-authentication methods, or require sender-constrained tokens. Those controls belong to the applicable FAPI profiles; use [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) when that is the target profile. Startup logs and audit events report it as `oauth21`, distinct from the `fapi2-baseline` string of the FAPI 2.0 profile; the Go identifier is `profile.OAuth21`.
 
 `profile.OIDCCore` adds no requirement of its own: PKCE stays optional for confidential clients. It is for legacy relying parties and the OpenID Connect Basic certification plan. It cannot be combined with any other profile, and `op.New` fails if you try.
 
@@ -88,8 +88,8 @@ Either way, the resolved policy is recorded in the `startup.profile` audit event
 provider, err := op.New(
   // …
   op.WithProfile(profile.FAPICIBA),
-  op.WithCIBA(op.WithCIBAHintResolver(resolver)),
+  op.WithCIBAGrant(op.CIBAGrant{HintResolver: resolver}),
 )
 ```
 
-`op.WithCIBA` is the option that activates the grant: it adds `grant.CIBA` to the grant set and takes CIBA options such as `op.WithCIBAHintResolver`. The store must also provide a CIBA request substore. Declaring `profile.FAPICIBA` without it fails `op.New`, and the error names both the grant the profile requires and the option that activates it, so the fix can be read off the message. Listing `grant.CIBA` in `op.WithGrants` alone does not help, because it leaves the hint resolver unwired and moves the failure to the next check. Every profile other than `profile.FAPICIBA` requires no grant of its own.
+`op.WithCIBAGrant` is the option that activates the grant: it adds `grant.CIBA` to the grant set and takes the CIBA settings, such as `CIBAGrant.HintResolver`. The store must also provide a CIBA request substore. Declaring `profile.FAPICIBA` without it fails `op.New`, and the error names both the grant the profile requires and the option that activates it, so the fix can be read off the message. Listing `grant.CIBA` in `op.WithGrants` alone does not help, because it leaves the hint resolver unwired and moves the failure to the next check. Every profile other than `profile.FAPICIBA` requires no grant of its own.

@@ -111,7 +111,15 @@ verifier, err := rs.New(rs.Config{
 })
 ```
 
-`Endpoint` is optional and defaults to `introspection_endpoint` from discovery. On the OP side, three things have to line up:
+`Endpoint` is optional and defaults to `introspection_endpoint` from discovery. Choose exactly one way for the API to authenticate; `rs.New` fails for none or for more than one:
+
+| Set | Method | Notes |
+|---|---|---|
+| `ClientSecret` | `client_secret_basic` | |
+| `PrivateKey` (a `crypto.Signer`) and `KeyID` | `private_key_jwt` | the assertion's `aud` is the issuer; ES256 for a P-256 key, PS256 for RSA, EdDSA for Ed25519 |
+| `TLSCertificate` | `tls_client_auth` or `self_signed_tls_client_auth` | with an empty `Endpoint`, the `mtls_endpoint_aliases` introspection endpoint from discovery is used when the OP publishes one |
+
+The verifier asks for an RFC 9701 JWT introspection response and verifies it (`typ` of `token-introspection+jwt`, the issuer as `iss`, the client's ID in `aud`, signature against the OP's JWK Set). It still accepts a plain JSON response from an OP that sends one. On the OP side, three things have to line up:
 
 ```go
 op.WithFeature(feature.Introspect),
@@ -139,6 +147,17 @@ A token whose `cnf` carries `jkt` is bound to a DPoP key (RFC 9449). It must arr
 The verifier checks the proof's `htu` against the URL the request was addressed to, built from `r.URL`, `r.Host` and `r.TLS`. Behind a reverse proxy that rewrites the host or terminates TLS, restore those fields before the request reaches the verifier.
 
 By default `DPoPReplay` is an in-process store, so a replay is detected only on the instance that saw the first use. With more than one instance, supply a shared store such as the one your OP uses; `rs.New` logs one warning for the in-process default when `Logger` is set. The verifier does not issue DPoP nonces. For certificate binding behind a proxy that terminates client TLS, set `MTLSProxy`.
+
+## With a FAPI 2.0 OP {#with-a-fapi-2-0-op}
+
+Against an OP that runs `profile.FAPI2Baseline` or `profile.FAPI2MessageSigning`:
+
+- **Prefer JWT access tokens.** `rs` verifies them locally, with no call to the OP and no client credential to manage.
+- **For opaque tokens, authenticate with a key or a certificate.** The FAPI profiles refuse `client_secret_basic`, so set `IntrospectionConfig.PrivateKey` with `KeyID` (the key's public half registered as the API client's JWKS), or `TLSCertificate` for an mTLS client. An introspection client with a shared secret is rejected by the OP.
+- **Expect a signed answer from Message Signing.** `profile.FAPI2MessageSigning` makes `/introspect` respond with an RFC 9701 JWT whatever the request asks for, and `rs` verifies it against the OP's JWK Set without extra configuration.
+- **Check the sender constraint.** A DPoP-bound or certificate-bound token is enforced as described in [Bind tokens to a sender](#bind-tokens-to-a-sender).
+
+The OP side of these profiles is described in [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) and [FAPI 2.0 Message Signing](/use-cases/fapi2-message-signing).
 
 ## Challenges
 

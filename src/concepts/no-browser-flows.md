@@ -31,8 +31,8 @@ This page is the selection guide. The mechanics live on the dedicated pages for 
 | Spec endpoint | `/device_authorization` | `/bc-authorize` |
 | Token `grant_type` | `urn:ietf:params:oauth:grant-type:device_code` | `urn:openid:params:grant-type:ciba` |
 | Typical use cases | TV apps, CLI tools, kiosks, voice assistants, low-input IoT | Strong customer authentication (PSD2-style), finance / health out-of-band approval, customer-support flows that reset access without sharing a screen |
-| Library status | RFC 8628 — full support, enabled by `op.WithDeviceCodeGrant()` | OIDC CIBA Core 1.0 — poll mode only; discovery advertises `poll` only; ping and push are not implemented |
-| Brute-force defense | `op/devicecodekit` opaque-attempt-key limiter plus record lockout (`MaxUserCodeStrikes`, 5), and a poll-abuse lockout after five `slow_down` offences | Poll-abuse lockout — five `slow_down` offences per `auth_req_id` (`WithCIBAMaxPollViolations`), `AuditCIBAPollAbuseLockout` on crossing the cap. No user-typed code to guess |
+| Library status | RFC 8628 — full support, enabled by `op.WithDeviceCodeGrant` | OIDC CIBA Core 1.0 — poll mode only; discovery advertises `poll` only; ping and push are not implemented |
+| Brute-force defense | `op/devicecodekit` opaque-attempt-key limiter plus record lockout (`MaxUserCodeStrikes`, 5), and a poll-abuse lockout after five `slow_down` offences | Poll-abuse lockout — five `slow_down` offences per `auth_req_id` (`CIBAGrant.MaxPollViolations`), `audit.CIBAPollAbuseLockout` on crossing the cap. No user-typed code to guess |
 | FAPI profile | Device Code is outside the FAPI 2.0 Security Profile's analyzed authorization flows | FAPI-CIBA is a separate profile from FAPI 2.0 Security Profile / Message Signing; this library's CIBA setting requires JAR, DPoP or mTLS, and a 10-minute ceiling on both access-token TTL and `auth_req_id` lifetime |
 
 ::: tip Two grants, one symptom
@@ -223,31 +223,31 @@ The shape is similar enough to map between the two mentally. The decisive differ
 **Replay / abuse on `/token` polling.**
 
 - Both flows return `authorization_pending` while the user is deciding and `slow_down` if the device polls faster than the negotiated `interval`. RFC 8628 §3.5 makes honoring the new `interval` a MUST; the OP persists the value atomically with `LastPolledAt` so a multi-replica deployment cannot reset it.
-- Both flows lock the record after five `slow_down` offences: the request is denied with `reason="poll_abuse"` and the next poll gets `access_denied`. CIBA also records `AuditCIBAPollAbuseLockout`; the CIBA threshold is tunable with `op.WithCIBAMaxPollViolations`.
+- Both flows lock the record after five `slow_down` offences: the request is denied with `reason="poll_abuse"` and the next poll gets `access_denied`. CIBA also records `audit.CIBAPollAbuseLockout`; the CIBA threshold is tunable with `CIBAGrant.MaxPollViolations`.
 
 ## What this library implements today
 
-**Device Code (RFC 8628).** Full support, enabled by `op.WithDeviceCodeGrant()` (it adds the grant to the enabled set, so naming `grant.DeviceCode` in `op.WithGrants` as well is a no-op). The verification ceremony page (where the user types the `user_code`) is **embedder-hosted**; the first manual entry should call `devicecodekit.VerifyUserCodeByAttemptKey` with an opaque server-side ceremony key, followed by `ApproveUserCode` / `DenyUserCode`. Retain `devicecodekit.Deps` and pass it by pointer; its default limiter is process-local, so multi-instance deployments need a shared atomic `AttemptLimiter`. Audit records from these helpers go through `Deps.AuditLogger`. Audit catalogue:
+**Device Code (RFC 8628).** Full support, enabled by `op.WithDeviceCodeGrant` (it adds the grant to the enabled set, so naming `grant.DeviceCode` in `op.WithGrants` as well is a no-op). The verification ceremony page (where the user types the `user_code`) is **embedder-hosted**; the first manual entry should call `devicecodekit.VerifyUserCodeByAttemptKey` with an opaque server-side ceremony key, followed by `ApproveUserCode` / `DenyUserCode`. Retain `devicecodekit.Deps` and pass it by pointer; its default limiter is process-local, so multi-instance deployments need a shared atomic `AttemptLimiter`. Audit records from these helpers go through `Deps.AuditLogger`. Audit catalogue:
 
-- `AuditDeviceAuthorizationIssued`, `AuditDeviceAuthorizationRejected`, `AuditDeviceAuthorizationUnboundRejected`
-- `AuditDeviceCodeVerificationApproved`, `AuditDeviceCodeVerificationDenied`, `AuditDeviceCodeUserCodeBruteForce`
-- `AuditDeviceCodeTokenIssued`, `AuditDeviceCodeTokenRejected`, `AuditDeviceCodeTokenSlowDown`
-- `AuditDeviceCodePollObservationFailed` (the token endpoint observed a state transition it could not act on cleanly)
-- `AuditDeviceCodeRevoked` (from the public `Revoke` helper)
+- `audit.DeviceAuthorizationIssued`, `audit.DeviceAuthorizationRejected`, `audit.DeviceAuthorizationUnboundRejected`
+- `audit.DeviceCodeVerificationApproved`, `audit.DeviceCodeVerificationDenied`, `audit.DeviceCodeUserCodeBruteForce`
+- `audit.DeviceCodeTokenIssued`, `audit.DeviceCodeTokenRejected`, `audit.DeviceCodeTokenSlowDown`
+- `audit.DeviceCodePollObservationFailed` (the token endpoint observed a state transition it could not act on cleanly)
+- `audit.DeviceCodeRevoked` (from the public `Revoke` helper)
 
-**CIBA (Core 1.0).** Poll mode only; discovery advertises `poll` only. Enable it with `op.WithCIBA(op.WithCIBAHintResolver(...))`; the resolver is required. The `HintResolver` is the embedder hook that maps the inbound hint (`login_hint`, `id_token_hint`, `login_hint_token`) to a subject. For `id_token_hint`, the OP verifies signature, issuer, and authenticated-client audience before calling the resolver and passes only the verified `sub`; it intentionally does not check `exp`, refuses a token whose `typ` is not `JWT`, and rejects pairwise clients before resolution. Ping and push delivery modes are not provided. Audit catalogue:
+**CIBA (Core 1.0).** Poll mode only; discovery advertises `poll` only. Enable it with `op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})`; the resolver is required. The `HintResolver` is the embedder hook that maps the inbound hint (`login_hint`, `id_token_hint`, `login_hint_token`) to a subject. For `id_token_hint`, the OP verifies signature, issuer, and authenticated-client audience before calling the resolver and passes only the verified `sub`; it intentionally does not check `exp`, refuses a token whose `typ` is not `JWT`, and rejects pairwise clients before resolution. Ping and push delivery modes are not provided. Audit catalogue:
 
-- `AuditCIBAAuthorizationIssued`, `AuditCIBAAuthorizationRejected`, `AuditCIBAAuthorizationUnboundRejected`
-- `AuditCIBAPollAbuseLockout`
-- `AuditCIBATokenIssued`, `AuditCIBATokenRejected`, `AuditCIBATokenSlowDown`
-- `AuditCIBAPollObservationFailed` (the token endpoint observed a state transition it could not act on cleanly)
+- `audit.CIBAAuthorizationIssued`, `audit.CIBAAuthorizationRejected`, `audit.CIBAAuthorizationUnboundRejected`
+- `audit.CIBAPollAbuseLockout`
+- `audit.CIBATokenIssued`, `audit.CIBATokenRejected`, `audit.CIBATokenSlowDown`
+- `audit.CIBAPollObservationFailed` (the token endpoint observed a state transition it could not act on cleanly)
 
-The authentication-device callback is an embedder path that calls the CIBA substore directly. The library does not emit `AuditCIBAAuthDeviceApproved` or `AuditCIBAAuthDeviceDenied` for those calls; those catalog names are available for deployment-owned telemetry.
+The authentication-device callback is an embedder path that calls the CIBA substore directly. The library does not emit `audit.CIBAAuthDeviceApproved` or `audit.CIBAAuthDeviceDenied` for those calls; those catalog names are available for deployment-owned telemetry.
 
 ## Read next
 
 - [Device Code primer](/concepts/device-code) — RFC 8628 mechanics, polling responses, `user_code` brute-force gate.
 - [CIBA primer](/concepts/ciba) — CIBA Core 1.0 mechanics, hint kinds, `binding_message`, FAPI-CIBA profile.
 - [Use case: device-code wiring](/use-cases/device-code) — `op.WithDeviceCodeGrant`, the verification page contract, cascade revocation.
-- [Use case: CIBA wiring](/use-cases/ciba) — `op.WithCIBA`, the `HintResolver` contract, FAPI-CIBA constraints.
+- [Use case: CIBA wiring](/use-cases/ciba) — `op.WithCIBAGrant`, the `HintResolver` contract, FAPI-CIBA constraints.
 - [Audit events](/reference/audit-events) — full catalogue with payload shapes.

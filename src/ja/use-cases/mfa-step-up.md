@@ -258,11 +258,11 @@ recovery code の prompt の `AttemptsRemaining` は、失敗した提出をあ�
 
 ## 監査記録
 
-認証要素の結果は、`op.Audit*` カタログのイベントとして発行されます。primary の認証要素には `op.AuditLoginSuccess` と `op.AuditLoginFailed`、追加の認証要素（再利用されたセッション上のステップアップを含む）には `op.AuditMFASuccess` と `op.AuditMFAFailed` が使われます。ロックアウトやリセット必須の状態を引き起こした推測は失敗として記録されます。ロックされたままの間の拒否は、ログイン失敗には数えられません。認証要素をまたぐロックアウトカウンタの競合で、失敗した試行がカウントされずに中断された場合は `op.AuditLockoutStalled` です。
+認証要素の結果は、`audit.*` カタログのイベントとして発行されます。primary の認証要素には `audit.LoginSuccess` と `audit.LoginFailed`、追加の認証要素（再利用されたセッション上のステップアップを含む）には `audit.MFASuccess` と `audit.MFAFailed` が使われます。ロックアウトやリセット必須の状態を引き起こした推測は失敗として記録されます。ロックされたままの間の拒否は、ログイン失敗には数えられません。認証要素をまたぐロックアウトカウンタの競合で、失敗した試行がカウントされずに中断された場合は `audit.LockoutStalled` です。
 
-パスワードの失敗も、TOTP、メール OTP、recovery code と同じ subject 単位のカウンタに数えられます（[`op.WithAuthnLockoutStore`](/ja/reference/options) を参照）。subject がロックされると、正しいパスワードでも拒否され、その応答は誤ったパスワードの応答と同じです。応答からアカウントの存在は分かりません。運用者向けの合図は `op.AuditLockoutEngaged` で、失敗した試行によって新たにロックが成立したとき、subject を `ActorID` として 1 回だけ発行されます。
+パスワードの失敗も、TOTP、メール OTP、recovery code と同じ subject 単位のカウンタに数えられます（[`op.WithAuthnLockoutStore`](/ja/reference/options) を参照）。subject がロックされると、正しいパスワードでも拒否され、その応答は誤ったパスワードの応答と同じです。応答からアカウントの存在は分かりません。運用者向けの合図は `audit.LockoutEngaged` で、失敗した試行によって新たにロックが成立したとき、subject を `ActorID` として 1 回だけ発行されます。
 
-`op.AuditMFARequired`、`op.AuditStepUpRequired`、`op.AuditStepUpSuccess` は予約されたカタログ名で、OP は発行しません。`mfa.*` イベントは、再試行を二重に数えることなく同じ情報を伝えます。
+`audit.MFARequired`、`audit.StepUpRequired`、`audit.StepUpSuccess` は予約されたカタログ名で、OP は発行しません。`mfa.*` イベントは、再試行を二重に数えることなく同じ情報を伝えます。
 
 各イベントは解決した `factor`（`password`、`totp`、`passkey` など）を `extras` に載せ、`op.WithAuditLogger`（`*slog.Logger`）経由で流れます。発行は request goroutine 上で同期的に行われるため、handler はブロックせず、並行呼び出しに安全にしてください。
 

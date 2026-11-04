@@ -101,7 +101,7 @@ import (
 
 provider, err := op.New(
   /* 必須オプション */
-  op.WithDynamicRegistration(op.RegistrationOption{
+  op.WithDynamicRegistration(op.DynamicRegistration{
     AllowedGrantTypes:    []string{"authorization_code", "refresh_token"},
     AllowedResponseTypes: []string{"code"},
   }),
@@ -114,14 +114,14 @@ iat, err := provider.IssueInitialAccessToken(ctx, op.InitialAccessTokenSpec{
 })
 ```
 
-`op.WithDynamicRegistration` は暗黙のうちに `feature.DynamicRegistration` を有効化し、`/register` をマウントして、discovery 文書に `registration_endpoint` を出力します。`op.WithFeature(feature.DynamicRegistration)` も同時に渡す必要はありません。重複指定は、登録ポリシーの所有箇所が曖昧にならないようコンストラクタで拒否されます。
+`op.WithDynamicRegistration` は `/register` をマウントして、discovery 文書に `registration_endpoint` を出力します。別途有効化する feature フラグはなく、このオプションが唯一のスイッチです。登録ポリシーの所有箇所は 1 つだけになります。
 
 ## オープン登録と既定 scope
 
-`RegistrationOption.Open` を `true` にすると、OP は Initial Access Token なしで `POST /register` を受け付けます — ネットワーク到達できる任意の呼び出し元がクライアントを生成できます。本ライブラリはこの帰結を、**`scope` 省略時は空の scope セットで永続化** することで狭めています。そのクライアントは登録を更新するまで `/auth` でいかなる scope も要求できません。
+`DynamicRegistration.Open` を `true` にすると、OP は Initial Access Token なしで `POST /register` を受け付けます — ネットワーク到達できる任意の呼び出し元がクライアントを生成できます。本ライブラリはこの帰結を、**`scope` 省略時は空の scope セットで永続化** することで狭めています。そのクライアントは登録を更新するまで `/auth` でいかなる scope も要求できません。
 
 ```go
-op.WithDynamicRegistration(op.RegistrationOption{
+op.WithDynamicRegistration(op.DynamicRegistration{
   Open:                          true,
   AllowedGrantTypes:             []string{"authorization_code", "refresh_token"},
   AllowedResponseTypes:          []string{"code"},
@@ -269,7 +269,7 @@ OP はクライアントとその RAT を削除し、組み込みの任意拡張
 
 設定した grant store が `store.GrantSubjectLister` を実装している場合、handler はクライアントの clone と `ListSubjectsByClient` の上限付き 1 ページを、クライアント削除の**前に** snapshot します。grant store が `store.GrantClientLister` も実装していれば、OP は削除前の snapshot から back-channel coordinator を組み立て、Logout Token を送れます。削除後に URI を参照するとクライアントが見つからないため、この順序が必要です。ページには意図的に上限があり、store は全 grant をメモリに展開せず `limit+1` でクエリしなければなりません。
 
-自前ストアは、同じ snapshot を `RegistrationOption.OnClientDeletedSnapshot` で受け取れます。
+自前ストアは、同じ snapshot を `DynamicRegistration.OnClientDeletedSnapshot` で受け取れます。
 
 ```go
 import (
@@ -281,7 +281,7 @@ import (
 
 provider, err := op.New(
   /* issuer、store、keyset、その他の必須 option */
-  op.WithDynamicRegistration(op.RegistrationOption{
+  op.WithDynamicRegistration(op.DynamicRegistration{
     OnClientDeletedSnapshot: func(ctx context.Context, client *store.Client, subjects []string) error {
       // アプリケーション所有レコードを失効させる、または独自の logout 通知を送る。
       return nil
@@ -292,7 +292,7 @@ _ = provider
 _ = err
 ```
 
-`RegistrationOption.OnClientDeleted` は、同じ hook の client ID だけを受け取る版です。hook のエラーは削除後にログへ記録され、成功した `204` レスポンスは変えません。自前の cleanup は再試行でき、監視できるようにしてください。
+`DynamicRegistration.OnClientDeleted` は、同じ hook の client ID だけを受け取る版です。hook のエラーは削除後にログへ記録され、成功した `204` レスポンスは変えません。自前の cleanup は再試行でき、監視できるようにしてください。
 
 ## 採用すべきとき
 

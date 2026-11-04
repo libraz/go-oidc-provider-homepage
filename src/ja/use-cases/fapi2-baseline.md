@@ -6,6 +6,22 @@ pageClass: pg-use-cases-fapi2-baseline
 
 # ユースケース — FAPI 2.0 Baseline
 
+## プロファイルが入れるもの、利用者が用意するもの {#what-the-profile-does-and-what-you-supply}
+
+`op.WithProfile(profile.FAPI2Baseline)` はプロトコル上の設定を固定します。動く構成にするための残りは、利用者の側で用意します。
+
+| プロファイルが入れるもの | 利用者が用意するもの |
+|---|---|
+| PAR、および `S256` だけの PKCE | クライアント登録: 公開 JWKS を付けた `op.PrivateKeyJWTClient`。`feature.MTLS` を使うなら `op.TLSClientAuthClient` または `op.SelfSignedTLSClientAuthClient` |
+| DPoP に結び付いたトークン。`feature.MTLS` を有効にしない限り自動で有効 | リスナーの TLS: `op.FAPITLSConfig()`。TLS 1.2 のために RSA のサーバ証明書が必要 |
+| クライアント認証は `private_key_jwt` に限定（`feature.MTLS` があれば 2 つの mTLS 方式も） | プロキシの背後では `op.WithTrustedProxies`。mTLS ならさらに `op.WithMTLSProxy` と `op.WithMTLSRootCAs` |
+| クライアント assertion の `aud` は issuer の文字列だけを受理 | すべてのレプリカで共有するストア（[複数レプリカ](#複数レプリカで動かす)） |
+| ローテーションしないリフレッシュトークン | トークンを検証するリソースサーバ: [API を保護する](/ja/use-cases/resource-server#with-a-fapi-2-0-op) |
+| アクセストークンの有効期間は最大 10 分、PAR の有効期間は 600 秒未満 | |
+| クライアント署名の入力は `PS256`・`ES256`・`EdDSA`、ID トークンは `ES256` | |
+
+動かせる版: TLS と JWKS の組み立ては [`examples/50-fapi-tls-jwks`](https://github.com/libraz/go-oidc-provider/tree/main/examples/50-fapi-tls-jwks)、プロキシの背後での証明書バウンドトークンは [`examples/55-mtls-proxy`](https://github.com/libraz/go-oidc-provider/tree/main/examples/55-mtls-proxy) です。
+
 ## 最終版 Security Profile との関係
 
 OpenID Foundation は FAPI 2.0 Security Profile を最終版として公開しました。以前のドラフトでは同じプロファイルが「Baseline」と呼ばれており、本ライブラリはそのプリセットの名前として `profile.FAPI2Baseline` を残しています。プリセットに反する構成は `op.New` が拒否するので、追加のオプションなしで、最終版の次の要件が満たされます。

@@ -187,7 +187,7 @@ A client's own keys work the same way, but a client record holds either an inlin
 
 Without `kid`, the verifier would have to try every key in the set, which is slow and lets an attacker choose which key to confuse. The library puts `kid` on every JWS it produces and rejects incoming tokens whose `kid` is not in the relevant JWKS.
 
-When a token the OP signed itself carries the `kid` of a key whose retirement time has passed, the OP rejects it as if the `kid` were unknown and emits `op.AuditKeyRetiredKidPresented`, so dashboards can show which callers are still holding tokens from a rotated-out key. See [Operations: key rotation](/operations/key-rotation).
+When a token the OP signed itself carries the `kid` of a key whose retirement time has passed, the OP rejects it as if the `kid` were unknown and emits `audit.KeyRetiredKidPresented`, so dashboards can show which callers are still holding tokens from a rotated-out key. See [Operations: key rotation](/operations/key-rotation).
 
 ## Why this library closes the alg allow-list
 

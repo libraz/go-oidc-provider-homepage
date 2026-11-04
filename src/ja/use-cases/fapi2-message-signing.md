@@ -24,6 +24,19 @@ op.New(
 - [RFC 9449](https://datatracker.ietf.org/doc/html/rfc9449) — DPoP
 :::
 
+## プロファイルが入れるもの、利用者が用意するもの
+
+Message Signing は、[Baseline の表](/ja/use-cases/fapi2-baseline#what-the-profile-does-and-what-you-supply)の内容をすべて含み、次の行が加わります。
+
+| プロファイルが入れるもの | 利用者が用意するもの |
+|---|---|
+| 必須の JAR: `/par` と `/auth` へのリクエストはすべて署名付き request object を伴う | すべてのクライアントの鍵セット（`JWKS` または `JWKSURI`）と、`PS256`・`ES256`・`EdDSA` で署名するクライアント |
+| JARM: `/auth` のレスポンスは署名付き JWT | OP の JWKS で JARM レスポンスを検証できるクライアント |
+| 署名付き introspection: `/introspect` は RFC 9701 の JWT で応答 | リソースサーバが呼ぶ場合は `feature.Introspect`、署名付き応答を検証するリソースサーバ（[API を保護する](/ja/use-cases/resource-server#with-a-fapi-2-0-op)） |
+| DPoP が有効な間は DPoP nonce のチャレンジ | nonce source: レプリカ 1 台なら `op.NewInMemoryDPoPNonceSource`、複数なら `op/storeadapter/redis` の `Store.DPoPNonceSource` など共有できるもの |
+
+Baseline の表もこの表も、すべてのレプリカで共有するストアと、プロキシの背後では `op.WithTrustedProxies`（mTLS ならさらに `op.WithMTLSProxy` と `op.WithMTLSRootCAs`）を前提にしています。動かせる版は [`examples/54-fapi2-message-signing`](https://github.com/libraz/go-oidc-provider/tree/main/examples/54-fapi2-message-signing) です。
+
 ## チェックリスト
 
 ### 署名付き request object が必須になる

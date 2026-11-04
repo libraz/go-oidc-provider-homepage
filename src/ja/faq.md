@@ -288,7 +288,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 可能です。主な経路は次の 3 つです。
 
-- **同梱 HTML ドライバを残し、ロケール bundle で文言を上書き。** `op.WithLocale` を使うと、seed の `en` / `ja` bundle 上に変更したいキーだけを重ねられます — 同意画面の文言はこのキー単位の上書きでカバーできるので、ブランド・コピー差し替えはこちらで足ります。詳細は [ユースケース: i18n / ロケール解決](/ja/use-cases/i18n)。
+- **同梱 HTML ドライバを残し、ロケール bundle で文言を上書き。** `op.WithLocaleBundle` を使うと、seed の `en` / `ja` bundle 上に変更したいキーだけを重ねられます — 同意画面の文言はこのキー単位の上書きでカバーできるので、ブランド・コピー差し替えはこちらで足ります。詳細は [ユースケース: i18n / ロケール解決](/ja/use-cases/i18n)。
 - **`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡してテンプレートを差し替える。** OP は組み込み側の `*html/template.Template` を `ConsentTemplateData` で描画し、state / CSRF / 同意永続化は引き続き OP が担当します。詳細は [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui)。
 - **`op.SPAUI` を使って画面ごと自前で描画。** 同意プロンプトが状態ルートで JSON として返るので、SPA で描画できます。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)。
 
@@ -318,7 +318,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### Back-Channel Logout の fan-out で一部の RP に届かない
 
-`/end_session` handler は detached BCL coordinator を呼ぶ前に、OP session から subject を snapshot します。coordinator は `GrantStore.ListClientIDsBySubject` で grant 由来の audience を導出し、back-channel URI を登録した eligible な client を配信対象として解決します。したがって `op.AuditBCLNoSessionsForSubject` は、この session-bearing logout notice に対して grant 由来の eligible な RP target が 0 件に解決されたことを示すもので、session eviction を直接示すシグナルではありません。揮発性の `SessionStore` が handler の snapshot 前に session を失うと、logout trigger / snapshot 自体が失われ、fan-out（およびこの event）は開始されません。`op.WithSessionDurabilityPosture` は宣言された durability を記録し、SOC ダッシュボードがそのリスクを解釈できるようにするものです。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §10</a>。
+`/end_session` handler は detached BCL coordinator を呼ぶ前に、OP session から subject を snapshot します。coordinator は `GrantStore.ListClientIDsBySubject` で grant 由来の audience を導出し、back-channel URI を登録した eligible な client を配信対象として解決します。したがって `audit.BCLNoSessionsForSubject` は、この session-bearing logout notice に対して grant 由来の eligible な RP target が 0 件に解決されたことを示すもので、session eviction を直接示すシグナルではありません。揮発性の `SessionStore` が handler の snapshot 前に session を失うと、logout trigger / snapshot 自体が失われ、fan-out（およびこの event）は開始されません。`op.WithSessionDurabilityPosture` は宣言された durability を記録し、SOC ダッシュボードがそのリスクを解釈できるようにするものです。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §10</a>。
 
 <div id="native-loopback" class="faq-anchor"></div>
 
@@ -342,7 +342,7 @@ HTTP ルートのマウントはルータ側の責務です — トレーシン�
 
 ### ライブラリはどんな監査イベントを出す？
 
-`op/audit.go` 内の `op.Audit*` 定数で列挙された有限カタログです:
+`op/audit` パッケージの `audit.*` 定数で列挙された有限カタログです:
 
 | カテゴリ | カバー範囲 |
 |---|---|

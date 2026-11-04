@@ -115,8 +115,8 @@ CIBA は [device flow](/ja/concepts/device-code) とは別の形の問題を解�
 利用デバイスはユーザを認証できないので、OP に **どのユーザを承認サービスの対象にするか** を伝える必要があります。CIBA Core §7.1 は 3 種類の hint を定義しており、OP は単一の `HintResolver` interface でそれら全てを受け付けます:
 
 ```go
-op.WithCIBA(
-    op.WithCIBAHintResolver(op.HintResolverFunc(
+op.WithCIBAGrant(op.CIBAGrant{
+    HintResolver: op.HintResolverFunc(
         func(ctx context.Context, kind op.HintKind, value string) (string, error) {
             switch kind {
             case op.HintLoginHint:
@@ -133,11 +133,11 @@ op.WithCIBA(
             }
             return "", op.ErrUnknownCIBAUser
         },
-    )),
-)
+    ),
+})
 ```
 
-`op.ErrUnknownCIBAUser` を返すと、通信路上の応答は `unknown_user_id` に丸められます。それ以外のエラーは `login_required` になります。`op.WithCIBA` をリゾルバ未指定で呼ぶと `op.New` は構築に失敗します — リゾルバは必須です。
+`op.ErrUnknownCIBAUser` を返すと、通信路上の応答は `unknown_user_id` に丸められます。それ以外のエラーは `login_required` になります。`op.WithCIBAGrant` を `HintResolver` 未指定で呼ぶと `op.New` は構築に失敗します — リゾルバは必須です。
 
 `HintIDTokenHint` では、OP が自分の鍵、issuer、認証済みクライアントの audience に対して JWT を検証し、検証済みの `sub` だけを `Resolve` に渡します。`exp` は意図的に検証しません。`typ` ヘッダが無い、または `JWT` 以外のトークンは拒否するので、logout token やアクセストークンを hint として通すことはできません。pairwise subject を登録したクライアントは、sector ごとの `sub` を元の subject に戻せないため `Resolve` の前に拒否されます。そのクライアントは `login_hint` または `login_hint_token` を使ってください。resolver で raw JWT を parse してはなりません。
 
@@ -164,12 +164,12 @@ OP が受け付けるのは 50 文字までで、制御文字は拒否します�
 | pairwise クライアントからの `id_token_hint` | `400 invalid_request` |
 | `binding_message` が長すぎる、または制御文字を含む | `400 invalid_binding_message` |
 | `user_code` または `client_notification_token` が付いている | `400 invalid_request`（どちらも未対応） |
-| `requested_expiry` が正の整数でない、または `profile.FAPICIBA` 下で 10 分を超える | `400 invalid_request`（FAPI-CIBA 以外で `WithCIBAMaxExpiresIn` を超える値は切り詰められる） |
+| `requested_expiry` が正の整数でない、または `profile.FAPICIBA` 下で 10 分を超える | `400 invalid_request`（FAPI-CIBA 以外で `CIBAGrant.MaxRequestTTL` を超える値は切り詰められる） |
 | クライアントの JWKS を取得できない request object | `503` |
 
 `grant_type=urn:openid:params:grant-type:ciba` の `/token` は、[device flow](./device-code) と同じ 4 つの polling コードで応答します。`authorization_pending`、`slow_down`、`access_denied`（認証デバイスで拒否された、または `slow_down` 違反が 5 回）、`expired_token` です。
 
-`auth_req_id` の有効期間は既定で 600 秒（`requested_expiry` で短縮可能）、`interval` は 5 秒です。`op.WithCIBADefaultExpiresIn`、`op.WithCIBAMaxExpiresIn`、`op.WithCIBAPollInterval` で調整できます。負の値、および `profile.FAPICIBA` 下での 10 分を超える有効期間は、`op.New` が失敗します。
+`auth_req_id` の有効期間は既定で 600 秒（`requested_expiry` で短縮可能）、`interval` は 5 秒です。`op.CIBAGrant` の `DefaultRequestTTL`、`MaxRequestTTL`、`PollInterval` フィールドで調整できます。負の値、および `profile.FAPICIBA` 下での 10 分を超える有効期間は、`op.New` が失敗します。
 
 承認されたリクエストを引き換える時点で、OP は device flow と同様にそのクライアントへの同意の grant を記録します。introspection と `/userinfo` は公開（pairwise）subject を返し、subject の失効でトークンも失効し、同じ scope での後続の `/auth` では同意画面が省略されます。
 
@@ -185,6 +185,6 @@ example はロール別ファイルに分割されています（`op.go` で OP 
 
 ## 続きはこちら
 
-- [ユースケース: CIBA の組み込み](/ja/use-cases/ciba) — `op.WithCIBA`、`HintResolver` の契約、FAPI-CIBA プロファイル制約、組み込み側の認証デバイスコールバックが `CIBARequestStore.Approve` に応答する手順。
+- [ユースケース: CIBA の組み込み](/ja/use-cases/ciba) — `op.WithCIBAGrant`、`HintResolver` の契約、FAPI-CIBA プロファイル制約、組み込み側の認証デバイスコールバックが `CIBARequestStore.Approve` に応答する手順。
 - [認可コード + PKCE](/ja/concepts/authorization-code-pkce) — ユーザがクライアントの目の前にいるときに使うフロー。
 - [Device Code 入門](/ja/concepts/device-code) — 「ユーザが別の利用面にいる」という同系統の概念。コード表示を使う方式。

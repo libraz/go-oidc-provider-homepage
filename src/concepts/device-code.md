@@ -119,7 +119,7 @@ The `user_code` is short on purpose — long codes are unusable. That makes it b
 
 ## What the OP serves and what you build
 
-`op.WithDeviceCodeGrant()` mounts `/device_authorization`, advertises `device_authorization_endpoint` in discovery, and adds the device grant to the enabled set. It does **not** serve the verification page. You host that page (default URL `<issuer>/device`, override by passing `op.WithDeviceVerificationURI` to `op.WithDeviceCodeGrant`), authenticate the user, and call the `devicecodekit` helpers:
+`op.WithDeviceCodeGrant(op.DeviceCodeGrant{...})` mounts `/device_authorization`, advertises `device_authorization_endpoint` in discovery, and adds the device grant to the enabled set. It does **not** serve the verification page. You host that page (default URL `<issuer>/device`, override with `DeviceCodeGrant.VerificationURI`), authenticate the user, and call the `devicecodekit` helpers:
 
 ```go
 deps := &devicecodekit.Deps{DeviceCodes: st.DeviceCodes(), Grants: st.Grants()} // keep one, pass the pointer
@@ -130,7 +130,7 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // or devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-`op.WithDeviceCodeTTL` and `op.WithDeviceCodePollInterval`, passed to `op.WithDeviceCodeGrant`, set the `expires_in` and `interval` the device is told; both must be positive. They are `op.DeviceCodeOption` values and are accepted only inside `op.WithDeviceCodeGrant(...)`.
+`DeviceCodeGrant.TTL` and `DeviceCodeGrant.PollInterval` set the `expires_in` and `interval` the device is told. Zero keeps the default (10 minutes and 5 seconds); a negative value fails `op.New`.
 
 The grant resolves an end user when the device is approved, so `op.New` requires a user store: `op.WithUserStore` or an `op.PrimaryPassword` store in the login flow.
 

@@ -107,8 +107,8 @@ Returned by the constructor; the OP never starts.
 | `op.ErrCustomGrantBuiltinCollision` | `configuration_error` | handler name equals a built-in `grant_type` |
 | `op.ErrCustomGrantDuplicate` | `configuration_error` | handler name already registered by an earlier `WithCustomGrant` |
 | `op.ErrCustomGrantSecretLikeExempt` | `configuration_error` | `ParamPolicy.DupesAllowed` names a security-sensitive parameter |
-| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchange` received a nil policy |
-| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchange` called twice |
+| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchangeGrant` received a nil policy |
+| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchangeGrant` called twice |
 
 Three more sentinels are returned after construction rather than by `op.New`:
 
@@ -214,7 +214,7 @@ RFC 7662 / RFC 7009. Same client-auth code set as `/token`.
 
 `/revoke` supports both RFC 7009 token types, `access_token` and `refresh_token`, and never emits `unsupported_token_type`. An unknown or absent `token_type_hint` is handled as a search hint rather than a wire error; an unrecognized token still follows RFC 7009's idempotent HTTP 200 success contract.
 
-Failed client authentication at `/introspect` is also visible as `op.AuditIntrospectionError`; the wire response remains the generic `invalid_client`. A non-`NotFound` lookup fault in the opaque access-token or refresh-token store is audited with the same event. It still returns HTTP 200 with `{"active":false}` rather than `server_error`. A normal inactive miss emits no fault event. `/revoke` follows the RFC 7009 response contract and does not use that introspection-specific audit name.
+Failed client authentication at `/introspect` is also visible as `audit.IntrospectionError`; the wire response remains the generic `invalid_client`. A non-`NotFound` lookup fault in the opaque access-token or refresh-token store is audited with the same event. It still returns HTTP 200 with `{"active":false}` rather than `server_error`. A normal inactive miss emits no fault event. `/revoke` follows the RFC 7009 response contract and does not use that introspection-specific audit name.
 
 `/revoke` answers 200 even when the token's rotation chain is longer than the chain-root lookup can walk; it then revokes the grant's refresh tokens instead, and `token.revoked` reports `surface: "refresh_grant"` ([Audit event catalog](/reference/audit-events#code-and-token-lifecycle)).
 

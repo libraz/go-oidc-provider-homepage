@@ -118,7 +118,7 @@ This page is a flat reference of the public `op.New` options. With 80+ options t
 - **You're booting a fresh OP for the first time** → start with [`WithIssuer`](/getting-started/required-options#withissuer), [`WithStore`](/getting-started/required-options#withstore), [`WithKeyset`](/getting-started/required-options#withkeyset), [`WithCookieKeys`](/getting-started/required-options#withcookiekeys), and [`WithLoginFlow`](/getting-started/required-options#withloginflow). The last two are required when `authorization_code` is enabled, which is the default grant set. See [Required options](/getting-started/required-options) and the [minimal OP walkthrough](/use-cases/minimal-op).
 - **You want OAuth 2.1 posture without adopting FAPI** → this is the default: an OP without `WithProfile` runs `profile.OAuth21`, which requires PKCE on every authorization-code request and otherwise keeps the OIDC Core defaults. `WithProfile(profile.OIDCCore)` opts out for relying parties that cannot send PKCE. For this library's FAPI 2.0 profiles, use `profile.FAPI2Baseline` (or `profile.FAPI2MessageSigning`, `profile.FAPICIBA`); these profiles auto-select DPoP unless you explicitly enable mTLS. A profile that needs a grant you did not wire fails `op.New` rather than mounting the endpoint for you — `profile.FAPICIBA` requires `grant.CIBA`. See [Declaring a security profile](/use-cases/security-profile), [Use case: FAPI 2.0 Baseline](/use-cases/fapi2-baseline) and [Concepts: FAPI](/concepts/fapi).
 - **You want a single feature without committing to a profile** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`. Public and native clients always require PKCE; the default `profile.OAuth21` and this library's FAPI profiles require it for every authorization-code client. Dynamic Registration, RAR, and Grant Management are enabled through their dedicated options because they need extra configuration.
-- **You want to restrict the grant types accepted at `/token`** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`. Grants that need a collaborator are turned on through their own option instead (`WithCIBA(...)`, `WithJWTBearerGrant(...)`); see [Turning on a grant](#turning-on-a-grant). `WithCustomGrant(...)` and `WithTokenExchange(...)` likewise mount what their grants need.
+- **You want to restrict the grant types accepted at `/token`** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`. Grants that need a collaborator are turned on through their own option instead (`WithCIBAGrant(...)`, `WithJWTBearerGrant(...)`); see [Turning on a grant](#turning-on-a-grant). `WithCustomGrant(...)` and `WithTokenExchangeGrant(...)` likewise mount what their grants need.
 - **You want sender-constrained access tokens** → DPoP path: `WithFeature(feature.DPoP)` plus optional `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`. mTLS path: `WithFeature(feature.MTLS)` plus optional `WithMTLSProxy(op.MTLSProxy{HeaderName: ..., TrustedProxies: ...})`; `WithMTLSProxy` and `WithMTLSRootCAs` need `feature.MTLS`. For a multi-replica DPoP nonce flow use `Store.DPoPNonceSource` from `op/storeadapter/redis`. See [Concepts: sender-constrained tokens](/concepts/sender-constraint), [DPoP](/concepts/dpop), [mTLS](/concepts/mtls), and [Use case: DPoP nonce](/use-cases/dpop-nonce).
 - **You want JWT versus opaque access tokens** → `WithAccessTokenFormat(...)` for the OP-wide default and `WithAccessTokenFormatPerAudience(...)` for RFC 8707 resource-scoped overrides. See [Concepts: access-token format](/concepts/access-token-format).
 - **You want pairwise `sub` per sector** → `WithPairwiseSubject(salt)` (32-byte salt minimum). See [Use case: pairwise subject](/use-cases/pairwise-subject).
@@ -127,7 +127,7 @@ This page is a flat reference of the public `op.New` options. With 80+ options t
 - **You want token introspection or revocation endpoints** → `WithFeature(feature.Introspect)` and / or `WithFeature(feature.Revoke)`. The "Profile, features, grants" table below covers fine-tuning.
 - **You want to extend the scope catalog** → `WithScope(op.PublicScope("name", "label"))` for OIDC-discovery-visible scopes, `WithScope(op.InternalScope("name"))` for internal-only ones. See [Concepts: scopes and claims](/concepts/scopes-and-claims) and [Use case: scopes](/use-cases/scopes).
 - **You want a custom `grant_type`** → `WithCustomGrant(handler)`. See [Use case: custom grant](/use-cases/custom-grant).
-- **You want internationalization (i18n)** → `WithDefaultLocale(...)`, `WithLocale(bundle)`, `WithPreferredLocaleStore(...)`. See [Use case: i18n](/use-cases/i18n).
+- **You want internationalization (i18n)** → `WithDefaultLocale(...)`, `WithLocaleBundle(bundle)`, `WithPreferredLocaleStore(...)`. See [Use case: i18n](/use-cases/i18n).
 - **You want JWE request-object decryption** → `WithEncryptionKeyset(...)` for the OP's inbound JWE keys, and optionally `WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement: ..., ContentEncryption: ...})` to narrow the default allow-list. Outbound JWE responses use keys from the recipient client's JWKS. See [Use case: JWE encryption](/use-cases/jwe-encryption).
 - **You want CORS for SPA clients** → `WithCORSOrigins(...)`. See [Use case: CORS for SPA](/use-cases/cors-spa).
 - **You want Prometheus metrics** → `WithPrometheus(registry)`. The library does not mount `/metrics`; expose the registry from your own router. See [Use case: Prometheus metrics](/use-cases/prometheus).
@@ -142,7 +142,7 @@ Every option is one of three kinds.
 - **Additive.** Repeated calls accumulate entries: `WithStaticClients`, `WithCORSOrigins`, `WithTrustedProxies`, `WithTrustedProxyHosts`, `WithScope`, `WithFeature`, `WithProfile`, `WithInteractions`, `WithLoginAttemptObserver`, `WithFirstPartyClients`, `WithCustomGrant`, `WithAuthorizationDetailTypes`, and `WithProtectedResources`.
 - **Flag.** An option with no argument is idempotent; repeating it changes nothing.
 
-Three options are repeatable with a narrower rule. `WithEndpoints` may be called more than once, but each path field is single-valued. Each key of a `WithLocale` locale is single-valued, so two calls may supply different keys of one locale but not the same key. `WithCIBA` may be repeated, and each `CIBAOption` is single-valued.
+Two options are repeatable with a narrower rule. `WithEndpoints` may be called more than once, but each path field is single-valued. Each key of a `WithLocaleBundle` locale is single-valued, so two calls may supply different keys of one locale but not the same key.
 
 | Option | Value | Section | Default |
 |---|---|---|---|
@@ -179,18 +179,18 @@ Three mechanisms exist: `WithGrants` for a grant that needs no collaborator, a d
 | `authorization_code`, `refresh_token` | on by default; `WithGrants` replaces the set |
 | `client_credentials` | `WithGrants(grant.ClientCredentials)` |
 | Device code (RFC 8628) | `WithDeviceCodeGrant`; it adds `grant.DeviceCode` to whatever `WithGrants` selected, in either order |
-| CIBA poll mode | `WithCIBA`; `grant.CIBA` in `WithGrants` without it fails `op.New` |
+| CIBA poll mode | `WithCIBAGrant`; `grant.CIBA` in `WithGrants` without it fails `op.New` |
 | JWT bearer (RFC 7523) | `WithJWTBearerGrant`; `grant.JWTBearer` in `WithGrants` without it fails `op.New` |
-| Token exchange (RFC 8693) | `WithTokenExchange` (`WithIDJAGIssuance` also enables the grant) |
+| Token exchange (RFC 8693) | `WithTokenExchangeGrant` (`WithIDJAGIssuance` also enables the grant) |
 | Your own `grant_type` | `WithCustomGrant` |
 | PAR, JAR, JARM, DPoP, mTLS, introspection, revocation | `WithFeature(feature.X)`, or switched on by the profile that requires it |
-| Dynamic registration, RAR, Grant Management | their own options (`WithDynamicRegistration`, `WithAuthorizationDetailTypes`, `WithGrantManagement`); do not pass the flag to `WithFeature` |
+| Dynamic registration, RAR, Grant Management | their own options (`WithDynamicRegistration`, `WithAuthorizationDetailTypes`, `WithGrantManagement`); there is no `feature` flag to pass for them |
 | PKCE | always supported. `feature.PKCE` has no effect and `op.New` logs a startup warning when it is passed; `code_challenge` is mandatory for every client by default (`profile.OAuth21`) and optional for confidential clients only under `WithProfile(profile.OIDCCore)` |
 
 #### Turning on a grant {#turning-on-a-grant}
 
-- A grant that needs a collaborator is enabled through its dedicated option, and `WithGrants` alone is refused by `op.New`. CIBA needs a login-hint resolver (`WithCIBA`); JWT bearer needs trusted issuers and a subject resolver (`WithJWTBearerGrant`).
-- `device_code` has no collaborator, so it works either way: `WithGrants(..., grant.DeviceCode)` or `WithDeviceCodeGrant()`.
+- A grant that needs a collaborator is enabled through its dedicated option, and `WithGrants` alone is refused by `op.New`. CIBA needs a login-hint resolver (`WithCIBAGrant`); JWT bearer needs trusted issuers and a subject resolver (`WithJWTBearerGrant`).
+- `device_code` has no collaborator, so it works either way: `WithGrants(..., grant.DeviceCode)` or `WithDeviceCodeGrant(op.DeviceCodeGrant{})`.
 - Listing a grant in `WithGrants` and also enabling it through its dedicated option is a no-op. The dedicated option adds its grant to whatever `WithGrants` selected, in either order.
 
 ## Clients & registration
@@ -200,7 +200,7 @@ Three mechanisms exist: `WithGrants` for a grant that needs no collaborator, a d
 | `WithStaticClients` | `...op.ClientSeed` (use `op.PublicClient` / `op.ConfidentialClient` / `op.PrivateKeyJWTClient`) | seeds the client registry at boot. `op.New` refuses a duplicate `client_id`, a `ConfidentialClient` with neither `Secret` nor `SecretHash`, and a seed carrying both `jwks` and `jwks_uri`. Once a seed is written, the stored record is authoritative: after editing a seed, run `SyncStaticClients` before start (see [Client onboarding](/use-cases/client-onboarding)) | empty |
 | `WithHighEntropyClientSecrets` | _(no args)_ | switches the OP-wide client-secret verifier to the high-entropy keyed-hash format. Existing Argon2 client hashes cannot be retrofitted; reprovision every client before enabling it. | Argon2-compatible client secrets |
 | `WithFirstPartyClients` | `...string` (client IDs) | grants first-party consent skip | none |
-| `WithDynamicRegistration` | `op.RegistrationOption` | mounts `/register` (RFC 7591/7592) | disabled |
+| `WithDynamicRegistration` | `op.DynamicRegistration` | mounts `/register` (RFC 7591/7592) | disabled |
 | `WithClientIDMetadataDocuments` | `op.ClientIDMetadataDocuments` (struct: optional `Allow func(ctx, clientID string) bool`, consulted on every resolution before any fetch; `nil` admits every URL that passes the draft's URL rules) | enables client ID metadata documents (draft-ietf-oauth-client-id-metadata-document), the registration path MCP authorization clients use: a URL `client_id` resolves to a fetched document. Documents may declare only the `authorization_code` and `refresh_token` grants and the `none` or `private_key_jwt` authentication methods; PKCE is always required and these clients never get first-party auto-consent. Registered clients take precedence over a URL of the same value. Callable once. Experimental, tracks an IETF draft; discovery advertises `client_id_metadata_document_supported` | disabled |
 
 ## Authentication & login flow
@@ -235,7 +235,7 @@ Two factor-store contracts matter for durability-sensitive deployments. `store.E
 | `WithLogoutUI` | `op.LogoutUI` (struct: `ConfirmTemplate` / `SignedOutTemplate` — both `*html/template.Template`, both required — and `ContentSecurityPolicy`) | renders the two RP-Initiated Logout pages, the confirmation and the signed-out page, from embedder templates; the confirmation template must range over `Fields`, a declared CSP replaces the whole default header, and it applies in every `WithUI` mode. See [Brand the logout pages](/concepts/sessions-and-logout#brand-the-logout-pages). | bundled pages |
 | `WithCORSOrigins` | `...string` | explicit origins added to the API CORS allow-list. Redirect-URI origins may be derived for API CORS, but interaction and end-session ceremony checks allow only the issuer origin plus these explicit origins. | derived for API routes; issuer-only for ceremonies |
 | `WithDefaultLocale` | `op.Locale` (BCP 47 tag) | canonicalized BCP 47 default UI locale when the request carries no `ui_locales`; an unregistered default fails `op.New` | `"en"` |
-| `WithLocale` | `op.LocaleBundle` (one per call; repeatable) | registers a per-locale message bundle for the bundled HTML driver | English + Japanese seed |
+| `WithLocaleBundle` | `op.LocaleBundle` (one per call; repeatable) | registers a per-locale message bundle for the bundled HTML driver | English + Japanese seed |
 | `WithPreferredLocaleStore` | `op.PreferredLocaleStore` | per-user locale override consulted at the head of the §L.2 chain | none |
 
 `WithUI` takes exactly one mode, so the modes never conflict. `SPAUI.LoginMount` is the only SPA route. Consent and the chooser use the login interaction state surface, and the logout confirmation remains in the normal end-session flow, rendered by the server; use `WithLogoutUI` to change how those pages look. See [Custom chooser UI](/use-cases/custom-chooser-ui).
@@ -244,7 +244,7 @@ The SPA shell (`LoginMount/{uid}`, when `StaticDir` is set) carries a default `C
 
 Ceremony origins must be same-site with the issuer. An issuer sibling such as `login.example.com` next to `op.example.com` is supported when it is listed here. A genuinely cross-site origin receives CORS headers without a working interaction or end-session ceremony: the `__Host-` cookies are `SameSite`-protected, so the browser withholds them and the endpoint returns 404. Host the UI on the issuer or a same-site sibling; the cookie attributes are not configurable.
 
-`WithLocale` canonicalizes locale tags to lowercase, hyphen-separated BCP 47 form. `Provider.SetLocaleCookie(w, locale)` and `Provider.ClearLocaleCookie(w)` are the public cookie seams; `SetLocaleCookie` resolves exact and language-only matches and returns `op.ErrLocaleNotRegistered` when no registered locale matches. The cookie is `__Host-oidc_locale`, secure, HttpOnly, SameSite=Lax, and independent of the login session.
+`WithLocaleBundle` canonicalizes locale tags to lowercase, hyphen-separated BCP 47 form. `Provider.SetLocaleCookie(w, locale)` and `Provider.ClearLocaleCookie(w)` are the public cookie seams; `SetLocaleCookie` resolves exact and language-only matches and returns `op.ErrLocaleNotRegistered` when no registered locale matches. The cookie is `__Host-oidc_locale`, secure, HttpOnly, SameSite=Lax, and independent of the login session.
 
 ## Tokens
 
@@ -295,17 +295,14 @@ See [Use case: pairwise subject](/use-cases/pairwise-subject).
 
 | Option | Value | Section | Default |
 |---|---|---|---|
-| `WithDeviceCodeGrant` | `...op.DeviceCodeOption` | enables the RFC 8628 device-authorization grant; mounts `/device_authorization` and registers the URN at `/token`. Sub-options: `WithDeviceVerificationURI`, `WithDeviceCodeTTL`, `WithDeviceCodePollInterval`. A sub-option is an `op.DeviceCodeOption`, not an `op.Option`: it only goes inside `WithDeviceCodeGrant(...)`. The grant resolves end users, so `op.New` also needs `WithUserStore` or an `op.PrimaryPassword` store | disabled |
-| `WithDeviceVerificationURI` | `string` (absolute URL) | sub-option of `WithDeviceCodeGrant`; overrides the verification URI advertised on the device's display (default `<issuer>/device`) | derived |
-| `WithDeviceCodeTTL` | `time.Duration` | sub-option of `WithDeviceCodeGrant`; overrides the `expires_in` lifetime for newly issued `device_code` records, independent of the access-token TTL | 10 min |
-| `WithDeviceCodePollInterval` | `time.Duration` | sub-option of `WithDeviceCodeGrant`; overrides the advertised polling `interval`, and clients polling faster receive `slow_down` | 5 s |
-| `WithCIBA` | `...op.CIBAOption` | enables CIBA poll mode; mounts `/bc-authorize` and registers the CIBA URN. Sub-options: `WithCIBAHintResolver` (required), `WithCIBADefaultExpiresIn`, `WithCIBAMaxExpiresIn`, `WithCIBAPollInterval`, `WithCIBAMaxPollViolations`. Negative expiry or interval values fail `op.New`; under `profile.FAPICIBA` the default and maximum expiry are capped at 10 minutes | disabled |
+| `WithDeviceCodeGrant` | `op.DeviceCodeGrant` | enables the RFC 8628 device-authorization grant; mounts `/device_authorization` and registers the URN at `/token`. Callable once. Fields: `VerificationURI` (absolute URL advertised on the device's display, default `<issuer>/device`), `TTL` (the `expires_in` lifetime of newly issued `device_code` records, independent of the access-token TTL, default 10 min), `PollInterval` (the advertised polling `interval`; clients polling faster receive `slow_down`, default 5 s). A zero field keeps the default and a negative duration fails `op.New`. The grant resolves end users, so `op.New` also needs `WithUserStore` or an `op.PrimaryPassword` store | disabled |
+| `WithCIBAGrant` | `op.CIBAGrant` | enables CIBA poll mode; mounts `/bc-authorize` and registers the CIBA URN. Callable once. Fields: `HintResolver` (required), `DefaultRequestTTL` (default 600 s), `MaxRequestTTL` (cap on `requested_expiry`, no cap when zero), `PollInterval` (default 5 s), `MaxPollViolations` (default 5). A zero field keeps the default; a negative duration, or a `DefaultRequestTTL` above `MaxRequestTTL`, fails `op.New`; under `profile.FAPICIBA` the default and maximum expiry are capped at 10 minutes | disabled |
 | `WithCustomGrant` | `op.CustomGrantHandler` | registers an embedder-defined `grant_type` URN at `/token`; duplicate custom names and collisions with every built-in grant type are rejected at construction. The handler returns a verbatim access token or a `BoundAccessToken` request the OP signs | none |
-| `WithTokenExchange` | `op.TokenExchangePolicy` | enables the RFC 8693 token-exchange grant; the policy decides admission per request and may narrow OP-computed defaults | disabled |
+| `WithTokenExchangeGrant` | `op.TokenExchangeGrant` (struct: `Policy`, required) | enables the RFC 8693 token-exchange grant; the policy decides admission per request and may narrow OP-computed defaults. Callable once | disabled |
 
 Credentials from the device-code, CIBA and token-exchange grants sit under a recorded grant, so grant revocation, user deletion and pairwise `sub` resolution reach them. A custom grant is bound to a grant only when its handler records one, and a custom grant's own refresh rotations always mint JWT access tokens.
 
-`WithDeviceCodeTTL` and `WithDeviceCodePollInterval` (both passed to `WithDeviceCodeGrant`) are intentionally not derived from `WithAccessTokenTTL`; short-lived access tokens should not make a TV / CLI pairing ceremony expire before the user can reach the second screen. See [Use case: device code](/use-cases/device-code), [CIBA](/use-cases/ciba), [Custom grant](/use-cases/custom-grant), [Token exchange](/use-cases/token-exchange).
+`DeviceCodeGrant.TTL` and `DeviceCodeGrant.PollInterval` are intentionally not derived from `WithAccessTokenTTL`; short-lived access tokens should not make a TV / CLI pairing ceremony expire before the user can reach the second screen. See [Use case: device code](/use-cases/device-code), [CIBA](/use-cases/ciba), [Custom grant](/use-cases/custom-grant), [Token exchange](/use-cases/token-exchange).
 
 ## Authorization features — RAR, Grant Management, Protected Resource Metadata
 
@@ -381,7 +378,7 @@ Beyond a missing required option, `op.New` returns a configuration error for the
 | a `ConfidentialClient` seed with both `PreviousSecret` and `PreviousSecretHash`, or either without `PreviousSecretExpiresAt`; under `WithHighEntropyClientSecrets`, a plaintext `PreviousSecret` (it hashes with Argon2id) or an Argon2id `PreviousSecretHash` | a previous secret that could never be accepted, or a hash the high-entropy verifier cannot read |
 | a `PrimaryPasskey` step on the built-in HTML driver (also through a `TemplateOverlayDriver` value or pointer) | the driver renders no script, so no user could complete the WebAuthn ceremony; use `SPAUI` or a `DriverUI` whose driver runs it |
 | a `WithACRValuesSupported` entry the default policy or `op.ACRLevels` cannot resolve; an `op.ACRLevels` with an empty key, a value outside `AAL1`–`AAL3`, or a canonical-URI key at the wrong level | the OP would advertise an acr it can never report |
-| negative `WithCIBADefaultExpiresIn` / `WithCIBAPollInterval`; under `profile.FAPICIBA`, a CIBA default or maximum expiry above 10 minutes | out of range |
+| negative `CIBAGrant.DefaultRequestTTL` / `CIBAGrant.PollInterval`; under `profile.FAPICIBA`, a CIBA default or maximum expiry above 10 minutes | out of range |
 | a `ConfidentialClient` seed with no secret; a client record with both `jwks` and `jwks_uri` | RFC 7591 §2 forbids the pair, and an empty secret hash would accept an empty `client_secret` |
 | a `WithProfile` declaration whose required grant is not enabled | the error names the option that activates the grant |
 | `profile.OIDCCore` declared together with any other profile | it is the explicit absence of a profile requirement, so pairing it with one is contradictory or void |
@@ -423,6 +420,6 @@ cd go-oidc-provider
 grep -hE '^func With[A-Z].*\) Option \{' $(ls op/*.go | grep -v _test.go) | sort -u
 ```
 
-The pattern keeps the functions that return `op.Option`, which are the options `op.New` takes. The sub-options of `WithDeviceCodeGrant` and `WithCIBA` return `op.DeviceCodeOption` and `op.CIBAOption`, so they do not match; list them with `grep -hE '^func With[A-Z].*\) (DeviceCodeOption|CIBAOption) \{'`. `WithInMemoryDPoPNonceLogger` is a helper for `op.NewInMemoryDPoPNonceSource` and not an `op.New` option.
+The pattern keeps the functions that return `op.Option`, which are the options `op.New` takes. `WithInMemoryDPoPNonceLogger` is a helper for `op.NewInMemoryDPoPNonceSource` and not an `op.New` option.
 
 The shape (function name + receiver + first parameter type) is the canonical reference; the godoc on each function is the authoritative contract.

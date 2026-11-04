@@ -118,7 +118,7 @@ pageClass: pg-reference-options
 - **これから新規に OP を立ち上げる** → まず [`WithIssuer`](/ja/getting-started/required-options#withissuer)、[`WithStore`](/ja/getting-started/required-options#withstore)、[`WithKeyset`](/ja/getting-started/required-options#withkeyset)、[`WithCookieKeys`](/ja/getting-started/required-options#withcookiekeys)、[`WithLoginFlow`](/ja/getting-started/required-options#withloginflow) を渡します。後ろの 2 つは `authorization_code` grant が有効な場合に必須で、既定 grant 集合では有効です。詳しくは[必須オプション](/ja/getting-started/required-options) と[最小 OP の組み立て](/ja/use-cases/minimal-op)。
 - **FAPI を採用せず OAuth 2.1 の姿勢にしたい** → これが既定です。`WithProfile` なしの OP は `profile.OAuth21` で動き、すべての authorization-code request に PKCE を要求し、それ以外は OIDC Core の既定を保ちます。PKCE を送れない RP のために、`WithProfile(profile.OIDCCore)` で外せます。FAPI 2.0 には本ライブラリの `profile.FAPI2Baseline`（または `profile.FAPI2MessageSigning`、`profile.FAPICIBA`）を使います。これらのプロファイルは mTLS が明示されていなければ DPoP を既定選択します。プロファイルが必要とする grant が組み込まれていない場合、OP はエンドポイントを勝手に mount せず `op.New` が失敗します（`profile.FAPICIBA` は `grant.CIBA` を必要とします）。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile)、[ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline)、[ガイド: FAPI](/ja/concepts/fapi) を参照。
 - **プロファイル全体ではなく、機能を 1 つだけ有効にしたい** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`。public / native client は常に PKCE 必須で、既定の `profile.OAuth21` と FAPI プロファイル下ではすべての認可コードクライアントに PKCE が必須です。Dynamic Registration、RAR、Grant Management は追加設定が必要なので、それぞれ専用オプションから有効化します。
-- **`/token` で受け付ける grant の集合を絞りたい** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`。協力者（collaborator）を要する grant は専用のオプション（`WithCIBA(...)`、`WithJWTBearerGrant(...)`）で有効にします。詳しくは[grant を有効にする規則](#grant-を有効にする規則)を参照してください。`WithCustomGrant(...)` と `WithTokenExchange(...)` も、それぞれの grant に必要なものをまとめて公開します。
+- **`/token` で受け付ける grant の集合を絞りたい** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`。協力者（collaborator）を要する grant は専用のオプション（`WithCIBAGrant(...)`、`WithJWTBearerGrant(...)`）で有効にします。詳しくは[grant を有効にする規則](#grant-を有効にする規則)を参照してください。`WithCustomGrant(...)` と `WithTokenExchangeGrant(...)` も、それぞれの grant に必要なものをまとめて公開します。
 - **送信者制約付きのアクセストークンにしたい** → DPoP 系: `WithFeature(feature.DPoP)` + 必要に応じて `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`。mTLS 系: `WithFeature(feature.MTLS)` + 必要に応じて `WithMTLSProxy(op.MTLSProxy{HeaderName: ..., TrustedProxies: ...})`。`WithMTLSProxy` と `WithMTLSRootCAs` には `feature.MTLS` が必要です。複数レプリカで DPoP nonce を使うなら、`op/storeadapter/redis` の `Store.DPoPNonceSource` を使います。詳しくは[ガイド: 送信者制約付きトークン](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls)、[ユースケース: DPoP nonce](/ja/use-cases/dpop-nonce)。
 - **アクセストークンを JWT / opaque で切り替えたい** → OP 全体の既定は `WithAccessTokenFormat(...)`、RFC 8707 リソースごとに分けたいときは `WithAccessTokenFormatPerAudience(...)`。[ガイド: アクセストークンの形式](/ja/concepts/access-token-format) を参照。
 - **sector ごとに pairwise `sub` にしたい** → `WithPairwiseSubject(salt)`(32 byte 以上の salt)。[ユースケース: pairwise subject](/ja/use-cases/pairwise-subject) を参照。
@@ -127,7 +127,7 @@ pageClass: pg-reference-options
 - **introspection / revocation エンドポイントを公開したい** → `WithFeature(feature.Introspect)` および / または `WithFeature(feature.Revoke)`。細かな調整は下の「プロファイル / feature / grant」表を参照。
 - **scope カタログを拡張したい** → discovery に出す scope は `WithScope(op.PublicScope("name", "label"))`、内部用は `WithScope(op.InternalScope("name"))`。[ガイド: scope と claim](/ja/concepts/scopes-and-claims)、[ユースケース: scope](/ja/use-cases/scopes) を参照。
 - **独自の `grant_type` を追加したい** → `WithCustomGrant(handler)`。[ユースケース: custom grant](/ja/use-cases/custom-grant) を参照。
-- **i18n(国際化)対応をしたい** → `WithDefaultLocale(...)`、`WithLocale(bundle)`、`WithPreferredLocaleStore(...)`。[ユースケース: i18n](/ja/use-cases/i18n) を参照。
+- **i18n(国際化)対応をしたい** → `WithDefaultLocale(...)`、`WithLocaleBundle(bundle)`、`WithPreferredLocaleStore(...)`。[ユースケース: i18n](/ja/use-cases/i18n) を参照。
 - **JWE request object を復号したい** → OP が受け取る JWE の鍵に `WithEncryptionKeyset(...)` を指定し、必要なら `WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement: ..., ContentEncryption: ...})` で既定の許可リストを狭めます。外向きの JWE 応答は受信側 client の JWKS の鍵で暗号化します。[ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption) を参照してください。
 - **SPA クライアント向けに CORS を開けたい** → `WithCORSOrigins(...)`。[ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) を参照。
 - **Prometheus メトリクスを出したい** → `WithPrometheus(registry)`。ライブラリは `/metrics` を公開しないため、ハンドラの公開はルータ側で行います。[ユースケース: Prometheus メトリクス](/ja/use-cases/prometheus) を参照。
@@ -142,7 +142,7 @@ pageClass: pg-reference-options
 - **加算的。** 繰り返し呼ぶと要素が積み上がります。`WithStaticClients`、`WithCORSOrigins`、`WithTrustedProxies`、`WithTrustedProxyHosts`、`WithScope`、`WithFeature`、`WithProfile`、`WithInteractions`、`WithLoginAttemptObserver`、`WithFirstPartyClients`、`WithCustomGrant`、`WithAuthorizationDetailTypes`、`WithProtectedResources` が該当します。
 - **フラグ。** 引数のないオプションは冪等で、繰り返しても何も変わりません。
 
-次の 3 つは繰り返し呼べますが、規則がより狭くなります。`WithEndpoints` は複数回呼べますが、各パスのフィールドは単一値です。`WithLocale` のロケールの各キーは単一値で、2 回の呼び出しで同じロケールの別々のキーを渡すことはできますが、同じキーは渡せません。`WithCIBA` は繰り返し呼べ、各 `CIBAOption` は単一値です。
+次の 2 つは繰り返し呼べますが、規則がより狭くなります。`WithEndpoints` は複数回呼べますが、各パスのフィールドは単一値です。`WithLocaleBundle` のロケールの各キーは単一値で、2 回の呼び出しで同じロケールの別々のキーを渡すことはできますが、同じキーは渡せません。
 
 | オプション | 値 | 内容 | 既定 |
 |---|---|---|---|
@@ -179,18 +179,18 @@ pageClass: pg-reference-options
 | `authorization_code`、`refresh_token` | 既定で有効。`WithGrants` で集合を置き換える |
 | `client_credentials` | `WithGrants(grant.ClientCredentials)` |
 | Device code（RFC 8628） | `WithDeviceCodeGrant`。`WithGrants` で選んだ集合に、オプションの順序にかかわらず `grant.DeviceCode` が加わる |
-| CIBA poll モード | `WithCIBA`。これを使わずに `WithGrants` へ `grant.CIBA` を入れると `op.New` が失敗する |
+| CIBA poll モード | `WithCIBAGrant`。これを使わずに `WithGrants` へ `grant.CIBA` を入れると `op.New` が失敗する |
 | JWT bearer（RFC 7523） | `WithJWTBearerGrant`。これを使わずに `WithGrants` へ `grant.JWTBearer` を入れると `op.New` が失敗する |
-| Token exchange（RFC 8693） | `WithTokenExchange`（`WithIDJAGIssuance` でもこの grant が有効になる） |
+| Token exchange（RFC 8693） | `WithTokenExchangeGrant`（`WithIDJAGIssuance` でもこの grant が有効になる） |
 | 独自の `grant_type` | `WithCustomGrant` |
 | PAR、JAR、JARM、DPoP、mTLS、introspection、revocation | `WithFeature(feature.X)`、またはそれを要求するプロファイルによる自動有効化 |
-| 動的クライアント登録、RAR、Grant Management | それぞれ専用のオプション（`WithDynamicRegistration`、`WithAuthorizationDetailTypes`、`WithGrantManagement`）。フラグを `WithFeature` に渡さない |
+| 動的クライアント登録、RAR、Grant Management | それぞれ専用のオプション（`WithDynamicRegistration`、`WithAuthorizationDetailTypes`、`WithGrantManagement`）。対応する `feature` フラグはない |
 | PKCE | 常にサポート。`feature.PKCE` は効果がなく、渡すと `op.New` が起動時に警告を出す。`code_challenge` は既定（`profile.OAuth21`）で全クライアントに必須で、confidential client で任意になるのは `WithProfile(profile.OIDCCore)` の場合だけ |
 
 #### grant を有効にする規則 {#grant-を有効にする規則}
 
-- 協力者を要する grant は専用のオプションで有効にします。`WithGrants` だけでは `op.New` が拒否します。CIBA には login hint の resolver（`WithCIBA`）が、JWT bearer には信頼する issuer と subject の解決（`WithJWTBearerGrant`）が必要です。
-- `device_code` は協力者を要しないので、どちらでも有効にできます。`WithGrants(..., grant.DeviceCode)` でも `WithDeviceCodeGrant()` でも構いません。
+- 協力者を要する grant は専用のオプションで有効にします。`WithGrants` だけでは `op.New` が拒否します。CIBA には login hint の resolver（`WithCIBAGrant`）が、JWT bearer には信頼する issuer と subject の解決（`WithJWTBearerGrant`）が必要です。
+- `device_code` は協力者を要しないので、どちらでも有効にできます。`WithGrants(..., grant.DeviceCode)` でも `WithDeviceCodeGrant(op.DeviceCodeGrant{})` でも構いません。
 - `WithGrants` に挙げた grant を専用のオプションでも有効にしても、何も起きません（no-op）。専用のオプションは、`WithGrants` で選んだ集合に、順序にかかわらず自分の grant を加えます。
 
 ## クライアント / 登録
@@ -200,7 +200,7 @@ pageClass: pg-reference-options
 | `WithStaticClients` | `...op.ClientSeed`(`op.PublicClient` / `op.ConfidentialClient` / `op.PrivateKeyJWTClient` を渡す) | 起動時にクライアントレジストリを初期投入。`client_id` の重複、`Secret` も `SecretHash` もない `ConfidentialClient`、`jwks` と `jwks_uri` を両方持つシードは `op.New` が拒否する。シードを一度書き込んだ後は、保存済みのレコードが正となる。シードを編集したら起動前に `SyncStaticClients` を実行する（[クライアントのオンボーディング](/ja/use-cases/client-onboarding) を参照） | 空 |
 | `WithHighEntropyClientSecrets` | _(引数なし)_ | OP 全体の client-secret 検証を high-entropy keyed-hash 形式へ切り替える。既存の Argon2 client hash は後から変換できないため、有効化前に全クライアントを再プロビジョニングする | Argon2 互換の client secret |
 | `WithFirstPartyClients` | `...string`(client ID) | ファーストパーティ同意スキップの対象 | なし |
-| `WithDynamicRegistration` | `op.RegistrationOption` | `/register` を公開（RFC 7591 / 7592） | 無効 |
+| `WithDynamicRegistration` | `op.DynamicRegistration` | `/register` を公開（RFC 7591 / 7592） | 無効 |
 | `WithClientIDMetadataDocuments` | `op.ClientIDMetadataDocuments`（構造体。任意の `Allow func(ctx, clientID string) bool` は、取得の前に毎回呼ばれる。`nil` なら、ドラフトの URL 規則を満たす URL をすべて許可する） | Client ID Metadata Documents（draft-ietf-oauth-client-id-metadata-document）を有効にする。MCP の認可クライアントが使う登録経路で、URL の `client_id` は取得したドキュメントに解決される。ドキュメントが宣言できるのは `authorization_code` と `refresh_token` の grant、認証方式は `none` か `private_key_jwt` だけ。PKCE は常に必須で、これらのクライアントがファーストパーティ自動同意を受けることはない。登録済みのクライアントは、同じ値の URL より優先される。1 回だけ指定できる。Experimental（IETF ドラフトに追従）で、discovery に `client_id_metadata_document_supported` を載せる | 無効 |
 
 ## 認証 / LoginFlow
@@ -237,7 +237,7 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 | `WithLogoutUI` | `op.LogoutUI`(構造体: `ConfirmTemplate` / `SignedOutTemplate`(どちらも `*html/template.Template` で必須)と `ContentSecurityPolicy`) | RP-Initiated Logout の 2 つのページ（確認ページとサインアウト完了ページ）を組み込み側テンプレートで描画。確認テンプレートは `Fields` を range で出力する必要があり、宣言した CSP は既定のヘッダ全体を置き換え、どの `WithUI` モードでも有効。[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照 | 同梱ページ |
 | `WithCORSOrigins` | `...string` | API CORS に追加する明示 origin。redirect URI の origin は API CORS 用には自動導出されるが、interaction と end-session の ceremony check は issuer origin + この明示リストだけを許可 | API route は自動導出、ceremony は issuer のみ |
 | `WithDefaultLocale` | `op.Locale`(BCP 47 タグ) | canonical BCP 47 の既定 UI locale。未登録の default は `op.New` が拒否 | `"en"` |
-| `WithLocale` | `op.LocaleBundle`(1 呼び出しで 1 つ、繰り返し可) | 同梱 HTML ドライバ用のロケール別メッセージバンドルを登録 | 英語 + 日本語の初期バンドル |
+| `WithLocaleBundle` | `op.LocaleBundle`(1 呼び出しで 1 つ、繰り返し可) | 同梱 HTML ドライバ用のロケール別メッセージバンドルを登録 | 英語 + 日本語の初期バンドル |
 | `WithPreferredLocaleStore` | `op.PreferredLocaleStore` | §L.2 優先順序の先頭で参照されるユーザ単位ロケール上書き | なし |
 
 `WithUI` が受け取るモードは 1 つだけなので、モードどうしが衝突することはありません。`SPAUI.LoginMount` だけが SPA route になります。同意画面とアカウント選択は login interaction state surface を使い、logout の確認ページは通常の end-session flow に残り、サーバが描画します。見た目を変えるには `WithLogoutUI` を使います。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
@@ -246,7 +246,7 @@ SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には
 
 ceremony の origin は issuer と same-site でなければなりません。`login.example.com` と `op.example.com` のような issuer の sibling は、ここに列挙すれば利用できますが、完全に別サイトの origin は CORS header を受け取っても interaction / end-session ceremony は動きません。`__Host-` cookie が `SameSite` の制約で送信されず、endpoint が 404 を返すためです。UI は issuer 自身か same-site の sibling host に置いてください。cookie 属性は変更できません。
 
-`WithLocale` は locale tag を小文字・ハイフン区切りの canonical BCP 47 形式にします。`Provider.SetLocaleCookie(w, locale)` と `Provider.ClearLocaleCookie(w)` が公開 cookie seam です。`SetLocaleCookie` は exact match と language-only fallback を解決し、登録済み locale に一致しなければ `op.ErrLocaleNotRegistered` を返します。cookie は `__Host-oidc_locale`、Secure、HttpOnly、SameSite=Lax で、login session とは独立しています。
+`WithLocaleBundle` は locale tag を小文字・ハイフン区切りの canonical BCP 47 形式にします。`Provider.SetLocaleCookie(w, locale)` と `Provider.ClearLocaleCookie(w)` が公開 cookie seam です。`SetLocaleCookie` は exact match と language-only fallback を解決し、登録済み locale に一致しなければ `op.ErrLocaleNotRegistered` を返します。cookie は `__Host-oidc_locale`、Secure、HttpOnly、SameSite=Lax で、login session とは独立しています。
 
 ## トークン
 
@@ -297,17 +297,14 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
-| `WithDeviceCodeGrant` | `...op.DeviceCodeOption` | RFC 8628 device-authorization grant を有効化。`/device_authorization` を公開し `/token` に URN を登録。サブオプション: `WithDeviceVerificationURI`、`WithDeviceCodeTTL`、`WithDeviceCodePollInterval`。サブオプションは `op.Option` ではなく `op.DeviceCodeOption` で、`WithDeviceCodeGrant(...)` の中にしか渡せない。この grant はエンドユーザを解決するため、`op.New` には `WithUserStore` か `op.PrimaryPassword` の store も必要 | 無効 |
-| `WithDeviceVerificationURI` | `string`(絶対 URL) | `WithDeviceCodeGrant` のサブオプション。デバイス画面に表示する verification URI を上書き（既定は `<issuer>/device`） | 自動導出 |
-| `WithDeviceCodeTTL` | `time.Duration` | `WithDeviceCodeGrant` のサブオプション。新規 `device_code` レコードの `expires_in` 寿命を上書き。アクセストークン TTL とは独立 | 10 分 |
-| `WithDeviceCodePollInterval` | `time.Duration` | `WithDeviceCodeGrant` のサブオプション。広告する poll `interval` を上書き。これより速い poll は `slow_down` | 5 秒 |
-| `WithCIBA` | `...op.CIBAOption` | CIBA poll mode を有効化。`/bc-authorize` を公開し CIBA URN を登録。サブオプション: `WithCIBAHintResolver`(必須)、`WithCIBADefaultExpiresIn`、`WithCIBAMaxExpiresIn`、`WithCIBAPollInterval`、`WithCIBAMaxPollViolations`。負の有効期限や間隔は `op.New` が拒否する。`profile.FAPICIBA` では、既定と最大の有効期限を 10 分までに制限する | 無効 |
+| `WithDeviceCodeGrant` | `op.DeviceCodeGrant` | RFC 8628 device-authorization grant を有効化。`/device_authorization` を公開し `/token` に URN を登録。1 回だけ呼べる。フィールド: `VerificationURI`（デバイス画面に表示する絶対 URL。既定は `<issuer>/device`）、`TTL`（新規 `device_code` レコードの `expires_in` 寿命。アクセストークン TTL とは独立。既定 10 分）、`PollInterval`（広告する poll `interval`。これより速い poll は `slow_down`。既定 5 秒）。ゼロ値のフィールドは既定のまま、負の期間は `op.New` が拒否する。この grant はエンドユーザを解決するため、`op.New` には `WithUserStore` か `op.PrimaryPassword` の store も必要 | 無効 |
+| `WithCIBAGrant` | `op.CIBAGrant` | CIBA poll mode を有効化。`/bc-authorize` を公開し CIBA URN を登録。1 回だけ呼べる。フィールド: `HintResolver`（必須）、`DefaultRequestTTL`（既定 600 秒）、`MaxRequestTTL`（`requested_expiry` の上限。ゼロなら上限なし）、`PollInterval`（既定 5 秒）、`MaxPollViolations`（既定 5）。ゼロ値のフィールドは既定のまま。負の期間、および `MaxRequestTTL` を超える `DefaultRequestTTL` は `op.New` が拒否する。`profile.FAPICIBA` では、既定と最大の有効期限を 10 分までに制限する | 無効 |
 | `WithCustomGrant` | `op.CustomGrantHandler` | 組み込み側が定義する `grant_type` URN を `/token` に登録。custom name の重複と組み込み grant type との collision は構築時に拒否される。handler はアクセストークンをそのまま返すか、`BoundAccessToken` 要求として返して OP に署名させる | なし |
-| `WithTokenExchange` | `op.TokenExchangePolicy` | RFC 8693 token-exchange grant を有効化。ポリシーがリクエスト単位で受理可否（admission）を判断し、OP の既定値をさらに狭めることもできる | 無効 |
+| `WithTokenExchangeGrant` | `op.TokenExchangeGrant`（構造体。`Policy` が必須） | RFC 8693 token-exchange grant を有効化。ポリシーがリクエスト単位で受理可否（admission）を判断し、OP の既定値をさらに狭めることもできる。1 回だけ呼べる | 無効 |
 
 device-code・CIBA・token exchange の各 grant が発行する credential は、記録された grant の配下に置かれます。そのため grant の失効、ユーザ削除、pairwise `sub` の解決がこれらにも届きます。custom grant は、handler が grant を記録した場合にだけ grant に紐づきます。custom grant 自身の refresh rotation が発行するアクセストークンは常に JWT です。
 
-`WithDeviceCodeTTL` と `WithDeviceCodePollInterval`（どちらも `WithDeviceCodeGrant` に渡します）は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [ユースケース: device code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[Custom grant](/ja/use-cases/custom-grant)、[Token exchange](/ja/use-cases/token-exchange)。
+`DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [ユースケース: device code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[Custom grant](/ja/use-cases/custom-grant)、[Token exchange](/ja/use-cases/token-exchange)。
 
 ## 認可機能 — RAR / Grant Management / Protected Resource Metadata
 
@@ -383,7 +380,7 @@ target が無効のまま取得や配送が拒否されると、拒否の内容�
 | `PreviousSecret` と `PreviousSecretHash` を両方持つ、または `PreviousSecretExpiresAt` のない `ConfidentialClient` のシード。`WithHighEntropyClientSecrets` のもとでの平文の `PreviousSecret`（Argon2id でハッシュされる）や Argon2id の `PreviousSecretHash` | 決して受理されない旧シークレットや、high-entropy の検証器が読めないハッシュになる |
 | 組み込み HTML ドライバ上の `PrimaryPasskey` ステップ（`TemplateOverlayDriver` を値・ポインタのどちらで渡した場合も含む） | ドライバが script を出力しないため、WebAuthn の ceremony を完了できるユーザがいない。`SPAUI` か、ceremony を実行するドライバを持つ `DriverUI` を使う |
 | 既定のポリシーまたは `op.ACRLevels` が解決できない `WithACRValuesSupported` の値、空のキー・`AAL1`〜`AAL3` 以外の値・誤ったレベルの標準 URI キーを持つ `op.ACRLevels` | OP が報告できない acr を広告してしまう |
-| 負の `WithCIBADefaultExpiresIn` / `WithCIBAPollInterval`、`profile.FAPICIBA` で 10 分を超える CIBA の既定・最大有効期限 | 許容範囲外 |
+| 負の `CIBAGrant.DefaultRequestTTL` / `CIBAGrant.PollInterval`、`profile.FAPICIBA` で 10 分を超える CIBA の既定・最大有効期限 | 許容範囲外 |
 | secret のない `ConfidentialClient` シード、`jwks` と `jwks_uri` を両方持つクライアントレコード | RFC 7591 §2 が両者の併用を禁じており、空の secret ハッシュは空の `client_secret` を受理してしまう |
 | 必要な grant が有効でない `WithProfile` | エラーに、その grant を有効にするオプション名が出る |
 | `profile.OIDCCore` を他のプロファイルと併せて宣言 | プロファイル要件が明示的にないことを表すので、他と組み合わせると矛盾するか意味を成さない |
@@ -425,6 +422,6 @@ cd go-oidc-provider
 grep -hE '^func With[A-Z].*\) Option \{' $(ls op/*.go | grep -v _test.go) | sort -u
 ```
 
-このパターンは `op.Option` を返す関数だけを拾うので、`op.New` が受け取るオプションが並びます。`WithDeviceCodeGrant` と `WithCIBA` のサブオプションは `op.DeviceCodeOption` / `op.CIBAOption` を返すため一致しません。それらは `grep -hE '^func With[A-Z].*\) (DeviceCodeOption|CIBAOption) \{'` で列挙できます。`WithInMemoryDPoPNonceLogger` は `op.NewInMemoryDPoPNonceSource` 用のヘルパーで、`op.New` のオプションではありません。
+このパターンは `op.Option` を返す関数だけを拾うので、`op.New` が受け取るオプションが並びます。`WithInMemoryDPoPNonceLogger` は `op.NewInMemoryDPoPNonceSource` 用のヘルパーで、`op.New` のオプションではありません。
 
 関数名と受け取る型のシグネチャが正典であり、各関数の godoc コメントが契約の正本です。

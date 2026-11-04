@@ -160,7 +160,7 @@ op.ConfidentialClient{
 1. 新しい値を `Secret` に、置き換える値を `PreviousSecret` に、旧シークレットが使えなくなる時刻を `PreviousSecretExpiresAt` に設定します。
 2. 新しいシードで `op.SyncStaticClients` を実行してから、OP を起動します。同期の前は、他の編集と同じように、変更したシードを `op.New` が `ErrConflict` で拒否します。同期は、それぞれのシークレットのハッシュを保存します。旧の平文が、保存済みの現行ハッシュ（初回のローテーション）または保存済みの旧ハッシュ（再実行）で検証できれば、そのハッシュを引き継ぎます。そのため、初回の実行は `updated`、2 回目は `unchanged` になります。
 3. クライアントに新しいシークレットを渡します。期限までは、クライアントを認証するすべてのエンドポイントで、両方のシークレットが通ります。対象は `/token`、`/par`、`/introspect`、`/revoke`、`/bc-authorize`、`/device_authorization`、`/grant_management` です。
-4. 監査ストリームで `client_authn.previous_secret`（`op.AuditClientAuthnPreviousSecret`）を監視します。クライアントが旧シークレットで認証するたびに warn レベルで出力され、`client_id` と認証方式の `method` を持ちますが、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、すべてのデプロイが切り替わっています。
+4. 監査ストリームで `client_authn.previous_secret`（`audit.ClientAuthnPreviousSecret`）を監視します。クライアントが旧シークレットで認証するたびに warn レベルで出力され、`client_id` と認証方式の `method` を持ちますが、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、すべてのデプロイが切り替わっています。
 5. シードから `PreviousSecret` と `PreviousSecretExpiresAt` を外して、もう一度同期を実行し、旧ハッシュをストアから消します。期限を過ぎれば、この手順を忘れても旧シークレットは認証に使えません。
 
 背後にある規則は次のとおりです。
@@ -230,7 +230,7 @@ RP が組織境界の向こう側にいる場合 — マルチテナント SaaS 
 ```go
 provider, err := op.New(
   /* 必須オプション */
-  op.WithDynamicRegistration(op.RegistrationOption{
+  op.WithDynamicRegistration(op.DynamicRegistration{
     AllowedGrantTypes:    []string{"authorization_code", "refresh_token"},
     AllowedResponseTypes: []string{"code"},
   }),
@@ -276,7 +276,7 @@ func adminCreateClient(registry store.ClientRegistry) http.HandlerFunc {
     if err := embedderValidate(&c, intro); err != nil { /* 400 */ } // 後述の警告を参照
     c.Source = store.ClientSourceAdmin
     if err := registry.RegisterClient(r.Context(), &c); err != nil { /* エラーマップ */ }
-    // 監査イベントはここで発行 — このパスでは AuditDCR* 系は発火しません。
+    // 監査イベントはここで発行 — このパスでは audit.DCR* 系は発火しません。
     w.WriteHeader(http.StatusCreated)
   }
 }
@@ -288,7 +288,7 @@ func adminCreateClient(registry store.ClientRegistry) http.HandlerFunc {
 - **管理 AT の漏洩 = scope 内のすべてのクライアントの乗っ取り**。AT の TTL を短く保ち、管理用クライアントには送信者制約（DPoP または mTLS）を必須にして、Bearer 値が盗まれてもホスト外でリプレイできないようにします。
 - **権限昇格ガード**。呼び出し側 AT 自身が持っていない grant type / scope / FAPI 機能を持つクライアントを生成・昇格するメタデータは、ハンドラが必ず拒否しなければなりません。`store.ClientRegistry` はハンドラ層を介さない単純な書き込みであり、このチェックは行いません。このチェックを省くのが、この種の API が CVE 級の脆弱性を抱える典型的な経路です。
 - **テナント境界**。マルチテナントを持つ場合、境界は呼び出し側 AT の tenant claim をハンドラが読み、読み取りをフィルタし、書き込み範囲をテナントに絞ることでのみ成立します。本ライブラリにテナントの概念はありません。
-- **監査ログ**。すべての CRUD 操作を、呼び出し側の `client_id` と対象の `client_id` を添えて記録します。本ライブラリの `op.AuditDCR*` イベントは `/register`（OP 自身が所有するパス）でしか発火しません — 組み込み側の管理 API はこのカタログには載りません。
+- **監査ログ**。すべての CRUD 操作を、呼び出し側の `client_id` と対象の `client_id` を添えて記録します。本ライブラリの `audit.DCR*` イベントは `/register`（OP 自身が所有するパス）でしか発火しません — 組み込み側の管理 API はこのカタログには載りません。
 - **`redirect_uris` 等は自前で検証する**。`RegisterClient` は DCR ハンドラが適用する RFC 8252 / OIDC Registration §2 のルールセットを実行しません。[動的クライアント登録 → 譲れないセキュリティの最低ライン](/ja/use-cases/dynamic-registration#譲れないセキュリティの最低ライン) と [登録時に強制している内容](/ja/use-cases/dynamic-registration#登録時に強制している内容) のルール一覧をミラーしてください — `application_type` ごとの redirect URI 形式、`jwks` / `jwks_uri` の同時指定不可、URI 系 field の `https` 限定、`sector_identifier_uri` の包含検証。
 - **`client_secret` を監査ログに平文で出さない**。ログ出力前にハッシュし、平文は RFC 7591 §3.2.1 と同じ扱い、つまり一度だけ返される one-shot 素材として扱います。
 - **エンドポイントに rate limit を適用する**。JWKS の取得や `sector_identifier_uri` の検証は実 I/O のコストを伴います。無制限の管理エンドポイントは DoS の増幅手段になります。

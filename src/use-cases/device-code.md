@@ -92,10 +92,10 @@ provider, err := op.New(
   // WithDeviceCodeGrant mounts /device_authorization and requires the
   // DeviceCodes substore.
   op.WithGrants(grant.DeviceCode),
-  op.WithDeviceCodeGrant(
-    op.WithDeviceCodeTTL(10*time.Minute),          // optional; default 10 minutes
-    op.WithDeviceCodePollInterval(5*time.Second), // optional; default 5 seconds
-  ),
+  op.WithDeviceCodeGrant(op.DeviceCodeGrant{
+    TTL:          10 * time.Minute, // optional; default 10 minutes
+    PollInterval: 5 * time.Second,  // optional; default 5 seconds
+  }),
 
   op.WithStaticClients(op.PublicClient{
     ID:           "tv-app",
@@ -106,7 +106,7 @@ provider, err := op.New(
 )
 ```
 
-`op.WithDeviceCodeGrant()` does three things:
+`op.WithDeviceCodeGrant(...)` does three things:
 
 1. Mounts `/device_authorization` at the configured endpoint path.
 2. Registers the device-code URN (`urn:ietf:params:oauth:grant-type:device_code`) at `/token`.
@@ -117,7 +117,7 @@ The grant resolves an end user at approval, so `op.New` fails unless a user stor
 The device-code substore (`store.DeviceCodeStore`) is required. The in-memory, SQL, and DynamoDB adapters each ship one; the SQL adapter persists to the `oidc_device_codes` table on sqlite, mysql, and postgres. The Redis adapter returns `nil` for this substore, so on a Redis-based deployment route `DeviceCodes` to a durable tier (SQL or in-memory) through the composite adapter.
 
 ::: warning Substore presence is checked at op.New
-If the configured store returns a nil `DeviceCodes()` substore, `op.New` fails with a configuration error instead of panicking on the first poll. The check applies whether you activate the grant with `op.WithDeviceCodeGrant()` or with `op.WithGrants(grant.DeviceCode, ...)`.
+If the configured store returns a nil `DeviceCodes()` substore, `op.New` fails with a configuration error instead of panicking on the first poll. The check applies whether you activate the grant with `op.WithDeviceCodeGrant(...)` or with `op.WithGrants(grant.DeviceCode, ...)`.
 :::
 
 ## The verification page
@@ -127,9 +127,9 @@ If the configured store returns a nil `DeviceCodes()` substore, `op.New` fails w
 1. **Branding and UX**: the page belongs next to the rest of your sign-in UI.
 2. **Anti-abuse policy**: per-record brute-force limits, IP rate limiting, captcha, and audit triage belong with your existing fraud controls.
 
-The default URI is `<issuer>/device`; pass `op.WithDeviceVerificationURI("https://acme.com/connect")` to `op.WithDeviceCodeGrant` if your verification page lives elsewhere (it must be an absolute URL).
+The default URI is `<issuer>/device`; set `VerificationURI: "https://acme.com/connect"` in `op.DeviceCodeGrant` if your verification page lives elsewhere (it must be an absolute URL).
 
-`expires_in` and `interval` have their own options, `op.WithDeviceCodeTTL(...)` and `op.WithDeviceCodePollInterval(...)`, also passed to `op.WithDeviceCodeGrant` and independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
+`expires_in` and `interval` have their own fields, `DeviceCodeGrant.TTL` and `DeviceCodeGrant.PollInterval`, independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
 
 <figure class="fig">
   <div class="fig-head">Device authorization record: states and who moves it</div>

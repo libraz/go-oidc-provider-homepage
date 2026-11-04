@@ -49,7 +49,7 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 | OP から HTML を出さない、または独自のフロントエンドを使う | `op.DriverUI{Driver: ...}`（例: `interaction.JSONDriver{}`）。ブラウザの SPA には代わりに `op.SPAUI` を使ってください。このドライバの終端応答は `fetch()` が追えない `302` です |
 | 独自のドライバにページテンプレートを重ねる | `op.DriverUI{Driver: interaction.TemplateOverlayDriver{Inner: 独自のドライバ, ConsentTemplate: ...}}` |
 
-`op.WithLogoutUI` は独立したオプションで、どのモードでも有効です。ログアウトのページは常にサーバ描画なので、上のどの行とも併用できます。`op.WithLocale` による文言の上書きは、組み込みのページに効きます。
+`op.WithLogoutUI` は独立したオプションで、どのモードでも有効です。ログアウトのページは常にサーバ描画なので、上のどの行とも併用できます。`op.WithLocaleBundle` による文言の上書きは、組み込みのページに効きます。
 
 組み込みの HTML ドライバはクライアント側スクリプトを描画しないため、`PrimaryPasskey` ステップには `op.SPAUI` か、ceremony を実行するドライバを持つ `op.DriverUI` が必要です。
 
@@ -467,4 +467,4 @@ SPA が別の origin にあるときは、その origin を `op.WithCORSOrigins`
 
 ## SPA 全体を作らずに同意画面を変える
 
-同意画面の文言だけを変えるなら、`op.WithLocale` でキーを重ねます。同梱の HTML ドライバがそれを使い、CSP と CSRF の扱いもそのまま残ります。トランスポートは OP に任せたままマークアップを自前にしたいなら、`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡します。有効なモードは 1 つなので、`op.SPAUI` とは択一です。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) と [i18n / ロケール解決](/ja/use-cases/i18n) を参照してください。
+同意画面の文言だけを変えるなら、`op.WithLocaleBundle` でキーを重ねます。同梱の HTML ドライバがそれを使い、CSP と CSRF の扱いもそのまま残ります。トランスポートは OP に任せたままマークアップを自前にしたいなら、`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡します。有効なモードは 1 つなので、`op.SPAUI` とは択一です。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) と [i18n / ロケール解決](/ja/use-cases/i18n) を参照してください。

@@ -104,7 +104,7 @@ provider, err := op.New(
   // 併せて提供する組み込み grant だけです。下のポリシーがリフレッシュ
   // トークンの発行を選べるよう、RefreshToken を挙げています。
   op.WithGrants(grant.ClientCredentials, grant.RefreshToken),
-  op.WithTokenExchange(myPolicy),
+  op.WithTokenExchangeGrant(op.TokenExchangeGrant{Policy: myPolicy}),
 
   op.WithStaticClients(op.ConfidentialClient{
     ID:         "service-a",
@@ -119,14 +119,14 @@ provider, err := op.New(
 )
 ```
 
-`op.WithTokenExchange(...)` が行うこと:
+`op.WithTokenExchangeGrant(...)` が行うこと:
 
 1. RFC 8693 URN（`urn:ietf:params:oauth:grant-type:token-exchange`）を `/token` に登録
 2. 組み込みのハンドラを有効にする。`subject_token` / `actor_token` の解決、audience の正規化、scope の積集合、`act` チェーンの構築、`cnf` の付け替え、TTL の頭打ちを行う
 3. 組み込み側が用意した `TokenExchangePolicy` を、リクエストごとの可否判定として登録する
 
 ::: warning ポリシーは必須、既定拒否（deny-by-default）
-nil の `TokenExchangePolicy` は `op.New` で失敗します（`op.ErrTokenExchangePolicyNil`）。この grant に安全な既定は存在せず、すべての交換は配備側のポリシーで評価される必要があります。`WithTokenExchange` を 2 度呼ぶと `op.ErrTokenExchangeDuplicate` で失敗します。
+nil の `TokenExchangePolicy` は `op.New` で失敗します（`op.ErrTokenExchangePolicyNil`）。この grant に安全な既定は存在せず、すべての交換は配備側のポリシーで評価される必要があります。`WithTokenExchangeGrant` を 2 度呼ぶと `op.ErrTokenExchangeDuplicate` で失敗します。
 :::
 
 ## `TokenExchangePolicy` を実装する

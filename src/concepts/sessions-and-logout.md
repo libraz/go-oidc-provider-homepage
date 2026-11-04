@@ -106,7 +106,7 @@ When `/end_session` terminates a session, the OP `POST`s a signed `logout_token`
 
 This is server-to-server. The browser is not involved, so it works whether the user closed the tab or switched browsers; the public session logout entry point is `/end_session`.
 
-The library guards the outbound HTTP request with the same SSRF deny-list as JWKS / sector_identifier_uri: no private networks unless the embedder explicitly opts in. Failures are logged via `op.AuditLogoutBackChannelFailed`. Successes via `op.AuditLogoutBackChannelDelivered`. A session-bearing logout notice whose grant-derived RP audience is empty emits `op.AuditBCLNoSessionsForSubject` — useful for distinguishing "no RP targets resolved" from "delivery failed".
+The library guards the outbound HTTP request with the same SSRF deny-list as JWKS / sector_identifier_uri: no private networks unless the embedder explicitly opts in. Failures are logged via `audit.LogoutBackChannelFailed`. Successes via `audit.LogoutBackChannelDelivered`. A session-bearing logout notice whose grant-derived RP audience is empty emits `audit.BCLNoSessionsForSubject` — useful for distinguishing "no RP targets resolved" from "delivery failed".
 
 Detached fan-out has two independent time limits: `BackchannelLogout.Timeout` (passed through `op.WithBackchannelLogout`) bounds one RP's HTTP delivery (5 seconds by default), while `BackchannelLogout.FanOutBudget` bounds the whole detached fan-out (30 seconds by default). The latter is a global event budget, not the per-RP timeout; `Provider.Shutdown(ctx)` also drains fan-outs that are still running.
 
@@ -258,7 +258,7 @@ The session substore is intentionally separate from the transactional store (aut
 | **Hot/cold split** (recommended for high-traffic) | Redis (volatile) | Low session-mutation latency. BCL becomes best-effort if eviction races logout. |
 | **All-durable** | Same SQL cluster as the transactional store | BCL delivery is integrity-bounded. Session writes share latency with token writes. |
 
-The `op.WithSessionDurabilityPosture(...)` option declares the embedder's choice so that the audit trail (`op.AuditBCLNoSessionsForSubject`) can be interpreted correctly. See the [hot/cold split use case](/use-cases/hot-cold-redis) for a complete wiring.
+The `op.WithSessionDurabilityPosture(...)` option declares the embedder's choice so that the audit trail (`audit.BCLNoSessionsForSubject`) can be interpreted correctly. See the [hot/cold split use case](/use-cases/hot-cold-redis) for a complete wiring.
 
 For graceful shutdown, stop accepting HTTP traffic first and then drain the provider's detached work:
 
@@ -271,20 +271,20 @@ provider.Shutdown(ctx) // then drain detached fan-out
 
 | Event | Fires on |
 |---|---|
-| `op.AuditSessionCreated` | New session minted. |
-| `op.AuditSessionDestroyed` | Session row deleted (logout, eviction, GC). |
-| `op.AuditSessionAlreadyAbsent` | A logout targeted a session that was already absent or expired. |
-| `op.AuditSessionDestroyFailed` | Session deletion hit a store failure; the request is a static 503 and state is preserved. |
-| `op.AuditLogoutClientLookupFailed` | Client registry lookup failed while resolving a logout client; the wire response remains a uniform refusal. A clean missing client emits no event. |
-| `op.AuditLogoutRPInitiated` | **Reserved** — the OP does not emit a separate event for the RP's logout request. |
-| `op.AuditLogoutTokenRevokeFailed` | Logout-token or session cascade revocation hit a store failure. |
-| `op.AuditLogoutBackChannelDelivered` | RP returned 2xx for a `logout_token` POST. |
-| `op.AuditLogoutBackChannelFailed` | RP returned non-2xx, the network errored, or the deny-list blocked the URL. |
-| `op.AuditLogoutBackChannelResolveFailed` | Grant-based target resolution failed. |
-| `op.AuditLogoutBackChannelOverflow` | The bounded target list overflowed. |
-| `op.AuditBCLNoSessionsForSubject` | A session-bearing `/end_session` notice resolved zero grant-derived RP targets. |
+| `audit.SessionCreated` | New session minted. |
+| `audit.SessionDestroyed` | Session row deleted (logout, eviction, GC). |
+| `audit.SessionAlreadyAbsent` | A logout targeted a session that was already absent or expired. |
+| `audit.SessionDestroyFailed` | Session deletion hit a store failure; the request is a static 503 and state is preserved. |
+| `audit.LogoutClientLookupFailed` | Client registry lookup failed while resolving a logout client; the wire response remains a uniform refusal. A clean missing client emits no event. |
+| `audit.LogoutRPInitiated` | **Reserved** — the OP does not emit a separate event for the RP's logout request. |
+| `audit.LogoutTokenRevokeFailed` | Logout-token or session cascade revocation hit a store failure. |
+| `audit.LogoutBackChannelDelivered` | RP returned 2xx for a `logout_token` POST. |
+| `audit.LogoutBackChannelFailed` | RP returned non-2xx, the network errored, or the deny-list blocked the URL. |
+| `audit.LogoutBackChannelResolveFailed` | Grant-based target resolution failed. |
+| `audit.LogoutBackChannelOverflow` | The bounded target list overflowed. |
+| `audit.BCLNoSessionsForSubject` | A session-bearing `/end_session` notice resolved zero grant-derived RP targets. |
 
-`op.AuditLogoutRPInitiated` is reserved catalog vocabulary; the OP does not emit a separate "RP asked" event. Correlate the resulting session and back-channel events instead.
+`audit.LogoutRPInitiated` is reserved catalog vocabulary; the OP does not emit a separate "RP asked" event. Correlate the resulting session and back-channel events instead.
 
 ## Read next
 

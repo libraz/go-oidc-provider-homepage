@@ -150,7 +150,7 @@ When the audience page comes back with a `NextCursor`, more clients matched than
 
 Before detached work starts, `/end_session` groups the snapshot by subject, so multiple browser sessions for one subject create one fan-out. The grant query is distinct by client ID, so each eligible client receives at most one Logout Token for that subject; the target cap counts this deduplicated set.
 
-During detached target resolution, a client-registry transport fault is recorded as `op.AuditLogoutBackChannelResolveFailed`, while a clean missing client is skipped without an event. The `/end_session` request's own `id_token_hint` / `client_id` lookup has separate `op.AuditLogoutClientLookupFailed` semantics: the wire refusal is uniform and a clean missing client is silent. See the [audit event catalog](/reference/audit-events).
+During detached target resolution, a client-registry transport fault is recorded as `audit.LogoutBackChannelResolveFailed`, while a clean missing client is skipped without an event. The `/end_session` request's own `id_token_hint` / `client_id` lookup has separate `audit.LogoutClientLookupFailed` semantics: the wire refusal is uniform and a clean missing client is silent. See the [audit event catalog](/reference/audit-events).
 
 `BackchannelLogout.FanOutBudget` changes the whole-event budget. It is independent of `BackchannelLogout.Timeout`, which limits each RP request. When the budget expires, remaining targets are recorded as failed and the detached work converges; `Provider.Shutdown(ctx)` waits for outstanding fan-outs when the process is draining.
 
@@ -164,9 +164,9 @@ If the subject has no eligible grant-derived RP targets — every grant is revok
 
 | Event | Meaning |
 |---|---|
-| `op.AuditBCLNoSessionsForSubject` | `/end_session` named a session, but grant-based audience resolution produced zero eligible RP targets. |
+| `audit.BCLNoSessionsForSubject` | `/end_session` named a session, but grant-based audience resolution produced zero eligible RP targets. |
 
-The event fires only when `/end_session` has named a session and grant-based audience resolution produces zero eligible RP targets. If a volatile `SessionStore` evicts the row before `/end_session` can snapshot it, the handler does not create a detached notice, so no fan-out or `AuditBCLNoSessionsForSubject` event starts. The extras carry the configured `op.SessionDurabilityPosture` (`SessionDurabilityVolatile` or `SessionDurabilityDurable`) as context for trigger/snapshot loss versus a no-target outcome; the posture does not claim that the no-target event itself proves eviction.
+The event fires only when `/end_session` has named a session and grant-based audience resolution produces zero eligible RP targets. If a volatile `SessionStore` evicts the row before `/end_session` can snapshot it, the handler does not create a detached notice, so no fan-out or `audit.BCLNoSessionsForSubject` event starts. The extras carry the configured `op.SessionDurabilityPosture` (`SessionDurabilityVolatile` or `SessionDurabilityDurable`) as context for trigger/snapshot loss versus a no-target outcome; the posture does not claim that the no-target event itself proves eviction.
 
 ## Front-channel logout (a different mechanism)
 

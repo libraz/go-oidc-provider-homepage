@@ -107,8 +107,8 @@ sentinel 比較は Go の `errors.Is` の既定どおり、ポインタ同一性
 | `op.ErrCustomGrantBuiltinCollision` | `configuration_error` | handler の名前が組み込み `grant_type` と一致する |
 | `op.ErrCustomGrantDuplicate` | `configuration_error` | handler の名前が先の `WithCustomGrant` で登録済み |
 | `op.ErrCustomGrantSecretLikeExempt` | `configuration_error` | `ParamPolicy.DupesAllowed` に、機微なパラメータを指定した |
-| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchange` に nil の policy を渡した |
-| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchange` を 2 回呼んだ |
+| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchangeGrant` に nil の policy を渡した |
+| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchangeGrant` を 2 回呼んだ |
 
 次の 3 つの sentinel は、`op.New` ではなく構築後に返ります。
 
@@ -214,7 +214,7 @@ RFC 7662 / RFC 7009。`/token` と同じクライアント認証コードの集�
 
 `/revoke` は RFC 7009 の 2 つのトークンタイプ `access_token` と `refresh_token` をサポートしており、`unsupported_token_type` は発火しません。未知または空の `token_type_hint` は wire error ではなく検索ヒントとして扱われます。認識できないトークンでも、RFC 7009 の冪等な HTTP 200 成功契約に従います。
 
-`/introspect` でクライアント認証に失敗すると、wire では一般的な `invalid_client` のまま、`op.AuditIntrospectionError` として監査にも現れます。opaque access token / refresh token の store が `NotFound` 以外の障害を返した場合も同じイベントを発火しますが、通信路上は `server_error` ではなく HTTP 200 と `{"active":false}` を返します。通常の inactive miss では障害イベントを発火しません。`/revoke` はこの introspection 固有の監査名を使いません。
+`/introspect` でクライアント認証に失敗すると、wire では一般的な `invalid_client` のまま、`audit.IntrospectionError` として監査にも現れます。opaque access token / refresh token の store が `NotFound` 以外の障害を返した場合も同じイベントを発火しますが、通信路上は `server_error` ではなく HTTP 200 と `{"active":false}` を返します。通常の inactive miss では障害イベントを発火しません。`/revoke` はこの introspection 固有の監査名を使いません。
 
 `/revoke` は、rotation chain が長くて chain の起点を辿れない場合も 200 を返します。この場合は grant の refresh token をまとめて失効させ、`token.revoked` には `surface: "refresh_grant"` が入ります（[Audit イベントカタログ](/ja/reference/audit-events#code-token-のライフサイクル)）。
 

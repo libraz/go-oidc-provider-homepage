@@ -189,10 +189,10 @@ token endpoint は `op.WithAuditLogger` 経由で次の slog 監査イベント�
 
 | イベント | 発火タイミング |
 |---|---|
-| `op.AuditTokenIssued`（`token.issued`） | `authorization_code` 交換時にリフレッシュトークンを発行したとき。 |
-| `op.AuditTokenRefreshed`（`token.refreshed`） | `refresh_token` grant でリフレッシュトークンをローテーションしたとき。ローテーションが永続化されてから記録します。同時提示に負けた、またはロールバックされたリフレッシュは記録しません。 |
-| `op.AuditRefreshReplayDetected`（`refresh.replay_detected`） | ローテーション済みのトークンが再提示された（再利用検出）とき。ベストエフォートの連鎖失効より前に発行されます。 |
-| `op.AuditTokenRevoked`（`token.revoked`） | `/revoke` がリフレッシュの連鎖を失効させたとき。`surface` は `refresh_chain`、フォールバックした場合は `refresh_grant`。 |
+| `audit.TokenIssued`（`token.issued`） | `authorization_code` 交換時にリフレッシュトークンを発行したとき。 |
+| `audit.TokenRefreshed`（`token.refreshed`） | `refresh_token` grant でリフレッシュトークンをローテーションしたとき。ローテーションが永続化されてから記録します。同時提示に負けた、またはロールバックされたリフレッシュは記録しません。 |
+| `audit.RefreshReplayDetected`（`refresh.replay_detected`） | ローテーション済みのトークンが再提示された（再利用検出）とき。ベストエフォートの連鎖失効より前に発行されます。 |
+| `audit.TokenRevoked`（`token.revoked`） | `/revoke` がリフレッシュの連鎖を失効させたとき。`surface` は `refresh_chain`、フォールバックした場合は `refresh_grant`。 |
 
 発行とローテーションの記録は `extras` に `offline_access`（boolean）と `ttl_bucket`（`"offline"` または `"default"`）を持つので、SOC ダッシュボードは scope を再読することなく「ログイン状態の維持」の連鎖と通常のローテーションを区別できます。
 

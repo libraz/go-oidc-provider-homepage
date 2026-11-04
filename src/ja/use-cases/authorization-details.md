@@ -73,7 +73,7 @@ validator なしで登録された type は、その type の下で任意の中�
 
 ## 設定
 
-受理する type を `op.WithAuthorizationDetailTypes` で登録します。type を登録すると RAR feature が暗黙に有効になり、`authorization_details` が 3 つのエンドポイントで受理可能になり、許可済みの内容が永続化・反映され、discovery が `authorization_details_types_supported` を公開します。`op.WithFeature(feature.RAR)` だけでは、登録された type も validator もないため意味がありません。type を登録しないと、このパラメータは未知の拡張として無視されます。
+受理する type を `op.WithAuthorizationDetailTypes` で登録します。type を登録すると RAR が有効になり、`authorization_details` が 3 つのエンドポイントで受理可能になり、許可済みの内容が永続化・反映され、discovery が `authorization_details_types_supported` を公開します。別途有効化する feature フラグはありません。type を登録しないと、このパラメータは未知の拡張として無視されます。
 
 ```go
 import (

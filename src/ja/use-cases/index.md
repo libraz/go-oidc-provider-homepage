@@ -85,7 +85,9 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | OAuth 2.1 または既存 OIDC の姿勢を宣言 | [`00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) | [セキュリティプロファイルの宣言](/ja/use-cases/security-profile) |
 | OIDC と並走する純粋 OAuth 2.0 | [`04-oauth2-only`](https://github.com/libraz/go-oidc-provider/tree/main/examples/04-oauth2-only) | [OAuth 2.0（openid なし）](/ja/use-cases/oauth2-only) |
 | FAPI 2.0 Baseline（ライブラリの PAR + JAR + DPoP 既定値） | [`03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) | [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) |
-| FAPI 2.0 Message Signing（署名付きリクエスト、JARM、署名付き introspection、DPoP nonce source） | nonce のやり取りは [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) |
+| FAPI 2.0 Message Signing（署名付きリクエスト、JARM、署名付き introspection、DPoP nonce source） | [`54-fapi2-message-signing`](https://github.com/libraz/go-oidc-provider/tree/main/examples/54-fapi2-message-signing)。nonce のやり取りは [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) |
+| TLS を終端するプロキシの背後で、証明書に結び付いたトークンを使う FAPI 2.0（`WithMTLSProxy` + `WithTrustedProxies`） | [`55-mtls-proxy`](https://github.com/libraz/go-oidc-provider/tree/main/examples/55-mtls-proxy) | [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#tls-を終端するプロキシの後ろで動かす) |
+| ネイティブアプリ: public クライアント、PKCE、loopback `127.0.0.1` の redirect | [`38-native-app`](https://github.com/libraz/go-oidc-provider/tree/main/examples/38-native-app) | [構成を選ぶ](/ja/getting-started/choose-configuration) |
 | サービス間通信用のトークン | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [client_credentials](/ja/use-cases/client-credentials) |
 | 事前登録なしで、HTTPS URL で名乗る MCP クライアントを受け入れる | なし | [MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
 | DPoP のサーバ nonce フロー | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce](/ja/use-cases/dpop-nonce) |

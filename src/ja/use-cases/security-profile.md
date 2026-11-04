@@ -15,7 +15,7 @@ provider, err := op.New(
 )
 ```
 
-`profile.OAuth21` が変えるのはこの 1 つの規則だけです。PAR を必須にせず、アクセストークンの有効期間やクライアント認証方式を制限せず、送信者制約付きアクセストークンも要求しません。これらは対象とする FAPI プロファイルの要件であり、本ライブラリの `profile.OAuth21` が追加する規則ではありません。対象が FAPI なら [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を使ってください。discovery や plan slug に現れる通信路上の文字列は `baseline` で、FAPI 2.0 Baseline と取り違えやすいのですが、Go の識別子は `profile.OAuth21` です。
+`profile.OAuth21` が変えるのはこの 1 つの規則だけです。PAR を必須にせず、アクセストークンの有効期間やクライアント認証方式を制限せず、送信者制約付きアクセストークンも要求しません。これらは対象とする FAPI プロファイルの要件であり、本ライブラリの `profile.OAuth21` が追加する規則ではありません。対象が FAPI なら [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を使ってください。起動ログや監査イベントでは `oauth21` と報告され、FAPI 2.0 プロファイルの `fapi2-baseline` とは別の文字列です。Go の識別子は `profile.OAuth21` です。
 
 `profile.OIDCCore` が追加する要件はなく、confidential client では PKCE が任意のままです。旧来の RP と、OpenID Connect Basic の認定プランのためのものです。他のプロファイルとは組み合わせられず、組み合わせようとすると `op.New` が失敗します。
 
@@ -88,8 +88,8 @@ public / native client はどのプロファイルでも PKCE 必須です。違
 provider, err := op.New(
   // …
   op.WithProfile(profile.FAPICIBA),
-  op.WithCIBA(op.WithCIBAHintResolver(resolver)),
+  op.WithCIBAGrant(op.CIBAGrant{HintResolver: resolver}),
 )
 ```
 
-grant を有効にするのは `op.WithCIBA` です。`grant.CIBA` を grant の集合に加え、`op.WithCIBAHintResolver` などの CIBA option を受け取ります。ストアには CIBA リクエスト用のサブストアも必要です。`op.WithCIBA` なしで `profile.FAPICIBA` を宣言すると `op.New` が失敗します。エラーにはプロファイルが要求する grant と、それを有効にするオプションの両方が出るので、メッセージを読めば直せます。`op.WithGrants` に `grant.CIBA` を並べるだけでは足りません。hint resolver が未設定のまま、次の検査で失敗するからです。`profile.FAPICIBA` 以外のプロファイルは、固有の grant を要求しません。
+grant を有効にするのは `op.WithCIBAGrant` です。`grant.CIBA` を grant の集合に加え、`CIBAGrant.HintResolver` などの CIBA 設定を受け取ります。ストアには CIBA リクエスト用のサブストアも必要です。`op.WithCIBAGrant` なしで `profile.FAPICIBA` を宣言すると `op.New` が失敗します。エラーにはプロファイルが要求する grant と、それを有効にするオプションの両方が出るので、メッセージを読めば直せます。`op.WithGrants` に `grant.CIBA` を並べるだけでは足りません。hint resolver が未設定のまま、次の検査で失敗するからです。`profile.FAPICIBA` 以外のプロファイルは、固有の grant を要求しません。

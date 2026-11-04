@@ -115,8 +115,8 @@ If the user is **standing in front of the device** but the device cannot show a 
 The consumption device cannot authenticate the user, so it has to tell the OP **which user to identify for the approval service**. CIBA Core §7.1 lists three hint kinds; the OP supports all three through a single `HintResolver` interface:
 
 ```go
-op.WithCIBA(
-    op.WithCIBAHintResolver(op.HintResolverFunc(
+op.WithCIBAGrant(op.CIBAGrant{
+    HintResolver: op.HintResolverFunc(
         func(ctx context.Context, kind op.HintKind, value string) (string, error) {
             switch kind {
             case op.HintLoginHint:
@@ -133,11 +133,11 @@ op.WithCIBA(
             }
             return "", op.ErrUnknownCIBAUser
         },
-    )),
-)
+    ),
+})
 ```
 
-Returning `op.ErrUnknownCIBAUser` collapses the wire response to `unknown_user_id`. Any other error becomes `login_required`. The handler is required — `op.WithCIBA` without a resolver fails at `op.New`.
+Returning `op.ErrUnknownCIBAUser` collapses the wire response to `unknown_user_id`. Any other error becomes `login_required`. The handler is required — `op.WithCIBAGrant` without a `HintResolver` fails at `op.New`.
 
 For `HintIDTokenHint`, the OP verifies the JWT against its own keys, requires its issuer and the authenticated client's audience, and passes only the verified `sub` to `Resolve`. It intentionally does not check `exp`, and it refuses a token whose `typ` header is anything other than absent or `JWT`, so a logout token or access token cannot pass as a hint. A client registered with pairwise subjects is rejected before `Resolve`, because the per-sector `sub` is not reversible; that client must use `login_hint` or `login_hint_token` instead. Never parse the raw JWT in the resolver.
 
@@ -164,12 +164,12 @@ The OP accepts at most 50 characters and refuses control characters (`400 invali
 | `id_token_hint` from a pairwise client | `400 invalid_request` |
 | `binding_message` too long or containing control characters | `400 invalid_binding_message` |
 | `user_code` or `client_notification_token` present | `400 invalid_request` (neither is supported) |
-| `requested_expiry` not a positive integer, or above 10 minutes under `profile.FAPICIBA` | `400 invalid_request` (outside FAPI-CIBA a value above `WithCIBAMaxExpiresIn` is clamped) |
+| `requested_expiry` not a positive integer, or above 10 minutes under `profile.FAPICIBA` | `400 invalid_request` (outside FAPI-CIBA a value above `CIBAGrant.MaxRequestTTL` is clamped) |
 | Request object whose client JWKS cannot be fetched | `503` |
 
 `/token` with `grant_type=urn:openid:params:grant-type:ciba` answers with the same four polling codes as the [device flow](./device-code): `authorization_pending`, `slow_down`, `access_denied` (denied on the authentication device, or five `slow_down` offences) and `expired_token`.
 
-The lifetime of an `auth_req_id` is 600 s by default (`requested_expiry` can shorten it), and `interval` is 5 s. Tune them with `op.WithCIBADefaultExpiresIn`, `op.WithCIBAMaxExpiresIn` and `op.WithCIBAPollInterval`; negative values and, under `profile.FAPICIBA`, an expiry above 10 minutes make `op.New` fail.
+The lifetime of an `auth_req_id` is 600 s by default (`requested_expiry` can shorten it), and `interval` is 5 s. Tune them with the `DefaultRequestTTL`, `MaxRequestTTL` and `PollInterval` fields of `op.CIBAGrant`; negative values and, under `profile.FAPICIBA`, an expiry above 10 minutes make `op.New` fail.
 
 When the approved request is redeemed, the OP records a consent grant for that client, as the device flow does. Introspection and `/userinfo` report the public (pairwise) subject, revoking the subject reaches the tokens, and a later `/auth` for the same scopes skips the consent screen.
 
@@ -185,6 +185,6 @@ The example is split into role-tagged files (`op.go` for the OP wiring + `HintRe
 
 ## Read next
 
-- [Use case: CIBA wiring](/use-cases/ciba) — `op.WithCIBA`, the `HintResolver` contract, FAPI-CIBA profile constraints, and how the embedder's authentication-device callback talks back to `CIBARequestStore.Approve`.
+- [Use case: CIBA wiring](/use-cases/ciba) — `op.WithCIBAGrant`, the `HintResolver` contract, FAPI-CIBA profile constraints, and how the embedder's authentication-device callback talks back to `CIBARequestStore.Approve`.
 - [Authorization code + PKCE](/concepts/authorization-code-pkce) — the flow to use when the user is at the client.
 - [Device Code primer](/concepts/device-code) — the conceptual sibling for "user is on a different surface" but with a code-on-screen ceremony.

@@ -221,7 +221,7 @@ OIDC Core §11 を厳格に読みたい組み込み側は、`op.WithStrictOfflin
 ::: tip 選択
 **profile はポリシーを重ねますが、feature と grant の扱いを分けます**。`WithProfile` は必要な feature を自動有効化します。FAPI 2.0 Baseline は PAR / JAR を、Message Signing はさらに JARM を選び、FAPI profile は組み込み側が mTLS を明示しない限り DPoP を選びます。`profile.OAuth21` は route に関わる feature を追加しません。`profile.OAuth21`、`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning` は、confidential client を含むすべての authorization-code request で PKCE を必須にし、`WithProfile` なしの OP は `profile.OAuth21` で動きます。緩める場合は明示が必要です。`profile.OIDCCore` は confidential client の PKCE を任意のままにし、他のプロファイルとは組み合わせられないため、オプションの書き忘れが副作用として弱い姿勢を生むことはありません。
 
-必要な grant は自動有効化しません。`profile.FAPICIBA` で CIBA grant がなければ `op.New` は失敗し、`WithCIBA(WithCIBAHintResolver(...))` を設定経路として示します。これにより collaborator のない `/bc-authorize` を mount せず、構築時に意味のあるエラーを返せます。解決後の profile、feature、grant、policy は `startup.profile` audit event として 1 回出力されるため、運用者は最初の request より前に実際の posture を確認できます。制約関数は `op/profile/constraints.go`、その適用は `WithProfile` と構築時 validation に集約しています。
+必要な grant は自動有効化しません。`profile.FAPICIBA` で CIBA grant がなければ `op.New` は失敗し、`WithCIBAGrant(CIBAGrant{HintResolver: ...})` を設定経路として示します。これにより collaborator のない `/bc-authorize` を mount せず、構築時に意味のあるエラーを返せます。解決後の profile、feature、grant、policy は `startup.profile` audit event として 1 回出力されるため、運用者は最初の request より前に実際の posture を確認できます。制約関数は `op/profile/constraints.go`、その適用は `WithProfile` と構築時 validation に集約しています。
 :::
 
 <a class="faq-anchor" id="dj-8"></a>
@@ -267,7 +267,7 @@ query / fragment の拒否は issuer の仕様要件に従いますが、大文�
 **衝突**: セッションを認可コード / リフレッシュトークン / クライアントと同じ SQL クラスタに置くと、セッションの書き込みレイテンシがトランザクション経路に直結します。Redis に置くと耐久性が下がります。ただし、セッション喪失はユーザの再ログインで回復できますが、認可コード喪失は RP のループを壊してしまいます。
 
 ::: tip 選択
-セッションは別サブストア（`store.SessionStore`）としてルーティングでき、Redis などの揮発ストアに置くこともできます。`/end_session` は削除前にセッション snapshot を取得し、BCL coordinator は `GrantStore.ListClientIDsBySubject` による grant 起点の client ID から audience を解決します。snapshot 取得前に eviction が起きると fan-out は開始されず、BCL の no-sessions event も発火しません。`op.AuditBCLNoSessionsForSubject` は、セッションを伴う logout notice が coordinator に届いたものの、eligible な grant 起点 RP target が 0 件だったことを意味します。`op.SessionDurabilityPosture` は embedder が宣言した耐久性を記録し、event を eviction の直接シグナルとせず、logout trigger / snapshot 保持リスクを運用側が解釈できるようにします。
+セッションは別サブストア（`store.SessionStore`）としてルーティングでき、Redis などの揮発ストアに置くこともできます。`/end_session` は削除前にセッション snapshot を取得し、BCL coordinator は `GrantStore.ListClientIDsBySubject` による grant 起点の client ID から audience を解決します。snapshot 取得前に eviction が起きると fan-out は開始されず、BCL の no-sessions event も発火しません。`audit.BCLNoSessionsForSubject` は、セッションを伴う logout notice が coordinator に届いたものの、eligible な grant 起点 RP target が 0 件だったことを意味します。`op.SessionDurabilityPosture` は embedder が宣言した耐久性を記録し、event を eviction の直接シグナルとせず、logout trigger / snapshot 保持リスクを運用側が解釈できるようにします。
 :::
 
 <a class="faq-anchor" id="dj-11"></a>
@@ -511,7 +511,7 @@ JAR JWKS、client-auth JWKS、`sector_identifier_uri`、Back-Channel Logout dest
 **衝突**: 省略された `scope` を「public scope すべて」と扱うと、body の薄い open-registration POST が予想以上に強い client を作ります。逆に「scope なし」と扱う方が安全ですが、client は scope を明示するか、組み込み側が default を設定する必要があります。
 
 ::: tip 選択
-**Open registration では、省略された `scope` を空の登録 scope set として保存します**。その後の `/auth` で client が登録していない scope を要求した場合は、`invalid_scope` で拒否します。public default を意図的に持たせたい組み込み側は、`RegistrationOption.OpenRegistrationDefaultScopes` でオプトインします。この値は構築時に OP の scope レジストリに対して検証されます。
+**Open registration では、省略された `scope` を空の登録 scope set として保存します**。その後の `/auth` で client が登録していない scope を要求した場合は、`invalid_scope` で拒否します。public default を意図的に持たせたい組み込み側は、`DynamicRegistration.OpenRegistrationDefaultScopes` でオプトインします。この値は構築時に OP の scope レジストリに対して検証されます。
 
 IAT-bound 経路は、operator-trusted な広い既定を維持します。IAT に `AllowedScopes` がなければ、public scope レジストリから既定を取れます。実装は `op/registration.go`、`op/options_validate.go`、`internal/registrationendpoint/handler.go`、`internal/registrationendpoint/register.go`、`internal/registrationendpoint/metadata_validate.go` にあります。
 :::
@@ -537,7 +537,7 @@ IAT-bound 経路は、operator-trusted な広い既定を維持します。IAT �
 **衝突**: 上限のない poll ladder は、client が `slow_down` を無視して `auth_req_id` の期限まで高速 poll し続けられる状態を作ります。低い上限を hard-code すれば本番保護にはなりますが、反復 poll を意図的に行う OFCS module を壊す場合があります。また、`/bc-authorize` から詳細な JAR parser error をそのまま出すと debug には便利ですが、CIBA endpoint が期待する `invalid_request` ではなく JOSE 固有の taxonomy が通信路に漏れます。
 
 ::: tip 選択
-**本ライブラリは CIBA poll mode のみを実装し、slow_down strike counter に上限を置きます**。既定上限は 5 回です。`op.WithCIBAMaxPollViolations(n)` で上げ下げでき、`0` はライブラリ既定、`255` は counter が `uint8` であるため実質的に lockout 無効化を意味します。本番 deployment では有限の上限を推奨します。`op.New` は、負の `WithCIBADefaultExpiresIn` と `WithCIBAPollInterval` も拒否し、FAPI-CIBA では既定または最大の有効期限が 10 分を超える設定も拒否します。
+**本ライブラリは CIBA poll mode のみを実装し、slow_down strike counter に上限を置きます**。既定上限は 5 回です。`CIBAGrant.MaxPollViolations` で上げ下げでき、`0` はライブラリ既定、`255` は counter が `uint8` であるため実質的に lockout 無効化を意味します。本番 deployment では有限の上限を推奨します。`op.New` は、負の `CIBAGrant.DefaultRequestTTL` と `CIBAGrant.PollInterval` も拒否し、FAPI-CIBA では既定または最大の有効期限が 10 分を超える設定も拒否します。
 
 `/bc-authorize` では single-valued parameter の重複を拒否し、request object の失敗は CIBA Core §13 に合わせて `invalid_request` に写像します。FAPI-CIBA では JAR verifier が `iat` を要求し、request object lifetime を 60 分に制限し、RP JWKS は OP の他の箇所と同じ SSRF-bounded fetcher で取得します。実装は `op/options_ciba.go`、`internal/ciba/polling.go`、`internal/cibaendpoint`、`internal/jar`、`op/op_builders.go` にあります。
 :::

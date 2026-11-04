@@ -126,7 +126,7 @@ The strict profiles behave the same way on both lists:
 - The strict profiles expose `DPoP-Nonce`, `WWW-Authenticate`, and `x-fapi-interaction-id`, so a browser SPA can run the DPoP nonce retry loop and read FAPI interaction IDs without a same-origin proxy.
 - The `Access-Control-Allow-Credentials: true` header lets `fetch(url, { credentials: 'include' })` carry cookies, but it cannot override a cookie's `SameSite` attribute.
 
-The OP emits `op.AuditCORSPreflightAllowed` (`cors.preflight.allowed`) each time it admits a preflight. The preflight is answered with `204` before any inner handler runs, so request-level audit and metrics would otherwise miss cross-origin activity. Treat the event as the baseline for legitimate CORS traffic: a sudden absence on a busy endpoint usually means a `WithCORSOrigins` change broke something, and a burst from an unfamiliar origin is worth checking against your registered `redirect_uri` origins.
+The OP emits `audit.CORSPreflightAllowed` (`cors.preflight.allowed`) each time it admits a preflight. The preflight is answered with `204` before any inner handler runs, so request-level audit and metrics would otherwise miss cross-origin activity. Treat the event as the baseline for legitimate CORS traffic: a sudden absence on a busy endpoint usually means a `WithCORSOrigins` change broke something, and a burst from an unfamiliar origin is worth checking against your registered `redirect_uri` origins.
 
 ## Which endpoints a SPA actually calls
 

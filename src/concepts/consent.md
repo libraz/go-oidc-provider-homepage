@@ -111,7 +111,7 @@ The skip applies only when all of these hold:
 
 Two more notes:
 
-1. **The skip is recorded.** The library writes the `Grant` row anyway and emits `op.AuditConsentGrantedFirstParty`, so the audit trail still answers "what scopes did this user end up authorising?" The only change is that the user did not see the screen.
+1. **The skip is recorded.** The library writes the `Grant` row anyway and emits `audit.ConsentGrantedFirstParty`, so the audit trail still answers "what scopes did this user end up authorising?" The only change is that the user did not see the screen.
 2. **FAPI 2.0 profiles refuse the option.** Combining `WithFirstPartyClients` with `profile.FAPI2Baseline` or `profile.FAPI2MessageSigning` fails `op.New`.
 
 See the [first-party use case](/use-cases/first-party) for the complete wiring including the operator-side scope catalogue.
@@ -160,10 +160,10 @@ The consent flow emits two consent-related audit events through `op.WithAuditLog
 
 | Event | Fires on |
 |---|---|
-| `op.AuditConsentGranted` | User submitted the consent form and a `Grant` row was written. |
-| `op.AuditConsentGrantedFirstParty` | First-party auto-consent applied (no prompt shown). |
+| `audit.ConsentGranted` | User submitted the consent form and a `Grant` row was written. |
+| `audit.ConsentGrantedFirstParty` | First-party auto-consent applied (no prompt shown). |
 
-`op.AuditConsentGranted` also covers an ordinary reconsent that adds a scope or rich authorization detail; the library does not emit separate `AuditConsentGrantedDelta`, `AuditConsentSkippedExisting`, or `AuditConsentRevoked` events. A successful Grant Management revocation is reported as `op.AuditGrantManagementRevoked`.
+`audit.ConsentGranted` also covers an ordinary reconsent that adds a scope or rich authorization detail; the library does not emit separate `audit.ConsentGrantedDelta`, `audit.ConsentSkippedExisting`, or `audit.ConsentRevoked` events. A successful Grant Management revocation is reported as `audit.GrantManagementRevoked`.
 
 Together the emitted consent events let an SOC dashboard distinguish "this user explicitly clicked through consent" from "this client got consent on a silent path that the operator pre-approved" — useful when reviewing why a particular `Grant` row exists.
 

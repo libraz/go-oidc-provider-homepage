@@ -105,7 +105,7 @@ op.New(
 
 ### introspection の store 障害
 
-opaque access token または refresh token の lookup が `store.ErrNotFound` を返す場合は通常の inactive 結果であり、障害イベントは発火しません。それ以外の lookup error では、`store_unavailable` reason を付けた error level の `AuditIntrospectionError` (`introspection.error`) を発火します。`/introspect` の通信路上の応答は HTTP 200 と `{"active":false}` のままなので、アラートと調査では 5xx counter ではなく監査ストリームを参照してください。同じイベントは、`/introspect` でクライアント認証に失敗した場合の記録にも使われます。このエンドポイントが `client_authn.failure` ではなく専用のシグナルを持つのはそのためです。
+opaque access token または refresh token の lookup が `store.ErrNotFound` を返す場合は通常の inactive 結果であり、障害イベントは発火しません。それ以外の lookup error では、`store_unavailable` reason を付けた error level の `audit.IntrospectionError` (`introspection.error`) を発火します。`/introspect` の通信路上の応答は HTTP 200 と `{"active":false}` のままなので、アラートと調査では 5xx counter ではなく監査ストリームを参照してください。同じイベントは、`/introspect` でクライアント認証に失敗した場合の記録にも使われます。このエンドポイントが `client_authn.failure` ではなく専用のシグナルを持つのはそのためです。
 
 ## Prometheus メトリクス
 
@@ -221,14 +221,14 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 
 | 監査イベント | 定数 | 何を示すか |
 |---|---|---|
-| `pkce.violation` | `op.AuditPKCEViolation` | `/token` で `code_verifier` の検証に失敗しました。同じクライアントから続く場合は、盗まれたコードを verifier なしで試している兆候です。 |
-| `redirect_uri.mismatch` | `op.AuditRedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来たか、`/token` に認可リクエストと異なる値が来ました。さまざまな値が続く場合は探索、同じ値の繰り返しは多くの場合 RP の設定ミスです。 |
-| `client_authn.failure` | `op.AuditClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。`/introspect` は別の `op.AuditIntrospectionError` を使い、`/revoke` はどちらも使いません。 |
-| `client_authn.previous_secret` | `op.AuditClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。 |
-| `device_code.verification.user_code_brute_force` | `op.AuditDeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。 |
-| `ciba.poll_abuse.lockout` | `op.AuditCIBAPollAbuseLockout` | クライアントが CIBA の `auth_req_id` を間隔より速くポーリングし続け、違反回数の閾値を超えた。閾値を超えたリクエスト自体には `slow_down` が返り、レコードが deny されるので、次のポーリングは `access_denied` になります。SOC ツールが相関できるよう、OP はイベントを発行します。 |
-| `rate_limit.exceeded` | `op.AuditRateLimitExceeded` | 組み込み側のレート制限ミドルウェアから発火させるための予約イベント。ライブラリは定数だけ定義してカタログの一貫性を保ちますが、内部経路から発火させはしません。 |
-| `rate_limit.bypassed` | `op.AuditRateLimitBypassed` | 同じ趣旨 — 組み込み側ミドルウェアが明示的な bypass（許可リスト済み IP、内部プローブ等）を記録するためのもの。 |
+| `pkce.violation` | `audit.PKCEViolation` | `/token` で `code_verifier` の検証に失敗しました。同じクライアントから続く場合は、盗まれたコードを verifier なしで試している兆候です。 |
+| `redirect_uri.mismatch` | `audit.RedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来たか、`/token` に認可リクエストと異なる値が来ました。さまざまな値が続く場合は探索、同じ値の繰り返しは多くの場合 RP の設定ミスです。 |
+| `client_authn.failure` | `audit.ClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。`/introspect` は別の `audit.IntrospectionError` を使い、`/revoke` はどちらも使いません。 |
+| `client_authn.previous_secret` | `audit.ClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。 |
+| `device_code.verification.user_code_brute_force` | `audit.DeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。 |
+| `ciba.poll_abuse.lockout` | `audit.CIBAPollAbuseLockout` | クライアントが CIBA の `auth_req_id` を間隔より速くポーリングし続け、違反回数の閾値を超えた。閾値を超えたリクエスト自体には `slow_down` が返り、レコードが deny されるので、次のポーリングは `access_denied` になります。SOC ツールが相関できるよう、OP はイベントを発行します。 |
+| `rate_limit.exceeded` | `audit.RateLimitExceeded` | 組み込み側のレート制限ミドルウェアから発火させるための予約イベント。ライブラリは定数だけ定義してカタログの一貫性を保ちますが、内部経路から発火させはしません。 |
+| `rate_limit.bypassed` | `audit.RateLimitBypassed` | 同じ趣旨 — 組み込み側ミドルウェアが明示的な bypass（許可リスト済み IP、内部プローブ等）を記録するためのもの。 |
 
 最後の 2 つは、ライブラリが運用側ミドルウェアと共有する語彙であって、内部イベントではありません。リバースプロキシやミドルウェアが枠を執行してリクエストを通した（あるいは拒否した）ときに、同じ監査ロガーへこれらを発行すれば、解析パイプラインが 1 本の一貫したストリームを観測できます。
 
@@ -242,16 +242,16 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 
 汎用の IP 単位レート制限では塞げない 3 つの濫用経路だけは、ライブラリ側にロックアウトが組み込まれています — 攻撃者は IP を安価に切り替えられ、保護対象がエントロピーの低いコードや subject 単位の credential（任意の URL ではない）だからです:
 
-- **ログインのブルートフォース（要素跨ぎ）。** ロックアウト用の store が組み込まれると（`op.WithAuthnLockoutStore` での明示、または `AuthnLockouts()` を持つ `WithStore` の値からの自動解決）、カウンタを使う組み込みの `Step`（`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）が同じ subject 単位カウンタを参照するので、攻撃者が要素を切り替えて推測予算を 2 倍にすることはできません。ストアは 24 時間のローリングウィンドウを持ち、累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。このカウンタは `PrimaryPasskey` と `ExternalStep` の要素には及びません。失敗した試行は、ロックを発動させた試行も含めて `op.AuditLoginFailed` または `op.AuditMFAFailed`、成功は `op.AuditLoginSuccess` または `op.AuditMFASuccess` になります。`op.AuditLockoutEngaged` は、失敗した試行によってロックが新たに成立したときに、subject を `actor_id` として 1 回だけ発火します。ロック中のパスワード試行は誤ったパスワードとまったく同じ応答になるため、応答からアカウントの存在は分からず、`LoginAttemptObserver` には `op.AttemptLocked` ではなく通常の失敗として見えます。ロックされたユーザと入力ミスを区別する手段は、この監査イベントです。`op.AuditLockoutStalled` は、compare-and-swap の競合で失敗試行がカウントされずに中断されたことを示します。同じ `actor_id` で出続ける場合、その subject は閾値に達することなく推測を続けられる状態です。
-- **Device Code user_code の総当たり。** レコードに紐付く helper では `op/devicecodekit` が record ごとの strike カウンタを持ちます。最初の手入力画面で `device_code` が無い場合は、opaque で安定した key と共有 `AttemptLimiter` を使って `VerifyUserCodeByAttemptKey` を呼びます。ミスマッチごとに `op.AuditDeviceCodeUserCodeBruteForce` が発火し、レプリカごとに予算が分かれることを防げます。
-- **CIBA poll abuse。** トークンエンドポイントは、単一の `auth_req_id` が間隔より速くポーリングされた回数を数えます。閾値に達すると、リクエストストアの `Deny` を `reason="poll_abuse"` で呼んで `op.AuditCIBAPollAbuseLockout` が発火し、以後のポーリングには `access_denied` が返ります。グローバルなレート制限で行儀の良い RP まで巻き添えにすることなく、病的な RP だけを止められます。
+- **ログインのブルートフォース（要素跨ぎ）。** ロックアウト用の store が組み込まれると（`op.WithAuthnLockoutStore` での明示、または `AuthnLockouts()` を持つ `WithStore` の値からの自動解決）、カウンタを使う組み込みの `Step`（`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）が同じ subject 単位カウンタを参照するので、攻撃者が要素を切り替えて推測予算を 2 倍にすることはできません。ストアは 24 時間のローリングウィンドウを持ち、累計 30 回の失敗で 1 時間、90 回で 24 時間ロックします。このカウンタは `PrimaryPasskey` と `ExternalStep` の要素には及びません。失敗した試行は、ロックを発動させた試行も含めて `audit.LoginFailed` または `audit.MFAFailed`、成功は `audit.LoginSuccess` または `audit.MFASuccess` になります。`audit.LockoutEngaged` は、失敗した試行によってロックが新たに成立したときに、subject を `actor_id` として 1 回だけ発火します。ロック中のパスワード試行は誤ったパスワードとまったく同じ応答になるため、応答からアカウントの存在は分からず、`LoginAttemptObserver` には `op.AttemptLocked` ではなく通常の失敗として見えます。ロックされたユーザと入力ミスを区別する手段は、この監査イベントです。`audit.LockoutStalled` は、compare-and-swap の競合で失敗試行がカウントされずに中断されたことを示します。同じ `actor_id` で出続ける場合、その subject は閾値に達することなく推測を続けられる状態です。
+- **Device Code user_code の総当たり。** レコードに紐付く helper では `op/devicecodekit` が record ごとの strike カウンタを持ちます。最初の手入力画面で `device_code` が無い場合は、opaque で安定した key と共有 `AttemptLimiter` を使って `VerifyUserCodeByAttemptKey` を呼びます。ミスマッチごとに `audit.DeviceCodeUserCodeBruteForce` が発火し、レプリカごとに予算が分かれることを防げます。
+- **CIBA poll abuse。** トークンエンドポイントは、単一の `auth_req_id` が間隔より速くポーリングされた回数を数えます。閾値に達すると、リクエストストアの `Deny` を `reason="poll_abuse"` で呼んで `audit.CIBAPollAbuseLockout` が発火し、以後のポーリングには `access_denied` が返ります。グローバルなレート制限で行儀の良い RP まで巻き添えにすることなく、病的な RP だけを止められます。
 
 これらの防御はいずれも **専用の** 監査イベントを発火します。`rate_limit.exceeded` / `rate_limit.bypassed` ではありません。
 
 | 区分 | 執行する側 | 観測されるイベント |
 |---|---|---|
-| 汎用 HTTP レート制限（IP 単位、エンドポイント単位、`client_id` 単位） | 組み込み側ミドルウェア（リバースプロキシ、ゲートウェイ、Go ハンドラチェーン） | `op.AuditRateLimitExceeded` / `op.AuditRateLimitBypassed` — 組み込み側が OP の監査ロガーに発火させる |
-| 用途特化のブルートフォース防御（ログイン、user_code、ポーリング間隔） | ライブラリ内部 | `op.AuditLoginFailed` / `op.AuditMFAFailed` / `op.AuditLockoutEngaged`、`op.AuditDeviceCodeUserCodeBruteForce`、`op.AuditCIBAPollAbuseLockout` |
+| 汎用 HTTP レート制限（IP 単位、エンドポイント単位、`client_id` 単位） | 組み込み側ミドルウェア（リバースプロキシ、ゲートウェイ、Go ハンドラチェーン） | `audit.RateLimitExceeded` / `audit.RateLimitBypassed` — 組み込み側が OP の監査ロガーに発火させる |
+| 用途特化のブルートフォース防御（ログイン、user_code、ポーリング間隔） | ライブラリ内部 | `audit.LoginFailed` / `audit.MFAFailed` / `audit.LockoutEngaged`、`audit.DeviceCodeUserCodeBruteForce`、`audit.CIBAPollAbuseLockout` |
 
 それ以外 — `client_authn` 失敗の継続や、通信路上で返る PKCE / `redirect_uri` 拒否 — には組み込みの HTTP リミッタがありません。client-auth 失敗は監査シグナルですが、PKCE と redirect mismatch は予約語です。これは意図的な分担です。OP は所有するシグナルを発行する側、運用側はそれに対する応答（ブロック、スロットル、ページング）を決める側、という切り分けです。
 

@@ -49,7 +49,7 @@ This page covers the SPA path. [`examples/10-react-login`](https://github.com/li
 | No HTML from the OP, or a front end of your own | `op.DriverUI{Driver: ...}`, for example `interaction.JSONDriver{}`. A browser SPA should use `op.SPAUI` instead, because the driver's terminal response is a `302` that `fetch()` cannot follow |
 | Your own driver plus page templates | `op.DriverUI{Driver: interaction.TemplateOverlayDriver{Inner: yourDriver, ConsentTemplate: ...}}` |
 
-`op.WithLogoutUI` is a separate option that applies in every mode: the logout pages stay server-rendered, so it composes with all of the rows above. Locale overlays through `op.WithLocale` apply to the built-in pages.
+`op.WithLogoutUI` is a separate option that applies in every mode: the logout pages stay server-rendered, so it composes with all of the rows above. Locale overlays through `op.WithLocaleBundle` apply to the built-in pages.
 
 The built-in HTML driver renders no client-side script, so a `PrimaryPasskey` step needs `op.SPAUI` or an `op.DriverUI` whose driver runs the ceremony.
 
@@ -467,4 +467,4 @@ When the SPA lives on another origin, add that origin with `op.WithCORSOrigins`.
 
 ## Custom consent UI without a full SPA
 
-To change only the consent wording, overlay keys with `op.WithLocale`; the bundled HTML driver picks them up and you keep its CSP and CSRF handling. To own the consent markup while the OP keeps the transport, pass `op.HTMLUI{Consent: ...}` to `op.WithUI`; it is an alternative to `op.SPAUI`, since one mode is active at a time. See [Custom consent UI](/use-cases/custom-consent-ui) and [i18n / locale negotiation](/use-cases/i18n).
+To change only the consent wording, overlay keys with `op.WithLocaleBundle`; the bundled HTML driver picks them up and you keep its CSP and CSRF handling. To own the consent markup while the OP keeps the transport, pass `op.HTMLUI{Consent: ...}` to `op.WithUI`; it is an alternative to `op.SPAUI`, since one mode is active at a time. See [Custom consent UI](/use-cases/custom-consent-ui) and [i18n / locale negotiation](/use-cases/i18n).

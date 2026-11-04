@@ -13,7 +13,7 @@ description: op.HTMLUI、ロケール bundle、JSON ドライバで、provider �
 
 | 変えたいもの | 使うもの | OP が持ち続けるもの |
 |---|---|---|
-| 文言だけ（言い回し、翻訳） | 経路 1: `op.WithLocale` | 同梱の HTML、CSP、CSRF |
+| 文言だけ（言い回し、翻訳） | 経路 1: `op.WithLocaleBundle` | 同梱の HTML、CSP、CSRF |
 | ページのマークアップ（サーバ描画） | 経路 2: `op.HTMLUI{Consent: ...}` | state、CSRF、同意の永続化 |
 | すべて（SPA で描画） | 経路 3: `interaction.JSONDriver` を渡した `op.DriverUI`、または `op.SPAUI` | state、CSRF、同意の永続化 |
 
@@ -31,7 +31,7 @@ description: op.HTMLUI、ロケール bundle、JSON ドライバで、provider �
 
 ## 経路 1 — ロケール bundle の上書き（文言と翻訳の調整）
 
-文言だけを変えたい場合（ブランドの言い回し、翻訳、部分的な訳文）は、`op.WithLocale` で seed の `en` / `ja` bundle にキー単位で重ねるのが最短です。同梱の同意画面は、重ねた bundle をそのまま使います。同意画面が読むのは、`consent.title` と `consent.subtitle`（どちらも `{client_name}` プレースホルダを使えます）、`consent.button.allow`、`consent.scope_required` です。
+文言だけを変えたい場合（ブランドの言い回し、翻訳、部分的な訳文）は、`op.WithLocaleBundle` で seed の `en` / `ja` bundle にキー単位で重ねるのが最短です。同梱の同意画面は、重ねた bundle をそのまま使います。同意画面が読むのは、`consent.title` と `consent.subtitle`（どちらも `{client_name}` プレースホルダを使えます）、`consent.button.allow`、`consent.scope_required` です。
 
 ```go
 brandJa, _ := op.LocaleBundleFromMap("ja", map[string]string{
@@ -41,7 +41,7 @@ brandJa, _ := op.LocaleBundleFromMap("ja", map[string]string{
 
 op.New(
   /* 必須オプション */
-  op.WithLocale(brandJa),
+  op.WithLocaleBundle(brandJa),
 )
 ```
 

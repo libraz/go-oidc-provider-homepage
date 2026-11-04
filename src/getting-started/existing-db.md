@@ -12,7 +12,22 @@ You have an application with a users table and a database, and you want it to si
 
 Every user needs an opaque identifier that is assigned once and never reused. It becomes the `sub` claim, and every relying party keys its local account on it. An email address, a username or an auto-increment id does not qualify.
 
+Check the subject column against this list:
+
+- At most 255 bytes. The OP's own `subject` columns are `VARCHAR(255)`.
+- Compared byte for byte, case-sensitively. The OP's columns use `utf8mb4_bin` on MySQL, so `Alice` and `alice` are two subjects.
+- Unique across the table.
+- Never reused for another person and never reassigned.
+
 If your table has no such column, add one and backfill it once. It is the only change the OP asks of your users table. [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject) has the SQL for PostgreSQL, MySQL and SQLite.
+
+Where the OP reads users from depends on what you pass:
+
+| You pass | The OP reads | Use it when |
+|---|---|---|
+| `op.PrimaryPassword{Store: ...}` | login and claims, both from that store | your users table holds the passwords (the usual case) |
+| `op.WithUserStore(...)` | claims from that store | claims live elsewhere, or sign-in is not by password |
+| the SQL adapter's own `Users()` (table `oidc_users`) | login and claims from the OP's table | you have no users table of your own |
 
 ## 2. Write the user store
 
@@ -71,7 +86,7 @@ go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema \
     export --dialect mysql --prefix oidc_ --format goose --out db/oidc
 ```
 
-`--dialect` is `mysql`, `postgres` or `sqlite`. `--format` is `golang-migrate`, `goose` or `flyway`. `--prefix` takes the value you pass to `oidcsql.WithTablePrefix` (default `oidc_`), and `--out` is created when missing. The tool applies a prefix only; for `WithNaming` overrides, write the files from `Store.Migrations()` yourself. Keep the OP's files in a directory and a version table of their own, next to your application's. [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) shows the table setting for each tool.
+`--dialect` is `mysql`, `postgres` or `sqlite`. `--format` is `golang-migrate`, `goose` or `flyway`. `--prefix` takes the value you pass to `oidcsql.WithTablePrefix` (default `oidc_`), and `--out` is created when missing. `--naming key=name` (repeatable) applies the same table-name rewrite as `oidcsql.WithNaming`, for example `--naming users=app_oidc_users`, so the generated files match the names the store queries. Keep the OP's files in a directory and a version table of their own, next to your application's. [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) shows the table setting for each tool.
 
 `Store.Migrations()` returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. A table whose feature you leave off stays empty, so a schema review sees more `oidc_*` tables than the OP writes to; [which tables a configuration reads](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md#which-tables-a-configuration-reads) lists the ones yours uses. Without a migration tool, `Store.Migrate(ctx)` applies them in order and records the progress in the `oidc_schema_migrations` table; call it once from a deploy job rather than from every replica's startup, with a context long enough for the DDL. The `oidc_users` table they create stays empty while your own user store serves the users, and needs no sync. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
 
@@ -106,7 +121,7 @@ handler, err := op.New(
     op.WithStore(st),
     op.WithKeyset(keys),
     op.WithCookieKeys(cookieKeys...),
-    op.WithLogger(slog.Default()), // OP warnings and request-time records; without it the latter are discarded
+    op.WithLogger(slog.Default()), // without it, request-time warnings are discarded
     op.WithLoginFlow(op.LoginFlow{
         Primary: op.PrimaryPassword{
             Store: users{db},
@@ -120,6 +135,8 @@ if err != nil {
 }
 log.Fatal(http.ListenAndServe(":8080", handler))
 ```
+
+Keep `op.WithLogger`: request-time warnings, such as the one-time "stored password hash is not argon2id, set `PrimaryPassword.LegacySchemes`" warning, are discarded without it.
 
 Generate the keys once:
 

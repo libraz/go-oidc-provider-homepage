@@ -31,8 +31,8 @@ pageClass: pg-concepts-no-browser-flows
 | 仕様上のエンドポイント | `/device_authorization` | `/bc-authorize` |
 | token grant_type | `urn:ietf:params:oauth:grant-type:device_code` | `urn:openid:params:grant-type:ciba` |
 | 主な用途 | TV アプリ、CLI ツール、kiosk、音声アシスタント、入力手段が乏しい IoT | 強力な顧客認証（PSD2 風）、金融 / ヘルスケアでの別経路承認、画面共有なしでアクセスをリセットするカスタマーサポートのフロー |
-| 本ライブラリでの対応 | RFC 8628 — `op.WithDeviceCodeGrant()` で有効化 | OIDC CIBA Core 1.0 — poll モードのみ。Discovery も `poll` だけを広告し、ping / push は実装しない |
-| ブルートフォース対策 | `op/devicecodekit` の opaque attempt-key limiter + レコード単位ロックアウト（`MaxUserCodeStrikes`、5 回）、さらに `slow_down` 違反 5 回で poll-abuse ロックアウト | poll-abuse ロックアウト — `auth_req_id` ごとに `slow_down` 違反 5 回（`WithCIBAMaxPollViolations`）、閾値超過で `AuditCIBAPollAbuseLockout`。ユーザが打つコードがないので推測の対象もない |
+| 本ライブラリでの対応 | RFC 8628 — `op.WithDeviceCodeGrant` で有効化 | OIDC CIBA Core 1.0 — poll モードのみ。Discovery も `poll` だけを広告し、ping / push は実装しない |
+| ブルートフォース対策 | `op/devicecodekit` の opaque attempt-key limiter + レコード単位ロックアウト（`MaxUserCodeStrikes`、5 回）、さらに `slow_down` 違反 5 回で poll-abuse ロックアウト | poll-abuse ロックアウト — `auth_req_id` ごとに `slow_down` 違反 5 回（`CIBAGrant.MaxPollViolations`）、閾値超過で `audit.CIBAPollAbuseLockout`。ユーザが打つコードがないので推測の対象もない |
 | FAPI プロファイルとの関係 | Device Code は FAPI 2.0 Security Profile で分析済みの認可フローには含まれません | FAPI-CIBA は FAPI 2.0 Security Profile / Message Signing とは別のプロファイルです。本ライブラリの CIBA 設定は JAR、DPoP または mTLS、アクセストークンの有効期間と `auth_req_id` の有効期間の上限 10 分を要求します |
 
 ::: tip 2 つの grant、同じ症状
@@ -223,31 +223,31 @@ pageClass: pg-concepts-no-browser-flows
 **`/token` ポーリングへの replay / abuse.**
 
 - 両フローとも、ユーザが判断中は `authorization_pending` を、`interval` より速く poll してきたら `slow_down` を返します。RFC 8628 §3.5 は新しい `interval` の遵守を必須としており、OP は `LastPolledAt` と原子的に値を永続化するため、複数レプリカ構成で値をリセットされる経路はありません。
-- 両フローとも、`slow_down` 違反が 5 回に達するとレコードをロックします。リクエストは `reason="poll_abuse"` で拒否され、次の poll は `access_denied` になります。CIBA では加えて `AuditCIBAPollAbuseLockout` が記録され、CIBA の閾値は `op.WithCIBAMaxPollViolations` で調整できます。
+- 両フローとも、`slow_down` 違反が 5 回に達するとレコードをロックします。リクエストは `reason="poll_abuse"` で拒否され、次の poll は `access_denied` になります。CIBA では加えて `audit.CIBAPollAbuseLockout` が記録され、CIBA の閾値は `CIBAGrant.MaxPollViolations` で調整できます。
 
 ## 本ライブラリの現状の対応
 
-**Device Code（RFC 8628）.** フル対応で、`op.WithDeviceCodeGrant()` で有効化します（この option が grant を有効な集合に加えるので、`op.WithGrants` に `grant.DeviceCode` を併記しても何も変わりません）。verification ページ（ユーザが `user_code` を入力する画面）は **組み込み側がホスト** します。最初の手入力は raw `user_code` ではない opaque なサーバ側 ceremony key と `devicecodekit.VerifyUserCodeByAttemptKey` で検証し、その後 `ApproveUserCode` / `DenyUserCode` を呼びます。`devicecodekit.Deps` は pointer のまま保持・受け渡しし、既定 limiter はプロセス内限定です。複数インスタンスでは共有 atomic `AttemptLimiter` を注入します。Audit は `Deps.AuditLogger` 経由です。Audit catalogue:
+**Device Code（RFC 8628）.** フル対応で、`op.WithDeviceCodeGrant` で有効化します（この option が grant を有効な集合に加えるので、`op.WithGrants` に `grant.DeviceCode` を併記しても何も変わりません）。verification ページ（ユーザが `user_code` を入力する画面）は **組み込み側がホスト** します。最初の手入力は raw `user_code` ではない opaque なサーバ側 ceremony key と `devicecodekit.VerifyUserCodeByAttemptKey` で検証し、その後 `ApproveUserCode` / `DenyUserCode` を呼びます。`devicecodekit.Deps` は pointer のまま保持・受け渡しし、既定 limiter はプロセス内限定です。複数インスタンスでは共有 atomic `AttemptLimiter` を注入します。Audit は `Deps.AuditLogger` 経由です。Audit catalogue:
 
-- `AuditDeviceAuthorizationIssued`、`AuditDeviceAuthorizationRejected`、`AuditDeviceAuthorizationUnboundRejected`
-- `AuditDeviceCodeVerificationApproved`、`AuditDeviceCodeVerificationDenied`、`AuditDeviceCodeUserCodeBruteForce`
-- `AuditDeviceCodeTokenIssued`、`AuditDeviceCodeTokenRejected`、`AuditDeviceCodeTokenSlowDown`
-- `AuditDeviceCodePollObservationFailed`（token endpoint がきれいに反映できない状態遷移を観測したとき）
-- `AuditDeviceCodeRevoked`（公開 `Revoke` ヘルパから発火）
+- `audit.DeviceAuthorizationIssued`、`audit.DeviceAuthorizationRejected`、`audit.DeviceAuthorizationUnboundRejected`
+- `audit.DeviceCodeVerificationApproved`、`audit.DeviceCodeVerificationDenied`、`audit.DeviceCodeUserCodeBruteForce`
+- `audit.DeviceCodeTokenIssued`、`audit.DeviceCodeTokenRejected`、`audit.DeviceCodeTokenSlowDown`
+- `audit.DeviceCodePollObservationFailed`（token endpoint がきれいに反映できない状態遷移を観測したとき）
+- `audit.DeviceCodeRevoked`（公開 `Revoke` ヘルパから発火）
 
-**CIBA（Core 1.0）.** poll モードのみで、Discovery も `poll` だけを広告します。ping / push 配信方式は提供しません。`op.WithCIBA(op.WithCIBAHintResolver(...))` で有効化します。リゾルバは必須です。`HintResolver` は組み込み側のフックで、受信した hint（`login_hint`、`id_token_hint`、`login_hint_token`）を subject に解決します。`id_token_hint` は OP が署名・issuer・認証済みクライアント audience を検証し、検証済み `sub` だけを resolver に渡します。`exp` は意図的に検証せず、`typ` が `JWT` でないトークンは拒否し、pairwise client は resolver 前に拒否します。Audit catalogue:
+**CIBA（Core 1.0）.** poll モードのみで、Discovery も `poll` だけを広告します。ping / push 配信方式は提供しません。`op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})` で有効化します。リゾルバは必須です。`HintResolver` は組み込み側のフックで、受信した hint（`login_hint`、`id_token_hint`、`login_hint_token`）を subject に解決します。`id_token_hint` は OP が署名・issuer・認証済みクライアント audience を検証し、検証済み `sub` だけを resolver に渡します。`exp` は意図的に検証せず、`typ` が `JWT` でないトークンは拒否し、pairwise client は resolver 前に拒否します。Audit catalogue:
 
-- `AuditCIBAAuthorizationIssued`、`AuditCIBAAuthorizationRejected`、`AuditCIBAAuthorizationUnboundRejected`
-- `AuditCIBAPollAbuseLockout`
-- `AuditCIBATokenIssued`、`AuditCIBATokenRejected`、`AuditCIBATokenSlowDown`
-- `AuditCIBAPollObservationFailed`（token endpoint がきれいに反映できない状態遷移を観測したとき）
+- `audit.CIBAAuthorizationIssued`、`audit.CIBAAuthorizationRejected`、`audit.CIBAAuthorizationUnboundRejected`
+- `audit.CIBAPollAbuseLockout`
+- `audit.CIBATokenIssued`、`audit.CIBATokenRejected`、`audit.CIBATokenSlowDown`
+- `audit.CIBAPollObservationFailed`（token endpoint がきれいに反映できない状態遷移を観測したとき）
 
-認証デバイスの callback は組み込み側が CIBA substore を直接呼ぶ経路です。その呼び出しに対して本ライブラリは `AuditCIBAAuthDeviceApproved` / `AuditCIBAAuthDeviceDenied` を発火しません。これらの名前は配備側 telemetry 用のカタログです。
+認証デバイスの callback は組み込み側が CIBA substore を直接呼ぶ経路です。その呼び出しに対して本ライブラリは `audit.CIBAAuthDeviceApproved` / `audit.CIBAAuthDeviceDenied` を発火しません。これらの名前は配備側 telemetry 用のカタログです。
 
 ## 続きはこちら
 
 - [Device Code 入門](/ja/concepts/device-code) — RFC 8628 の動き方、polling 応答、`user_code` brute-force の防御。
 - [CIBA 入門](/ja/concepts/ciba) — CIBA Core 1.0 の動き方、hint の種類、`binding_message`、FAPI-CIBA プロファイル。
 - [ユースケース: device-code の組み込み](/ja/use-cases/device-code) — `op.WithDeviceCodeGrant`、verification ページの契約、cascade revocation。
-- [ユースケース: CIBA の組み込み](/ja/use-cases/ciba) — `op.WithCIBA`、`HintResolver` の契約、FAPI-CIBA の制約。
+- [ユースケース: CIBA の組み込み](/ja/use-cases/ciba) — `op.WithCIBAGrant`、`HintResolver` の契約、FAPI-CIBA の制約。
 - [Audit イベント](/ja/reference/audit-events) — 中身の形式付きの全カタログ。

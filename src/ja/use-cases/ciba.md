@@ -88,13 +88,13 @@ provider, err := op.New(
   // grant.CIBA を挙げると、既定の {authorization_code, refresh_token} は
   // 外れます。利用デバイスはブラウザを開かないためです。
   op.WithGrants(grant.CIBA),
-  op.WithCIBA(
-    op.WithCIBAHintResolver(myHintResolver),
-    op.WithCIBAPollInterval(5 * time.Second),       // 任意。既定 5 秒
-    op.WithCIBADefaultExpiresIn(10 * time.Minute),  // 任意。既定 10 分
-    op.WithCIBAMaxExpiresIn(15 * time.Minute),      // `requested_expiry` の上限(任意)
-    op.WithCIBAMaxPollViolations(8),                // 任意。既定は 5
-  ),
+  op.WithCIBAGrant(op.CIBAGrant{
+    HintResolver:      myHintResolver,
+    PollInterval:      5 * time.Second,  // 任意。既定 5 秒
+    DefaultRequestTTL: 10 * time.Minute, // 任意。既定 10 分
+    MaxRequestTTL:     15 * time.Minute, // `requested_expiry` の上限(任意)
+    MaxPollViolations: 8,                // 任意。既定は 5
+  }),
 
   op.WithStaticClients(op.ConfidentialClient{
     ID:         "pos-terminal",
@@ -106,21 +106,21 @@ provider, err := op.New(
 )
 ```
 
-`op.WithCIBA(...)` が行うこと:
+`op.WithCIBAGrant(...)` が行うこと:
 
 1. `/bc-authorize` を設定済みのパスに公開
 2. CIBA URN（`urn:openid:params:grant-type:ciba`）を `/token` に登録
 3. discovery に `backchannel_authentication_endpoint`、`backchannel_token_delivery_modes_supported: ["poll"]`、`backchannel_user_code_parameter_supported: false` を出力。JAR も有効な場合は `backchannel_authentication_request_signing_alg_values_supported` も出力
 
-CIBA サブストア（`store.CIBARequestStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_ciba_requests` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `CIBARequests` を永続的な層（SQL か in-memory）に振り分けてください。`op.New` は `Store.CIBARequests()` と `HintResolver` の両方を必須とし、resolver を渡せるのは `op.WithCIBA(...)` だけです。`op.WithGrants(grant.CIBA)` 単独は拒否され、`op.WithCIBA(...)` と併記しても、`op.WithCIBA(...)` がすでに grant を追加するため何も起きません。
+CIBA サブストア（`store.CIBARequestStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_ciba_requests` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `CIBARequests` を永続的な層（SQL か in-memory）に振り分けてください。`op.New` は `Store.CIBARequests()` と `HintResolver` の両方を必須とし、resolver を渡せるのは `op.WithCIBAGrant(...)` だけです。`op.WithGrants(grant.CIBA)` 単独は拒否され、`op.WithCIBAGrant(...)` と併記しても、`op.WithCIBAGrant(...)` がすでに grant を追加するため何も起きません。
 
 CIBA は hint からエンドユーザを解決するため、`op.New` にはユーザストアも必要です。`op.WithUserStore` か、`op.WithLoginFlow` 内の `op.PrimaryPassword` の `Store` のどちらかを指定してください。
 
-`op.New` は、負の `WithCIBADefaultExpiresIn` や `WithCIBAPollInterval`、`WithCIBAMaxExpiresIn` を超える `WithCIBADefaultExpiresIn`、そして `profile.FAPICIBA` の下で 10 分を超える既定値や上限値も拒否します。0 は「ライブラリの既定値を使う」の意味です（600 秒と 5 秒）。
+`op.New` は、負の `DefaultRequestTTL`・`MaxRequestTTL`・`PollInterval`、`MaxRequestTTL` を超える `DefaultRequestTTL`、そして `profile.FAPICIBA` の下で 10 分を超える既定値や上限値も拒否します。0 は「ライブラリの既定値を使う」の意味です（600 秒と 5 秒）。
 
 ## `HintResolver` を実装する
 
-CIBA では、承認以前に **どのユーザを承認サービスの対象にするか** を OP が知る必要があります。`op.WithCIBAHintResolver(...)` は必須で、これ無しで `WithCIBA` を呼ぶと `op.New` が失敗します:
+CIBA では、承認以前に **どのユーザを承認サービスの対象にするか** を OP が知る必要があります。`CIBAGrant.HintResolver` は必須で、これ無しで `WithCIBAGrant` を呼ぶと `op.New` が失敗します:
 
 ::: details `login_hint` / `id_token_hint` / `login_hint_token` の違い
 CIBA は利用デバイスがユーザを指名する方法を 3 つ用意しています。**`login_hint`** は組み込み側が解釈する自由形式の文字列で、メール、口座番号、ロイヤリティカード等が入ります。**`id_token_hint`** は過去に発行した ID トークンです。OP は、OP 自身の鍵に対する署名、issuer、`typ` ヘッダ（ログアウトトークンやアクセストークンは拒否）、audience が認証済みのクライアントであることを検証し、検証済みの `sub` だけを resolver に渡します。端末は、ずっと前に終わったセッションの ID トークンを持っていて当然なので、hint の有効期限は検証しません。pairwise のクライアントは resolver に届く前に拒否されます。そのクライアントには `login_hint` か `login_hint_token` を使ってください。**`login_hint_token`** は信頼している上流システム（federation IdP、企業ディレクトリ等）が発行した署名付き JWT で、resolver 側でそのシステムの契約に従って署名、issuer、audience を検証し、subject にマップします。resolver は raw `id_token_hint` JWT を parse してはなりません。
@@ -264,12 +264,12 @@ device-code grant と同じ形:
 |---|---|
 | `400 authorization_pending` | ユーザがまだ承認していない。交渉済 interval 後に再 poll |
 | `400 slow_down` | ポーリングが速すぎた。引き上げられた interval に従う（サーバが保存する） |
-| `400 access_denied` | ユーザが拒否した、管理者が失効させた、または poll-abuse の上限（`WithCIBAMaxPollViolations`、既定 5）に達してロックされた。ポーリングを止める |
+| `400 access_denied` | ユーザが拒否した、管理者が失効させた、または poll-abuse の上限（`CIBAGrant.MaxPollViolations`、既定 5）に達してロックされた。ポーリングを止める |
 | `400 expired_token` | `auth_req_id` が寿命を超えた（TTL 経過のみ — RFC 6749 §5.2 / CIBA Core §11）。poll を停止 |
 | `400 invalid_grant` | `auth_req_id` が引き換え済み、またはリクエストの DPoP / mTLS binding が欠けている・一致しない。同じハンドルで再試行しないこと |
 | `200 { access_token, ... }` | 承認 |
 
-OP は、取り決めた interval が過ぎる前に行われたポーリングを、その `auth_req_id` に対する違反として 1 回ずつ数えます。違反が上限（既定 5）に達するとリクエストはロックされ、以降のポーリングはすべて `400 access_denied` を返し、`ciba.poll_abuse.lockout` の監査イベントが記録されます。上限は `op.WithCIBAMaxPollViolations(n uint8)` で変えられます。`n=0` はライブラリの既定値、`n=255` は事実上ロックを無効にする値で、診断用のビルドにしか向きません。
+OP は、取り決めた interval が過ぎる前に行われたポーリングを、その `auth_req_id` に対する違反として 1 回ずつ数えます。違反が上限（既定 5）に達するとリクエストはロックされ、以降のポーリングはすべて `400 access_denied` を返し、`ciba.poll_abuse.lockout` の監査イベントが記録されます。上限は `CIBAGrant.MaxPollViolations`（`uint8`）で変えられます。`n=0` はライブラリの既定値、`n=255` は事実上ロックを無効にする値で、診断用のビルドにしか向きません。
 
 ::: info `/bc-authorize` の単一値パラメータ重複
 `client_id` / `login_hint` / `id_token_hint` / `login_hint_token` / `binding_message` / `requested_expiry` / `acr_values` / `scope` / `user_code` / `client_assertion` のいずれかが 2 回以上現れたリクエストは、CIBA Core §13 に従い `400 invalid_request` で拒否します。複数指定できるのは `resource=`（RFC 8707）だけです。`/token`、`/end_session`、`/revoke` も、それぞれの単一値パラメータに同じ規則を適用します。

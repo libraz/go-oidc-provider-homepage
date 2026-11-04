@@ -106,7 +106,7 @@ native / public client では、`redirect_uri` と同じ RFC 8252 の loopback a
 
 これは server-to-server で動きます。ブラウザは関与しないので、ユーザがタブを閉じていても、別のブラウザに移っていても動作します。公開されているセッションログアウトの入口は `/end_session` です。
 
-外向き HTTP リクエストは、JWKS / sector_identifier_uri 取得と同じ SSRF 拒否リストでガードされます — 組み込み側が明示的にオプトインしない限り、private network には到達しません。失敗は `op.AuditLogoutBackChannelFailed`、成功は `op.AuditLogoutBackChannelDelivered` で記録されます。session-bearing logout notice の grant 由来 RP audience が空の場合は `op.AuditBCLNoSessionsForSubject` が出ます — 「RP の対象を解決できなかった」と「配送に失敗した」を区別するのに有用です。
+外向き HTTP リクエストは、JWKS / sector_identifier_uri 取得と同じ SSRF 拒否リストでガードされます — 組み込み側が明示的にオプトインしない限り、private network には到達しません。失敗は `audit.LogoutBackChannelFailed`、成功は `audit.LogoutBackChannelDelivered` で記録されます。session-bearing logout notice の grant 由来 RP audience が空の場合は `audit.BCLNoSessionsForSubject` が出ます — 「RP の対象を解決できなかった」と「配送に失敗した」を区別するのに有用です。
 
 detached fan-out には独立した 2 つの時間制限があります。`op.WithBackchannelLogout` に渡す `BackchannelLogout.Timeout` は 1 RP への HTTP 配送（既定 5 秒）を制限し、`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限します。後者は RP ごとの timeout ではなく、イベント全体の予算です。実行中の fan-out は `Provider.Shutdown(ctx)` でも drain されます。
 
@@ -258,7 +258,7 @@ cookie は単なるポインタで、セッションの実体は `SessionStore` 
 | **Hot/cold 分離**（高トラフィック向けに推奨） | Redis（揮発） | セッション書き込みのレイテンシが低い。追い出しとログアウトが競合すると BCL は best-effort。 |
 | **すべて永続** | トランザクショナルストアと同じ SQL クラスタ | BCL 配送は完全配送が前提。セッション書き込みはトークン書き込みとレイテンシを共有。 |
 
-`op.WithSessionDurabilityPosture(...)` で組み込み側のスタンスを宣言することで、監査トレイル（`op.AuditBCLNoSessionsForSubject`）を正しく解釈できます。完全な実装例は [Hot / Cold 分離の使い方](/ja/use-cases/hot-cold-redis) を参照。
+`op.WithSessionDurabilityPosture(...)` で組み込み側のスタンスを宣言することで、監査トレイル（`audit.BCLNoSessionsForSubject`）を正しく解釈できます。完全な実装例は [Hot / Cold 分離の使い方](/ja/use-cases/hot-cold-redis) を参照。
 
 graceful shutdown では、まず HTTP トラフィックの受付を止め、その後 provider の detached 処理を drain します。
 
@@ -271,20 +271,20 @@ provider.Shutdown(ctx) // detached fan-out を drain
 
 | イベント | 発火タイミング |
 |---|---|
-| `op.AuditSessionCreated` | 新規セッション発行。 |
-| `op.AuditSessionDestroyed` | セッション行が削除された（ログアウト、追い出し、GC）。 |
-| `op.AuditSessionAlreadyAbsent` | ログアウト対象のセッションがすでに存在しない、または期限切れだった。 |
-| `op.AuditSessionDestroyFailed` | セッション削除がストア障害になった。リクエストは静的 503 となり、状態は保持される。 |
-| `op.AuditLogoutClientLookupFailed` | logout client の解決中に client registry への lookup が障害になった。通信路上は一律の拒否で、正常な「client が存在しない」結果では発火しない。 |
-| `op.AuditLogoutRPInitiated` | **予約語** — OP は RP が要求したことだけを示すイベントを発火しない。 |
-| `op.AuditLogoutTokenRevokeFailed` | logout token またはログアウトカスケードの失効処理がストア障害になった。 |
-| `op.AuditLogoutBackChannelDelivered` | RP が `logout_token` の POST に 2xx を返した。 |
-| `op.AuditLogoutBackChannelFailed` | RP が non-2xx を返した、ネットワークエラー、または拒否リストで URL が遮断された。 |
-| `op.AuditLogoutBackChannelResolveFailed` | grant ベースの配送先解決に失敗した。 |
-| `op.AuditLogoutBackChannelOverflow` | 上限付き配送先解決が overflow した。 |
-| `op.AuditBCLNoSessionsForSubject` | session-bearing `/end_session` notice で grant 由来の RP 対象が 0 件だった。 |
+| `audit.SessionCreated` | 新規セッション発行。 |
+| `audit.SessionDestroyed` | セッション行が削除された（ログアウト、追い出し、GC）。 |
+| `audit.SessionAlreadyAbsent` | ログアウト対象のセッションがすでに存在しない、または期限切れだった。 |
+| `audit.SessionDestroyFailed` | セッション削除がストア障害になった。リクエストは静的 503 となり、状態は保持される。 |
+| `audit.LogoutClientLookupFailed` | logout client の解決中に client registry への lookup が障害になった。通信路上は一律の拒否で、正常な「client が存在しない」結果では発火しない。 |
+| `audit.LogoutRPInitiated` | **予約語** — OP は RP が要求したことだけを示すイベントを発火しない。 |
+| `audit.LogoutTokenRevokeFailed` | logout token またはログアウトカスケードの失効処理がストア障害になった。 |
+| `audit.LogoutBackChannelDelivered` | RP が `logout_token` の POST に 2xx を返した。 |
+| `audit.LogoutBackChannelFailed` | RP が non-2xx を返した、ネットワークエラー、または拒否リストで URL が遮断された。 |
+| `audit.LogoutBackChannelResolveFailed` | grant ベースの配送先解決に失敗した。 |
+| `audit.LogoutBackChannelOverflow` | 上限付き配送先解決が overflow した。 |
+| `audit.BCLNoSessionsForSubject` | session-bearing `/end_session` notice で grant 由来の RP 対象が 0 件だった。 |
 
-`op.AuditLogoutRPInitiated` は予約されたカタログ語彙です。OP は個別の「RP が要求した」イベントではなく、結果としてのセッション／配送イベントを記録します。
+`audit.LogoutRPInitiated` は予約されたカタログ語彙です。OP は個別の「RP が要求した」イベントではなく、結果としてのセッション／配送イベントを記録します。
 
 ## 次に読む
 

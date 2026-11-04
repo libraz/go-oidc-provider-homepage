@@ -13,7 +13,7 @@ The bundled consent page works, but you will usually want your own logo, copy, p
 
 | You want to change | Use | The OP keeps |
 |---|---|---|
-| Strings only (wording, translation) | Path 1: `op.WithLocale` | bundled HTML, CSP, CSRF |
+| Strings only (wording, translation) | Path 1: `op.WithLocaleBundle` | bundled HTML, CSP, CSRF |
 | The page's markup, server-rendered | Path 2: `op.HTMLUI{Consent: ...}` | state, CSRF, consent persistence |
 | Everything, rendered in a SPA | Path 3: `op.DriverUI` with `interaction.JSONDriver`, or `op.SPAUI` | state, CSRF, consent persistence |
 
@@ -31,7 +31,7 @@ The bundled consent page works, but you will usually want your own logo, copy, p
 
 ## Path 1 — Locale bundle overlay (minor copy / i18n)
 
-If you only need to change strings (brand voice, translations, partial translations), `op.WithLocale` overlays your keys on the seed `en` and `ja` bundles one key at a time. The bundled consent page picks up the overlay automatically. The consent screen reads `consent.title` and `consent.subtitle` (both take a `{client_name}` placeholder), `consent.button.allow`, and `consent.scope_required`.
+If you only need to change strings (brand voice, translations, partial translations), `op.WithLocaleBundle` overlays your keys on the seed `en` and `ja` bundles one key at a time. The bundled consent page picks up the overlay automatically. The consent screen reads `consent.title` and `consent.subtitle` (both take a `{client_name}` placeholder), `consent.button.allow`, and `consent.scope_required`.
 
 ```go
 brandJa, _ := op.LocaleBundleFromMap("ja", map[string]string{
@@ -41,7 +41,7 @@ brandJa, _ := op.LocaleBundleFromMap("ja", map[string]string{
 
 op.New(
   /* required options */
-  op.WithLocale(brandJa),
+  op.WithLocaleBundle(brandJa),
 )
 ```
 

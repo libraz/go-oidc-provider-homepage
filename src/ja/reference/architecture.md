@@ -399,7 +399,7 @@ MFA factor のストア（`EmailOTPStore`、`TOTPStore`、`PasskeyStore`、`Reco
 - **`response_types_supported`** は `WithGrants` + FAPI プロファイルから計算されます。client-credentials だけの OP では空配列となり、browser authorization / logout の surface と flag は広告されません。
 - **`token_endpoint_auth_methods_supported`** は、`WithProfile(profile.FAPI2Baseline)` または `WithProfile(profile.FAPI2MessageSigning)` が有効なときに本ライブラリの FAPI 許可リストと交差します。
 - **`scopes_supported`** は組み込みの scope と `WithScope` で登録された scope の和集合です。
-- **`ui_locales_supported`** は runtime locale resolver（seed bundle + `WithLocale` 追加分）から自動導出されます。`WithDiscoveryMetadata(...).UILocalesSupported` に非空の明示リストを渡した場合だけ、それが優先されます。
+- **`ui_locales_supported`** は runtime locale resolver（seed bundle + `WithLocaleBundle` 追加分）から自動導出されます。`WithDiscoveryMetadata(...).UILocalesSupported` に非空の明示リストを渡した場合だけ、それが優先されます。
 - **`code_challenge_methods_supported`** は常に `["S256"]` です。`plain` は構造的に存在しません。
 - **`id_token_signing_alg_values_supported`**、**`userinfo_signing_alg_values_supported`**、**`authorization_signing_alg_values_supported`**、**`introspection_signing_alg_values_supported`** は、いずれも OP が発行に使うアルゴリズムだけを列挙します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256` です。切り替え中は `/jwks` に 2 種類の鍵が載ることがありますが、discovery が示すのは使用中のアルゴリズムだけです。
 - **`request_object_signing_alg_values_supported`** は JOSE の許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）です。

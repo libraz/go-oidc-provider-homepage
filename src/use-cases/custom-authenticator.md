@@ -296,7 +296,7 @@ An `ExternalStep` after `Primary`, as here, can join the cross-factor lockout co
 
 ### 3. Render the prompts in your UI
 
-With the default HTML driver nothing more is needed. It renders an unknown prompt type as a generic form built from `Inputs`: the page title is the message-bundle entry named after `Prompt.Type`, and each field label is the entry named by `FieldSpec.Label` (the key itself when no bundle defines it). Register the strings with `op.WithLocale` ([i18n](/use-cases/i18n)).
+With the default HTML driver nothing more is needed. It renders an unknown prompt type as a generic form built from `Inputs`: the page title is the message-bundle entry named after `Prompt.Type`, and each field label is the entry named by `FieldSpec.Label` (the key itself when no bundle defines it). Register the strings with `op.WithLocaleBundle` ([i18n](/use-cases/i18n)).
 
 With the JSON driver, the SPA reads the prompt at `/interaction/{uid}` (or `LoginMount/state/{uid}` under `op.SPAUI`). The envelope is the `Prompt` itself; the SPA must echo `state_ref` in its submission and send field values under `values`. `FieldSpec` members are snake_case, and `kind` is the field kind's name:
 

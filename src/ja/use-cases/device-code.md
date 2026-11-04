@@ -91,10 +91,10 @@ provider, err := op.New(
   // 外れます。デバイスにブラウザはないためです。WithDeviceCodeGrant は
   // /device_authorization を公開し、DeviceCodes サブストアを必須にします。
   op.WithGrants(grant.DeviceCode),
-  op.WithDeviceCodeGrant(
-    op.WithDeviceCodeTTL(10*time.Minute),          // 任意。既定 10 分
-    op.WithDeviceCodePollInterval(5*time.Second), // 任意。既定 5 秒
-  ),
+  op.WithDeviceCodeGrant(op.DeviceCodeGrant{
+    TTL:          10 * time.Minute, // 任意。既定 10 分
+    PollInterval: 5 * time.Second,  // 任意。既定 5 秒
+  }),
 
   op.WithStaticClients(op.PublicClient{
     ID:           "tv-app",
@@ -105,7 +105,7 @@ provider, err := op.New(
 )
 ```
 
-`op.WithDeviceCodeGrant()` がやること:
+`op.WithDeviceCodeGrant(...)` がやること:
 
 1. `/device_authorization` を設定済 endpoint パスにマウント
 2. device-code URN（`urn:ietf:params:oauth:grant-type:device_code`）を `/token` に登録
@@ -116,7 +116,7 @@ provider, err := op.New(
 device-code サブストア（`store.DeviceCodeStore`）は必須です。in-memory、SQL、DynamoDB の各アダプタが同梱しており、SQL アダプタは sqlite / mysql / postgres の `oidc_device_codes` テーブルに永続化します。Redis アダプタはこのサブストアに `nil` を返すため、Redis を使う構成では composite アダプタで `DeviceCodes` を永続的な層（SQL か in-memory）に振り分けてください。
 
 ::: warning サブストアの有無は op.New で検査
-構成した store が `DeviceCodes()` に nil を返すと、`op.New` は構成エラーで失敗します。最初のポーリングで panic することはありません。`op.WithDeviceCodeGrant()` で有効にした場合も、`op.WithGrants(grant.DeviceCode, ...)` で有効にした場合も同じ検査が働きます。
+構成した store が `DeviceCodes()` に nil を返すと、`op.New` は構成エラーで失敗します。最初のポーリングで panic することはありません。`op.WithDeviceCodeGrant(...)` で有効にした場合も、`op.WithGrants(grant.DeviceCode, ...)` で有効にした場合も同じ検査が働きます。
 :::
 
 ## verification ページ
@@ -126,9 +126,9 @@ device-code サブストア（`store.DeviceCodeStore`）は必須です。in-mem
 1. **ブランドと UX**: ページは既存のサインイン UI の隣に置くのが自然です。
 2. **不正対策**: レコード単位の総当たり制限、IP の rate limit、CAPTCHA、監査対応は、組み込み側の既存の不正対策に属します。
 
-既定の URI は `<issuer>/device` です。verification ページが別の場所にあるなら、`op.WithDeviceCodeGrant` に `op.WithDeviceVerificationURI("https://acme.com/connect")` を渡して上書きします（絶対 URL が必要です）。
+既定の URI は `<issuer>/device` です。verification ページが別の場所にあるなら、`op.DeviceCodeGrant` の `VerificationURI: "https://acme.com/connect"` で上書きします（絶対 URL が必要です）。
 
-`expires_in` と `interval` には専用のオプション `op.WithDeviceCodeTTL(...)` と `op.WithDeviceCodePollInterval(...)` があり、どちらも `op.WithDeviceCodeGrant` に渡します。`op.WithAccessTokenTTL` とは独立しています。アクセストークンを 30 秒や 60 秒にしている構成でも、ユーザがスマホに移ってコードを入力し、承認するまでの 10 分を確保できます。
+`expires_in` と `interval` には専用のフィールド `DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` があります。`op.WithAccessTokenTTL` とは独立しています。アクセストークンを 30 秒や 60 秒にしている構成でも、ユーザがスマホに移ってコードを入力し、承認するまでの 10 分を確保できます。
 
 <figure class="fig">
   <div class="fig-head">device authorization レコードの状態と、遷移させる主体</div>

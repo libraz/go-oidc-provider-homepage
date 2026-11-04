@@ -73,7 +73,7 @@ A type registered without a validator would accept arbitrary payloads under that
 
 ## Wiring
 
-Register each type you accept with `op.WithAuthorizationDetailTypes`. This implicitly enables the RAR feature: `authorization_details` becomes acceptable at the three endpoints, granted details are persisted and echoed, and discovery advertises `authorization_details_types_supported`. `op.WithFeature(feature.RAR)` alone does nothing useful, since the OP would still have no registered types or validators; without registered types, the parameter is ignored as an unknown extension.
+Register each type you accept with `op.WithAuthorizationDetailTypes`. This enables RAR: `authorization_details` becomes acceptable at the three endpoints, granted details are persisted and echoed, and discovery advertises `authorization_details_types_supported`. There is no separate feature flag; without registered types, the parameter is ignored as an unknown extension.
 
 ```go
 import (

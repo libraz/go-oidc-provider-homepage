@@ -288,7 +288,7 @@ Redirect-URI origins never authorize cross-origin interaction or end-session cer
 
 Yes. There are three supported paths:
 
-- **Stay on the bundled HTML driver and rebrand via locale bundles.** `op.WithLocale` overrides any consent string by key — the seed `en` / `ja` bundles cover the rendered surface and you ship overlays for the keys you care about. See [Use case: i18n / locale negotiation](/use-cases/i18n).
+- **Stay on the bundled HTML driver and rebrand via locale bundles.** `op.WithLocaleBundle` overrides any consent string by key — the seed `en` / `ja` bundles cover the rendered surface and you ship overlays for the keys you care about. See [Use case: i18n / locale negotiation](/use-cases/i18n).
 - **Pass `op.HTMLUI{Consent: ...}` to `op.WithUI` and own the template.** The OP renders your `*html/template.Template` with `ConsentTemplateData` and still owns state, CSRF, and persistence. See [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui).
 - **Use `op.SPAUI` and own the markup.** The consent prompt arrives as JSON at the state route, and your SPA renders it. See [SPA / custom interaction](/use-cases/spa-custom-interaction).
 
@@ -318,7 +318,7 @@ Modern browser defaults (third-party-cookie phase-out, `SameSite=Lax` default) h
 
 ### Back-Channel Logout fan-out is missing some RPs.
 
-The `/end_session` handler snapshots each subject from the OP session before it calls the detached BCL coordinator. The coordinator derives its audience with `GrantStore.ListClientIDsBySubject` and resolves eligible clients with a registered back-channel URI. `op.AuditBCLNoSessionsForSubject` therefore means that this session-bearing logout notice resolved to zero eligible grant-derived RP targets; it is not a direct session-eviction signal. If a volatile `SessionStore` loses the session before the handler can take that snapshot, the logout trigger/snapshot can be lost and the fan-out (and this event) never starts. `op.WithSessionDurabilityPosture` records the declared durability so SOC dashboards can interpret that risk; see <a class="doc-ref" href="/security/design-judgments">Design judgments §10</a>.
+The `/end_session` handler snapshots each subject from the OP session before it calls the detached BCL coordinator. The coordinator derives its audience with `GrantStore.ListClientIDsBySubject` and resolves eligible clients with a registered back-channel URI. `audit.BCLNoSessionsForSubject` therefore means that this session-bearing logout notice resolved to zero eligible grant-derived RP targets; it is not a direct session-eviction signal. If a volatile `SessionStore` loses the session before the handler can take that snapshot, the logout trigger/snapshot can be lost and the fan-out (and this event) never starts. `op.WithSessionDurabilityPosture` records the declared durability so SOC dashboards can interpret that risk; see <a class="doc-ref" href="/security/design-judgments">Design judgments §10</a>.
 
 <div id="native-loopback" class="faq-anchor"></div>
 
@@ -340,7 +340,7 @@ The library does **not** mount `/metrics`. `op.WithPrometheus(reg)` registers th
 
 ### What audit events does the library emit?
 
-A finite catalog (search `op.Audit*` constants in `op/audit.go`):
+A finite catalog (the `audit.*` constants of the `op/audit` package):
 
 | Category | Covers |
 |---|---|

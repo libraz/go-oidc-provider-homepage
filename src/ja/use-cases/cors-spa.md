@@ -126,7 +126,7 @@ strict の 2 つのプロファイルは、どちらの許可リストでも同�
 - strict のプロファイルは `DPoP-Nonce`、`WWW-Authenticate`、`x-fapi-interaction-id` を公開します。そのため、ブラウザの SPA が同一 origin のプロキシなしで DPoP の nonce リトライを行い、FAPI の interaction ID を読めます。
 - `Access-Control-Allow-Credentials: true` により、`fetch(url, { credentials: 'include' })` が cookie を送れますが、cookie の `SameSite` 属性を覆すことはできません。
 
-OP は preflight を許可するたびに `op.AuditCORSPreflightAllowed`（`cors.preflight.allowed`）を発行します。preflight は内側のハンドラが動く前に `204` で応答されるため、リクエスト単位の監査やメトリクスだけでは、cross-origin のアクセスを見逃すからです。このイベントは、正当な CORS トラフィックの基準線として使ってください。忙しいエンドポイントで突然なくなったなら、`WithCORSOrigins` の変更が原因であることが多く、見慣れない origin から急に増えたなら、登録済みの `redirect_uri` の origin と照らして確認する価値があります。
+OP は preflight を許可するたびに `audit.CORSPreflightAllowed`（`cors.preflight.allowed`）を発行します。preflight は内側のハンドラが動く前に `204` で応答されるため、リクエスト単位の監査やメトリクスだけでは、cross-origin のアクセスを見逃すからです。このイベントは、正当な CORS トラフィックの基準線として使ってください。忙しいエンドポイントで突然なくなったなら、`WithCORSOrigins` の変更が原因であることが多く、見慣れない origin から急に増えたなら、登録済みの `redirect_uri` の origin と照らして確認する価値があります。
 
 ## SPA が実際に呼ぶエンドポイント
 

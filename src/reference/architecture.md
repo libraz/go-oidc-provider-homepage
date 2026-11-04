@@ -399,7 +399,7 @@ The discovery handler at `/.well-known/openid-configuration` builds its document
 - **`response_types_supported`** is computed from `WithGrants` + the FAPI profile; a client-credentials-only OP advertises an empty list and omits browser authorization/logout surfaces.
 - **`token_endpoint_auth_methods_supported`** is intersected with the library's FAPI allow-list when `WithProfile(profile.FAPI2Baseline)` or `WithProfile(profile.FAPI2MessageSigning)` is active.
 - **`scopes_supported`** is the union of built-in scopes and `WithScope` registrations.
-- **`ui_locales_supported`** is auto-derived from the runtime locale resolver (seed bundles plus `WithLocale` additions) unless `WithDiscoveryMetadata(...).UILocalesSupported` supplies an explicit non-empty override.
+- **`ui_locales_supported`** is auto-derived from the runtime locale resolver (seed bundles plus `WithLocaleBundle` additions) unless `WithDiscoveryMetadata(...).UILocalesSupported` supplies an explicit non-empty override.
 - **`code_challenge_methods_supported`** is always `["S256"]` — `plain` is structurally absent.
 - **`id_token_signing_alg_values_supported`**, **`userinfo_signing_alg_values_supported`**, **`authorization_signing_alg_values_supported`** and **`introspection_signing_alg_values_supported`** each list only the OP's issuing algorithm: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. `/jwks` may carry both key types while an OP is switching between them, but discovery names only the algorithm in use.
 - **`request_object_signing_alg_values_supported`** is the JOSE allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`).

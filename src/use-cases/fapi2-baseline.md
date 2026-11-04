@@ -6,6 +6,22 @@ pageClass: pg-use-cases-fapi2-baseline
 
 # Use case — FAPI 2.0 Baseline
 
+## What the profile does and what you supply
+
+`op.WithProfile(profile.FAPI2Baseline)` fixes the protocol settings. The rest of a working deployment is yours.
+
+| The profile turns on | You supply |
+|---|---|
+| PAR, and PKCE with `S256` only | Client registration: an `op.PrivateKeyJWTClient` with its public JWKS, or with `feature.MTLS` an `op.TLSClientAuthClient` or `op.SelfSignedTLSClientAuthClient` |
+| DPoP-bound tokens, enabled for you unless you enable `feature.MTLS` | TLS for the listener: `op.FAPITLSConfig()`, which needs an RSA server certificate for TLS 1.2 |
+| Client authentication limited to `private_key_jwt` (the two mTLS methods too, with `feature.MTLS`) | Behind a proxy: `op.WithTrustedProxies`, and for mTLS also `op.WithMTLSProxy` and `op.WithMTLSRootCAs` |
+| Client assertion `aud` accepted as the issuer string only | Stores shared by every replica ([several replicas](#several-replicas)) |
+| Refresh tokens that are not rotated | The resource server that checks the tokens: see [Protect an API](/use-cases/resource-server#with-a-fapi-2-0-op) |
+| Access-token lifetime of at most 10 minutes, and a PAR lifetime below 600 seconds | |
+| `PS256`, `ES256` and `EdDSA` on client-signed input, `ES256` ID tokens | |
+
+Runnable versions: [`examples/50-fapi-tls-jwks`](https://github.com/libraz/go-oidc-provider/tree/main/examples/50-fapi-tls-jwks) for the TLS and JWKS wiring, and [`examples/55-mtls-proxy`](https://github.com/libraz/go-oidc-provider/tree/main/examples/55-mtls-proxy) for certificate-bound tokens behind a proxy.
+
 ## Relationship to the Final Security Profile
 
 The OpenID Foundation published the FAPI 2.0 Security Profile as a Final specification. Earlier drafts called the same profile "Baseline", and this library keeps `profile.FAPI2Baseline` as the name of its preset for it. `op.New` refuses a configuration that contradicts the preset, so these Final requirements hold without further options:

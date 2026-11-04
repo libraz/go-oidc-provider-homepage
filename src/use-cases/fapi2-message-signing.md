@@ -24,6 +24,19 @@ op.New(
 - [RFC 9449](https://datatracker.ietf.org/doc/html/rfc9449) — DPoP
 :::
 
+## What the profile does and what you supply
+
+Message Signing includes everything in the [Baseline table](/use-cases/fapi2-baseline#what-the-profile-does-and-what-you-supply) and adds the rows below.
+
+| The profile turns on | You supply |
+|---|---|
+| JAR as mandatory: every request to `/par` and `/auth` carries a signed request object | A key set (`JWKS` or `JWKSURI`) on every client, and clients that sign their requests with `PS256`, `ES256` or `EdDSA` |
+| JARM: `/auth` responses are signed JWTs | Clients that can verify a JARM response against the OP's JWKS |
+| Signed introspection: `/introspect` answers with an RFC 9701 JWT | `feature.Introspect` when resource servers call it, and resource servers that verify the signed response ([Protect an API](/use-cases/resource-server#with-a-fapi-2-0-op)) |
+| A DPoP nonce challenge whenever DPoP is active | A nonce source: `op.NewInMemoryDPoPNonceSource` for a single replica, a shared source such as `Store.DPoPNonceSource` from `op/storeadapter/redis` for several |
+
+Both Baseline's list and this one assume stores shared by every replica and, behind a proxy, `op.WithTrustedProxies` (plus `op.WithMTLSProxy` and `op.WithMTLSRootCAs` for mTLS). The runnable version is [`examples/54-fapi2-message-signing`](https://github.com/libraz/go-oidc-provider/tree/main/examples/54-fapi2-message-signing).
+
 ## Checklist
 
 ### Signed request objects are mandatory

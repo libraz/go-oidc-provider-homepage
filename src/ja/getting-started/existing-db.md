@@ -12,7 +12,22 @@ users テーブルとデータベースを持つアプリケーションを、Op
 
 ユーザごとに、一度だけ割り当てて再利用しない不透明な識別子が必要です。これが `sub` claim になり、どの RP もこの値でローカルのアカウントを識別します。メールアドレス、ユーザ名、auto-increment の ID は使えません。
 
+subject の列は、次の条件で確認してください。
+
+- 255 バイト以内。OP 自身の `subject` 列は `VARCHAR(255)` です。
+- バイト単位で、大文字小文字を区別して比較される。OP の列は MySQL で `utf8mb4_bin` を使うため、`Alice` と `alice` は別の subject です。
+- テーブル内で一意。
+- 別の人に再利用せず、付け替えもしない。
+
 テーブルにそうした列が無ければ、1 列追加して一度だけ値を埋めてください。OP が users テーブルに求める変更はこの列だけです。PostgreSQL、MySQL、SQLite 向けの SQL は [subject の選び方](/ja/use-cases/byo-userstore#choosing-the-subject) にあります。
+
+OP がユーザをどこから読むかは、渡すものによって決まります。
+
+| 渡すもの | OP が読むもの | 使う場面 |
+|---|---|---|
+| `op.PrimaryPassword{Store: ...}` | ログインと claim の両方を、そのストアから | users テーブルにパスワードがある（通常はこちら） |
+| `op.WithUserStore(...)` | claim をそのストアから | claim が別の場所にある、またはパスワードでサインインしない |
+| SQL アダプタ自身の `Users()`（テーブル `oidc_users`） | ログインと claim を OP のテーブルから | 自前の users テーブルがない |
 
 ## 2. ユーザストアを書く
 
@@ -71,7 +86,7 @@ go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema \
     export --dialect mysql --prefix oidc_ --format goose --out db/oidc
 ```
 
-`--dialect` は `mysql`、`postgres`、`sqlite` のいずれかです。`--format` は `golang-migrate`、`goose`、`flyway` のいずれかです。`--prefix` には `oidcsql.WithTablePrefix` に渡す値を指定し（既定は `oidc_`）、`--out` のディレクトリは無ければ作られます。ツールが適用するのは prefix だけなので、`WithNaming` で名前を上書きしている場合は `Store.Migrations()` からファイルを自分で書き出してください。OP のファイルは、アプリケーション側とは別のディレクトリ・別のバージョンテーブルで管理します。ツールごとの設定は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。
+`--dialect` は `mysql`、`postgres`、`sqlite` のいずれかです。`--format` は `golang-migrate`、`goose`、`flyway` のいずれかです。`--prefix` には `oidcsql.WithTablePrefix` に渡す値を指定し（既定は `oidc_`）、`--out` のディレクトリは無ければ作られます。`--naming key=name`（繰り返し可）は `oidcsql.WithNaming` と同じテーブル名の書き換えを適用します（例: `--naming users=app_oidc_users`）。生成されるファイルは、ストアが発行するクエリのテーブル名と一致します。OP のファイルは、アプリケーション側とは別のディレクトリ・別のバージョンテーブルで管理します。ツールごとの設定は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。
 
 `Store.Migrations()` は、golang-migrate の命名規則に沿った migration ファイルを `fs.FS` として返します。構成で使わないテーブルのものも含め、すべて適用してください。有効にしていない機能のテーブルは空のまま残るので、スキーマレビューでは OP が書き込む数より多くの `oidc_*` テーブルが見えます。構成が実際に読むテーブルは [TABLES.md の該当節](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md#which-tables-a-configuration-reads) にあります。migration ツールがない場合は、`Store.Migrate(ctx)` がファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録します。各レプリカの起動時ではなく deploy job から 1 回だけ、DDL に十分な長さの context で呼んでください。作成される `oidc_users` テーブルは、自前のユーザーストアがユーザーを返している間は空のままで、同期は要りません。適用順は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)、テーブルの一覧は [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) にあります。
 
@@ -106,7 +121,7 @@ handler, err := op.New(
     op.WithStore(st),
     op.WithKeyset(keys),
     op.WithCookieKeys(cookieKeys...),
-    op.WithLogger(slog.Default()), // OP の警告とリクエスト時のレコード。未指定だと後者は捨てられる
+    op.WithLogger(slog.Default()), // 未指定だと、リクエスト時の警告は捨てられる
     op.WithLoginFlow(op.LoginFlow{
         Primary: op.PrimaryPassword{
             Store: users{db},
@@ -120,6 +135,8 @@ if err != nil {
 }
 log.Fatal(http.ListenAndServe(":8080", handler))
 ```
+
+`op.WithLogger` は外さないでください。外すと、保存されたパスワードハッシュが argon2id でないときに一度だけ出る「`PrimaryPassword.LegacySchemes` を設定してください」という警告など、リクエスト時の警告が破棄されます。
 
 鍵は一度だけ生成します。
 

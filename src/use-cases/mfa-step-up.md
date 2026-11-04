@@ -255,11 +255,11 @@ The `AttemptsRemaining` value on the recovery-code prompt is the remaining faile
 
 ## Audit trail
 
-Each factor outcome is emitted from the `op.Audit*` catalog. The primary factor uses `op.AuditLoginSuccess` and `op.AuditLoginFailed`; any additional factor, including a step-up on a reused session, uses `op.AuditMFASuccess` and `op.AuditMFAFailed`. The guess that triggers a lockout or a required reset is recorded as a failure; refusals while the account stays locked are not counted as failed logins. `op.AuditLockoutStalled` reports repeated contention on the cross-factor lockout counter that abandoned a failed attempt without counting it.
+Each factor outcome is emitted from the `audit.*` catalog. The primary factor uses `audit.LoginSuccess` and `audit.LoginFailed`; any additional factor, including a step-up on a reused session, uses `audit.MFASuccess` and `audit.MFAFailed`. The guess that triggers a lockout or a required reset is recorded as a failure; refusals while the account stays locked are not counted as failed logins. `audit.LockoutStalled` reports repeated contention on the cross-factor lockout counter that abandoned a failed attempt without counting it.
 
-Password failures count against the same per-subject counter as TOTP, email OTP, and recovery codes (see [`op.WithAuthnLockoutStore`](/reference/options)). Once the subject is locked, even the correct password is refused with the same response as a wrong one, so the response does not reveal that the account exists. `op.AuditLockoutEngaged` is the operator's signal: it fires once, with the subject as `ActorID`, when a failed attempt newly engages the lock.
+Password failures count against the same per-subject counter as TOTP, email OTP, and recovery codes (see [`op.WithAuthnLockoutStore`](/reference/options)). Once the subject is locked, even the correct password is refused with the same response as a wrong one, so the response does not reveal that the account exists. `audit.LockoutEngaged` is the operator's signal: it fires once, with the subject as `ActorID`, when a failed attempt newly engages the lock.
 
-`op.AuditMFARequired`, `op.AuditStepUpRequired`, and `op.AuditStepUpSuccess` are reserved catalog names; the OP never emits them. The `mfa.*` events carry the same information without double-counting retries.
+`audit.MFARequired`, `audit.StepUpRequired`, and `audit.StepUpSuccess` are reserved catalog names; the OP never emits them. The `mfa.*` events carry the same information without double-counting retries.
 
 Each event carries the resolved `factor` (`password`, `totp`, `passkey`, ...) in `extras`, and goes through `op.WithAuditLogger` (a `*slog.Logger`). Emission is synchronous on the request goroutine, so the handler must not block and must be safe for concurrent use.
 

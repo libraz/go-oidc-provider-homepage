@@ -111,7 +111,7 @@ grant は同意画面から作られるものに限りません。device code、
 
 あわせて 2 点あります。
 
-1. **スキップは記録される。** 本ライブラリは `Grant` 行を通常通り書き込み、`op.AuditConsentGrantedFirstParty` を発火します。「このユーザは結局どの scope を承認したのか」という監査の問いには答えられます。変わるのは、ユーザが画面を見たかどうかだけです。
+1. **スキップは記録される。** 本ライブラリは `Grant` 行を通常通り書き込み、`audit.ConsentGrantedFirstParty` を発火します。「このユーザは結局どの scope を承認したのか」という監査の問いには答えられます。変わるのは、ユーザが画面を見たかどうかだけです。
 2. **FAPI 2.0 プロファイルでは使えない。** `WithFirstPartyClients` を `profile.FAPI2Baseline` や `profile.FAPI2MessageSigning` と併用すると、`op.New` が失敗します。
 
 完全な設定（操作者側の scope カタログを含む）は [ファーストパーティ同意スキップ](/ja/use-cases/first-party) を参照。
@@ -160,10 +160,10 @@ Grant Management による失効が成功すると `grant_management.revoked` �
 
 | イベント | 発火タイミング |
 |---|---|
-| `op.AuditConsentGranted` | ユーザが同意フォームを送信し、`Grant` 行が書き込まれた。 |
-| `op.AuditConsentGrantedFirstParty` | ファーストパーティの自動同意が適用された（プロンプトは出していない）。 |
+| `audit.ConsentGranted` | ユーザが同意フォームを送信し、`Grant` 行が書き込まれた。 |
+| `audit.ConsentGrantedFirstParty` | ファーストパーティの自動同意が適用された（プロンプトは出していない）。 |
 
-`op.AuditConsentGranted` は scope や rich authorization detail を追加する通常の再同意も表します。本ライブラリは `AuditConsentGrantedDelta`、`AuditConsentSkippedExisting`、`AuditConsentRevoked` を発火しません。Grant Management による失効の成功は `op.AuditGrantManagementRevoked` で報告されます。
+`audit.ConsentGranted` は scope や rich authorization detail を追加する通常の再同意も表します。本ライブラリは `audit.ConsentGrantedDelta`、`audit.ConsentSkippedExisting`、`audit.ConsentRevoked` を発火しません。Grant Management による失効の成功は `audit.GrantManagementRevoked` で報告されます。
 
 発火する同意イベントを組み合わせると、SOC ダッシュボードで「ユーザが明示的に同意画面をクリックした」と「操作者が事前承認した静かな経路でこのクライアントが同意を得た」を区別できます — 特定の `Grant` 行がなぜ存在するのかを振り返る際に有用です。
 

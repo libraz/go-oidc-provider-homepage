@@ -84,6 +84,7 @@ package main
 
 import (
   "log"
+  "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
@@ -94,6 +95,7 @@ func main() {
   st := inmem.New()
   handler, err := op.New(
     op.WithIssuer("https://op.example.com"),
+    op.WithLogger(slog.Default()), // 未指定だと、リクエスト時の警告は捨てられる
     op.WithStore(st),
     op.WithKeyset(myKeyset),     // クイックスタート: 揮発鍵の生成例あり
     op.WithCookieKeys(cookieKey), // 32 バイト — AES-256-GCM

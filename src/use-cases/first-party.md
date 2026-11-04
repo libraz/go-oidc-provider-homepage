@@ -71,7 +71,7 @@ The skip never invents a subject: it grants for the established session's subjec
 
 ## Audit
 
-Every skip emits `op.AuditConsentGrantedFirstParty`, so the audit trail records "consent was implicit, the client is on the first-party list" instead of an unexplained grant. Dashboards can tell first-party grants from third-party ones by the event type.
+Every skip emits `audit.ConsentGrantedFirstParty`, so the audit trail records "consent was implicit, the client is on the first-party list" instead of an unexplained grant. Dashboards can tell first-party grants from third-party ones by the event type.
 
 ## Mutual exclusion
 

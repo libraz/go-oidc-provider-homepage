@@ -119,7 +119,7 @@ device-authorization grant — 通称「device code」「device flow」 — は�
 
 ## OP が提供するものと自前で作るもの
 
-`op.WithDeviceCodeGrant()` は `/device_authorization` をマウントし、discovery に `device_authorization_endpoint` を載せ、device grant を有効な集合に加えます。verification ページは**提供しません**。このページは自前でホストし（既定の URL は `<issuer>/device`、変更は `op.WithDeviceCodeGrant` に `op.WithDeviceVerificationURI` を渡します）、ユーザを認証したうえで `devicecodekit` のヘルパを呼びます。
+`op.WithDeviceCodeGrant(op.DeviceCodeGrant{...})` は `/device_authorization` をマウントし、discovery に `device_authorization_endpoint` を載せ、device grant を有効な集合に加えます。verification ページは**提供しません**。このページは自前でホストし（既定の URL は `<issuer>/device`、変更は `DeviceCodeGrant.VerificationURI` で指定します）、ユーザを認証したうえで `devicecodekit` のヘルパを呼びます。
 
 ```go
 deps := &devicecodekit.Deps{DeviceCodes: st.DeviceCodes(), Grants: st.Grants()} // 1 つ保持し、pointer で渡す
@@ -130,7 +130,7 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // 拒否なら devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-デバイスに伝える `expires_in` と `interval` は、`op.WithDeviceCodeGrant` に渡す `op.WithDeviceCodeTTL` と `op.WithDeviceCodePollInterval` で設定します。どちらも正の値が必要です。これらは `op.DeviceCodeOption` で、`op.WithDeviceCodeGrant(...)` の中でしか受け付けられません。
+デバイスに伝える `expires_in` と `interval` は、`DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` で設定します。ゼロなら既定値（10 分と 5 秒）のままで、負の値は `op.New` が拒否します。
 
 この grant は承認時にエンドユーザを解決するため、`op.New` にはユーザストアが必要です。`op.WithUserStore` か、ログインフローの `op.PrimaryPassword` の store のどちらかを指定してください。
 

@@ -185,10 +185,10 @@ The token endpoint emits these slog audit events through `op.WithAuditLogger`:
 
 | Event | Fired on |
 |---|---|
-| `op.AuditTokenIssued` (`token.issued`) | Refresh minted on `authorization_code` exchange. |
-| `op.AuditTokenRefreshed` (`token.refreshed`) | Refresh rotated on `refresh_token` grant, recorded once the rotation is durable. A refresh that lost a concurrent presentation or rolled back records nothing. |
-| `op.AuditRefreshReplayDetected` (`refresh.replay_detected`) | An already-rotated token was presented (reuse detection), before the best-effort chain revoke. |
-| `op.AuditTokenRevoked` (`token.revoked`) | `/revoke` retired a refresh chain; `surface` is `refresh_chain`, or `refresh_grant` when the fallback ran. |
+| `audit.TokenIssued` (`token.issued`) | Refresh minted on `authorization_code` exchange. |
+| `audit.TokenRefreshed` (`token.refreshed`) | Refresh rotated on `refresh_token` grant, recorded once the rotation is durable. A refresh that lost a concurrent presentation or rolled back records nothing. |
+| `audit.RefreshReplayDetected` (`refresh.replay_detected`) | An already-rotated token was presented (reuse detection), before the best-effort chain revoke. |
+| `audit.TokenRevoked` (`token.revoked`) | `/revoke` retired a refresh chain; `surface` is `refresh_chain`, or `refresh_grant` when the fallback ran. |
 
 The issued and refreshed records carry an `offline_access` boolean and a `ttl_bucket` string (`"offline"` or `"default"`) in `extras`, so SOC dashboards can split stay-signed-in chains from conventional rotation without re-reading the granted scope set.
 

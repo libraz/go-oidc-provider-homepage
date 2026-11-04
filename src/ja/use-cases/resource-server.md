@@ -111,7 +111,15 @@ verifier, err := rs.New(rs.Config{
 })
 ```
 
-`Endpoint` は省略でき、省略すると discovery の `introspection_endpoint` を使います。OP 側では、次の 3 つを揃える必要があります。
+`Endpoint` は省略でき、省略すると discovery の `introspection_endpoint` を使います。API が認証する方法は、次のうち厳密に 1 つを選びます。指定がない場合や 2 つ以上の場合は `rs.New` が失敗します。
+
+| 設定するもの | 方式 | 備考 |
+|---|---|---|
+| `ClientSecret` | `client_secret_basic` | |
+| `PrivateKey`（`crypto.Signer`）と `KeyID` | `private_key_jwt` | assertion の `aud` は issuer。P-256 鍵は ES256、RSA は PS256、Ed25519 は EdDSA |
+| `TLSCertificate` | `tls_client_auth` または `self_signed_tls_client_auth` | `Endpoint` が空で、OP が `mtls_endpoint_aliases` を公開していれば、その introspection endpoint を使う |
+
+検証器は RFC 9701 の JWT 形式の introspection 応答を要求し、検証します（`typ` が `token-introspection+jwt`、`iss` が issuer、`aud` がクライアントの ID、署名は OP の JWK Set で確認）。OP が通常の JSON 応答を返す場合は、それも受け付けます。OP 側では、次の 3 つを揃える必要があります。
 
 ```go
 op.WithFeature(feature.Introspect),
@@ -139,6 +147,17 @@ op.WithProtectedResources(op.ProtectedResource{
 検証器は、proof の `htu` を、リクエストの宛先 URL（`r.URL`、`r.Host`、`r.TLS` から組み立てます）と比較します。ホストを書き換える、または TLS を終端するリバースプロキシの背後では、検証器にリクエストを渡す前にそれらのフィールドを元に戻してください。
 
 `DPoPReplay` の既定はプロセス内のストアなので、最初の使用を見たインスタンスでしか再利用を検出できません。インスタンスが複数なら、OP が使っているものなどの共有ストアを渡します。`Logger` を設定していると、`rs.New` は既定のプロセス内ストアについて警告を 1 回出力します。検証器は DPoP の nonce を発行しません。クライアント TLS を終端する proxy の背後で証明書の結び付きを確認するには、`MTLSProxy` を設定します。
+
+## FAPI 2.0 の OP と組み合わせる {#with-a-fapi-2-0-op}
+
+`profile.FAPI2Baseline` または `profile.FAPI2MessageSigning` で動く OP に対しては、次のようにします。
+
+- **JWT のアクセストークンを優先する。** `rs` は OP を呼ばずにローカルで検証でき、管理するクライアント認証情報もありません。
+- **opaque トークンでは、鍵または証明書で認証する。** FAPI プロファイルは `client_secret_basic` を拒否します。`IntrospectionConfig.PrivateKey` と `KeyID`（その公開鍵を API クライアントの JWKS として登録）を設定するか、mTLS クライアントなら `TLSCertificate` を設定します。共有シークレットの introspection クライアントは OP に拒否されます。
+- **Message Signing からは署名付きの応答が返る。** `profile.FAPI2MessageSigning` では、リクエストの内容によらず `/introspect` が RFC 9701 の JWT で応答します。`rs` は追加設定なしで、OP の JWK Set に対して検証します。
+- **送信者制約を確認する。** DPoP や証明書に結び付いたトークンは、[送信者に結び付ける](#送信者に結び付ける)のとおりに検証されます。
+
+これらのプロファイルの OP 側は [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) と [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) を参照してください。
 
 ## チャレンジ
 

@@ -160,7 +160,7 @@ op.ConfidentialClient{
 1. Put the new value in `Secret`, the value it replaces in `PreviousSecret`, and the instant the old one stops working in `PreviousSecretExpiresAt`.
 2. Run `op.SyncStaticClients` with the new seeds, then start the OP. Before the sync, `op.New` still refuses the changed seed with `ErrConflict`, as for any other edit. The sync stores a hash for each secret: an old plaintext that verifies against the stored current hash (the first rotation) or the stored previous hash (a re-run) keeps that hash. The first run therefore reports `updated` and a second run reports `unchanged`.
 3. Give the client the new secret. Until the deadline, both secrets authenticate at every endpoint that authenticates the client: `/token`, `/par`, `/introspect`, `/revoke`, `/bc-authorize`, `/device_authorization` and `/grant_management`.
-4. Watch the audit stream for `client_authn.previous_secret` (`op.AuditClientAuthnPreviousSecret`). It fires at warn level each time a client authenticates with the previous secret, carries the `client_id` and the authentication `method`, and never carries a secret. When it stops arriving for that client, every deployment has moved over.
+4. Watch the audit stream for `client_authn.previous_secret` (`audit.ClientAuthnPreviousSecret`). It fires at warn level each time a client authenticates with the previous secret, carries the `client_id` and the authentication `method`, and never carries a secret. When it stops arriving for that client, every deployment has moved over.
 5. Remove `PreviousSecret` and `PreviousSecretExpiresAt` from the seed and run the sync again, so the old hash leaves the store. Once the deadline passes the old secret no longer authenticates, even if you forget this step.
 
 The rules behind it:
@@ -230,7 +230,7 @@ When the RP is on the other side of an organisational boundary — a tenant in a
 ```go
 provider, err := op.New(
   /* required options */
-  op.WithDynamicRegistration(op.RegistrationOption{
+  op.WithDynamicRegistration(op.DynamicRegistration{
     AllowedGrantTypes:    []string{"authorization_code", "refresh_token"},
     AllowedResponseTypes: []string{"code"},
   }),
@@ -276,7 +276,7 @@ func adminCreateClient(registry store.ClientRegistry) http.HandlerFunc {
     if err := embedderValidate(&c, intro); err != nil { /* 400 */ } // see warnings below
     c.Source = store.ClientSourceAdmin
     if err := registry.RegisterClient(r.Context(), &c); err != nil { /* map error */ }
-    // emit your own audit event here — the library's AuditDCR* events do not fire on this path.
+    // emit your own audit event here — the library's `audit.DCR*` events do not fire on this path.
     w.WriteHeader(http.StatusCreated)
   }
 }
@@ -288,7 +288,7 @@ The library mounts no such handler. Whether it lives on the public OP host, a se
 - **Compromise of a management AT equals takeover of every client in its scope.** Keep the AT TTL short, and require sender-constraint (DPoP or mTLS) on the management client so a stolen bearer cannot be replayed off-host.
 - **Privilege-escalation guard.** The handler MUST refuse metadata that would create or upgrade a client into grant types, scopes, or FAPI capabilities the calling AT does not itself possess. `store.ClientRegistry` is a raw write — it does not perform this check, and skipping it is the canonical way these APIs become CVE-bearing.
 - **Tenant boundary.** If you have multi-tenancy, it is enforced only by your handler reading the calling AT's tenant claim and filtering reads / scoping writes accordingly. The library has no tenant concept.
-- **Audit logging.** Every CRUD operation MUST be logged with the calling `client_id` and the target `client_id`. The library's `op.AuditDCR*` events fire only for `/register` (the path the OP itself owns); your admin API is invisible to that catalogue.
+- **Audit logging.** Every CRUD operation MUST be logged with the calling `client_id` and the target `client_id`. The library's `audit.DCR*` events fire only for `/register` (the path the OP itself owns); your admin API is invisible to that catalogue.
 - **Validate `redirect_uris` (and friends) yourself.** `RegisterClient` does not run the RFC 8252 / OIDC Registration §2 rules that DCR's handler runs. Mirror the rule list from [Dynamic Client Registration → Safety floors](/use-cases/dynamic-registration#safety-floors-that-are-not-negotiable) and [What registration enforces today](/use-cases/dynamic-registration#what-registration-enforces-today): redirect-URI shape per `application_type`, `jwks` / `jwks_uri` exclusivity, https-only URI fields, `sector_identifier_uri` containment.
 - **Never echo `client_secret` in audit logs.** Hash before logging; treat the plaintext the way RFC 7591 §3.2.1 treats it — one-shot material returned exactly once.
 - **Rate-limit the endpoint.** JWKS fetches and `sector_identifier_uri` validation cost real I/O, and an unbounded admin endpoint is a useful DoS amplifier.
