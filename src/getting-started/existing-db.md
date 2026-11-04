@@ -43,9 +43,9 @@ if err != nil {
 // or run err = st.Migrate(ctx) once from a deploy job.
 ```
 
-`Store.Migrations()` returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. Without a migration tool, `Store.Migrate(ctx)` applies them in order and records the progress in the `oidc_schema_migrations` table; call it once from a deploy job rather than from every replica's startup, with a context long enough for the DDL. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
+`Store.Migrations()` returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. Without a migration tool, `Store.Migrate(ctx)` applies them in order and records the progress in the `oidc_schema_migrations` table; call it once from a deploy job rather than from every replica's startup, with a context long enough for the DDL. The `oidc_users` table they create stays empty while your own user store serves the users, and needs no sync. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
 
-Expired codes, tokens and sessions are not deleted in the request path, so these tables grow until a retention sweep runs. Start one on a single replica next to the provider:
+Expired codes, tokens and sessions are not deleted in the request path, so these tables grow until a retention sweep runs. Start one next to the provider. One replica is enough; sweeps that overlap on several replicas are safe, so no leader election is needed:
 
 ```go
 go func() {

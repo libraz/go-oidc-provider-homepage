@@ -43,9 +43,9 @@ if err != nil {
 // deploy job から err = st.Migrate(ctx) を 1 回実行する。
 ```
 
-`Store.Migrations()` は、golang-migrate の命名規則に沿った migration ファイルを `fs.FS` として返します。構成で使わないテーブルのものも含め、すべて適用してください。migration ツールがない場合は、`Store.Migrate(ctx)` がファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録します。各レプリカの起動時ではなく deploy job から 1 回だけ、DDL に十分な長さの context で呼んでください。適用順は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)、テーブルの一覧は [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) にあります。
+`Store.Migrations()` は、golang-migrate の命名規則に沿った migration ファイルを `fs.FS` として返します。構成で使わないテーブルのものも含め、すべて適用してください。migration ツールがない場合は、`Store.Migrate(ctx)` がファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録します。各レプリカの起動時ではなく deploy job から 1 回だけ、DDL に十分な長さの context で呼んでください。作成される `oidc_users` テーブルは、自前のユーザーストアがユーザーを返している間は空のままで、同期は要りません。適用順は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)、テーブルの一覧は [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) にあります。
 
-期限切れの認可コード・トークン・セッションはリクエスト処理の中では削除されないため、retention sweep を動かすまでこれらのテーブルは増え続けます。プロバイダと並べて、1 つのレプリカで sweep を起動してください。
+期限切れの認可コード・トークン・セッションはリクエスト処理の中では削除されないため、retention sweep を動かすまでこれらのテーブルは増え続けます。プロバイダと並べて sweep を起動してください。1 つのレプリカで足り、複数のレプリカで重なって動いても安全なので、リーダー選出は要りません。
 
 ```go
 go func() {

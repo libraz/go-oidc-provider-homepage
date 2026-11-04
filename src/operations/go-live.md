@@ -18,7 +18,7 @@ Each item states what must be true before production and links to the page that 
 - The schema is applied once per release from a deploy job, either by your migration tool from `Store.Migrations()` or by `Store.Migrate(ctx)`, not from every replica's startup. See [Storage maintenance](/operations/storage-maintenance).
 - On MySQL, the indexes and the binary collations of an existing database come from the files in `Store.Migrations()`, which `Store.Migrate` or your tool applies. The schema check reports a missing index and a non-binary collation. See [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
 - `op.New` checks at startup the schema of the tables the configuration uses, so a missing table or column stops the start-up instead of failing a later request; `Store.ValidateSchema` validates all tables in a deploy gate. See [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
-- A retention sweep (`Store.GC` or `RunGC`) is scheduled on exactly one replica. Nothing else deletes expired rows, so the tables grow without bound until it runs. See [Storage maintenance](/operations/storage-maintenance#schedule-retention-gc).
+- A retention sweep (`Store.GC` or `RunGC`) is scheduled on one replica. One is enough, and sweeps that overlap on several replicas are safe, so no leader election is needed. Nothing else deletes expired rows, so the tables grow without bound until it runs. See [Storage maintenance](/operations/storage-maintenance#schedule-retention-gc).
 - Backups and recovery targets are set for each substore. See [Backup & disaster recovery](/operations/backup).
 
 ## Network and clients
