@@ -2,7 +2,7 @@
 layout: home
 title: go-oidc-provider — Go 用 OpenID Connect Provider ライブラリ
 titleTemplate: false
-description: 既存の Go アプリに http.Handler として OIDC Provider（Authorization Server）を組み込むライブラリ。本ライブラリの FAPI 2.0 Baseline / Message Signing プロファイルに対応します。
+description: 既存の Go アプリに http.Handler として組み込める OpenID Connect Provider（認可サーバ）ライブラリ。FAPI 2.0 Baseline / Message Signing プロファイルに対応します。
 pageClass: pg-index
 ---
 
@@ -125,7 +125,7 @@ handler, _ := op.New(
   op.WithLoginFlow(op.LoginFlow{
     Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   }),
-  op.WithProfile(profile.FAPI2Baseline), // 本ライブラリのプロファイル: PAR + JAR、DPoP 既定、ES256
+  op.WithProfile(profile.FAPI2Baseline), // PAR、PKCE、feature.MTLS を有効にしなければ DPoP
   op.WithStaticClients(op.PrivateKeyJWTClient{
     ID: "demo-fapi",
     JWKS: clientJWKS,
@@ -136,7 +136,14 @@ handler, _ := op.New(
 ```
 
 ::: tip プロファイル 1 行で済む理由
-`op.WithProfile(profile.FAPI2Baseline)` は、本ライブラリの FAPI プロファイル方針をまとめて適用します。`PAR` と `JAR` を有効化し、`token_endpoint_auth_methods_supported` をプロファイルの許可リストに絞り込み、mTLS を明示していない場合は DPoP を既定で選びます。OP 発行 JWT の署名は ES256 を使います。FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、送信者制約付きトークンです。JAR と ES256 固定は本ライブラリのプロファイル設定です。詳細は [ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を参照してください。
+`op.WithProfile(profile.FAPI2Baseline)` は、FAPI 2.0 Security Profile（Final）を OP 全体に適用します。
+
+- すべての認可リクエストは PKCE 付きで PAR を通ります。
+- アクセストークンは送信者制約付きです。既定は DPoP で、`feature.MTLS` を有効にすると mTLS も使えます。
+- クライアント認証は `private_key_jwt` か mTLS に限られ、client assertion の `aud` は issuer です。
+- リフレッシュトークンはローテーションせず、アクセストークンの有効期間は最長 10 分です。
+
+署名付きリクエストオブジェクトは受け付けますが、必須ではありません。必須にするのは `profile.FAPI2MessageSigning` です。詳細は [ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を参照してください。
 :::
 
 ### 3. バックエンド向けトークンを発行する（エンドユーザなし）
@@ -232,11 +239,18 @@ handler, _ := op.New(
 ## インストール
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.4.0
+go get github.com/libraz/go-oidc-provider@v1.5.0
 ```
 
-::: info 安定 API
-`op.New` と同梱ストレージアダプタだけで構成した場合は、通常そのまま更新できます。独自のストアやその他の拡張を組み込んでいる場合は、更新前に [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の移行案内を確認してください。godoc が `Experimental:` で始まる symbol は通常のマイナーリリース例外で、変更される可能性があります。
+::: info 更新時の注意
+v1.5.0 は安定 API を変更しています。
+
+- `op.WithProfile` を指定しない OP は PKCE を必須にします。PKCE を送れないクライアントを受け入れるには `op.WithProfile(profile.OIDCCore)` を指定します。
+- ユーザストアはログインフローか `op.WithUserStore` で渡します。
+- interaction の UI は `op.WithUI` 1 つで選びます。
+- 同じ役割を複数の名前で持っていたオプションは 1 つにまとめました。
+
+旧名と新しい名前の対応は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストにまとめています。godoc で `Experimental:` と記された symbol は、マイナーリリースでも変更される可能性があります。
 :::
 
 ## ライセンスと関連情報

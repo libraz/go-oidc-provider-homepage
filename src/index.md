@@ -125,7 +125,7 @@ handler, _ := op.New(
   op.WithLoginFlow(op.LoginFlow{
     Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   }),
-  op.WithProfile(profile.FAPI2Baseline), // library profile: PAR + JAR, DPoP default, ES256
+  op.WithProfile(profile.FAPI2Baseline), // PAR, PKCE, DPoP unless feature.MTLS is enabled
   op.WithStaticClients(op.PrivateKeyJWTClient{
     ID: "demo-fapi",
     JWKS: clientJWKS,
@@ -136,7 +136,14 @@ handler, _ := op.New(
 ```
 
 ::: tip Why one switch is enough
-`op.WithProfile(profile.FAPI2Baseline)` applies this library's FAPI profile policy: it enables `PAR` and `JAR`, intersects `token_endpoint_auth_methods_supported` with the profile allow-list, and selects DPoP unless you explicitly enable mTLS. It also keeps OP-issued JWT signing on ES256. The final FAPI 2.0 Security Profile requires PAR, PKCE with S256, and sender-constrained tokens; JAR and ES256-only signing are choices made by this library's profile. See [Use case: FAPI 2.0 Baseline](/use-cases/fapi2-baseline).
+`op.WithProfile(profile.FAPI2Baseline)` applies the FAPI 2.0 Security Profile (Final) to the whole OP.
+
+- Every authorization request goes through PAR, with PKCE.
+- Access tokens are sender-constrained: DPoP by default, mTLS as well once you enable `feature.MTLS`.
+- Clients authenticate with `private_key_jwt` or mTLS, and a client assertion's `aud` is the issuer.
+- Refresh tokens do not rotate, and access tokens live at most 10 minutes.
+
+Signed request objects are accepted but not required; `profile.FAPI2MessageSigning` requires them. See [Use case: FAPI 2.0 Baseline](/use-cases/fapi2-baseline).
 :::
 
 ### 3. Issue tokens to backend services (no end user)
@@ -232,11 +239,18 @@ handler, _ := op.New(
 ## Install
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.4.0
+go get github.com/libraz/go-oidc-provider@v1.5.0
 ```
 
-::: info Stable API
-A configuration built with `op.New` and the bundled storage adapters generally upgrades unchanged. If you bring your own store or another extension, read the current migration guidance in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before upgrading. Symbols marked `Experimental:` in godoc remain the ordinary minor-release exemption.
+::: info Upgrading
+v1.5.0 changes the stable surface.
+
+- An OP without `op.WithProfile` requires PKCE. `op.WithProfile(profile.OIDCCore)` admits clients that cannot send it.
+- The user store is passed through the login flow or `op.WithUserStore`.
+- The interaction UI is chosen through one `op.WithUI`.
+- Options that did the same job under several names are folded into one.
+
+The checklist at the top of the v1.5.0 entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) maps each old name to its replacement. Symbols marked `Experimental:` in godoc may change in any minor release.
 :::
 
 ## License & related

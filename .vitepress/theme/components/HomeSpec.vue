@@ -32,7 +32,7 @@ const rows = computed<Row[]>(() =>
           key: 'PROFILE',
           parts: [
             { text: 'op.WithProfile(profile.FAPI2Baseline)', mono: true },
-            { text: ' — PAR · JAR · DPoP を一括有効化' }
+            { text: ' — PAR · PKCE · DPoP を一括で適用' }
           ],
           link: '/ja/use-cases/fapi2-baseline'
         },
@@ -55,13 +55,13 @@ const rows = computed<Row[]>(() =>
         {
           key: 'CONFORMANCE',
           parts: [
-            { text: 'OFCS 210 PASSED / 全 270 モジュール · 9 プラン · strict release blocker 0' }
+            { text: 'OFCS 201 PASSED / 全 259 モジュール · 9 プラン · strict release blocker 0' }
           ],
           link: '/ja/compliance/ofcs'
         },
         {
           key: 'SPA',
-          parts: [{ text: 'ヘッドレスな interaction driver — React 側からログインを進める' }],
+          parts: [{ text: 'op.WithUI(op.SPAUI{…}) — React の SPA でサインイン画面を組む' }],
           link: '/ja/use-cases/spa-custom-interaction'
         }
       ]
@@ -85,7 +85,7 @@ const rows = computed<Row[]>(() =>
           key: 'PROFILE',
           parts: [
             { text: 'op.WithProfile(profile.FAPI2Baseline)', mono: true },
-            { text: ' — PAR · JAR · DPoP at one switch' }
+            { text: ' — PAR · PKCE · DPoP at one switch' }
           ],
           link: '/use-cases/fapi2-baseline'
         },
@@ -109,12 +109,12 @@ const rows = computed<Row[]>(() =>
         },
         {
           key: 'CONFORMANCE',
-          parts: [{ text: 'OFCS 210 PASSED / 270 MODULES · 9 plans · 0 strict release blockers' }],
+          parts: [{ text: 'OFCS 201 PASSED / 259 MODULES · 9 plans · 0 strict release blockers' }],
           link: '/compliance/ofcs'
         },
         {
           key: 'SPA',
-          parts: [{ text: 'Headless interaction driver — drive login from a React SPA' }],
+          parts: [{ text: 'op.WithUI(op.SPAUI{…}) — build the sign-in screens as a React SPA' }],
           link: '/use-cases/spa-custom-interaction'
         }
       ]
