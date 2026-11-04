@@ -348,6 +348,8 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 
 `WithAllowPrivateNetwork*` 系は、プライベートネットワーク上（オンプレミス、サービスメッシュ、社内 RP など）の RP に届くためのネットワーク到達性の設定です。本番でも正当に使え、各オプションが広げるのは名前を挙げた取得処理だけです。有効にしたオプションごとに、`op.New` は広げる対象を示す 1 行を出します。通常は INFO で、オープンな動的クライアント登録か Client ID Metadata Documents も有効な場合は WARN です。WARN になるのは、JWKS、JAR、sector、Client ID Metadata、Back-Channel ログアウトの各オプションで、対象の URL を RP が決めるためです。認証されていない呼び出し元が取得や配送の先を内部サービスへ向けられる（SSRF の露出）ことになります。`WithAllowPrivateNetworkSharedSignals` は常に INFO です。
 
+オプションが無効のまま取得や配送が拒否されると、拒否の内容に解除するオプション名が入ります（`; pass op.WithAllowPrivateNetworkJWKS() to admit private-network targets`）。RP の JWKS、`request_uri`、Client ID Metadata Document の取得では、`WithLogger` に WARN を 1 行（`outbound fetch refused by the private-network deny-list`）出します。同じ URL については negative cache の有効期間に 1 回までです。`sector_identifier_uri` は独自の警告ログに、Back-Channel ログアウトと Shared Signals は失敗時の監査レコードに同じ内容を載せます。RP への応答は変わりません。cloud metadata のアドレスはどのオプションでも拒否され、オプション名は入りません。
+
 ## 観測
 
 | Option | 値 | セクション | 既定 |

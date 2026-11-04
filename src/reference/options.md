@@ -346,6 +346,8 @@ See [Use case: JWE encryption](/use-cases/jwe-encryption).
 
 The `WithAllowPrivateNetwork*` options are network reach for relying parties that live on a private network (on-prem, service mesh, internal RPs). They are legitimate in production, and each one widens only the fetcher it names. `op.New` logs one line per enabled option naming what it widens: INFO, or WARN when open dynamic registration or Client ID Metadata Documents is enabled too. That applies to the JWKS, JAR, sector, Client ID Metadata and back-channel logout options, whose target URL a relying party chooses: an unauthenticated caller can then aim the fetch or delivery at internal services (SSRF exposure). `WithAllowPrivateNetworkSharedSignals` always logs INFO.
 
+While an option is off, a refused fetch or delivery names the option that lifts it (`; pass op.WithAllowPrivateNetworkJWKS() to admit private-network targets`). A relying-party JWKS, `request_uri` or Client ID Metadata Document fetch logs it as one WARN through `WithLogger`, `outbound fetch refused by the private-network deny-list`, at most once per URL per negative-cache lifetime; `sector_identifier_uri` logs its own warning, and back-channel logout and Shared Signals carry it in their failure audit records. The relying party's response is unchanged. A cloud-metadata address is refused under every option and names none.
+
 ## Observability
 
 | Option | Value | Section | Default |
