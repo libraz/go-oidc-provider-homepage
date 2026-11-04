@@ -8,123 +8,145 @@
    components.css.
    ========================================= */
 
-.dj-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
-  gap: 24px;
-  align-items: stretch;
-  margin: 28px 0 24px;
-  padding: 22px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  background: linear-gradient(135deg, rgba(30, 64, 175, 0.08), rgba(15, 23, 42, 0.02));
-}
-
-.dark .dj-hero {
-  background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(255, 255, 255, 0.03));
-}
-
-.dj-kicker {
-  margin: 0 0 8px;
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--vp-c-brand-1);
-}
-
-.dj-lede {
-  margin: 0;
-  font-size: 1.02rem;
-  line-height: 1.7;
-  color: var(--vp-c-text-1);
-}
-
-.dj-stats {
-  display: grid;
-  gap: 8px;
-  align-content: center;
-}
-
-.dj-stats span {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 9px 10px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 6px;
-  background: var(--vp-c-bg);
-  color: var(--vp-c-text-2);
-  font-size: 0.86rem;
-}
-
-.dj-stats strong {
-  color: var(--vp-c-text-1);
-  font-family: var(--vp-font-family-mono);
-}
-
+/* --- Design judgments — src/security/design-judgments.md + ja mirror ---
+   The decision map: one full-width group per surface, its items in a
+   two-column grid so short and long groups leave no holes. The item
+   count is a CSS counter, never a hand-typed number. */
 .dj-map {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin: 20px 0 34px;
+  gap: 12px;
+  margin: 18px 0 8px;
 }
 
 .dj-group {
+  counter-reset: dj-item;
+  position: relative;
+  padding: 0 16px 6px;
   border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  padding: 14px;
-  background: var(--vp-c-bg-soft);
+  border-radius: var(--radius-md);
+  scroll-margin-top: calc(var(--vp-nav-height, 64px) + 24px);
 }
 
-.dj-group h3 {
-  margin: 0 0 10px;
-  font-size: 0.92rem;
+.vp-doc .dj-group h3 {
+  margin: 0;
+  padding: 12px 64px 10px 0;
+  font-size: 0.95rem;
   letter-spacing: 0;
+  line-height: 1.4;
 }
 
-.dj-group a {
+.dj-group::after {
+  content: counter(dj-item) " entries";
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--vp-c-text-3);
+}
+
+html[lang="ja"] .dj-group::after {
+  content: counter(dj-item) " 件";
+}
+
+.dj-items {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+}
+
+.vp-doc .dj-items a {
+  counter-increment: dj-item;
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
   gap: 10px;
-  align-items: start;
-  padding: 9px 0;
-  border-top: 1px solid var(--vp-c-divider);
-  text-decoration: none;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--rule-subtle);
   color: var(--vp-c-text-2);
   font-weight: 400;
+  text-decoration: none;
 }
 
-.dj-group a:first-of-type {
-  border-top: 0;
-}
-
-.dj-group a:hover span {
+.dj-items strong {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   color: var(--vp-c-brand-1);
 }
 
-.dj-group strong {
-  font-family: var(--vp-font-family-mono);
-  font-size: 0.82rem;
-  color: var(--vp-c-brand-1);
+.dj-items span {
+  font-family: var(--font-reading);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  transition: color var(--transition-fast);
 }
 
-.dj-group span {
-  line-height: 1.45;
-  font-weight: 400;
-  transition: color 0.15s ease;
+.vp-doc .dj-items a:hover span {
+  color: var(--vp-c-text-1);
 }
 
-.dj-group code {
-  font-size: 0.86em;
+.dj-items code {
+  font-size: 0.84em;
 }
 
-@media (max-width: 860px) {
-  .dj-hero,
-  .dj-map {
+@media (max-width: 720px) {
+  .dj-items {
     grid-template-columns: 1fr;
   }
+}
+
+/* Per-entry furniture: the way back to the entry's map group, the
+   Spec / Conflict run-in labels (hues follow the figure's boxes), and
+   the closing "Implemented in" line. Labels are pills with a full
+   hairline border, matching the Decision callout's mono title. */
+.vp-doc .dj-loc {
+  margin: -0.35rem 0 1.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.vp-doc .dj-loc a {
+  color: var(--vp-c-text-3);
+}
+
+.vp-doc .dj-loc a:hover {
+  color: var(--vp-c-brand-1);
+}
+
+.dj-k,
+.dj-src {
+  display: inline-block;
+  margin-right: 0.6em;
+  padding: 0 0.5em;
+  border: 1px solid var(--rule-default);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  line-height: 1.7;
+  text-transform: uppercase;
+  vertical-align: 0.14em;
+  color: var(--vp-c-text-2);
+}
+
+.dj-k--conflict {
+  --dj-accent: var(--sem-warn);
+  border-color: color-mix(in srgb, var(--dj-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--dj-accent) 9%, transparent);
+  color: var(--dj-accent);
+}
+
+.vp-doc p:has(> .dj-src:first-child) {
+  margin-top: 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.65;
+  color: var(--vp-c-text-2);
 }
 
 /* pg-compliance-ofcs — src/compliance/ofcs.md + src/ja/compliance/ofcs.md */
