@@ -78,10 +78,11 @@ pageClass: pg-use-cases-storage-decision
 
 `sql` アダプタはスキーマ一式を同梱しているので、組み込み側が OIDC テーブルを設計する必要はありません。`New(db, dialect)` が SQLite / MySQL 8.0+ / PostgreSQL 14+ に対して（対応する `SQLite()` / `MySQL()` / `Postgres()` dialect 経由で）ストアを構築し、アダプタが自身の `oidc_*` テーブルを所有します。
 
-- **開発 / examples**: 新しい接続に同梱スキーマを適用するために、ストアの `Migrate(ctx)` を呼びます。これはデモとテストのための便宜であり、既存テーブルの更新経路ではありません。
-- **本番**: ストアの `Schema()` を呼ぶと、dialect 固有の DDL を（`WithNaming` の上書きを適用済みの状態で）得られます。この文字列を既存のマイグレーションツールに流し込んでください。DDL をそのまま公開しているのは、アダプタが前提とするスキーマと本番スキーマをレビューで差分比較できるようにするためです。
+- **migration ツールがない場合**: deploy job からストアの `Migrate(ctx)` を 1 回呼びます。`Migrations()` のファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録するので、同じ呼び出しで新規 DB の作成も古い DB の更新もできます。
+- **migration ツールがある場合**: そのツールで `Migrations()` を適用します。golang-migrate は `x-migrations-table=oidc_schema_migrations` でバージョンテーブルを共有でき、goose、Flyway、Atlas は自前の履歴テーブルを使います。
+- **レビュー用**: ストアの `Schema()` は、dialect 固有の現行の完全な DDL を（`WithNaming` の上書きを適用済みの状態で）返します。アダプタが前提とするスキーマと本番スキーマを、レビューで差分比較できます。
 
-以前のリリースで作成した DB では、最初のリクエスト前に、それ以降のリリースすべての `Store.Migrations()` の migration ファイルを順番に適用してください（内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります）。カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。確認しない MySQL のインデックスは [SQL ガイド](/ja/use-cases/sql-store#sql-migration-before-first-request)で扱い、ロールアウトと GC の順序は [ストレージの保守](/ja/operations/storage-maintenance)にまとめています。
+以前のリリースで作成した DB では、最初のリクエスト前に、それ以降のリリースすべての `Store.Migrations()` の migration ファイルを順番に適用してください（内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります）。カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。ファイルが追加する MySQL のインデックスと照合順序は [SQL ガイド](/ja/use-cases/sql-store#sql-migration-before-first-request)で扱い、ロールアウトと GC の順序は [ストレージの保守](/ja/operations/storage-maintenance)にまとめています。
 
 ## 既存データベース
 

@@ -52,7 +52,7 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
-Apply `Store.Migrations()` with your migration tool; it is the production path, and `Store.Migrate` is for development only. `oidc_users` is created along with the other tables, because the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`; with your own user store supplied it does not. Your `members` table gains no column.
+Apply `Store.Migrations()` with your migration tool, or call `Store.Migrate(ctx)` once from a deploy job. `oidc_users` is created along with the other tables, because the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`; with your own user store supplied it does not. Your `members` table gains no column.
 
 The OP reads `/userinfo` and ID Token claims from the first source in this list that is set. The `store.Store` given to `op.WithStore` is never one of them; there is no third fallback.
 

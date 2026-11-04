@@ -39,11 +39,11 @@ st, err := oidcsql.New(db, oidcsql.Postgres()) // op/storeadapter/sql
 if err != nil {
     log.Fatal(err)
 }
-// Production: apply st.Migrations() with your migration tool.
-// Development only: err = st.Migrate(ctx) creates the tables in place.
+// Either apply st.Migrations() with your migration tool,
+// or run err = st.Migrate(ctx) once from a deploy job.
 ```
 
-`Store.Migrations()` is the production path. It returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
+`Store.Migrations()` returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. Without a migration tool, `Store.Migrate(ctx)` applies them in order and records the progress in the `oidc_schema_migrations` table; call it once from a deploy job rather than from every replica's startup, with a context long enough for the DDL. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
 
 Expired codes, tokens and sessions are not deleted in the request path, so these tables grow until a retention sweep runs. Start one on a single replica next to the provider:
 

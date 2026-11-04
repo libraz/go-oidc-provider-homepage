@@ -71,7 +71,7 @@ Each [substore](/concepts/glossary) maps to one table, 25 in all. What you do wi
 - The default configuration needs 13 tables. Nine of them are checked in every configuration and may stay empty, because revocation and token checks reach them whatever you configure.
 - `oidc_users` is required only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`. `oidc_authn_lockouts` is not required when `op.WithAuthnLockoutStore` names another store.
 - `Store.ValidateSchema`, the deploy gate, checks every table, and the release migrations `ALTER` the optional tables too.
-- `schema/<dialect>/v1.sql` is the same current schema as a single file, for a development database.
+- `schema/<dialect>/v1.sql` is the same complete current schema as a single file, for reference and review.
 :::
 
 [`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) is the per-table reference. It opens with what to do and the tables a minimal deployment needs, then gives each table's `WithNaming` key, what it holds, the condition under which `op.New` checks it, when rows appear, and its columns. It is generated from the adapter source, and the copy inside the module matches the release you run. [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject) has the SQL that adds the subject column.
@@ -100,7 +100,7 @@ if err != nil { /* ... */ }
 storage, err := oidcsql.New(db, oidcsql.SQLite()) // or oidcsql.MySQL() / oidcsql.Postgres()
 if err != nil { /* ... */ }
 
-// Development shortcut. Production applies storage.Migrations() with a migration tool (below).
+// Run this once from a deploy job, or apply storage.Migrations() with a migration tool (below).
 if err := storage.Migrate(context.Background()); err != nil {
   /* ... */
 }
@@ -116,15 +116,25 @@ provider, err := op.New(
 )
 ```
 
-`Migrate` above is a development shortcut. In production, apply the files from `Store.Migrations()` through your own migration tool; `op.New` then checks the schema when the process starts. Run `Store.ValidateSchema` (since v1.5) as well in a deploy gate or CI to validate all tables, including those your configuration does not use.
+`Migrate` above applies the files from `Store.Migrations()` and records them in a version table (see [Applying migrations with Migrate](#sql-migrate-version-table)). With a migration tool of your own, apply the same files through it instead; either way `op.New` checks the schema when the process starts. Run `Store.ValidateSchema` (since v1.5) as well in a deploy gate or CI to validate all tables, including those your configuration does not use.
 
-For a development database or for review, the DDL comes from [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or from `storage.Schema()` when `WithTablePrefix` or `WithNaming` renames tables. The schema check reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table lacks a column the reference DDL declares (`... is missing required columns: <names>`, followed by `; apply migration <file>` when a later release added the column). Columns you added yourself are allowed, and column types are not checked. A missing table also adds one closing line on how to create the tables, and it names where the check looked: the schemas of the connection's `search_path` on PostgreSQL, the default database on MySQL. When table names are customised, that line points at `Store.Schema()`, because the stock `v1.sql` creates the default names. So a skipped migration stops the start-up instead of surfacing as a query error under load. One error lists every gap, a line each, so a single run shows the whole migration still to apply.
+To review the complete current DDL, read [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) (`sqlite`, `mysql`, or `postgres`), or call `storage.Schema()` when `WithTablePrefix` or `WithNaming` renames tables. The schema check reads the catalog and never creates, alters, or drops anything, so the database role the OP connects with needs no `CREATE` privilege. It fails when a table is missing (`oidcsql: schema for <table> is missing`) or when a table lacks a column the reference DDL declares (`... is missing required columns: <names>`, followed by `; apply migration <file>` when a later release added the column). Columns you added yourself are allowed, and column types are not checked. A missing table also adds one closing line on how to create the tables, and it names where the check looked: the schemas of the connection's `search_path` on PostgreSQL, the default database on MySQL. When table names are customised, that line points at `Store.Schema()`, because the stock `v1.sql` creates the default names. So a skipped migration stops the start-up instead of surfacing as a query error under load. One error lists every gap, a line each, so a single run shows the whole migration still to apply.
 
 A MySQL DSN must name a default database; without one every table looks missing.
 
-::: tip Migrations
-The production path is `Store.Migrations()` applied with a migration tool. `Migrate` and `Schema()` are development shortcuts. `Store.Migrate(ctx)` runs the bundled `CREATE TABLE IF NOT EXISTS` statements for the active dialect, then runs `ValidateSchema` and fails when a table or required column is missing. It never alters an existing table, so it suits a fresh development database. For an existing installation, apply the migration files with your own migration tool first; otherwise `Migrate` stops with an error naming the missing columns. `Schema()` returns the current DDL as a string for review.
-:::
+## Applying migrations with Migrate {#sql-migrate-version-table}
+
+`Store.Migrate(ctx)` applies the files from `Store.Migrations()` in order and records its progress in a version table, `<prefix>schema_migrations` (`oidc_schema_migrations` by default). The table has the layout golang-migrate uses, so a team that moves to golang-migrate later points `x-migrations-table=oidc_schema_migrations` at it and continues without `migrate force`. A run on a database that is already current changes nothing, and it ends with `ValidateSchema`.
+
+Call it once from a deploy job, not from every replica's startup, and pass a context long enough for the DDL: on MySQL one migration alters every table. Concurrent calls are serialised by an advisory lock keyed the same way as golang-migrate's, so `Migrate` and golang-migrate exclude each other. Through pgbouncer, use session pooling or a direct connection, because transaction pooling does not hold an advisory lock.
+
+- **Existing tables, no version table.** When the adapter's tables are there and match the current release, `Migrate` records that release and changes nothing else. When they do not, it changes nothing and its error gives the `INSERT` that records the release the schema is at, or names the migrations to apply first.
+- **A dirty version row.** On MySQL, DDL cannot be rolled back, so a statement that fails mid-file leaves the version row dirty and `Migrate` stops. Check which statements of the named file took effect, finish or undo them by hand, then run the `UPDATE` from the error (or `migrate force N`) and call `Migrate` again. PostgreSQL and SQLite apply each file in one transaction, so a failure leaves the database as it was.
+- **MySQL** does not need `multiStatements=true` for `Migrate`; it runs the statements one at a time.
+- **PostgreSQL** keeps the version table and the lock in the first schema of the connection's `search_path`. Keep the OP's tables in that schema.
+- **`WithTablePrefix("")`** makes `Migrate` refuse, because the version table would be golang-migrate's default `schema_migrations`, which an application's own history usually occupies. Apply `Migrations()` with your tool in that case.
+
+goose, Flyway and Atlas apply `Migrations()` with their own history table, as before; `Migrate` does not read or write those. `Schema()` returns the complete current DDL as a string for review.
 
 ## Before the first request on an existing database {#sql-migration-before-first-request}
 
@@ -149,8 +159,9 @@ The OP's files and your application's migrations are both numbered from 1, so a 
 [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) has the details, including Atlas.
 
 - **An existing database** is first recorded at the last release it applied, then takes only the later files. With golang-migrate, a database created by v1.3.0 runs `migrate force 4` against the OP's version table, after which `migrate up` applies v1.4.0 onwards.
-- **A database created from `v1.sql`, `Schema()` or `Migrate` (the development shortcuts)** carries the newest schema but no version record. Before handing it to a migration tool, record it at the newest migration (`migrate force N`, where N is the highest file number, on the OP's own version table). Otherwise the tool replays the files from the first one. If you will use a migration tool from the start, create the database from `Migrations()` instead.
-- **MySQL** needs `multiStatements=true` in golang-migrate's DSN, because each file holds several statements.
+- **A database created by `Migrate`** already has the version table, so golang-migrate pointed at `oidc_schema_migrations` continues from the recorded version without `migrate force`.
+- **A database created from `v1.sql` or `Schema()`** carries the newest schema but no version record. Calling `Migrate` records it, or record it at the newest migration yourself (`migrate force N`, where N is the highest file number, on the OP's own version table). Otherwise a tool replays the files from the first one.
+- **MySQL** needs `multiStatements=true` in golang-migrate's DSN, because each file holds several statements. `Migrate` itself does not need it.
 - **Atlas** reads the files with `format=golang-migrate` once `atlas migrate hash` has written `atlas.sum`.
 - **goose**: copy each file and add `-- +goose Up` at the top.
 - **Flyway**: rename each file to `V<N>__vX_Y_Z.sql`.
@@ -158,9 +169,9 @@ The OP's files and your application's migrations are both numbered from 1, so a 
 
 On PostgreSQL in a schema other than `public`, the adapter resolves tables through the connection's `search_path`, and the schema check follows the same path as the queries. Put the OP's schema in `search_path` on the DSN or connection (for example `search_path=oidc`). Names passed to `WithTablePrefix` and `WithNaming` are plain identifiers, never schema-qualified. Index names embed the table name, so a long prefix or name that pushes an index name past the identifier length limit fails at construction.
 
-The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
+The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files, which `Migrate` or your tool applies. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
 
-Do not rely on a fresh `v1.sql` run to upgrade an existing database.
+Do not rely on running `v1.sql` to upgrade an existing database; `Migrate` or the migration files do that.
 
 Two rollout rules follow from the columns:
 

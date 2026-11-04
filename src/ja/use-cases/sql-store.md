@@ -71,7 +71,7 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
 - 既定の構成で必要なのは 13 個です。そのうち 9 個は、失効処理やトークン検査が構成にかかわらず参照するため、どの構成でも確認され、空のままのこともあります。
 - `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけです。`op.WithAuthnLockoutStore` で別のストアを指定していれば、`oidc_authn_lockouts` も要求しません。
 - デプロイ時のゲートである `Store.ValidateSchema` はすべてのテーブルを検証し、リリースごとの migration は任意のテーブルにも `ALTER` を行います。
-- `schema/<dialect>/v1.sql` は同じ現行スキーマを 1 ファイルにしたもので、開発用 DB 向けです。
+- `schema/<dialect>/v1.sql` は同じ現行の完全なスキーマを 1 ファイルにしたもので、参照とレビュー用です。
 :::
 
 [`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) はテーブルごとのリファレンスです。冒頭でやることと最小構成に必要なテーブルを挙げ、続いて各テーブルの `WithNaming` のキー、保持する内容、`op.New` が確認する条件、行が現れる条件、カラムを載せています。アダプタのソースから生成されており、モジュールに含まれるコピーは、実行しているリリースと一致します。subject 列を足す SQL は [subject の選び方](/ja/use-cases/byo-userstore#choosing-the-subject) にあります。
@@ -100,7 +100,7 @@ if err != nil { /* ... */ }
 storage, err := oidcsql.New(db, oidcsql.SQLite()) // または oidcsql.MySQL() / oidcsql.Postgres()
 if err != nil { /* ... */ }
 
-// 開発用の簡易手段。本番では storage.Migrations() を migration ツールで適用する（後述）。
+// deploy job から 1 回実行する。または storage.Migrations() を migration ツールで適用する（後述）。
 if err := storage.Migrate(context.Background()); err != nil {
   /* ... */
 }
@@ -116,15 +116,25 @@ provider, err := op.New(
 )
 ```
 
-上の `Migrate` は開発用の簡易手段です。本番では、`Store.Migrations()` のファイルを自前の migration ツールで適用すると、プロセスの起動時に `op.New` がスキーマを確認します。設定が使わないテーブルも含めてすべてを検証したい deploy gate や CI では、あわせて `Store.ValidateSchema`（v1.5 以降）を実行してください。
+上の `Migrate` は `Store.Migrations()` のファイルを適用し、バージョンテーブルに記録します（[Migrate による適用](#sql-migrate-version-table)を参照）。自前の migration ツールがある場合は、同じファイルをそのツールで適用してください。どちらの場合も、プロセスの起動時に `op.New` がスキーマを確認します。設定が使わないテーブルも含めてすべてを検証したい deploy gate や CI では、あわせて `Store.ValidateSchema`（v1.5 以降）を実行してください。
 
-開発用 DB やレビュー用の DDL は [`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）から取得します。`WithTablePrefix` や `WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。スキーマの確認はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、参照 DDL が定義するカラムが無ければ `... is missing required columns: <names>` で失敗します。後のリリースで追加されたカラムなら、続けて `; apply migration <file>` が付きます。組み込み側が足したカラムは許容され、カラムの型は確認しません。テーブルが無い場合は、作り方を示す 1 行が最後に付き、確認した範囲（PostgreSQL では接続の `search_path` のスキーマ、MySQL では既定のデータベース）も示されます。テーブル名を変えている場合、この行は `Store.Schema()` を案内します。同梱の `v1.sql` が作るのは既定名のテーブルだからです。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。欠落は 1 つのエラーに 1 行ずつすべて並ぶので、1 回の実行で残りの migration 全体が分かります。
+現行の完全な DDL をレビューするには、[`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）を読みます。`WithTablePrefix` や `WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。スキーマの確認はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、参照 DDL が定義するカラムが無ければ `... is missing required columns: <names>` で失敗します。後のリリースで追加されたカラムなら、続けて `; apply migration <file>` が付きます。組み込み側が足したカラムは許容され、カラムの型は確認しません。テーブルが無い場合は、作り方を示す 1 行が最後に付き、確認した範囲（PostgreSQL では接続の `search_path` のスキーマ、MySQL では既定のデータベース）も示されます。テーブル名を変えている場合、この行は `Store.Schema()` を案内します。同梱の `v1.sql` が作るのは既定名のテーブルだからです。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。欠落は 1 つのエラーに 1 行ずつすべて並ぶので、1 回の実行で残りの migration 全体が分かります。
 
 MySQL の DSN には既定のデータベースを含めてください。含めないと、すべてのテーブルが欠けているように見えます。
 
-::: tip マイグレーション
-本番の経路は、`Store.Migrations()` を migration ツールで適用することです。`Migrate` と `Schema()` は開発用の簡易手段です。`Store.Migrate(ctx)` は、アクティブな dialect 用の同梱 `CREATE TABLE IF NOT EXISTS` を実行したあと、`ValidateSchema` を実行し、テーブルや必須カラムの欠落を検出すると失敗します。既存テーブルは変更しないので、新しい開発用 DB 向けです。既存環境では、先に migration ファイルを自前の migration ツールで適用してください。適用しないと、`Migrate` は不足カラム名を挙げてエラーで止まります。`Schema()` は現在の DDL を文字列で返すので、レビューに使えます。スキーマファイルは [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) に embed されています。
-:::
+## Migrate による適用 {#sql-migrate-version-table}
+
+`Store.Migrate(ctx)` は `Store.Migrations()` のファイルを順に適用し、進捗をバージョンテーブル `<prefix>schema_migrations`（既定では `oidc_schema_migrations`）に記録します。テーブルの構造は golang-migrate と同じです。そのため、後で golang-migrate に移る場合は `x-migrations-table=oidc_schema_migrations` を指定すれば、`migrate force` なしで続きから適用できます。すでに最新の DB に対しては何も変更せず、最後に `ValidateSchema` を実行します。
+
+呼び出しは各レプリカの起動時ではなく、deploy job から 1 回だけにしてください。渡す context は DDL に十分な長さにします。MySQL では 1 つの migration がすべてのテーブルを変更します。同時に呼ばれた場合は、golang-migrate と同じ導出の advisory lock で直列化されるので、`Migrate` と golang-migrate も互いに排他されます。pgbouncer 経由では、transaction pooling だと advisory lock が保持されないため、session pooling か直接接続を使ってください。
+
+- **テーブルはあるがバージョンテーブルがない場合。** アダプタのテーブルが現行リリースと一致していれば、`Migrate` はそのリリースを記録するだけで、ほかは変更しません。一致しなければ何も変更せず、エラーに、スキーマが今いるリリースを記録する `INSERT` 文を示します。先に適用すべき migration が分かる場合は、その名前を挙げます。
+- **dirty なバージョン行。** MySQL の DDL はロールバックできないため、ファイルの途中で文が失敗するとバージョン行が dirty のまま残り、`Migrate` は止まります。エラーが示すファイルのどの文まで反映されたかを確認し、手で完了させるか元に戻してから、エラーにある `UPDATE` 文（または `migrate force N`）を実行し、`Migrate` を呼び直します。PostgreSQL と SQLite はファイルごとに 1 トランザクションで適用するため、失敗しても DB は元のままです。
+- **MySQL** で `Migrate` を使うのに `multiStatements=true` は不要です。文を 1 つずつ実行します。
+- **PostgreSQL** では、バージョンテーブルと lock は接続の `search_path` の先頭のスキーマに置かれます。OP のテーブルもそのスキーマに置いてください。
+- **`WithTablePrefix("")`** では `Migrate` が拒否されます。バージョンテーブルが golang-migrate の既定である `schema_migrations` になり、アプリケーション自身の履歴と衝突しやすいためです。その場合は `Migrations()` をツールで適用してください。
+
+goose、Flyway、Atlas は、従来どおり自前の履歴テーブルで `Migrations()` を適用します。`Migrate` はそれらを読み書きしません。`Schema()` は現行の完全な DDL を文字列で返すので、レビューに使えます。スキーマファイルは [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema) に embed されています。
 
 ## 既存 DB で最初のリクエストを受ける前に {#sql-migration-before-first-request}
 
@@ -149,8 +159,9 @@ OP のファイルとアプリケーション自身の migration は、どちら
 Atlas を含む詳細は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。
 
 - **既存の DB** は、最後に適用したリリースをまず記録し、それより後のファイルだけを適用します。golang-migrate では、v1.3.0 で作成した DB は OP のバージョンテーブルに対して `migrate force 4` を実行してから `migrate up` で v1.4.0 以降を適用します。
-- **`v1.sql`、`Schema()`、`Migrate`（開発用の簡易手段）で作成した DB** は最新のスキーマを持ちますが、バージョンの記録がありません。migration ツールへ渡す前に、最新の migration（`migrate force N`。N は番号が最大のファイル。OP 専用のバージョンテーブルに対して実行します）として記録してください。記録しないと、ツールが最初のファイルから適用し直します。最初から migration ツールを使う予定なら、`Migrations()` から DB を作成してください。
-- **MySQL** では、各ファイルが複数の statement を含むため、golang-migrate の DSN に `multiStatements=true` が必要です。
+- **`Migrate` で作成した DB** にはバージョンテーブルがあるので、`oidc_schema_migrations` を指した golang-migrate は、`migrate force` なしで記録済みのバージョンから続きを適用します。
+- **`v1.sql` や `Schema()` で作成した DB** は最新のスキーマを持ちますが、バージョンの記録がありません。`Migrate` を呼べば記録されます。自分で記録する場合は、最新の migration（`migrate force N`。N は番号が最大のファイル。OP 専用のバージョンテーブルに対して実行します）として記録してください。記録しないと、ツールが最初のファイルから適用し直します。
+- **MySQL** では、各ファイルが複数の statement を含むため、golang-migrate の DSN に `multiStatements=true` が必要です。`Migrate` 自体には不要です。
 - **Atlas** は、`atlas migrate hash` で `atlas.sum` を作成したあと、`format=golang-migrate` でファイルを読みます。
 - **goose** は、各ファイルをコピーして先頭に `-- +goose Up` を足します。
 - **Flyway** は、各ファイルを `V<N>__vX_Y_Z.sql` にリネームします。
@@ -158,9 +169,9 @@ Atlas を含む詳細は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-o
 
 PostgreSQL で `public` 以外のスキーマを使う場合、アダプタは接続の `search_path` でテーブルを解決し、スキーマ確認もクエリと同じ `search_path` をたどります。DSN か接続の `search_path` に OP のスキーマを含めてください（例: `search_path=oidc`）。`WithTablePrefix` や `WithNaming` に渡す名前は単なる識別子で、スキーマ修飾はしません。インデックス名にはテーブル名が含まれるため、長い接頭辞や名前でインデックス名が識別子の長さの上限を超えると、構築時に失敗します。
 
-カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
+カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
 
-既存 DB の更新を新しい `v1.sql` の実行だけに任せないでください。
+既存 DB の更新を `v1.sql` の実行に任せないでください。更新するのは `Migrate` か migration ファイルです。
 
 カラムの性質から、ロールアウトの規則は 2 つあります。
 

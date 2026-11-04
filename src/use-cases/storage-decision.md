@@ -74,10 +74,11 @@ The third branch has two traps. Authorization codes and the PAR `request_uri` ar
 
 The `sql` adapter ships the entire schema, so you do not design the OIDC tables. `New(db, dialect)` builds the store against SQLite, MySQL 8.0+, or PostgreSQL 14+ via the matching `SQLite()` / `MySQL()` / `Postgres()` dialect, and the adapter owns its own `oidc_*` tables.
 
-- **Development / examples**: call the store's `Migrate(ctx)` to apply the embedded schema to a fresh live connection. It is a convenience for demos and tests, not an upgrade path for existing tables.
-- **Production**: call the store's `Schema()` to get the dialect-specific DDL — with any `WithNaming` overrides already applied — and feed that string into your existing migration tooling. The DDL is exposed verbatim so a review can diff the adapter's expectations against your production schema.
+- **Without a migration tool**: call the store's `Migrate(ctx)` once from a deploy job. It applies the files from `Migrations()` in order and records progress in the `oidc_schema_migrations` table, so the same call creates a fresh database and brings an older one forward.
+- **With a migration tool**: apply `Migrations()` with it. golang-migrate can share the version table through `x-migrations-table=oidc_schema_migrations`; goose, Flyway and Atlas keep their own history table.
+- **For review**: the store's `Schema()` returns the complete current DDL for the dialect, with any `WithNaming` overrides applied, so a review can diff the adapter's expectations against your production schema.
 
-For a database created by an earlier release, apply the migration files from `Store.Migrations()` for every later release, in order, before the first request ([`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains them). The schema check names the file to apply when a column is missing. The [SQL guide](/use-cases/sql-store#sql-migration-before-first-request) covers the MySQL indexes it does not check, and [Storage maintenance](/operations/storage-maintenance) gives the rollout and GC order.
+For a database created by an earlier release, apply the migration files from `Store.Migrations()` for every later release, in order, before the first request ([`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains them). The schema check names the file to apply when a column is missing. The [SQL guide](/use-cases/sql-store#sql-migration-before-first-request) covers the MySQL indexes and collations those files add, and [Storage maintenance](/operations/storage-maintenance) gives the rollout and GC order.
 
 ## Existing database
 

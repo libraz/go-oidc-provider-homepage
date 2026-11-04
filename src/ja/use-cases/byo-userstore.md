@@ -52,7 +52,7 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-migration ツールで `Store.Migrations()` を適用してください。これが本番での経路で、`Store.Migrate` は開発用です。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけで、自前のユーザストアを渡したときには確認しません。`members` テーブルにカラムは増えません。
+migration ツールで `Store.Migrations()` を適用するか、deploy job から `Store.Migrate(ctx)` を 1 回呼んでください。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけで、自前のユーザストアを渡したときには確認しません。`members` テーブルにカラムは増えません。
 
 OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。`op.WithStore` に渡した `store.Store` がこの取得元になることはなく、3 番目のフォールバックもありません。
 

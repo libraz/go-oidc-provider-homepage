@@ -99,7 +99,7 @@ DB 標準のバックアップツールがそのまま使えます。選択肢�
 
 ### 既存 SQL スキーマで開始する前に
 
-アダプタをアップグレードする前に DB をバックアップし、新しい形のバイナリを起動する前に追加型のスキーマ変更を適用します。本番では `Store.Migrations()` の migration ファイルを migration ツールで適用します。`Store.Migrate` は開発用の簡易手段で、`CREATE TABLE IF NOT EXISTS` は既存テーブルを変更せず、必須カラムが無ければ失敗します。プロトコルテーブルを drop / 再作成して済ませないでください。作業の順序、カラムとインデックスの全一覧、MySQL / MariaDB の照合順序の変更は [ストレージの保守](/ja/operations/storage-maintenance#作業の順序) にあります。ファイルの説明は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。この migration の記録をバックアップ / 復旧 runbook と一緒に保管してください。
+アダプタをアップグレードする前に DB をバックアップし、新しい形のバイナリを起動する前に追加型のスキーマ変更を適用します。`Store.Migrations()` の migration ファイルを migration ツールで適用するか、deploy job から `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は未適用のファイルだけを順に適用し、バージョンを `oidc_schema_migrations` に記録します。プロトコルテーブルを drop / 再作成して済ませないでください。作業の順序、カラムとインデックスの全一覧、MySQL / MariaDB の照合順序の変更は [ストレージの保守](/ja/operations/storage-maintenance#作業の順序) にあります。ファイルの説明は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。この migration の記録をバックアップ / 復旧 runbook と一緒に保管してください。
 
 ### SQL の retention GC をスケジュールする
 
