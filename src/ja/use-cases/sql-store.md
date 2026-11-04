@@ -69,7 +69,7 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
 ::: details op.New と ValidateSchema が確認するもの
 - `op.New` は構築時に、構成が使うテーブルだけを確認し、足りないものを 1 つのエラーにまとめて挙げます。空のデータベースに対して実行すれば、構成に必要なテーブルがそのエラーに一覧されます。
 - 既定の構成で必要なのは 13 個です。そのうち 9 個は、失効処理やトークン検査が構成にかかわらず参照するため、どの構成でも確認され、空のままのこともあります。
-- `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけです。`op.WithAuthnLockoutStore` で別のストアを指定していれば、`oidc_authn_lockouts` も要求しません。
+- `oidc_users` を要求するのは、アダプタ自身の `Users()`（または `UserPasswords()`）を `PrimaryPassword.Store`、`StepEmailOTP.Users`、`op.WithUserStore` のいずれかに渡したときだけです。`op.WithAuthnLockoutStore` で別のストアを指定していれば、`oidc_authn_lockouts` も要求しません。
 - デプロイ時のゲートである `Store.ValidateSchema` はすべてのテーブルを検証し、リリースごとの migration は任意のテーブルにも `ALTER` を行います。
 - `schema/<dialect>/v1.sql` は同じ現行の完全なスキーマを 1 ファイルにしたもので、参照とレビュー用です。
 :::
@@ -161,7 +161,7 @@ Atlas を含む詳細は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-o
 - **既存の DB** は、最後に適用したリリースをまず記録し、それより後のファイルだけを適用します。golang-migrate では、v1.3.0 で作成した DB は OP のバージョンテーブルに対して `migrate force 4` を実行してから `migrate up` で v1.4.0 以降を適用します。
 - **`Migrate` で作成した DB** にはバージョンテーブルがあるので、`oidc_schema_migrations` を指した golang-migrate は、`migrate force` なしで記録済みのバージョンから続きを適用します。
 - **`v1.sql` や `Schema()` で作成した DB** は最新のスキーマを持ちますが、バージョンの記録がありません。`Migrate` を呼べば記録されます。自分で記録する場合は、最新の migration（`migrate force N`。N は番号が最大のファイル。OP 専用のバージョンテーブルに対して実行します）として記録してください。記録しないと、ツールが最初のファイルから適用し直します。
-- **MySQL** では、各ファイルが複数の statement を含むため、golang-migrate の DSN に `multiStatements=true` が必要です。`Migrate` 自体には不要です。
+- **MySQL** では各ファイルが複数の statement を含みます。`mysql://` URL なら golang-migrate が複数文の実行を自動で有効にし、`mysql.WithInstance` に渡す `*sql.DB` ではその DSN に `multiStatements=true` が必要です。`Migrate` 自体には不要です。
 - **Atlas** は、`atlas migrate hash` で `atlas.sum` を作成したあと、`format=golang-migrate` でファイルを読みます。
 - **goose** は、各ファイルをコピーして先頭に `-- +goose Up` を足します。
 - **Flyway** は、各ファイルを `V<N>__vX_Y_Z.sql` にリネームします。

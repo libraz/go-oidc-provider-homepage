@@ -130,7 +130,7 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 // or devicecodekit.DenyUserCode(ctx, deps, typedCode, devicecodekit.DenyReasonUserDenied)
 ```
 
-`op.WithDeviceCodeExpiry` and `op.WithDeviceCodePollInterval`, passed to `op.WithDeviceCodeGrant`, set the `expires_in` and `interval` the device is told; both must be positive. They are `op.DeviceCodeOption` values and are accepted only inside `op.WithDeviceCodeGrant(...)`.
+`op.WithDeviceCodeTTL` and `op.WithDeviceCodePollInterval`, passed to `op.WithDeviceCodeGrant`, set the `expires_in` and `interval` the device is told; both must be positive. They are `op.DeviceCodeOption` values and are accepted only inside `op.WithDeviceCodeGrant(...)`.
 
 The grant resolves an end user when the device is approved, so `op.New` requires a user store: `op.WithUserStore` or an `op.PrimaryPassword` store in the login flow.
 

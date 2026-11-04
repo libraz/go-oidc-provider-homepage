@@ -65,7 +65,7 @@ The OP itself is stateless. Recovery posture is entirely a property of your `sto
 | `IATs` (DCR initial-access tokens) | medium | hours | issued out-of-band; loss requires reissue |
 | `RATs` (DCR registration-access tokens) | medium | hours | required for the RP to read / update its own metadata |
 | `AuthorizationCodes` | low | n/a | one-shot, 60 s lifetime; never restore |
-| `PARs` | low | n/a | one-shot, 60 s lifetime by default (`WithPARLifetime`); never restore |
+| `PARs` | low | n/a | one-shot, 60 s lifetime by default (`WithPARTTL`); never restore |
 | `Sessions` | embedder choice | — | depends on `WithSessionDurabilityPosture` |
 | `Interactions` | low | n/a | per-attempt; users retry |
 | `ConsumedJTIs` | **must not restore** | — | restoring a `jti` set rolls back replay protection |

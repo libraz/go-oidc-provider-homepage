@@ -92,7 +92,7 @@ provider, err := op.New(
   // /device_authorization を公開し、DeviceCodes サブストアを必須にします。
   op.WithGrants(grant.DeviceCode),
   op.WithDeviceCodeGrant(
-    op.WithDeviceCodeExpiry(10*time.Minute),       // 任意。既定 10 分
+    op.WithDeviceCodeTTL(10*time.Minute),          // 任意。既定 10 分
     op.WithDeviceCodePollInterval(5*time.Second), // 任意。既定 5 秒
   ),
 
@@ -128,7 +128,7 @@ device-code サブストア（`store.DeviceCodeStore`）は必須です。in-mem
 
 既定の URI は `<issuer>/device` です。verification ページが別の場所にあるなら、`op.WithDeviceCodeGrant` に `op.WithDeviceVerificationURI("https://acme.com/connect")` を渡して上書きします（絶対 URL が必要です）。
 
-`expires_in` と `interval` には専用のオプション `op.WithDeviceCodeExpiry(...)` と `op.WithDeviceCodePollInterval(...)` があり、どちらも `op.WithDeviceCodeGrant` に渡します。`op.WithAccessTokenTTL` とは独立しています。アクセストークンを 30 秒や 60 秒にしている構成でも、ユーザがスマホに移ってコードを入力し、承認するまでの 10 分を確保できます。
+`expires_in` と `interval` には専用のオプション `op.WithDeviceCodeTTL(...)` と `op.WithDeviceCodePollInterval(...)` があり、どちらも `op.WithDeviceCodeGrant` に渡します。`op.WithAccessTokenTTL` とは独立しています。アクセストークンを 30 秒や 60 秒にしている構成でも、ユーザがスマホに移ってコードを入力し、承認するまでの 10 分を確保できます。
 
 <figure class="fig">
   <div class="fig-head">device authorization レコードの状態と、遷移させる主体</div>

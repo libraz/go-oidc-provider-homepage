@@ -71,7 +71,7 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
     <a href="#dj-7"><strong>#7</strong><span>profile は feature を自動有効化し、必要な設定のない grant は拒否する。</span></a>
     <a href="#dj-8"><strong>#8</strong><span>通信路上の ACR と内部 AAL 階層を分離する。</span></a>
     <a href="#dj-12"><strong>#12</strong><span>Discovery は構築時入力から 1 回生成し、golden test で固定する。</span></a>
-    <a href="#dj-13"><strong>#13</strong><span><code>client_assertion</code> は OIDC の token endpoint audience と FAPI の issuer audience の両方を受ける。</span></a>
+    <a href="#dj-13"><strong>#13</strong><span><code>client_assertion</code> は OIDC の token endpoint audience と FAPI の issuer audience の両方を受ける（2 つの FAPI 2.0 プロファイルを除く）。</span></a>
     <a href="#dj-25"><strong>#25</strong><span>DPoP nonce challenge は assertion <code>jti</code> 消費より前に行う。</span></a>
     <a href="#dj-26"><strong>#26</strong><span>CIBA は poll mode のみ。slow_down strike には上限を置く。</span></a>
   </section>
@@ -149,9 +149,9 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
 ::: tip 選択
 ローテーション済みの refresh token は、ライブラリで設定できる `GraceTTL`（既定 60 秒）の間、chain が replay 検知で失効していない限り受理されます。猶予期間内に旧トークンを提示すると、連鎖を再度ローテーションせずに保存済みの後継トークンを返します。送信者制約付きの再試行では、アクセストークンを新たにバインドして発行する場合があります。猶予期間 *を過ぎたあと* の再利用、あるいはすでに失効した chain での再利用は、chain 全体を無効化し、その grant のアクセストークンも失効させます（RFC 9700 §4.14.2）。
 
-既定の 60 秒は、応答を失った場合の限定的な retry 経路に対する実装上の選択であり、RFC の要求ではありません。ローテーションを使う場合の FAPI 2.0 Security Profile Final §5.3.2.1(9) が示す時間制限付き retry の形には合いますが、デプロイメントが同プロファイルの「例外的な状況」という条件を満たすことを示すものではありません。
+既定の 60 秒は、応答を失った場合の限定的な retry 経路に対する実装上の選択であり、RFC の要求ではありません。
 
-`op.WithRefreshGracePeriod` は負値を拒否し、明示した 0 は猶予なしとして扱います。ライブラリの FAPI 2.0 profile では 0〜60 秒の明示値を受理し、60 秒を超える値は構築時エラーです。option を省略すれば既定の 60 秒になります。これらの profile 以外では、負でないより長い window も選べます。ローテーションが触れるのは、その chain だけです。後継トークンは置き換えるトークンの scope を引き継ぐため、refresh リクエストが 1 回分のアクセストークンのために `scope` を絞っても、後継は絞られません。ローテーションが失効させる opaque アクセストークンは同じ chain から発行されたものに限るので、同じ client 上のユーザの他のセッションのトークンは生き残ります。実装は `internal/grants/refresh.Exchanger.tryGrace` にあり、`store.RefreshToken.Revoked` が「ローテーションで消費済み」と「chain 侵害で失効」を区別し、`store.RefreshToken.ChainID` が chain を識別します。
+`op.WithRefreshGracePeriod` は負値を拒否し、明示した 0 は猶予なしとして扱います。2 つの FAPI 2.0 profile は、FAPI 2.0 Security Profile Final §5.3.2.1(9) に従ってリフレッシュトークンをローテーションしないため、猶予 window を持ちません。リフレッシュ応答に新しいリフレッシュトークンは含まれず、提示したトークンは期限が切れるか失効するまで使え、この option は `op.New` が拒否します。この判断の残りは、ローテーションする profile に当てはまります。そうした構成では、負でない任意の window を選べます。ローテーションが触れるのは、その chain だけです。後継トークンは置き換えるトークンの scope を引き継ぐため、refresh リクエストが 1 回分のアクセストークンのために `scope` を絞っても、後継は絞られません。ローテーションが失効させる opaque アクセストークンは同じ chain から発行されたものに限るので、同じ client 上のユーザの他のセッションのトークンは生き残ります。実装は `internal/grants/refresh.Exchanger.tryGrace` にあり、`store.RefreshToken.Revoked` が「ローテーションで消費済み」と「chain 侵害で失効」を区別し、`store.RefreshToken.ChainID` が chain を識別します。
 :::
 
 <a class="faq-anchor" id="dj-3"></a>
@@ -181,7 +181,7 @@ OIDC Core §11 を厳格に読みたい組み込み側は、`op.WithStrictOfflin
 **衝突**: 構造的な矛盾です。CLI ツールは OS が割り当てる動的ポートを事前登録できないため、完全一致を厳密に適用するとネイティブアプリの標準的なフローが壊れます。
 
 ::: tip 選択
-既定は完全一致（OAuth 2.1 を厳格に解釈）です。RFC 8252 §7.3 の緩和は **クライアント単位のオプトイン** とし、登録済みの `redirect_uris` にループバック URI が含まれる場合に限って有効になります。ポート不一致だけを許容するのは、次の 4 条件がすべて成り立つときです。scheme が `http` であること、登録済 host がループバック形（`127.0.0.1` / `::1` / 文字列 `localhost`）のいずれかであること、要求側 host が登録 host と一致すること、そして path / query / fragment が完全一致すること。文字列 `localhost` は、authorize 側の判定を OIDC Registration の native client 向け loopback carve-out と揃えるために受理します。これがないと、`http://localhost/cb` で登録した native アプリが登録は通るのに、OS から動的ポートを受け取った瞬間に `/auth` で弾かれます。この `localhost` の受理は、登録側で組み込み側がオプトイン（web クライアントは `op.WithAllowLocalhostLoopback()`、native クライアントは `application_type=native`）している場合にだけ意味を持つため、DNS rebinding を懸念するデプロイは登録側のオプトインを外しておけば従来どおり literal IP のみの厳格な構えを保てます。HTTPS ループバックは対象外です（`127.0.0.1` 向けの ACME 証明書を発行する経路がないため）。
+既定は完全一致（OAuth 2.1 を厳格に解釈）です。RFC 8252 §7.3 の緩和は **クライアント単位のオプトイン** とし、登録済みの `redirect_uris` にループバック URI が含まれる場合に限って有効になります。ポート不一致だけを許容するのは、次の 4 条件がすべて成り立つときです。scheme が `http` であること、登録済 host がループバック形（`127.0.0.1` / `::1` / 文字列 `localhost`）のいずれかであること、要求側 host が登録 host と一致すること、そして path / query / fragment が完全一致すること。文字列 `localhost` は、authorize 側の判定を OIDC Registration の native client 向け loopback carve-out と揃えるために受理します。これがないと、`http://localhost/cb` で登録した native アプリが登録は通るのに、OS から動的ポートを受け取った瞬間に `/auth` で弾かれます。この `localhost` の受理は、登録側で組み込み側がオプトイン（web クライアントは `op.WithAllowLocalhostRedirectURIs()`、native クライアントは `application_type=native`）している場合にだけ意味を持つため、DNS rebinding を懸念するデプロイは登録側のオプトインを外しておけば従来どおり literal IP のみの厳格な構えを保てます。HTTPS ループバックは対象外です（`127.0.0.1` 向けの ACME 証明書を発行する経路がないため）。
 :::
 
 <a class="faq-anchor" id="dj-5"></a>
@@ -306,10 +306,10 @@ discovery は `op.New` 時に 1 度だけ構築します（`internal/discovery/b
 
 **仕様**: RFC 7523 §3 は、JWT bearer assertion の `aud` を「authorization server を識別する値」と要求するだけで、どの識別子かまでは固定していません。OIDC Core 1.0 §9（`private_key_jwt`）はこれを OP の token endpoint URL と読みます。FAPI 2.0 Security Profile Final §5.3.2.1(8) は認可サーバ側の要件を絞り、issuer identifier の値だけを JSON 文字列として受け入れるよう求めています。FAPI client 側にも §5.3.3.1(5) に同じ形の要件があります。RFC 7519 は一般には `aud` の文字列または配列を許しますが、FAPI はこの形を絞ります。
 
-**衝突**: ライブラリの互換 verifier は、OIDC Core の token endpoint 形、FAPI の issuer 形、受理済みの値を含む配列を受け入れます。1 つの OP で両方の方言を扱うには便利ですが、token endpoint URL や `aud` 配列を受け入れるため、FAPI 2.0 Security Profile Final §5.3.2.1(8) には適合しません。Final FAPI プロファイルでは、RFC 7523 の広い解釈よりもプロファイルの要件を優先し、より厳格な検証方針が必要です。
+**衝突**: ライブラリの互換 verifier は、OIDC Core の token endpoint 形、FAPI の issuer 形、受理済みの値を含む配列を受け入れます。1 つの OP で両方の方言を扱うには便利ですが、token endpoint URL や `aud` 配列を受け入れることは §5.3.2.1(8) に反します。Final FAPI プロファイルでは、RFC 7523 の広い解釈よりもプロファイルの要件を優先し、より厳格な検証方針が必要です。
 
 ::: tip 選択
-汎用ライブラリでは、主 `Audience` と `AuxAudiences` を使う互換動作を維持します。`op.New` はすべての OP で `AuxAudiences` に issuer を入れ、`internal/clientauth/assertion.go` は統合後の経路で `jti` を 1 回だけ消費するため、受理したどちらの方言でも replay 防御をすり抜けることはありません。これはライブラリの互換ポリシーであり、FAPI 2.0 Security Profile Final への適合を意味しません。Final FAPI プロファイルでは、issuer identifier を JSON 文字列で指定した形だけを受け入れ、token endpoint 形と配列形を拒否する必要があります。
+2 つの FAPI 2.0 プロファイル以外では、主 `Audience` と `AuxAudiences` を使う互換動作を維持します。`op.New` はすべての OP で `AuxAudiences` に issuer を入れ、`internal/clientauth/assertion.go` は統合後の経路で `jti` を 1 回だけ消費するため、受理したどちらの方言でも replay 防御をすり抜けることはありません。`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` では、同じ verifier が issuer identifier を JSON 文字列で指定した形だけを受け入れ、token endpoint 形と配列形を §5.3.2.1(8) のとおり `invalid_client` で拒否します。プロファイルは 1 つの verifier の切り替えであり、別の verifier を並べているわけではありません。`profile.FAPICIBA` は CIBA Core §7.1 に従い、広い集合を維持します。
 :::
 
 <a class="faq-anchor" id="dj-14"></a>
@@ -483,7 +483,7 @@ timeout もボディサイズも、仕様には書かれていません。OIDC R
 
 後続の fetch でリモート文書の正規化 hash が変わった場合、resolver は `ErrSectorContentChanged` を 1 回返し、古い cache entry を退避します。その次の正当な登録で新しい文書を使って cache を再構築できるため、RP 側の正当な manifest 更新は OP 再起動なしに回復できます。一方で、予期しない sector 変更は運用者に見える形で一度浮き上がります。取得失敗または包含未達は `400 invalid_client_metadata` を返し、原因（host、TLS の状態、部分的な byte 列）は監査ログに記録しますが、応答ボディには乗せません。上流の詳細を漏らさないためです。
 
-loopback host については、`application_type` で分岐します。Web クライアント（既定）は `127.0.0.1` と `[::1]` を `http` で受理しますが、文字列 `localhost` は、組み込み側が `op.WithAllowLocalhostLoopback()` で明示的にオプトインしない限り拒否します。Native クライアント（`application_type=native`）は、OIDC Registration §2 に従い 3 種すべての loopback host を無条件で受理します。加えて、claimed `https`、および RFC 8252 §7.1 の reverse-DNS な custom URI scheme(`com.example.app:/cb` など)も受け付けます。`.` を含まない custom scheme は、アプリ間で衝突しやすいため拒否します。
+loopback host については、`application_type` で分岐します。Web クライアント（既定）は `127.0.0.1` と `[::1]` を `http` で受理しますが、文字列 `localhost` は、組み込み側が `op.WithAllowLocalhostRedirectURIs()` で明示的にオプトインしない限り拒否します。Native クライアント（`application_type=native`）は、OIDC Registration §2 に従い 3 種すべての loopback host を無条件で受理します。加えて、claimed `https`、および RFC 8252 §7.1 の reverse-DNS な custom URI scheme(`com.example.app:/cb` など)も受け付けます。`.` を含まない custom scheme は、アプリ間で衝突しやすいため拒否します。
 
 authorize 時の loopback ポートワイルドカードは、クライアント単位の別オプション（#dj-4）で制御する形にして、本ルールと役割が分かれて重ならない設計にしています。実装は `internal/registrationendpoint/sector_identifier.go` および `internal/registrationendpoint/metadata.go`(`validateRedirectURI`、`validateNativeRedirectURIScheme`)にあります。
 :::
@@ -497,7 +497,7 @@ authorize 時の loopback ポートワイルドカードは、クライアント
 **衝突**: conformance runner、内部 CA、public trust に載っていない RP network では custom transport が必要になります。一方、HTTP client 全体を差し替え可能にすると、呼び出し側が意図せず dial-time の SSRF guard まで外してしまえます。custom transport を拒否すれば guard は単純ですが、正当な deployment まで動かなくなります。
 
 ::: tip 選択
-**外向き trust と外向き到達性を別の knob に分けます**。`op.WithJWKSHTTPTransport` は RP JWKS fetch 用の TLS trust / transport 設定を組み込み側に渡させますが、`*http.Transport` であれば package 側で dial 関数を gate 付き dialer に差し替えるため、接続時の SSRF deny-list は引き続き発火します。それ以外の `http.RoundTripper` は、各リクエストとリダイレクトの URL だけを検査するので、DNS rebinding を仕掛ける相手は防げません。proxy 経由では、接続時の gate が見るのは proxy のアドレスで、宛先 URL は引き渡す前に 1 回検査します。private network の許可は `WithAllowPrivateNetworkJWKS` / `WithAllowPrivateNetworkJAR` 系の明示 policy knob が担い、custom transport 単体では network 境界を広げません。
+**外向き trust と外向き到達性を別の knob に分けます**。`op.WithJWKSHTTPTransport` は RP JWKS fetch 用の TLS trust / transport 設定を組み込み側に渡させますが、`*http.Transport` であれば package 側で dial 関数を gate 付き dialer に差し替えるため、接続時の SSRF deny-list は引き続き発火します。それ以外の `http.RoundTripper` は、各リクエストとリダイレクトの URL だけを検査するので、DNS rebinding を仕掛ける相手は防げません。proxy 経由では、接続時の gate が見るのは proxy のアドレスで、宛先 URL は引き渡す前に 1 回検査します。private network の許可は `WithAllowPrivateNetwork(op.OutboundJWKS, op.OutboundJAR, ...)` という明示的な policy knob が担い、custom transport 単体では network 境界を広げません。
 
 JAR JWKS、client-auth JWKS、`sector_identifier_uri`、Back-Channel Logout destination には同じ bounded-fetch posture を適用します。まず URL 形状を検証し、次に dial-time network check を行い、最後に bounded response handling を行います。実装は `op/options_session.go`、`internal/netsec`、`internal/securefetch`、`internal/jar`、`internal/endpointsupport/clientauth.go`、`internal/registrationendpoint/sector_identifier.go` にあります。
 :::
@@ -612,7 +612,7 @@ nil のまま残したサブストアは飛ばします。JWT のみの構成や
 **衝突**: 長命な consent を扱う OP では、grant に名前を付け、クライアントが後で query や失効ができることに明確な価値があります。一方、draft 機能を既定で有効化すると、全デプロイに変動中の通信契約を露出し、運用者がまだ支える準備のない意味論を discovery に広告してしまいます。
 
 ::: tip 選択
-Grant Management は **既定では無効で、明示的に experimental として扱います**。`op.WithGrantManagement(actions, actionRequired)` は OP が受け付ける action set を正確に列挙し、その同じ集合を discovery で広告し、PAR / authorize-time (`create` / `replace` / `merge`) と endpoint-time (`query` / `revoke`) の両方で強制します。未知 action、重複 action、空の action set、action と `grant_id` の不整合は、構築時またはリクエスト検証時に拒否します。
+Grant Management は **既定では無効で、明示的に experimental として扱います**。`op.WithGrantManagement(op.GrantManagement{Actions, ActionRequired})` は OP が受け付ける action set を正確に列挙し、その同じ集合を discovery で広告し、PAR / authorize-time (`create` / `replace` / `merge`) と endpoint-time (`query` / `revoke`) の両方で強制します。未知 action、重複 action、空の action set、action と `grant_id` の不整合は、構築時またはリクエスト検証時に拒否します。
 
 有効化すると token 応答に `grant_id` を載せ、`/grant_management` の query / revoke endpoint をマウントします。存在しないこと、または別 client の所有であることが確定した grant には `404` を返しますが、存在を判断できない store 障害は cascade を試みず `500 server_error` を返します。cascade の失敗も `500` と失敗監査イベントになり、grant は再試行・照会できる状態に残ります。別リクエストが先に削除した最終 delete だけは冪等な `204` です。draft の面はこの option の背後に隔離しているため、将来、通信互換性を壊す draft 更新が来ても、偶発的な既定変更ではなく明示的な移行として扱えます。実装は `op/grant_management.go`、`internal/parendpoint`、`internal/authorizeendpoint`、`internal/grantmgmtendpoint`、`internal/tokenendpoint` にあります。
 :::
@@ -680,7 +680,7 @@ Grant Management は **既定では無効で、明示的に experimental とし�
 **衝突**: 取得は攻撃者が選んだ URL で起動されるため、上限の値はどれも攻撃面の設定です。上限を設定可能にすると、扱いにくい 1 つのクライアントのために緩めてしまう余地が生まれます。固定にすると、文書が極端に大きい、または遅いクライアントは拒否されます。
 
 ::: tip 選択
-**取得は他の外向き fetch と同じ接続時の SSRF gate を通し、上限は固定です**。取得するのは、path を持ち、query・fragment・userinfo・dot segment を含まない `https` URL だけです（255 バイト以内、ホストは ASCII）。それ以外は未知のクライアントとして扱い、取得しません。応答は `200` かつ `application/json` または `application/*+json` で、リダイレクトは追わず、本文は 5 KiB まで、タイムアウトは 5 秒です。private、loopback、link-local、メタデータのアドレスは接続時に拒否します。文書は `Cache-Control` の期間を 60 秒から 24 時間に丸めてキャッシュし、取得失敗や不正な文書は 5 秒だけ記憶して、同じ URL を毎回取得し直さないようにします。これらの値に option はありません。`op.WithAllowPrivateNetworkClientIDMetadata` は private な宛先と `http` を、プライベートネットワーク上の RP 向けに許可しますが、文書内の `jwks_uri` には効かず、そちらは `WithAllowPrivateNetworkJWKS` の管理下にあります。取得失敗の理由は audit にだけ出し、クライアントには未知のクライアントとして見せます。同じ ID の登録済みクライアントがあれば常にそちらが優先され、取得は行いません。実装は `internal/cimd` と `internal/securefetch` にあります。
+**取得は他の外向き fetch と同じ接続時の SSRF gate を通し、上限は固定です**。取得するのは、path を持ち、query・fragment・userinfo・dot segment を含まない `https` URL だけです（255 バイト以内、ホストは ASCII）。それ以外は未知のクライアントとして扱い、取得しません。応答は `200` かつ `application/json` または `application/*+json` で、リダイレクトは追わず、本文は 5 KiB まで、タイムアウトは 5 秒です。private、loopback、link-local、メタデータのアドレスは接続時に拒否します。文書は `Cache-Control` の期間を 60 秒から 24 時間に丸めてキャッシュし、取得失敗や不正な文書は 5 秒だけ記憶して、同じ URL を毎回取得し直さないようにします。これらの値に option はありません。`op.WithAllowPrivateNetwork(op.OutboundClientIDMetadata)` は private な宛先と `http` を、プライベートネットワーク上の RP 向けに許可しますが、文書内の `jwks_uri` には効かず、そちらは `op.OutboundJWKS` の管理下にあります。取得失敗の理由は audit にだけ出し、クライアントには未知のクライアントとして見せます。同じ ID の登録済みクライアントがあれば常にそちらが優先され、取得は行いません。実装は `internal/cimd` と `internal/securefetch` にあります。
 :::
 
 <a class="faq-anchor" id="dj-37"></a>

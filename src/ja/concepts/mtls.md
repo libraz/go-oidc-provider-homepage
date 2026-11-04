@@ -10,9 +10,7 @@ pageClass: pg-concepts-mtls
 
 mTLS は既に PKI を運用している環境で特に強みを発揮します。たとえば B2B のサービスメッシュ、オープンバンキング、内部 CA が全関係者に証明書を発行しているバックエンド API などです。結び付きが TLS 層に乗っているため、アプリケーションコードはリクエストごとに何かを署名する必要がありません。代償として、TLS 終端（リバースプロキシ、ロードバランサ）が検証済み証明書を OP まで運ぶよう設定する必要があります。
 
-::: warning 実装境界
-`feature.MTLS` が接続するのは、証明書結び付けアクセストークン（`cnf.x5t#S256`）と、直接 TLS または信頼済みリバースプロキシのヘッダからの証明書取得です。Final の FAPI 2.0 Security Profile は token endpoint のクライアント認証に mTLS または `private_key_jwt` を許可します。本ライブラリでは `tls_client_auth` / `self_signed_tls_client_auth` は token endpoint の認証方式として広告も振り分けもされないため、その経路には `private_key_jwt` を使い、mTLS は送信者制約レイヤとして使ってください。
-:::
+RFC 8705 は 2 つの部分から成り、`feature.MTLS` はその両方を有効にします。1 つはアクセストークンをクライアント証明書に結び付ける仕組み（`cnf.x5t#S256`）です。もう 1 つは、証明書そのものでクライアントを認証する `tls_client_auth` と `self_signed_tls_client_auth` です（[証明書によるクライアント認証](#証明書によるクライアント認証)）。どちらか一方だけを使うこともでき、`private_key_jwt` のクライアントに証明書結び付きトークンを発行することもできます。
 
 ::: details このページで触れる仕様
 - [RFC 8705](https://datatracker.ietf.org/doc/html/rfc8705) — Mutual-TLS Client Authentication and Certificate-Bound Access Tokens
@@ -23,9 +21,7 @@ mTLS は既に PKI を運用している環境で特に強みを発揮します�
 
 ## 証明書を信頼する方法
 
-RFC 8705 は証明書を使うクライアント認証方式を定義していますが、本ライブラリの公開 mTLS seam は送信者制約の経路です。Final の FAPI 2.0 Security Profile は token endpoint の認証に mTLS または `private_key_jwt` を許可します。本ライブラリの token endpoint は `tls_client_auth` / `self_signed_tls_client_auth` を広告も振り分けも行わないため、本ライブラリで非対称クライアント認証を使うときは `private_key_jwt` で登録してください。
-
-`feature.MTLS` を有効にすると、OP は直接 TLS ハンドシェイク、または後述する信頼済みプロキシ経路からクライアント証明書を取得し、RFC 8705 の thumbprint を計算して発行トークンに結び付けます。チェーン検証は通常 TLS 終端側の責務です。OP 自身にもチェーン検証をさせる場合は、nil ではない公開 pool を渡します:
+`feature.MTLS` を有効にすると、OP は直接 TLS ハンドシェイク、または後述する信頼済みプロキシ経路からクライアント証明書を取得し、RFC 8705 の thumbprint を計算して発行トークンに結び付けます。トークンの結び付けだけなら、チェーン検証は通常 TLS 終端側の責務です。OP 自身にもチェーン検証をさせる場合は、nil ではない公開 pool を渡します:
 
 ```go
 import "crypto/x509"
@@ -37,7 +33,7 @@ op.WithFeature(feature.MTLS),
 op.WithMTLSRootCAs(pool),
 ```
 
-`WithMTLSRootCAs(pool *x509.CertPool)` は任意の公開 option です。nil ではない pool は、ハンドシェイク証明書と `WithMTLSProxy` で選ばれた証明書の両方に適用され、client authentication 用のチェーン検証が必要になります。`nil` は設定エラーです。何も信頼しない場合は空の `x509.NewCertPool()` を渡してください。直接 TLS スタックまたは信頼済みプロキシが外部クライアントのチェーンを検証済みなら、この option は省略します。
+`WithMTLSRootCAs(pool *x509.CertPool)` は公開 option です。nil ではない pool は、ハンドシェイク証明書と `WithMTLSProxy` で選ばれた証明書の両方に適用され、client authentication 用のチェーン検証が必要になります。`nil` は設定エラーです。何も信頼しない場合は空の `x509.NewCertPool()` を渡してください。トークンの結び付けだけで、直接 TLS スタックまたは信頼済みプロキシが外部クライアントのチェーンを検証済みなら、この option は省略できます。プロキシの後ろで `tls_client_auth` のクライアントを認証する構成では省略できません（後述）。
 
 ## Confirmation claim — `cnf.x5t#S256`
 
@@ -102,25 +98,43 @@ DPoP の JWK thumbprint と同じ理由です。固定長のハッシュ値は�
 OP は **どのヘッダから読むか** と **どの IP 範囲がそのヘッダを設定してよいか** の両方を知る必要があります。後者を抜くと、インターネット側の任意のクライアントが偽造ヘッダを送って、認証済みクライアントになりすませてしまいます。
 
 ```go
-op.WithMTLSProxy("X-SSL-Cert", []string{"10.0.0.0/8"})
+op.WithMTLSProxy(op.MTLSProxy{
+  HeaderName:     "X-SSL-Cert",
+  TrustedProxies: []string{"10.0.0.0/8"},
+})
 ```
 
-引数はいずれも必須です（`op/options_fapi_proxy.go`）:
+`op.MTLSProxy` には 2 つのフィールドがあります。
 
-- `headerName` が空文字なら設定エラー。ヘッダパスを無効化したい場合はオプション自体を渡さないでください。
-- `trustedCIDRs` が空 slice なら構築時に拒否されます。設定ミスで許可リストが黙って広がる経路を塞ぐためです。
+- `HeaderName` は空にできません。ヘッダパスを無効化したい場合はオプション自体を渡さないでください。
+- `TrustedProxies` は、ヘッダを設定してよい CIDR の一覧です。空なら `op.WithTrustedProxies` に渡した範囲を使います。両方が空だと `op.New` が失敗するので、設定ミスで許可リストが黙って広がる経路は塞がれています。
 
-`WithMTLSProxy` と `WithMTLSRootCAs` が効くのは `feature.MTLS` と併用したときだけです。feature がなければ、検証はされても無視されます。前送りされた証明書は読まれず、トークンにも `cnf.x5t#S256` は付きません。`op.New` は失敗にせず、設定が部分的であることを警告ログに出すので、起動ログを確認してください。
+`WithMTLSProxy` と `WithMTLSRootCAs` が効くのは `feature.MTLS` と併用したときだけです。feature なしでどちらかを設定すると、プロファイルに関係なく `op.New` がエラーを返します。どこからも読まれない設定は、無視してよいものではなく設定ミスとして扱います。
 
 ヘッダには、`CERTIFICATE` の PEM ブロックをちょうど 1 つ載せた単一のフィールドが必要です。フィールドの重複、証明書チェーン、末尾の余分なデータは不正な証明書（`invalid_request`）として拒否します。複数の hop が別々の leaf を選ぶことを防ぐためです。信頼済みプロキシからのリクエストにヘッダがなければ、プロキシ自身の transport 証明書が接続上にあっても、証明書の提示なしとして扱います。
 
 直接経路では `http.Request.TLS.PeerCertificates` を読みます。証明書が届くには、Go の HTTP サーバでクライアント証明書を要求する設定（`tls.Config.ClientAuth`）が必要です。プロキシ経路はリクエストの `RemoteAddr` が設定済み trusted CIDR 内にある場合だけ参照され、範囲外からのヘッダは無視されて fail closed になります。信頼済みプロキシから来たリクエストでは、前送りされた証明書が正本であり、プロキシから OP までの TLS hop にある証明書より優先されます。プロキシの transport 証明書は OAuth クライアント証明書として扱いません。
 
-`op.MTLSProxy` は公開設定型です。`op.MTLSProxyConfig(provider)` は記録済みの `HeaderName` と fresh な `TrustedProxies` slice を返し、option が無ければ zero value を返します。組み込み側の edge code はこの公開 projection を使ってヘッダ除去ポリシーを OP と揃えられ、internal verifier の import は必要ありません。
+`(*op.Provider).MTLSProxy()` は記録済みの `op.MTLSProxy` を返し、option が無ければ zero value を返します。返される `TrustedProxies` は、`op.WithTrustedProxies` へのフォールバック後の実効値で、CIDR 文字列の新しい slice です。組み込み側の edge code はこの公開 projection を使ってヘッダ除去ポリシーを OP と揃えられ、internal verifier の import は必要ありません。
+
+## 証明書によるクライアント認証
+
+RFC 8705 §2 の 2 方式のどちらかで登録したクライアントは、クライアントを認証するすべてのエンドポイント（token、PAR、introspection、revocation、CIBA backchannel authentication、device authorization）で認証できます。`feature.MTLS` を有効にすると、discovery はこれらのエンドポイントの対応認証方式に 2 方式を追加します。feature がなければ広告しません。
+
+| 方式 | seed 型 | OP が検証する内容 |
+|---|---|---|
+| `tls_client_auth`（RFC 8705 §2.1） | `op.TLSClientAuthClient` | 証明書のチェーンが検証でき、登録された識別子のいずれか 1 つに証明書が一致する |
+| `self_signed_tls_client_auth`（RFC 8705 §2.2） | `op.SelfSignedTLSClientAuthClient` | 証明書の公開鍵が、クライアントの `JWKS` または `JWKSURI` の文書にある鍵と一致する。チェーンは辿らない |
+
+`op.TLSClientAuthClient` に指定できるのは、`SubjectDN`、`SANDNS`、`SANURI`、`SANIP`、`SANEmail` のうちちょうど 1 つです。RFC 8705 §2.1.2 の 5 つの登録値に対応します。0 個または複数なら登録エラーになります。`op.SelfSignedTLSClientAuthClient` には `JWKS` か `JWKSURI` を指定し、`JWKSURI` は他のクライアントの `jwks_uri` と同じ SSRF 対策付きの経路（`op.WithAllowPrivateNetwork(op.OutboundJWKS)`、`op.WithJWKSHTTPTransport`）で取得されます。動的登録も同じメタデータを受け付け、返します。
+
+`tls_client_auth` は、チェーンを検証していない証明書を受け付けません。直接の TLS 接続では、Go のサーバが `ClientCAs` でクライアント証明書を検証済み（`r.TLS.VerifiedChains` が空でない）であることを意味します。`op.WithMTLSProxy` 経由では OP が前送りされた証明書を `op.WithMTLSRootCAs` で検証するため、このオプションが必須です。`tls_client_auth` と `WithMTLSProxy` を組み合わせて root pool がなければ、`op.New` が失敗します。OP が検証していない前送り証明書で、PKI 方式のクライアントを認証することはありません。
+
+クライアントの認証に使った証明書は、そのまま発行されるアクセストークンの結び付け先（`cnf.x5t#S256`）になります。別の証明書や proof は要りません。認証に失敗すると `invalid_client` を返して監査イベントを記録します。他の認証方式と同じ扱いです。
 
 ## 実装例
 
-mTLS 送信者制約の最小構成:
+プロキシの後ろでの mTLS の最小構成:
 
 ```go
 import (
@@ -131,19 +145,23 @@ import (
 op.New(
   /* 必須オプション */
   op.WithFeature(feature.MTLS),
-  op.WithMTLSProxy("X-SSL-Cert", []string{"10.0.0.0/8"}),
+  op.WithMTLSProxy(op.MTLSProxy{
+    HeaderName:     "X-SSL-Cert",
+    TrustedProxies: []string{"10.0.0.0/8"},
+  }),
+  op.WithMTLSRootCAs(pool), // プロキシ越しの tls_client_auth クライアントには必須
 )
 ```
 
-OP が自前で TLS を終端する環境（テスト、シングルテナント on-prem 等）では、`WithMTLSProxy` 行は省略可能です — ライブラリは `http.Request.TLS.PeerCertificates` から直接証明書を読みます。OP 自身にもチェーン再検証をさせる場合は、CA を追加した `x509.NewCertPool()` と `WithMTLSRootCAs` を渡してください。
+OP が自前で TLS を終端する環境（テスト、シングルテナント on-prem 等）では、`WithMTLSProxy` 行は省略可能です — ライブラリは `http.Request.TLS.PeerCertificates` から直接証明書を読みます。OP 自身にもチェーン再検証をさせる場合は、CA を追加した pool を `WithMTLSRootCAs` に渡してください。
 
-`op.WithProfile(profile.FAPI2Baseline)` は `[DPoP, MTLS]` に対する `RequiredAnyOf` を課します。どちらも明示しなければ、プロファイルは DPoP を既定メンバーとして選びます。mTLS の送信者制約を使う構成では `feature.MTLS` を明示してください。その場合は mTLS が制約を満たすため DPoP 既定は追加されません。本ライブラリのクライアントの token endpoint 認証には `private_key_jwt` を使いますが、Final Security Profile は mTLS も許可しています。
+`op.WithProfile(profile.FAPI2Baseline)` は `[DPoP, MTLS]` に対する `RequiredAnyOf` を課します。どちらも明示しなければ、プロファイルは DPoP を既定メンバーとして選びます。mTLS を使う構成では `feature.MTLS` を明示してください。その場合は mTLS が制約を満たすため DPoP 既定は追加されません。同じ feature で `tls_client_auth` と `self_signed_tls_client_auth` も使えるようになるので、FAPI のクライアントは証明書でも `private_key_jwt` でも認証できます。seed 型の一覧は [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#クライアント認証) にあります。
 
 ## 落とし穴
 
-- **TLS 終端が証明書を正しく前送りすること。** プロキシごとにヘッダ名とエンコードが違います。OP が受け付けるのは、生のまま、またはパーセントエンコードした単一の PEM 証明書（nginx の `$ssl_client_escaped_cert` など）です。DER や、Envoy の `x-forwarded-client-cert` のような複数フィールドの構造化された値は受け付けません。`WithMTLSProxy` のヘッダ名を固定し、プロキシ側で外部から届いた同名ヘッダを取り除いてください。
+- **TLS 終端が証明書を正しく前送りすること。** プロキシごとにヘッダ名とエンコードが違います。OP が受け付けるのは、生のまま、またはパーセントエンコードした単一の PEM 証明書（nginx の `$ssl_client_escaped_cert` など）です。DER や、Envoy の `x-forwarded-client-cert` のような複数フィールドの構造化された値は受け付けません。`op.MTLSProxy` のヘッダ名を固定し、プロキシ側で外部から届いた同名ヘッダを取り除いてください。
 - **証明書の更新で binding が変わる。** トークンは発行時の leaf 証明書に結び付き、リフレッシュトークンの連鎖も同じです。クライアントの証明書がローテーションすると、古いアクセストークンはリソースサーバで通らなくなり、新しい証明書でのリフレッシュも `invalid_grant` で失敗します。クライアントは認可からやり直す必要があるので、証明書の有効期間はリフレッシュトークンの寿命と合わせて決めてください。
-- **未対応の mTLS クライアント認証方式を token endpoint に設定しない。** Final Security Profile は token endpoint の mTLS を許可しますが、本ライブラリの token endpoint が振り分けるのは `private_key_jwt` です。mTLS は送信者制約レイヤとして利用できます。
+- **`feature.MTLS` なしで証明書クライアントを登録しない。** discovery が 2 つの方式を広告するのは feature が有効なときだけです。`op.TLSClientAuthClient` や `op.SelfSignedTLSClientAuthClient` で seed するクライアントがあるなら、feature を有効にしてください。
 - **多段プロキシでの `RemoteAddr` の意味。** OP の前にプロキシが 2 段ある場合、`RemoteAddr` に乗るのは **直前の** プロキシの IP のみです。その IP が `trustedCIDRs` に入っている必要があります。さらに外側のプロキシはヘッダ許可リストの対象外です（OP が直接見ないため）。
 
 ## mTLS が向いているケース
@@ -164,5 +182,5 @@ OP が自前で TLS を終端する環境（テスト、シングルテナント
 
 - [DPoP (RFC 9449)](/ja/concepts/dpop) — もう一方の送信者制約方式。クライアント保有鍵に結び付けます。
 - [送信者制約 — 選定ガイド](/ja/concepts/sender-constraint) — 比較表と使い分けの指針。
-- [ユースケース: FAPI 2.0 Security Profile](/ja/use-cases/fapi2-baseline) — `private_key_jwt` クライアント認証と送信者制約を含む完全な組み込み例。
+- [ユースケース: FAPI 2.0 Security Profile](/ja/use-cases/fapi2-baseline) — `private_key_jwt` または証明書によるクライアント認証と、送信者制約を含む完全な組み込み例。
 - [設計判断](/ja/security/design-judgments) — 仕様間トレードオフの整理。

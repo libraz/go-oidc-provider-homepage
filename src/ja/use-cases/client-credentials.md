@@ -178,7 +178,7 @@ curl -s -d 'grant_type=client_credentials' \
 ```
 
 ::: details FAPI 2.0 の client_credentials
-`op.WithProfile(profile.FAPI2Baseline)` 配下では `client_secret_basic` が除外されます。本ライブラリが token endpoint のクライアント認証で受理するのは `private_key_jwt` です。mTLS は送信者制約を満たせますが、RFC 8705 の mTLS クライアント認証経路は未接続です。`feature.DPoP` を上乗せすれば発行アクセストークンをクライアント保有鍵に追加バインドできます。
+`op.WithProfile(profile.FAPI2Baseline)` 配下では `client_secret_basic` が除外されます。プロファイルが token endpoint のクライアント認証で受理するのは `private_key_jwt` と、`feature.MTLS` を有効にした場合の `tls_client_auth`、`self_signed_tls_client_auth` です（[クライアント認証の選択肢](/ja/use-cases/fapi2-baseline#クライアント認証)）。`feature.DPoP` を上乗せすれば発行アクセストークンをクライアント保有鍵に追加バインドできます。
 :::
 
 ## リソースサーバ側の検証

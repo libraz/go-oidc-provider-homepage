@@ -25,7 +25,7 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 ### SQL に追加する形
 
-`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。golang-migrate の MySQL ドライバには DSN の `multiStatements=true` が、Atlas には事前の `atlas migrate hash` が必要です。
+`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。golang-migrate の `mysql.WithInstance` に渡す `*sql.DB` には DSN の `multiStatements=true` が（`mysql://` URL なら自動で有効）、Atlas には事前の `atlas migrate hash` が必要です。
 
 スキーマの確認は、カラムが欠けていれば適用すべきファイルを示し、リファレンス DDL のインデックスが無いテーブルを `oidcsql: <table> has no index on <column>` の形で報告します。欠けているのが後のリリースで追加されたものだけなら、最後にその DB の `migrate force N` の番号を示します。既存の DB に migration ファイルからしか入らない変更は次の 2 種類です。
 

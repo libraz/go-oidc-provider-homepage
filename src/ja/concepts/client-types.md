@@ -83,13 +83,13 @@ confidential client には次の扱いが加わります。
 
 ## FAPI grade client
 
-FAPI 2.0 Security Profile は、confidential クライアント、PAR、送信者制約付きアクセストークン（DPoP または mTLS）、mTLS または `private_key_jwt` によるクライアント認証を要求します。署名付きリクエストオブジェクトは、この仕様の必須要件ではありません。本ライブラリの `profile.FAPI2Baseline` は、追加で JAR を要求し、トークンエンドポイントのクライアント認証には `private_key_jwt` だけを許可します。mTLS は送信者制約として使えますが、mTLS によるクライアント認証 2 方式は選択できません（後述）。詳しくは [FAPI 2.0 入門](/ja/concepts/fapi) を参照してください。
+FAPI 2.0 Security Profile は、confidential クライアント、PAR、送信者制約付きアクセストークン（DPoP または mTLS）、mTLS または `private_key_jwt` によるクライアント認証を要求します。署名付きリクエストオブジェクトは、この仕様の必須要件ではありません。本ライブラリの `profile.FAPI2Baseline` は、追加で JAR を要求し、トークンエンドポイントのクライアント認証には `private_key_jwt` と、`feature.MTLS` が有効な場合の mTLS 2 方式だけを許可します（後述）。詳しくは [FAPI 2.0 入門](/ja/concepts/fapi) を参照してください。
 
 プロトコル上「FAPI クライアント種別」が別にあるわけではありません。FAPI grade client は、追加要件を満たした confidential client です。本ライブラリは構築時とリクエスト時にその要件を強制します。
 
 ## 認証メソッド
 
-本ライブラリは IANA の "OAuth Token Endpoint Authentication Methods" レジストリにある 6 つの方式を `op.AuthMethod` 定数として持っています。実際に使えるのは 4 方式で、mTLS によるクライアント認証 2 方式は定数として名前があるだけで選択できません。
+本ライブラリは IANA の "OAuth Token Endpoint Authentication Methods" レジストリにある 6 つの方式を `op.AuthMethod` 定数として持っています。4 方式はどの構成でも使え、mTLS によるクライアント認証 2 方式には `feature.MTLS` が必要です。
 
 次の図は、クライアントの構造から登録する `token_endpoint_auth_method` の値までを辿ります。public client は `none`、confidential client は `client_secret_*` 系、FAPI grade client は非対称メソッドに行き着きます。
 
@@ -137,8 +137,10 @@ FAPI 2.0 Security Profile は、confidential クライアント、PAR、送信�
 | `client_secret_basic` | あり | — | 不可 | 共有シークレット保持のバックエンド。HTTP Basic で送る。confidential client の既定。 |
 | `client_secret_post` | あり | — | 不可 | 同じシークレットを form body で送る。新規デプロイには非推奨 — Basic が標準的な通信路上の形式。 |
 | `private_key_jwt` | — | あり | 可 | バックエンドが自分の秘密鍵で短寿命の JWT アサーションに署名し、OP が登録済み JWKS で検証。本ライブラリの FAPI 設定で使う方式。 |
-| `tls_client_auth` | — | あり（PKI） | 選択不可 | RFC 8705 の方式名として定義されていますが、静的クライアントでの指定は `op.New` が、動的登録での指定は登録エンドポイントが拒否し、discovery にも載りません。`private_key_jwt` を使ってください。 |
-| `self_signed_tls_client_auth` | — | あり（pin） | 選択不可 | `tls_client_auth` と同じです。 |
+| `tls_client_auth` | — | あり（PKI） | 可（`feature.MTLS` が必要） | クライアントは、OP がチェーンを検証した証明書で認証し、登録された subject DN または SAN の 1 つと照合されます。`op.TLSClientAuthClient` で seed します。 |
+| `self_signed_tls_client_auth` | — | あり（pin） | 可（`feature.MTLS` が必要） | 証明書の公開鍵が、クライアントの JWKS にある鍵と一致する必要があります。`op.SelfSignedTLSClientAuthClient` で seed します。 |
+
+`feature.MTLS` がないと、discovery はどちらの方式も載せません。この方式を使うクライアントがあるなら、feature を有効にしてください。両方式の詳細は [mTLS](/ja/concepts/mtls#証明書によるクライアント認証) にあります。
 
 mTLS で結び付けたアクセストークン（RFC 8705 §3）は別の機能で、この 2 方式を必要としません。`feature.MTLS` を有効にすると、クライアントが証明書を提示した場合、どの方式で認証したかにかかわらず `cnf.x5t#S256` が付きます。
 

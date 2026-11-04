@@ -74,7 +74,6 @@ OIDC Core 1.0 §5.5 はもっと細かい仕組みを追加します: RP は `cl
 ```go
 op.New(
   /* 必須オプション */
-  op.WithClaimsParameterSupported(true), // 既定値。分かりやすさのために明示
   op.WithClaimsSupported(
     "sub", "iss", "aud", "exp", "iat", "auth_time", "nonce",
     "name", "given_name", "family_name", "preferred_username",
@@ -84,7 +83,7 @@ op.New(
 )
 ```
 
-`claims_parameter_supported` の既定は `true` です。`op.WithClaimsParameterSupported(false)` を渡すと、この広告を止め、正しい形式の `claims` payload を無視します。scope から導出する claim は変わらず、壊れた JSON はリクエスト境界で拒否されます。`WithClaimsSupported` が埋めるのは discovery の `claims_supported` だけです（未指定なら省略）。OP が開示できる claim を制限するものではありません。
+`claims_parameter_supported` の既定は `true` です。`op.WithClaimsParameterDisabled()` を渡すと、この広告を止め、正しい形式の `claims` payload を無視します。scope から導出する claim は変わらず、壊れた JSON はリクエスト境界で拒否されます。`WithClaimsSupported` が埋めるのは discovery の `claims_supported` だけです（未指定なら省略）。OP が開示できる claim を制限するものではありません。
 
 discovery 文書はこう公開します:
 

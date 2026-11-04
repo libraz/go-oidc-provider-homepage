@@ -43,7 +43,7 @@ verifier, err := rs.New(rs.Config{
 | `Introspection` | opaque トークンを有効にします。下記を参照してください。 |
 | `DPoP` | `rs.DPoPAllowed`（零値）または `rs.DPoPRequired`。 |
 | `DPoPReplay` | 使用済みの DPoP proof を記録する `store.ConsumedJTIStore`。nil ならプロセス内に保持します。 |
-| `MTLSProxy` | 信頼する proxy と証明書ヘッダを示す `*op.MTLSProxy`。`op.WithMTLSProxy` が記録し、`op.MTLSProxyConfig` が読み出す値です。 |
+| `MTLSProxy` | 信頼する proxy と証明書ヘッダを示す `*op.MTLSProxy`。`op.WithMTLSProxy` が記録し、`(*op.Provider).MTLSProxy()` が読み出す値です。 |
 | `HTTPClient`、`Logger`、`Clock` | 外向き取得のトランスポートとタイムアウト、その失敗を出力する logger、時刻の供給元。 |
 
 外向きの取得（discovery、JWK Set、introspection）はすべて、ライブラリの SSRF 対策済みクライアントを通ります。https が必須で、リダイレクトは辿らず、応答にはサイズ上限があり、プライベートアドレスは拒否されます。`AllowPrivateNetwork` は、ローカル開発専用に、プライベートアドレスと loopback の IP リテラルへの http を許可します。example 36 の issuer は `http://127.0.0.1:8080` なので、これを設定しています。

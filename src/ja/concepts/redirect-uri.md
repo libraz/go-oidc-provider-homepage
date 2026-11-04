@@ -84,7 +84,7 @@ RFC 9700 §4.1 はこれを閉じています。
 
 | `application_type` | 受け付ける scheme |
 |---|---|
-| `web`（既定） | host を持ち userinfo を含まない `https`。加えて loopback の IP リテラル `127.0.0.1` と `[::1]` 上の `http`。`http://localhost` は `op.WithAllowLocalhostLoopback()` を設定した場合だけ。custom scheme は拒否。 |
+| `web`（既定） | host を持ち userinfo を含まない `https`。加えて loopback の IP リテラル `127.0.0.1` と `[::1]` 上の `http`。`http://localhost` は `op.WithAllowLocalhostRedirectURIs()` を設定した場合だけ。custom scheme は拒否。 |
 | `native` | `https`（claimed link）、上記の loopback `http`、`com.example.app:/cb` のような private-use scheme。 |
 
 private-use scheme には dot を含める必要があります（reverse-DNS 形式）。RFC 8252 §7.1 が、`myapp:` のような短い名前はアプリ間で衝突しやすいと警告しているためです。`javascript:`、`data:`、`file:`、`ftp:`、`ws:`、`wss:` は一律に拒否します。
@@ -102,7 +102,7 @@ CLI ツールは OS が実行時に割り当てるポートで待ち受けるた
 | 登録された redirect URI | 挙動 |
 |---|---|
 | `127.0.0.1` または `[::1]` 上の `http` | public client と native client は、authorize 時に任意のポートを使えます。scheme・host・path・query は引き続き完全一致が必要です。confidential な web client はポートを含めて完全一致です。 |
-| テキストの `localhost` 上の `http` | **`op.WithAllowLocalhostLoopback()` を設定しない限り、登録時に拒否されます**（web も native も同じです）。`localhost` は DNS で解決され、乗っ取られる可能性があるためです。許可した場合は、IP リテラルと同じ任意ポートのルールに従います。 |
+| テキストの `localhost` 上の `http` | **`op.WithAllowLocalhostRedirectURIs()` を設定しない限り、登録時に拒否されます**（web も native も同じです）。`localhost` は DNS で解決され、乗っ取られる可能性があるためです。許可した場合は、IP リテラルと同じ任意ポートのルールに従います。 |
 | loopback host 上の `https` | ポートの緩和はありません。認証局は `127.0.0.1` に証明書を発行しないので、この組み合わせはまれです。 |
 
 <figure class="fig">
@@ -138,7 +138,7 @@ CLI ツールは OS が実行時に割り当てるポートで待ち受けるた
     <text class="fg-t" x="48" y="316">拒否</text>
     <text class="fg-s" x="48" y="340">OP がエラー画面を表示し、redirect しない</text>
   </svg>
-  <figcaption class="fig-note">例外はポート番号だけです。<code>localhost</code> の登録が 2 番目の判定に届くのは、登録時に <code>op.WithAllowLocalhostLoopback()</code> が通した場合に限られます。</figcaption>
+  <figcaption class="fig-note">例外はポート番号だけです。<code>localhost</code> の登録が 2 番目の判定に届くのは、登録時に <code>op.WithAllowLocalhostRedirectURIs()</code> が通した場合に限られます。</figcaption>
 </figure>
 
 ::: warning `localhost` が特別扱いされる理由は DNS rebinding
@@ -154,7 +154,7 @@ redirect URI が OP に届く経路は 2 つあり、どちらも同じ validato
 
 ## よくあるミス
 
-- **開発用に `http://localhost/...` を登録する**。`op.WithAllowLocalhostLoopback()` を設定しない限り登録に失敗し、このオプションは開発マシン専用です。オプション不要の `http://127.0.0.1:<port>/...` を使ってください。
+- **開発用に `http://localhost/...` を登録する**。`op.WithAllowLocalhostRedirectURIs()` を設定しない限り登録に失敗します。オプション不要の `http://127.0.0.1:<port>/...` を使ってください。
 - **末尾スラッシュの揺れ**。`https://app.example.com/cb` と `https://app.example.com/cb/` は別物です。形をひとつ決めて登録し、RP framework にもそのまま送らせてください。
 - **host の大文字混在**。貼り付けた URL をもとに RP framework が host を大文字化することがあります。比較は case-sensitive なので、リクエストが一致しなくなります。
 - **path だけの登録**。`/cb` には scheme も host もないため有効な redirect URI ではなく、登録時に拒否されます。

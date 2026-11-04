@@ -76,7 +76,7 @@ Production replicas must still use shared placement wherever cross-replica visib
 
 The in-memory store (`inmem`) is process-local, so with more than one replica `Sessions` and `Interactions` must sit on a shared backend: SQL, DynamoDB, or Redis.
 
-The substores the Redis adapter implements are `Sessions`, `Interactions`, and `ConsumedJTIs` (the JAR / DPoP / private_key_jwt replay set); see [Hot/cold split](/use-cases/hot-cold-redis). `Sessions` and `Interactions` tolerate eviction. `ConsumedJTIs` does not: evicting a live marker reopens the replay window it closed, so run it on a `noeviction` Redis instance or on a durable backend. The DPoP server-nonce store is a separate seam wired through `op.WithDPoPNonceSource`, not a substore.
+The substores the Redis adapter implements are `Sessions`, `Interactions`, and `ConsumedJTIs` (the JAR / DPoP / private_key_jwt replay set); see [Hot/cold split](/use-cases/hot-cold-redis). `Sessions` and `Interactions` tolerate eviction. `ConsumedJTIs` does not: evicting a live marker reopens the replay window it closed, so run it on a `noeviction` Redis instance or on a durable backend. The DPoP server-nonce store is a separate seam wired through `op.WithDPoPNonceSource`, not a substore; the same Redis store provides one as `DPoPNonceSource` (see [DPoP server-nonce store](#dpop-server-nonce-store)).
 
 The authn-factor lockout counter is not part of the `store.Store` substore set either, but `op.New` picks it up from the `WithStore` value when that value has an `AuthnLockouts()` method. The in-memory, SQL and DynamoDB adapters do, and `composite.Store` forwards the one on its Users backend, so a hot/cold composition gets the Users side's durable counter without further wiring. `op.WithAuthnLockoutStore` overrides the automatic choice, and is how you attach a store when the `WithStore` value has none (the Redis adapter does not implement it):
 
@@ -106,21 +106,18 @@ Device-code verification has the same distinction between record state and attem
 Two paths:
 
 1. **Disable the server-nonce flow.** Don't pass `WithDPoPNonceSource`. Clients then proceed without server-supplied nonces. This is fine when you don't need RFC 9449 §8 hardening, but the FAPI 2.0 Message Signing and FAPI-CIBA profiles require a source, and `op.New` refuses to start without one while DPoP is enabled.
-2. **Plug a distributed source.** Implement `op.DPoPNonceSource` against a shared store (Redis, Memcached). The library deliberately does not ship a Redis nonce source — the option matrix (TTL, rotation cadence, missed-rotation tolerance) is too specific to operator setup.
+2. **Share one source through Redis.** `op/storeadapter/redis` provides `Store.DPoPNonceSource(rotate)`, an `op.DPoPNonceSource` whose current and previous nonce live in one Redis key under the store's key prefix. Every replica that points at the same prefix issues and accepts the same values. Any other shared store needs your own `op.DPoPNonceSource`, which is two methods (`IssueNonce`, `Validate`).
 
 ```go
-// Sketch — wrap a Redis-backed implementation behind the seam.
-// op.DPoPNonceSource is two methods; the source decides its own
-// rotation cadence and validity window.
-type redisNonces struct{ rdb *redis.Client }
+nonces, err := redisStore.DPoPNonceSource(time.Minute) // op/storeadapter/redis
+if err != nil {
+  log.Fatal(err)
+}
 
-func (r *redisNonces) IssueNonce() string         { /* ... */ }
-func (r *redisNonces) Validate(nonce string) bool { /* ... */ }
-
-op.WithDPoPNonceSource(&redisNonces{rdb: client})
+op.WithDPoPNonceSource(nonces)
 ```
 
-With a source wired, `/token`, `/par`, and `/userinfo` reject a DPoP proof whose `nonce` claim is missing or not accepted, answering `use_dpop_nonce` with a fresh value in the `DPoP-Nonce` header. See [`examples/51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) for that handshake with the in-memory source; a production replacement implements the same interface.
+With a source wired, `/token`, `/par`, and `/userinfo` reject a DPoP proof whose `nonce` claim is missing or not accepted, answering `use_dpop_nonce` with a fresh value in the `DPoP-Nonce` header. See [`examples/51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) for that handshake with the in-memory source, and [DPoP nonce flow](/use-cases/dpop-nonce#wiring) for how the Redis source behaves when Redis is unreachable or evicts its key.
 
 ## Session placement
 
@@ -149,7 +146,7 @@ srv.Shutdown(ctx)      // stop accepting
 provider.Shutdown(ctx) // then drain detached fan-out
 ```
 
-`WithBackchannelFanOutBudget` bounds one whole detached fan-out (30 seconds by default), while `WithBackchannelLogoutTimeout` bounds each RP request independently (5 seconds by default). `Provider.Shutdown(ctx)` waits for fan-outs already in flight and does not stop the provider from serving, which is why the HTTP server stops first. Use the shared session and grant stores on every replica so target resolution is consistent during the drain.
+`BackchannelLogout.FanOutBudget` bounds one whole detached fan-out (30 seconds by default), while `BackchannelLogout.Timeout` bounds each RP request independently (5 seconds by default); both are fields of the value passed to `WithBackchannelLogout`. `Provider.Shutdown(ctx)` waits for fan-outs already in flight and does not stop the provider from serving, which is why the HTTP server stops first. Use the shared session and grant stores on every replica so target resolution is consistent during the drain.
 
 ## Cookie key consistency
 

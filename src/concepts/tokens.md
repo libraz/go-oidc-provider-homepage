@@ -290,7 +290,7 @@ Before using any UserInfo claim, the RP must check that the response's `sub` exa
 | `op.WithRefreshTokenOfflineTTL(d)` | Lifetime of `offline_access` refresh tokens. | inherits `WithRefreshTokenTTL` |
 | `op.WithAccessTokenRevocationStrategy(s)` | How a JWT access token is revoked on the OP: grant tombstone, JTI registry, or none. | grant tombstone |
 | `op.WithClaimsSupported(...)` | Claims the OP can return. Surfaced in the discovery document. | — |
-| `op.WithClaimsParameterSupported(false)` | Stop advertising and projecting valid OIDC §5.5 `claims` requests; malformed JSON is still rejected. | on |
+| `op.WithClaimsParameterDisabled()` | Stop advertising and projecting valid OIDC §5.5 `claims` requests; malformed JSON is still rejected. | on |
 | `op.WithStrictOfflineAccess()` | Switch issuance and refresh exchange to the strict OIDC Core §11 reading: refresh tokens are issued only when the granted scope contains `offline_access`. See callout below. | off (lax — `openid` + client `refresh_token` grant suffices) |
 
 ::: details `offline_access` — what's that?

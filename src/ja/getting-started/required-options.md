@@ -55,7 +55,7 @@ op.WithIssuer("https://op.example.com")
 issuer は OP の識別子です。すべてのトークンに `iss` として載り、discovery URL の前半にもなります。RP はこれをバイト単位で比較するため、ライブラリは受け付ける表記を 1 つに絞っています。
 
 ::: warning issuer の検証: 仕様の要件とライブラリのポリシー
-OIDC Discovery 1.0 §3 は、issuer を query・fragment のない HTTPS URL とし、メタデータの `issuer` と完全一致させるよう求めます。本ライブラリはさらに、末尾スラッシュ、scheme・host の大文字、既定ポート（HTTPS の `:443`、HTTP の `:80`）、正規形でないパス（`..`、`.`、重複スラッシュ）を拒否します。ローカル開発では loopback IP リテラル（`127.0.0.0/8`、`[::1]`）に限って HTTP を許可します。テキストの `localhost` を使うには、明示的な opt-in の `op.WithAllowLocalhostLoopback()` が必要です。HTTP の例外は OIDC Discovery の規定ではなく、ライブラリのポリシーです。
+OIDC Discovery 1.0 §3 は、issuer を query・fragment のない HTTPS URL とし、メタデータの `issuer` と完全一致させるよう求めます。本ライブラリはさらに、末尾スラッシュ、scheme・host の大文字、既定ポート（HTTPS の `:443`、HTTP の `:80`）、正規形でないパス（`..`、`.`、重複スラッシュ）を拒否します。ローカル開発では loopback IP リテラル（`127.0.0.0/8`、`[::1]`）に限って HTTP を許可します。テキストの `localhost` を使うには、開発用の明示的なオプトインである `op.WithAllowLocalhostIssuerForDev()` が必要です。HTTP の例外は OIDC Discovery の規定ではなく、ライブラリのポリシーです。
 
 検査は `op.New` の中（`internal/discovery.ValidateIssuer`）で行います。typo は起動時に失敗し、RP が拒否する discovery 文書が出回ることはありません。この厳しさによって、RFC 9207 の比較に使う issuer の表記がデプロイをまたいで 1 つに揃います。正規形の詳細は [Issuer](/ja/concepts/issuer) を参照してください。
 :::
@@ -126,11 +126,11 @@ cookie は常に `__Host-` prefix（`Domain` なし、`Path=/`、`Secure`）を�
 
 ```go
 op.WithLoginFlow(op.LoginFlow{
-  Primary: op.PrimaryPassword{Store: st.UserPasswords()},
+  Primary: op.PrimaryPassword{Store: users}, // 自前の users テーブルに対する store.UserPasswordStore
 })
 ```
 
-`LoginFlow` は、ユーザのサインイン方法を宣言します。ユーザを特定する `Primary` step が 1 つと、条件を満たしたときに TOTP などの step を足す `Rules`（任意）で構成します。`PrimaryPassword` は `store.UserPasswordStore` に対してパスワードを検証します。最も手軽なのは、in-memory アダプタの `UserPasswords()` です。本番では、自前のユーザテーブルに接続したストアを渡します。
+`LoginFlow` は、ユーザのサインイン方法を宣言します。ユーザを特定する `Primary` step が 1 つと、条件を満たしたときに TOTP などの step を足す `Rules`（任意）で構成します。`PrimaryPassword` は `store.UserPasswordStore` に対してパスワードを検証します。本番の OP では自前のストアを渡します。アプリケーションがすでに持つ users テーブルに対して `FindBySubject`、`FindByUsername`、`ReadPasswordHash` を実装した型です（[既存ユーザストアの投影](/ja/use-cases/byo-userstore)、[既存のデータベースに組み込む](/ja/getting-started/existing-db)）。ID トークンと `/userinfo` の claim も同じストアから供給されます。最初に動かすだけで users テーブルが無い場合は、in-memory アダプタの `st.UserPasswords()` が最も手軽な代用品です。ユーザがまだ存在しないアプリケーションが永続化するなら、同梱 SQL アダプタの `oidc_users` テーブルを使います。
 
 動作しない flow は `op.New` が拒否します。
 

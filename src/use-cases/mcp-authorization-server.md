@@ -86,7 +86,7 @@ If a document changes, the new content applies from the next fetch. Existing gra
 
 ## Local development
 
-`op.WithAllowPrivateNetworkClientIDMetadata()` admits private and loopback targets and the `http` scheme for `client_id` URLs, so a test can serve a document from `httptest`, and so can a deployment whose clients live on a private network. `op.New` logs a warning because Client ID Metadata Documents lets an unauthenticated caller choose the URL (SSRF exposure); restrict `ClientIDMetadataDocuments.Allow` when you enable it. The document's `jwks_uri` is a separate fetch governed by `op.WithAllowPrivateNetworkJWKS`.
+`op.WithAllowPrivateNetwork(op.OutboundClientIDMetadata)` admits private and loopback targets and the `http` scheme for `client_id` URLs, so a test can serve a document from `httptest`, and so can a deployment whose clients live on a private network. `op.New` logs a warning because Client ID Metadata Documents lets an unauthenticated caller choose the URL (SSRF exposure); restrict `ClientIDMetadataDocuments.Allow` when you enable it. The document's `jwks_uri` is a separate fetch governed by `op.OutboundJWKS`.
 
 ## Read next
 

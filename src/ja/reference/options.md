@@ -21,7 +21,7 @@ pageClass: pg-reference-options
 |---|---|---|
 | まずここから | `WithIssuer`、`WithStore`、`WithKeyset`。`authorization_code` が有効な間は `WithCookieKeys` と `WithLoginFlow`。続いて `WithProfile`。そのうえで多くの場合、`WithStaticClients`、`WithLogger`、`WithMountPrefix`、`WithTrustedProxies`、`WithUI`、`WithPrometheus`、`WithAuditLogger` | [必須と条件付き必須](#必須と条件付き必須)、[プロファイル / feature / grant](#プロファイル-feature-grant)、[クライアント / 登録](#クライアント-登録)、[観測](#観測) |
 | ユースケース別 | 追加する機能に合うセクションを選びます。サインイン、UI、トークン、discovery とエンドポイント、subject 戦略、追加 grant、RAR と Grant Management、JWE、mTLS とプロキシ | [認証 / LoginFlow](#認証-loginflow)、[UI](#ui)、[トークン](#トークン)、[Discovery / エンドポイント](#discovery-エンドポイント)、[subject 戦略](#subject-戦略)、[grant](#grant-device-code-ciba-custom-token-exchange)、[認可機能](#認可機能-rar-grant-management-protected-resource-metadata)、[暗号化（JWE）](#暗号化（jwe）)、[mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク) |
-| ほとんど不要 | 開発・テスト用の切り替え（`WithAllowInsecureBackchannelLogoutForDev`、`WithAllowLocalhostLoopback`）とテスト用の注入（`WithClock`）。本番では有効にしません。`WithAllowPrivateNetwork*` 系は別扱いで、プライベートネットワーク上の RP に届くためのネットワーク到達性の設定であり、本番でも正当に使います | [mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク)、[運用方針](#運用方針) |
+| ほとんど不要 | 開発・テスト用の切り替え（`WithAllowInsecureOutboundForDev`、`WithAllowLocalhostIssuerForDev`）とテスト用の注入（`WithClock`）。本番では有効にしません。`WithAllowPrivateNetwork` は別扱いで、プライベートネットワーク上の RP に届くためのネットワーク到達性の設定であり、本番でも正当に使います | [mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク)、[運用方針](#運用方針) |
 
 ## どのオプションが必要か
 
@@ -119,7 +119,7 @@ pageClass: pg-reference-options
 - **FAPI を採用せず OAuth 2.1 の姿勢にしたい** → これが既定です。`WithProfile` なしの OP は `profile.OAuth21` で動き、すべての authorization-code request に PKCE を要求し、それ以外は OIDC Core の既定を保ちます。PKCE を送れない RP のために、`WithProfile(profile.OIDCCore)` で外せます。FAPI 2.0 には本ライブラリの `profile.FAPI2Baseline`（または `profile.FAPI2MessageSigning`、`profile.FAPICIBA`）を使います。これらのプロファイルは mTLS が明示されていなければ DPoP を既定選択します。プロファイルが必要とする grant が組み込まれていない場合、OP はエンドポイントを勝手に mount せず `op.New` が失敗します（`profile.FAPICIBA` は `grant.CIBA` を必要とします）。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile)、[ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline)、[ガイド: FAPI](/ja/concepts/fapi) を参照。
 - **プロファイル全体ではなく、機能を 1 つだけ有効にしたい** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`。public / native client は常に PKCE 必須で、既定の `profile.OAuth21` と FAPI プロファイル下ではすべての認可コードクライアントに PKCE が必須です。Dynamic Registration、RAR、Grant Management は追加設定が必要なので、それぞれ専用オプションから有効化します。
 - **`/token` で受け付ける grant の集合を絞りたい** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`。協力者（collaborator）を要する grant は専用のオプション（`WithCIBA(...)`、`WithJWTBearerGrant(...)`）で有効にします。詳しくは[grant を有効にする規則](#grant-を有効にする規則)を参照してください。`WithCustomGrant(...)` と `WithTokenExchange(...)` も、それぞれの grant に必要なものをまとめて公開します。
-- **送信者制約付きのアクセストークンにしたい** → DPoP 系: `WithFeature(feature.DPoP)` + 必要に応じて `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`。mTLS 系: `WithFeature(feature.MTLS)` + 必要に応じて `WithMTLSProxy(headerName, trustedCIDRs)`。詳しくは[ガイド: 送信者制約付きトークン](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls)、[ユースケース: DPoP nonce](/ja/use-cases/dpop-nonce)。
+- **送信者制約付きのアクセストークンにしたい** → DPoP 系: `WithFeature(feature.DPoP)` + 必要に応じて `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`。mTLS 系: `WithFeature(feature.MTLS)` + 必要に応じて `WithMTLSProxy(op.MTLSProxy{HeaderName: ..., TrustedProxies: ...})`。`WithMTLSProxy` と `WithMTLSRootCAs` には `feature.MTLS` が必要です。複数レプリカで DPoP nonce を使うなら、`op/storeadapter/redis` の `Store.DPoPNonceSource` を使います。詳しくは[ガイド: 送信者制約付きトークン](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls)、[ユースケース: DPoP nonce](/ja/use-cases/dpop-nonce)。
 - **アクセストークンを JWT / opaque で切り替えたい** → OP 全体の既定は `WithAccessTokenFormat(...)`、RFC 8707 リソースごとに分けたいときは `WithAccessTokenFormatPerAudience(...)`。[ガイド: アクセストークンの形式](/ja/concepts/access-token-format) を参照。
 - **sector ごとに pairwise `sub` にしたい** → `WithPairwiseSubject(salt)`(32 byte 以上の salt)。[ユースケース: pairwise subject](/ja/use-cases/pairwise-subject) を参照。
 - **起動時にクライアントを静的に投入したい** → `WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...}, op.PrivateKeyJWTClient{...})`(構造体リテラル)。[ガイド: クライアントの種類](/ja/concepts/client-types) を参照。
@@ -128,7 +128,7 @@ pageClass: pg-reference-options
 - **scope カタログを拡張したい** → discovery に出す scope は `WithScope(op.PublicScope("name", "label"))`、内部用は `WithScope(op.InternalScope("name"))`。[ガイド: scope と claim](/ja/concepts/scopes-and-claims)、[ユースケース: scope](/ja/use-cases/scopes) を参照。
 - **独自の `grant_type` を追加したい** → `WithCustomGrant(handler)`。[ユースケース: custom grant](/ja/use-cases/custom-grant) を参照。
 - **i18n(国際化)対応をしたい** → `WithDefaultLocale(...)`、`WithLocale(bundle)`、`WithPreferredLocaleStore(...)`。[ユースケース: i18n](/ja/use-cases/i18n) を参照。
-- **JWE request object を復号したい** → OP が受け取る JWE の鍵に `WithEncryptionKeyset(...)` を指定し、必要なら `WithSupportedEncryptionAlgs(algs, encs)` で既定の許可リストを狭めます。外向きの JWE 応答は受信側 client の JWKS の鍵で暗号化します。[ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption) を参照してください。
+- **JWE request object を復号したい** → OP が受け取る JWE の鍵に `WithEncryptionKeyset(...)` を指定し、必要なら `WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement: ..., ContentEncryption: ...})` で既定の許可リストを狭めます。外向きの JWE 応答は受信側 client の JWKS の鍵で暗号化します。[ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption) を参照してください。
 - **SPA クライアント向けに CORS を開けたい** → `WithCORSOrigins(...)`。[ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) を参照。
 - **Prometheus メトリクスを出したい** → `WithPrometheus(registry)`。ライブラリは `/metrics` を公開しないため、ハンドラの公開はルータ側で行います。[ユースケース: Prometheus メトリクス](/ja/use-cases/prometheus) を参照。
 - **監査ログをアプリログとは別の出力先に流したい** → `WithAuditLogger(*slog.Logger)`。[Audit イベントカタログ](/ja/reference/audit-events) を参照。
@@ -265,7 +265,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 `WithInMemoryDPoPNonceLogger` は `op.New` ではなく `op.NewInMemoryDPoPNonceSource` に渡す補助オプションです。同梱の in-memory nonce source を使う場合だけ指定します。
 
-本ライブラリの `profile.FAPI2Baseline` または `profile.FAPI2MessageSigning` では、リフレッシュの猶予期間に 60 秒の上限があります。0〜60 秒の明示値は受理され、60 秒を超える値は構築時エラーになります。profile が 0 を強制するわけではなく、option を省略すれば既定の 60 秒になります。これはライブラリの設定上限であり、現行 FAPI 仕様への適合条件ではありません。Security Profile §5.3.2.1(9) は、例外的な状況を除く通常のリフレッシュトークンローテーションを禁止しています。これらの profile 以外では、負でない duration を指定できます。
+`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` はリフレッシュトークンをローテーションしない（Security Profile §5.3.2.1(9)）ため、設定すべき猶予期間がなく、これらの profile ではこの option を `op.New` が拒否します。これらの profile 以外では、負でない duration を指定できます。
 
 `WithAccessTokenFormat` と `WithAccessTokenFormatPerAudience` が制御するのは、組み込み grant path が発行するアクセストークンです。custom grant の `BoundAccessToken` は、どちらの option を指定しても常に RFC 9068 JWT として mint されます。custom grant で opaque 値が必要な場合は、handler 自身で mint して `AccessToken` として返してください。送信者制約付きにしたい場合も、`cnf` は handler 自身が付与します。
 
@@ -278,10 +278,10 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 | `WithEndpoints` | `op.Endpoints`(構造体: 各エンドポイントのパス上書き) | 各エンドポイントのパスを上書き | 仕様の既定 |
 | `WithMountPrefix` | `string`(`/` で始める。ルートに置くなら `/`) | プロトコルエンドポイントに issuer 相対のパス接頭辞を設定。discovery のパスは issuer から別に決まる | `/oidc` |
 | `WithClaimsSupported` | `...string`(可変長) | discovery の `claims_supported` を埋める | 省略 |
-| `WithClaimsParameterSupported` | `bool` | `claims_parameter_supported` を切り替える。`false` の場合、malformed JSON は拒否するが、正しい `claims` payload の投影は抑止して authorize / PAR では無視する | true |
+| `WithClaimsParameterDisabled` | _(引数なし)_ | `claims_parameter_supported` を無効にする。malformed JSON は引き続き拒否するが、正しい `claims` payload の投影は抑止して authorize / PAR では無視する | 有効 |
 | `WithACRValuesSupported` | `...string`(可変長) | `acr_values_supported` を公開。空でない場合、同じ許可リストを `/auth`、`/par`、CIBA の `/bc-authorize` でも強制する | 空（discovery に出ず、許可リストなし） |
 | `WithDiscoveryMetadata` | `op.DiscoveryMetadata`(型付きの `service_documentation` / policy / TOS / UI locale / mTLS alias フィールド + `Extra map[string]any`) | OP が所有しない RFC 8414 / OIDC Discovery メタデータを discovery 文書に追加。`UILocalesSupported` は非空時に自動導出された locale list を上書きし、OP 管理フィールドと衝突する `Extra` key は拒否 | なし |
-| `WithPARLifetime` | `time.Duration` | `/par` が発行する `request_uri` の寿命を上書き。失効判定はブラウザが `/auth` に URI を提示した時点で行い、その後の code 発行では単回使用性だけを強制 | 60 秒 |
+| `WithPARTTL` | `time.Duration` | `/par` が発行する `request_uri` の寿命を上書き。失効判定はブラウザが `/auth` に URI を提示した時点で行い、その後の code 発行では単回使用性だけを強制 | 60 秒 |
 | `WithJWKSRotationActive` | `func() bool` | ローテーション期間中だけ JWKS の `Cache-Control` を短期キャッシュに切り替える述語 | 常に長期キャッシュ |
 
 ## subject 戦略
@@ -297,9 +297,9 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
-| `WithDeviceCodeGrant` | `...op.DeviceCodeOption` | RFC 8628 device-authorization grant を有効化。`/device_authorization` を公開し `/token` に URN を登録。サブオプション: `WithDeviceVerificationURI`、`WithDeviceCodeExpiry`、`WithDeviceCodePollInterval`。サブオプションは `op.Option` ではなく `op.DeviceCodeOption` で、`WithDeviceCodeGrant(...)` の中にしか渡せない。この grant はエンドユーザを解決するため、`op.New` には `WithUserStore` か `op.PrimaryPassword` の store も必要 | 無効 |
+| `WithDeviceCodeGrant` | `...op.DeviceCodeOption` | RFC 8628 device-authorization grant を有効化。`/device_authorization` を公開し `/token` に URN を登録。サブオプション: `WithDeviceVerificationURI`、`WithDeviceCodeTTL`、`WithDeviceCodePollInterval`。サブオプションは `op.Option` ではなく `op.DeviceCodeOption` で、`WithDeviceCodeGrant(...)` の中にしか渡せない。この grant はエンドユーザを解決するため、`op.New` には `WithUserStore` か `op.PrimaryPassword` の store も必要 | 無効 |
 | `WithDeviceVerificationURI` | `string`(絶対 URL) | `WithDeviceCodeGrant` のサブオプション。デバイス画面に表示する verification URI を上書き（既定は `<issuer>/device`） | 自動導出 |
-| `WithDeviceCodeExpiry` | `time.Duration` | `WithDeviceCodeGrant` のサブオプション。新規 `device_code` レコードの `expires_in` 寿命を上書き。アクセストークン TTL とは独立 | 10 分 |
+| `WithDeviceCodeTTL` | `time.Duration` | `WithDeviceCodeGrant` のサブオプション。新規 `device_code` レコードの `expires_in` 寿命を上書き。アクセストークン TTL とは独立 | 10 分 |
 | `WithDeviceCodePollInterval` | `time.Duration` | `WithDeviceCodeGrant` のサブオプション。広告する poll `interval` を上書き。これより速い poll は `slow_down` | 5 秒 |
 | `WithCIBA` | `...op.CIBAOption` | CIBA poll mode を有効化。`/bc-authorize` を公開し CIBA URN を登録。サブオプション: `WithCIBAHintResolver`(必須)、`WithCIBADefaultExpiresIn`、`WithCIBAMaxExpiresIn`、`WithCIBAPollInterval`、`WithCIBAMaxPollViolations`。負の有効期限や間隔は `op.New` が拒否する。`profile.FAPICIBA` では、既定と最大の有効期限を 10 分までに制限する | 無効 |
 | `WithCustomGrant` | `op.CustomGrantHandler` | 組み込み側が定義する `grant_type` URN を `/token` に登録。custom name の重複と組み込み grant type との collision は構築時に拒否される。handler はアクセストークンをそのまま返すか、`BoundAccessToken` 要求として返して OP に署名させる | なし |
@@ -307,14 +307,14 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 device-code・CIBA・token exchange の各 grant が発行する credential は、記録された grant の配下に置かれます。そのため grant の失効、ユーザ削除、pairwise `sub` の解決がこれらにも届きます。custom grant は、handler が grant を記録した場合にだけ grant に紐づきます。custom grant 自身の refresh rotation が発行するアクセストークンは常に JWT です。
 
-`WithDeviceCodeExpiry` と `WithDeviceCodePollInterval`（どちらも `WithDeviceCodeGrant` に渡します）は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [ユースケース: device code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[Custom grant](/ja/use-cases/custom-grant)、[Token exchange](/ja/use-cases/token-exchange)。
+`WithDeviceCodeTTL` と `WithDeviceCodePollInterval`（どちらも `WithDeviceCodeGrant` に渡します）は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [ユースケース: device code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[Custom grant](/ja/use-cases/custom-grant)、[Token exchange](/ja/use-cases/token-exchange)。
 
 ## 認可機能 — RAR / Grant Management / Protected Resource Metadata
 
 | オプション | 値 | 説明 | 既定 |
 |---|---|---|---|
 | `WithAuthorizationDetailTypes` | `...op.AuthorizationDetailType` | RFC 9396 Rich Authorization Requests を有効化。受理する `type` を validator とともに登録する。`authorization_details` は `/auth`、`/par`、`/token` で検証され、grant に永続化され、JWT アクセストークンと introspection に反映され、discovery で公開される。nil の `Validate` は `op.New` で拒否される | 無効 |
-| `WithGrantManagement` | `(actions []op.GrantManagementAction, actionRequired bool)` | OAuth 2.0 Grant Management draft を有効化。`grant_management_action` / `grant_id` を処理し、query / revoke エンドポイントを公開し、token 応答に `grant_id` を載せ、設定した action 集合を discovery で公開する。Experimental（IETF draft 追跡）。1 回だけ呼べる（2 回目は `op.New` が失敗する） | 無効 |
+| `WithGrantManagement` | `op.GrantManagement{Actions []op.GrantManagementAction; ActionRequired bool}` | OAuth 2.0 Grant Management draft を有効化。`grant_management_action` / `grant_id` を処理し、query / revoke エンドポイントを公開し、token 応答に `grant_id` を載せ、設定した action 集合を discovery で公開する。Experimental（IETF draft 追跡）。1 回だけ呼べる（2 回目は `op.New` が失敗する） | 無効 |
 | `WithProtectedResources` | `...op.ProtectedResource` | 登録した各リソースについて RFC 9728 protected-resource メタデータを `/.well-known/oauth-protected-resource` とリソース path の接尾辞で公開し、`authorization_servers` に issuer を載せる。`ProtectedResource.IntrospectionClients` はその resource を audience とする access token を指定 confidential caller が introspect するための委譲であり、refresh token には適用されない | なし |
 
 `op.StepUpChallenge(realm, acrValues, maxAge)` は `op.New` のオプションではなく独立したヘルパで、組み込み側のリソースサーバが返す RFC 9470 の `WWW-Authenticate: Bearer` challenge を組み立てます。OP 自身はこれを発行しません。
@@ -326,7 +326,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
 | `WithEncryptionKeyset` | `op.EncryptionKeyset`(RSA 2048 bit 以上 / EC P-256/384/521 の秘密鍵、`use=enc`) | OP の inbound 復号用 JWK を公開し、`/auth` と `/par` の JWE request object を復号。outbound JWE 応答は受信側 client の JWKS を使う | なし |
-| `WithSupportedEncryptionAlgs` | `(algs []string, encs []string)` | 既定の許可リスト（`RSA-OAEP-256` / `ECDH-ES{,+A128KW,+A256KW}` × `A{128,256}GCM`）を **狭める** だけ。広げることはできない。`algs` と `encs` はそれぞれ 1 回だけ狭められる | 既定の許可リスト全体 |
+| `WithSupportedEncryptionAlgs` | `op.EncryptionAlgs{KeyManagement []string; ContentEncryption []string}` | 既定の許可リスト（`RSA-OAEP-256` / `ECDH-ES{,+A128KW,+A256KW}` × `A{128,256}GCM`）を **狭める** だけ。広げることはできない。`KeyManagement` は JWE の `alg`、`ContentEncryption` は `enc` の値で、それぞれ 1 回だけ狭められる | 既定の許可リスト全体 |
 
 詳細は [ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption)。
 
@@ -334,27 +334,20 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
-| `WithMTLSRootCAs` | `*x509.CertPool` | 直接または前送りされた client certificate を OP 自身が検証するための公開 trust pool。nil は拒否 | 未設定（終端側で検証） |
-| `WithMTLSProxy` | `(headerName string, trustedCIDRs []string)` | edge でヘッダ経由の mTLS を終端。trusted CIDR から来た request の forwarded certificate が正本で、`op.MTLSProxy` / `op.MTLSProxyConfig` が公開 projection seam | なし |
+| `WithMTLSRootCAs` | `*x509.CertPool` | 直接または前送りされた client certificate を OP 自身が検証するための公開 trust pool。nil は拒否。`WithMTLSProxy` の後ろで `tls_client_auth` のクライアントを認証するなら必須。`feature.MTLS` なしで指定すると `op.New` がエラーを返す | 未設定（終端側で検証） |
+| `WithMTLSProxy` | `op.MTLSProxy{HeaderName string; TrustedProxies []string}` | edge でヘッダ経由の mTLS を終端。`TrustedProxies` から来た request の forwarded certificate が正本。`TrustedProxies` が空なら `WithTrustedProxies` の CIDR を使い、両方が空なら `op.New` が失敗する。`feature.MTLS` なしで指定すると `op.New` がエラーを返す。`(*op.Provider).MTLSProxy()` が実効値を読み戻す | なし |
 | `WithTrustedProxies` | `...string`(CIDR。加算的で、繰り返し呼ぶと積み上がる) | 許可した proxy からの `X-Forwarded-For` / `-Proto` / `-Host` を、実クライアントの IP・スキーム・ホストとして解決。未設定の間はこれらのヘッダを無視し、最初に届いたリクエストで警告を 1 回出力する（`WithLogger` 未設定なら `slog.Default()` へ） | なし |
 | `WithTrustedProxyHosts` | `...string`(hostname) | trusted proxy CIDR が設定されている場合に、正規の issuer host 以外の `X-Forwarded-Host` 許可リストを追加 | issuer host のみ |
-| `WithAllowLocalhostLoopback` | _(引数なし)_ | 開発 / ネイティブアプリデモ用に RFC 8252 の loopback 緩和へ文字列 `localhost` を追加し、**issuer 自体にも** `localhost` を許可。リテラル `127.0.0.1` / `[::1]` は厳格既定のまま | リテラル loopback のみ |
-| `WithAllowPrivateNetworkJWKS` | _(引数なし)_ | ネットワーク到達性: プライベートネットワーク（RFC 1918、loopback、link-local、ULA）上の client JWKS を許容 | 拒否 |
-| `WithAllowPrivateNetworkJAR` | _(引数なし)_ | ネットワーク到達性: プライベートネットワーク上の `request_uri` を許容 | 拒否 |
-| `WithAllowPrivateNetworkSector` | _(引数なし)_ | ネットワーク到達性: dynamic registration 時の `sector_identifier_uri` がプライベートネットワーク上にあることを許容 | 拒否 |
-| `WithAllowPrivateNetworkClientIDMetadata` | _(引数なし)_ | ネットワーク到達性: Client ID Metadata Document の `client_id` URL に対し、private・loopback・link-local の宛先と `http` スキームを許容。機能と同じく Experimental | 拒否 |
+| `WithAllowLocalhostRedirectURIs` | _(引数なし)_ | `http` の redirect URI のホストに文字列 `localhost` を許可する（RFC 8252 のネイティブアプリとローカル開発向け）。リテラル `127.0.0.1` / `[::1]` は厳格既定のまま。本番でも使える | リテラル loopback のみ |
+| `WithAllowLocalhostIssuerForDev` | _(引数なし)_ | issuer に文字列 `localhost` を許可する。ローカル開発と passkey の検証向けで、開発専用 | リテラル loopback の IP のみ |
+| `WithAllowPrivateNetwork` | `...op.OutboundTarget` | ネットワーク到達性: 指定した取得・配送が、プライベートネットワーク（RFC 1918、loopback、link-local、ULA）に届くことを許容する。target は `op.OutboundJWKS`（client JWKS）、`op.OutboundJAR`（`request_uri`）、`op.OutboundSector`（dynamic registration 時の `sector_identifier_uri`）、`op.OutboundClientIDMetadata`（Client ID Metadata Document の `client_id` URL。`http` スキームも許容。機能と同じく Experimental）、`op.OutboundBackchannel`（`backchannel_logout_uri` への配送）、`op.OutboundSharedSignals`（Shared Signals の push エンドポイント。クラウドメタデータのアドレスは引き続き拒否する。詳細は [Shared Signals](/ja/operations/shared-signals)）。繰り返し呼ぶと積み上がる。引数なしや未知の値は `op.New` が失敗する | すべて拒否 |
+| `WithAllowInsecureOutboundForDev` | `...op.OutboundTarget` | dev / CI fixture 用に plain-HTTP の loopback 宛先を許容する。受け付ける target は `op.OutboundBackchannel`（`backchannel_logout_uri` と配送）と `op.OutboundSharedSignals`（`http://` の push エンドポイント）で、それ以外は `op.New` が失敗する。issuer が開発用ホスト（loopback の IP リテラル、`localhost`、RFC 6761 の `.localhost` / `.test` / `.invalid` / `.example` 配下の名前）でない場合、`op.New` は拒否する | 拒否 |
 | `WithJWKSHTTPTransport` | `http.RoundTripper` | JAR と `private_key_jwt` が使う RP 管理 JWKS 取得の transport を差し替える。接続時の SSRF 判定は維持される | システム trust の transport |
-| `WithAllowPrivateNetworkBackchannel` | _(引数なし)_ | ネットワーク到達性: RFC1918、loopback、link-local、ULA の `backchannel_logout_uri` 宛先への配送を明示的に許可。既定 deny は production SSRF 境界なので、明確な network policy がある場合だけ opt in | 拒否 |
-| `WithAllowPrivateNetworkSharedSignals` | _(引数なし)_ | ネットワーク到達性: RFC 1918 と IPv6 ULA 上の Shared Signals push エンドポイントを許可。クラウドメタデータのアドレスは引き続き拒否する。詳細は [Shared Signals](/ja/operations/shared-signals) | 拒否 |
-| `WithAllowInsecureBackchannelLogoutForDev` | _(引数なし)_ | dev / CI fixture 用に plain-HTTP loopback の `backchannel_logout_uri` と配送を許容。issuer が開発用ホスト（loopback の IP リテラル、`localhost`、RFC 6761 の `.localhost` / `.test` / `.invalid` / `.example` 配下の名前）でない場合、`op.New` は拒否する | 拒否 |
-| `WithAllowInsecureSharedSignalsPushForDev` | _(引数なし)_ | dev / CI fixture 用に、`http://` と loopback の Shared Signals push エンドポイントを許容。issuer が開発用ホストでない場合は、`WithAllowInsecureBackchannelLogoutForDev` と同じ規則で `op.New` が拒否する。詳細は [Shared Signals](/ja/operations/shared-signals) | 拒否 |
-| `WithBackchannelLogoutHTTPClient` | `*http.Client` | Back-Channel ログアウト用の HTTP クライアント | 既定 |
-| `WithBackchannelLogoutTimeout` | `time.Duration` | RP ごとの一斉通知タイムアウト | 5 秒 |
-| `WithBackchannelFanOutBudget` | `time.Duration`（正値） | RP ごとの timeout とは独立した、back-channel logout 1 event 全体の fan-out budget | 30 秒 |
+| `WithBackchannelLogout` | `op.BackchannelLogout{Transport http.RoundTripper; Timeout time.Duration; FanOutBudget time.Duration}` | Back-Channel ログアウトの配送設定。`Transport` が一斉通知のリクエストを運び、`Timeout` は RP ごとのリクエストを、`FanOutBudget` は RP ごとの timeout とは独立に 1 event 全体を制限する。ゼロ値のフィールドは既定値になる | transport は既定、5 秒、30 秒 |
 
-`WithAllowPrivateNetwork*` 系は、プライベートネットワーク上（オンプレミス、サービスメッシュ、社内 RP など）の RP に届くためのネットワーク到達性の設定です。本番でも正当に使え、各オプションが広げるのは名前を挙げた取得処理だけです。有効にしたオプションごとに、`op.New` は広げる対象を示す 1 行を出します。通常は INFO で、オープンな動的クライアント登録か Client ID Metadata Documents も有効な場合は WARN です。WARN になるのは、JWKS、JAR、sector、Client ID Metadata、Back-Channel ログアウトの各オプションで、対象の URL を RP が決めるためです。認証されていない呼び出し元が取得や配送の先を内部サービスへ向けられる（SSRF の露出）ことになります。`WithAllowPrivateNetworkSharedSignals` は常に INFO です。
+`WithAllowPrivateNetwork` は、プライベートネットワーク上（オンプレミス、サービスメッシュ、社内 RP など）の RP に届くためのネットワーク到達性の設定です。本番でも正当に使え、各 target が広げるのは名前を挙げた取得処理だけです。有効にした target ごとに、`op.New` は広げる対象を示す 1 行を出します。通常は INFO で、オープンな動的クライアント登録か Client ID Metadata Documents も有効な場合は WARN です。WARN になるのは、JWKS、JAR、sector、Client ID Metadata、Back-Channel ログアウトの各 target で、対象の URL を RP が決めるためです。認証されていない呼び出し元が取得や配送の先を内部サービスへ向けられる（SSRF の露出）ことになります。Shared Signals の target は常に INFO です。
 
-オプションが無効のまま取得や配送が拒否されると、拒否の内容に解除するオプション名が入ります（`; pass op.WithAllowPrivateNetworkJWKS() to admit private-network targets`）。RP の JWKS、`request_uri`、Client ID Metadata Document の取得では、`WithLogger` に WARN を 1 行（`outbound fetch refused by the private-network deny-list`）出します。同じ URL については negative cache の有効期間に 1 回までです。`sector_identifier_uri` は独自の警告ログに、Back-Channel ログアウトと Shared Signals は失敗時の監査レコードに同じ内容を載せます。RP への応答は変わりません。cloud metadata のアドレスはどのオプションでも拒否され、オプション名は入りません。
+target が無効のまま取得や配送が拒否されると、拒否の内容に解除するオプション名が入ります（`; pass op.WithAllowPrivateNetwork(op.OutboundJWKS) to admit private-network targets`）。RP の JWKS、`request_uri`、Client ID Metadata Document の取得では、`WithLogger` に WARN を 1 行（`outbound fetch refused by the private-network deny-list`）出します。同じ URL については negative cache の有効期間に 1 回までです。`sector_identifier_uri` は独自の警告ログに、Back-Channel ログアウトと Shared Signals は失敗時の監査レコードに同じ内容を載せます。RP への応答は変わりません。cloud metadata のアドレスはどのオプションでも拒否され、オプション名は入りません。
 
 ## 観測
 
@@ -408,7 +401,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 | `WithStaticClients` のエントリが、OP の有効にしていない `grant_types` を挙げている。`GrantTypes` を空にしたシードは `authorization_code` と `refresh_token` を受け取るため、どちらかが有効でなければ警告される | その grant のトークンリクエストは `unsupported_grant_type` で拒否される。メッセージには有効にするオプション名が出る |
 | `feature.PKCE` を渡した | 効果がない。上の PKCE の行を参照 |
 | `WithTrustedProxies` 未指定で `X-Forwarded-*` つきのリクエストが届いた | ヘッダは無視される |
-| いずれかの `WithAllowPrivateNetwork*` | 広げる対象を示す 1 行。INFO だが、オープンな動的クライアント登録か Client ID Metadata Documents も有効な場合、JWKS、JAR、sector、Client ID Metadata、Back-Channel ログアウトの各オプションは WARN（SSRF の露出）になる。[mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク)を参照 |
+| `WithAllowPrivateNetwork` | target ごとに、広げる対象を示す 1 行。INFO だが、オープンな動的クライアント登録か Client ID Metadata Documents も有効な場合、JWKS、JAR、sector、Client ID Metadata、Back-Channel ログアウトの各 target は WARN（SSRF の露出）になる。[mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク)を参照 |
 
 `WithKeyset` の有効な鍵が署名アルゴリズムに合わない場合は、警告ではなくエラーです。2048 ビット以上の RSA 鍵を既定の `ES256` のまま渡すと `op.New` が失敗し、メッセージは `to sign with this key, add WithSigningAlgorithm(op.AlgRS256)` で終わります。
 
@@ -429,9 +422,9 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 ```sh
 git clone https://github.com/libraz/go-oidc-provider.git
 cd go-oidc-provider
-grep -hE '^func With[A-Z]' $(ls op/*.go | grep -v _test.go) | sort -u
+grep -hE '^func With[A-Z].*\) Option \{' $(ls op/*.go | grep -v _test.go) | sort -u
 ```
 
-出力には `WithInMemoryDPoPNonceLogger` と `...ForTest` 系も含まれますが、これらは `op.NewInMemoryDPoPNonceSource` 用のヘルパーで、`op.New` のオプションではありません。
+このパターンは `op.Option` を返す関数だけを拾うので、`op.New` が受け取るオプションが並びます。`WithDeviceCodeGrant` と `WithCIBA` のサブオプションは `op.DeviceCodeOption` / `op.CIBAOption` を返すため一致しません。それらは `grep -hE '^func With[A-Z].*\) (DeviceCodeOption|CIBAOption) \{'` で列挙できます。`WithInMemoryDPoPNonceLogger` は `op.NewInMemoryDPoPNonceSource` 用のヘルパーで、`op.New` のオプションではありません。
 
 関数名と受け取る型のシグネチャが正典であり、各関数の godoc コメントが契約の正本です。

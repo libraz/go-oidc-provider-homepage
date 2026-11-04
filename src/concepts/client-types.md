@@ -83,13 +83,13 @@ A confidential client gets:
 
 ## FAPI-grade clients
 
-The FAPI 2.0 Security Profile requires confidential clients, PAR, sender-constrained access tokens (DPoP or mTLS), and either mTLS client authentication or `private_key_jwt`. It does not require a signed request object. This library's `profile.FAPI2Baseline` additionally requires JAR and admits only `private_key_jwt` for token-endpoint client authentication. mTLS is available as a sender constraint, but the two mTLS client-authentication methods are not selectable (see below). See the [FAPI 2.0 primer](/concepts/fapi).
+The FAPI 2.0 Security Profile requires confidential clients, PAR, sender-constrained access tokens (DPoP or mTLS), and either mTLS client authentication or `private_key_jwt`. It does not require a signed request object. This library's `profile.FAPI2Baseline` additionally requires JAR and admits only `private_key_jwt` for token-endpoint client authentication, plus the two mTLS methods when `feature.MTLS` is enabled (see below). See the [FAPI 2.0 primer](/concepts/fapi).
 
 The protocol has no separate "FAPI client type": a FAPI-grade client is a confidential client that meets the extra requirements, and the library enforces them at construction and at request time.
 
 ## Authentication methods
 
-The library names six methods from the IANA "OAuth Token Endpoint Authentication Methods" registry as `op.AuthMethod` constants. Four can be used; the two mTLS client-authentication methods are named but not selectable.
+The library names six methods from the IANA "OAuth Token Endpoint Authentication Methods" registry as `op.AuthMethod` constants. Four can be used everywhere; the two mTLS client-authentication methods need `feature.MTLS`.
 
 The figure traces each client shape to the `token_endpoint_auth_method` it registers: a public client lands on `none`, a confidential client on a `client_secret_*` method, and a FAPI-grade client on an asymmetric method.
 
@@ -137,8 +137,10 @@ The figure traces each client shape to the `token_endpoint_auth_method` it regis
 | `client_secret_basic` | yes | — | No | Backend services with a shared secret, sent as HTTP Basic. The default for confidential clients. |
 | `client_secret_post` | yes | — | No | Same secret in the form body. Discouraged for new deployments — Basic is the canonical wire format. |
 | `private_key_jwt` | — | yes | Yes | Backend signs a short-lived JWT assertion with its own private key; OP verifies against the registered JWKS. The method this library uses for its FAPI profile. |
-| `tls_client_auth` | — | yes (PKI) | Not selectable | Named for RFC 8705, but `op.New` rejects a static client using it, dynamic registration rejects it, and discovery never lists it. Use `private_key_jwt`. |
-| `self_signed_tls_client_auth` | — | yes (pinned) | Not selectable | Same as `tls_client_auth`. |
+| `tls_client_auth` | — | yes (PKI) | Yes, with `feature.MTLS` | The client authenticates with a certificate whose chain the OP verified, matched against one registered subject DN or SAN. Seed it with `op.TLSClientAuthClient`. |
+| `self_signed_tls_client_auth` | — | yes (pinned) | Yes, with `feature.MTLS` | The certificate's public key must equal a key in the client's JWKS. Seed it with `op.SelfSignedTLSClientAuthClient`. |
+
+Without `feature.MTLS`, discovery does not list either method, so enable the feature for any client that uses one. [mTLS](/concepts/mtls#client-authentication-with-a-certificate) describes both methods.
 
 mTLS-bound access tokens (RFC 8705 §3) are a separate feature and do not need either method: with `feature.MTLS` enabled, tokens issued to a client that presented a certificate carry `cnf.x5t#S256` whatever method the client authenticated with.
 

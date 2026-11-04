@@ -90,8 +90,8 @@ Receiver が持てる stream は 1 本までです。2 本目の作成は 409 �
 
 | オプション | 効果 |
 |---|---|
-| `op.WithAllowPrivateNetworkSharedSignals()` | RFC 1918 と IPv6 ULA の push エンドポイントを許可します。クラウドメタデータのアドレスは引き続き拒否します |
-| `op.WithAllowInsecureSharedSignalsPushForDev()` | `http` と loopback の push エンドポイントを許可します。issuer 自体が開発用ホスト（loopback、`localhost`、`.localhost` / `.test` / `.invalid` / `.example` の名前）でなければ、`op.New` は拒否します |
+| `op.WithAllowPrivateNetwork(op.OutboundSharedSignals)` | RFC 1918 と IPv6 ULA の push エンドポイントを許可します。クラウドメタデータのアドレスは引き続き拒否します |
+| `op.WithAllowInsecureOutboundForDev(op.OutboundSharedSignals)` | `http` と loopback の push エンドポイントを許可します。issuer 自体が開発用ホスト（loopback、`localhost`、`.localhost` / `.test` / `.invalid` / `.example` の名前）でなければ、`op.New` は拒否します |
 
 どちらも、同じマシン上の Receiver を相手にしたローカルでの動作確認にだけ使ってください。
 

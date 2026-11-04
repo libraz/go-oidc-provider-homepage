@@ -134,15 +134,18 @@ RP の検証側でも、片側に正規形でない 1 文字が紛れただけ�
 | スイッチ | 効果 |
 |---|---|
 | feature 有効化 | `feature.PAR` と本ライブラリの JAR 設定を ON。`feature.MTLS` が明示されていなければ `feature.DPoP` を既定選択 |
-| クライアント認証 | `token_endpoint_auth_methods_supported` を、本プロファイルが実装する `private_key_jwt` に絞り込み |
+| クライアント認証 | `token_endpoint_auth_methods_supported` を `private_key_jwt` に絞り込み。`feature.MTLS` が有効なら `tls_client_auth` と `self_signed_tls_client_auth` も追加 |
 | alg 制約 | クライアントが署名する request / assertion の alg をプロファイル許可リストに絞り込み |
 | `redirect_uri` | 完全一致を強制（ワイルドカード不可） |
 | PKCE | すべての code 要求で S256 を必須化 |
 | `state` / `nonce` | すべての authorize 要求でいずれか必須 |
 | PAR | `/auth` は、先に `/par` へ送られていない要求を拒否 |
-| 有効期間 | `WithAccessTokenTTL` の上限は 10 分、`WithPARLifetime` は 600 秒未満に制限 |
+| 有効期間 | `WithAccessTokenTTL` の上限は 10 分、`WithPARTTL` は 600 秒未満に制限 |
+| クライアント assertion | `aud` は issuer 識別子を単一の JSON 文字列で指定する必要があり、配列やエンドポイント URL は `invalid_client` |
+| リフレッシュトークン | ローテーションしない。リフレッシュ応答に `refresh_token` は含まれず、`WithRefreshGracePeriod` は拒否される |
+| DPoP の `htu` | OP が広告するエンドポイント URL と比較するため、TLS を終端するプロキシに DPoP 専用の設定は不要 |
 
-FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、送信者制約付きトークンです。`redirect_uri` の完全一致は本ライブラリのポリシーです。FAPI 2.0 §5.5 は完全一致する値の事前登録を要求していません。JAR、本ライブラリの alg 絞り込み、FAPI プロファイルでの RS256 発行の拒否は、本ライブラリのプロファイル設定であり、FAPI Security Profile の必須要件ではありません。
+FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、送信者制約付きトークン、クライアント assertion の `aud` を issuer 識別子の文字列だけにすること、通常のリフレッシュトークンローテーションを行わないことです。`redirect_uri` の完全一致は本ライブラリのポリシーです。FAPI 2.0 §5.5 は完全一致する値の事前登録を要求していません。JAR、本ライブラリの alg 絞り込み、FAPI プロファイルでの RS256 発行の拒否は、本ライブラリのプロファイル設定であり、FAPI Security Profile の必須要件ではありません。
 
 ::: warning プロファイル指定後にこれらと矛盾するオプションを重ねると、`op.New` がエラーを返します。
 プロファイルは意図的に剛直にしてあり、誤って一部だけ緩めることがないようにしています。
@@ -150,15 +153,15 @@ FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、
 
 ### Baseline と Message Signing — どちらが必要？
 
-本ライブラリでは Message Signing は `profile.FAPI2Baseline` に JARM を加えたもので、DPoP が有効なときは `op.WithDPoPNonceSource` も必須です。authorize 要求と応答そのものについて **非否認性**（non-repudiation）が必要なら Message Signing を選びます。オープンバンキングのような監査連鎖が典型例です。それ以外は本ライブラリの Baseline プロファイルで足ります。
+本ライブラリでは Message Signing は `profile.FAPI2Baseline` に、署名付き request object の必須化、JARM、署名付き introspection 応答を加えたもので、DPoP が有効なときは `op.WithDPoPNonceSource` も必須です。この nonce の要件は本ライブラリのプリセットであり、Final 仕様の要件ではありません。authorize 要求と応答そのものについて **非否認性**（non-repudiation）が必要なら Message Signing を選びます。オープンバンキングのような監査連鎖が典型例です。それ以外は本ライブラリの Baseline プロファイルで足ります。組み込み側で何が変わるかは [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) にまとめています。
 
 | `FAPI2Baseline`（本ライブラリのプロファイル） | Message Signing |
 |---|---|
-| PAR + JAR（本ライブラリの設定）+ PKCE（S256）+ DPoP / mTLS | + JARM（署名付き認可応答） |
+| PAR + JAR（本ライブラリの設定）+ PKCE（S256）+ DPoP / mTLS | + 署名付き request object の必須化、JARM（署名付き認可応答）、署名付き introspection 応答 |
 
 ### DPoP なしで FAPI 2.0 に対応できる？
 
-可能です。`op.WithFeature(feature.MTLS)` で mTLS を有効にし、proxy が TLS を終端する場合は `op.WithMTLSProxy(...)` で証明書ヘッダを構成すれば、mTLS による送信者バインディングに切り替わります。FAPI 2.0 §5.3.2.1(4)–(5) は「DPoP **または** mTLS」を要求しますが、本ライブラリの FAPI プロファイルでは `/token` のクライアント認証に引き続き `private_key_jwt` を使います。
+可能です。`op.WithFeature(feature.MTLS)` で mTLS を有効にし、proxy が TLS を終端する場合は `op.WithMTLSProxy(op.MTLSProxy{...})` で証明書ヘッダを構成すれば、mTLS による送信者バインディングに切り替わります。FAPI 2.0 §5.3.2.1(4)–(5) は「DPoP **または** mTLS」を要求します。クライアントの認証は引き続き `private_key_jwt` で行えるほか、`feature.MTLS` を有効にしていれば `tls_client_auth` や `self_signed_tls_client_auth` も使えます。
 
 <div id="tokens" class="faq-anchor"></div>
 
@@ -166,12 +169,12 @@ FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、
 
 ### リフレッシュトークンのリトライで `invalid_grant` が返る — 既に通信中だったのに
 
-ローテーション後の **猶予期間（grace period）** の話です。既定は 60 秒です。応答が届かなかった場合、猶予期間内に前のリフレッシュトークンを再提示すると、再ローテーションせずに保存済みの後継トークンを返します。送信者制約付きの再試行では、結び付け直したアクセストークンを発行する場合があります。期間を過ぎた場合や、再利用検知で連鎖が失効した場合は `invalid_grant` になります。
+リフレッシュトークンをローテーションするプロファイルでの、ローテーション後の **猶予期間（grace period）** の話です。既定は 60 秒です。応答が届かなかった場合、猶予期間内に前のリフレッシュトークンを再提示すると、再ローテーションせずに保存済みの後継トークンを返します。送信者制約付きの再試行では、結び付け直したアクセストークンを発行する場合があります。期間を過ぎた場合や、再利用検知で連鎖が失効した場合は `invalid_grant` になります。
 
 ::: details 期間を調整したいとき
-FAPI 以外の profile では、`op.WithRefreshGracePeriod(90 * time.Second)` で延長できます。本ライブラリの `profile.FAPI2Baseline` または `profile.FAPI2MessageSigning` では、`0` 秒から `60` 秒まで（60 秒を含む）の明示設定が許容され、`60` 秒を超える値だけが拒否されます。`op.WithRefreshGracePeriod(0)` で猶予期間を完全に無効化（厳密な single-use）にできます。負値はオプション側で拒否されます。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §2</a>。
+`op.WithRefreshGracePeriod(90 * time.Second)` で延長できます。`op.WithRefreshGracePeriod(0)` で猶予期間を完全に無効化（厳密な single-use）にできます。負値はオプション側で拒否されます。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §2</a>。
 
-この猶予期間はライブラリの設定であり、現行 FAPI 仕様への適合条件ではありません。FAPI 2.0 Security Profile §5.3.2.1(9) は、例外的な状況を除く通常のリフレッシュトークンローテーションを禁止しています。
+2 つの FAPI 2.0 プロファイル（`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning`）は、FAPI 2.0 Security Profile §5.3.2.1(9) に従ってリフレッシュトークンをローテーションしません。調整すべき再試行の猶予期間がないため、これらのプロファイルでは `op.WithRefreshGracePeriod` を `op.New` が拒否します。`profile.FAPICIBA` はローテーションを続けます。
 :::
 
 ### リフレッシュトークンが返ってこないのはなぜ？
@@ -218,7 +221,7 @@ op.WithDPoPNonceSource(src)
 実装例は [`examples/51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce)。
 
 ::: warning 複数インスタンス構成
-プロセスローカルな nonce ソースはレプリカを跨げません。HA 構成では共有ストア（Redis）を `DPoPNonceSource` の裏に置いてください。Redis nonce ソースをライブラリに同梱しないのは意図的です — オプション群（TTL、ローテーション周期、ローテーション境界の取りこぼし許容度）が運用ごとに違いすぎるためです。
+プロセスローカルな nonce ソースはレプリカを跨げません。HA 構成では `op/storeadapter/redis` の Redis ソースを使います。`redisStore.DPoPNonceSource(rotate)` が返す `op.DPoPNonceSource` は、store のキー prefix を共有するすべてのレプリカが同じ値で発行・検証します。[複数インスタンス運用](/ja/operations/multi-instance#dpop-server-nonce-ストア) を参照してください。
 :::
 
 ### `dpop_signing_alg_values_supported` に RS256 が含まれていないのはなぜ？
@@ -323,7 +326,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### CLI の `127.0.0.1:54312/cb` 形式の redirect_uri が拒否された
 
-本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（web クライアントは `op.WithAllowLocalhostLoopback()`、native クライアントは `application_type=native`）が前提です。literal IP のみの厳格な構えを保ちたいデプロイは、両方のオプトインを外したままにしておけば従来どおりの挙動になります。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
+本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（web クライアントは `op.WithAllowLocalhostRedirectURIs()`、native クライアントは `application_type=native`）が前提です。literal IP のみの厳格な構えを保ちたいデプロイは、両方のオプトインを外したままにしておけば従来どおりの挙動になります。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
 
 <div id="observability" class="faq-anchor"></div>
 

@@ -21,7 +21,7 @@ op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{
 }})
 ```
 
-`op.BcryptHashScheme()` は、`$2a$`、`$2b$`、`$2y$` で始まるハッシュを認識します。保存されたハッシュが argon2id でない場合、OP は `LegacySchemes` の scheme に宣言順で形式を認識できるか尋ね、最初に認識した scheme が検証します。どの scheme も認識しないハッシュは、誤ったパスワードと同じ扱いです。リストに nil の要素があると、`op.New` は失敗します。フィールドを nil または空にすると、argon2id だけを受け付けます。
+`op.BcryptHashScheme()` は、`$2a$`、`$2b$`、`$2y$` で始まるハッシュを認識します。保存されたハッシュが argon2id でない場合、OP は `LegacySchemes` の scheme に宣言順で形式を認識できるか尋ね、最初に認識した scheme が検証します。どの scheme も認識しないハッシュは、誤ったパスワードと同じ扱いです。最初に見つかった 1 件は、プロセスごとに 1 回だけ WARN ログに記録されます。ログにユーザもハッシュも含まれず、`LegacySchemes` の設定を促す内容です。リストに nil の要素があると、`op.New` は失敗します。フィールドを nil または空にすると、argon2id だけを受け付けます。
 
 `op.PasswordHashScheme` は 2 つのメソッドを持つ interface です。`Recognizes(encoded []byte) bool` は保存された形式から scheme を選び、`Verify(ctx, encoded, password) (bool, error)` は一致を報告します。`Verify` が error を返すのはバックエンドの障害のときだけで、不一致では返しません。別の形式の scheme を足すときも、bcrypt と同じ形で書きます。
 

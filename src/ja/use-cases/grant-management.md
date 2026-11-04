@@ -85,14 +85,17 @@ import "github.com/libraz/go-oidc-provider/op"
 
 op.New(
   /* 必須オプション */
-  op.WithGrantManagement([]op.GrantManagementAction{
-    op.GrantActionCreate, op.GrantActionReplace, op.GrantActionMerge,
-    op.GrantActionQuery, op.GrantActionRevoke,
-  }, false),
+  op.WithGrantManagement(op.GrantManagement{
+    Actions: []op.GrantManagementAction{
+      op.GrantActionCreate, op.GrantActionReplace, op.GrantActionMerge,
+      op.GrantActionQuery, op.GrantActionRevoke,
+    },
+    ActionRequired: false,
+  }),
 )
 ```
 
-第 1 引数は OP が受理するアクションの **閉じた集合** です。`grant_management_actions_supported` として公開され、エンドポイントはこの集合の外の操作を拒否します。第 2 引数は `actionRequired` で、`true` のとき `grant_management_action` を欠いた認可リクエストは拒否されます（discovery が `grant_management_action_required: true` を公開）。アクションは最低 1 つ必要で、それぞれ 5 つの値のいずれかである必要があります。重複や未知のアクションは `op.New` で拒否され、`WithGrantManagement` を 2 度呼んだ場合も同様です。
+`Actions` は OP が受理するアクションの **閉じた集合** です。`grant_management_actions_supported` として公開され、エンドポイントはこの集合の外の操作を拒否します。`ActionRequired` が `true` のとき `grant_management_action` を欠いた認可リクエストは拒否されます（discovery が `grant_management_action_required: true` を公開）。アクションは最低 1 つ必要で、それぞれ 5 つの値のいずれかである必要があります。重複や未知のアクションは `op.New` で拒否され、`WithGrantManagement` を 2 度呼んだ場合も同様です。
 
 discovery 文書はこう公開します:
 

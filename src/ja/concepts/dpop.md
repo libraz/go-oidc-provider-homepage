@@ -137,7 +137,7 @@ DPoP は独立した 4 つの検査を重ね、proof 1 通を盗み出した攻�
 
 - **`jti` 重複排除。** OP は受理した proof の `jti` を、鍵の thumbprint との組をキーにして `store.ConsumedJTIStore.Mark` に通します（`internal/dpop/verify.go`）。鮮度判定窓の中で同じ組が再提示されると `ErrProofReplayed` を返してリクエストは失敗します。マークを書き込むのはクライアント認証が済んだあとなので、認証前のリクエストが正規の proof を使用済みにしてしまうことはありません。この store は PAR / JAR のリプレイ防御で使う store と共通なので、Redis サブストア 1 つで全部をカバーできます。
 - **`iat` 窓。** 対称 60 秒の鮮度判定窓より古いか未来すぎる proof は `ErrProofIatWindow` で拒否されます。短く取ることに意味があり、`jti` キャッシュが消えても盗まれた proof が使える時間を限定します。
-- **`htm` + `htu` 一致。** あるメソッド・URL 用の proof は別エンドポイントで提示できません。OP は両側を RFC 9449 §4.3 の正準形（scheme / host を小文字化、既定ポートを除去、クエリ・fragment を除去）に揃えてから比較します。
+- **`htm` + `htu` 一致。** あるメソッド・URL 用の proof は別エンドポイントで提示できません。OP は両側を RFC 9449 §4.3 の正準形（scheme / host を小文字化、既定ポートを除去、クエリ・fragment を除去）に揃えてから比較します。OP 自身のエンドポイント（token、PAR、userinfo、device authorization、CIBA、Shared Signals の stream 管理エンドポイント）で期待される `htu` は、discovery でそのエンドポイントとして広告している絶対 URL です。`mtls_endpoint_aliases` を設定したエンドポイントでは、その URL と alias の URL のどちらでも受け付けます。リクエストから URL を組み立て直すことはないため、TLS を終端するプロキシのために DPoP 専用の設定をする必要はありません。`op/rs` のリソースサーバ向けヘルパーは API の公開 URL を知らないので、サーバから見えるリクエストと比較します。
 - **`ath` による結び付き。** proof がアクセストークンと組で提示される場合、proof は `ath = SHA-256(access_token)` を持つ必要があります。別のアクセストークン用の proof は `ErrProofATHMismatch` で失敗します。
 
 これら全体で、正規クライアントですら一度使った proof を再利用できなくなります。proof の束を盗み出した攻撃者は `jti` キャッシュに弾かれ、アクセストークンを盗み出した攻撃者は鍵が無いので proof を作れず、あるエンドポイント用に作った proof を別エンドポイントに転用することもできません。
@@ -148,13 +148,13 @@ DPoP は独立した 4 つの検査を重ね、proof 1 通を盗み出した攻�
 
 `DPoPNonceSource` を構成すると、OP は応答ヘッダ `DPoP-Nonce` で新しい nonce を発行します。次の proof はこれを `nonce` claim に含めなければなりません。攻撃者は次回の nonce を予測できないため、事前計算した proof は即座に無効化されます。
 
-本ライブラリには単一プロセス用の in-memory 参照実装（`op.NewInMemoryDPoPNonceSource`）が同梱されています。マルチレプリカの HA 構成では、共有 store を持つ自前の `DPoPNonceSource` を差し込みます。Final の FAPI 2.0 Security Profile と Message Signing 仕様では DPoP nonce は任意です。本ライブラリで `DPoPNonceSource` を構成すると、nonce チャレンジと検証のフローが有効になります。本ライブラリの validator は `profile.FAPI2MessageSigning` と DPoP を併用する場合にこの source を要求しますが、Final Message Signing 仕様の要件ではありません。
+本ライブラリには単一プロセス用の in-memory 参照実装（`op.NewInMemoryDPoPNonceSource`）が同梱されています。複数レプリカの構成では、あるレプリカが発行した nonce を他のレプリカでも検証できるよう、全レプリカで共有する nonce source が 1 つ必要です。`op/storeadapter/redis` の `Store.DPoPNonceSource(rotate)` が、現在の nonce と 1 つ前の nonce を Redis に保持する実装を提供します。結果を `op.WithDPoPNonceSource` に渡してください。Final の FAPI 2.0 Security Profile と Message Signing 仕様では DPoP nonce は任意です。`DPoPNonceSource` を構成すると、nonce チャレンジと検証のフローが有効になります。本ライブラリ独自のプリセットは、DPoP が有効なとき `profile.FAPI2MessageSigning` と `profile.FAPICIBA` でこの source を要求します。Final 仕様の要件ではありません。`profile.FAPI2Baseline` は要求しません。
 
 組み込み手順、ローテーションのパイプライン、複数インスタンス運用の注意点は[DPoP nonce フロー](/ja/use-cases/dpop-nonce)に詳しく書いています。
 
 ## 本ライブラリが何を結び付けるか
 
-アクセストークンは、`feature.DPoP` が有効でクライアントが `/token` で proof を提示した場合（あるいは authorize / PAR 要求で `dpop_jkt` により鍵を事前確約した場合）、DPoP に結び付けられます。proof がなければ bearer トークンを発行します。ただし `FAPI2Baseline`、`FAPI2MessageSigning`、`FAPICIBA` では `invalid_request` で拒否します。以下のリフレッシュトークンの扱いはライブラリの方針です。Final の FAPI 2.0 Security Profile は例外的な状況を除く通常のリフレッシュトークンローテーションを禁止するため、適合性を主張する前に本ライブラリの通常動作を確認してください。
+アクセストークンは、`feature.DPoP` が有効でクライアントが `/token` で proof を提示した場合（あるいは authorize / PAR 要求で `dpop_jkt` により鍵を事前確約した場合）、DPoP に結び付けられます。proof がなければ bearer トークンを発行します。ただし `FAPI2Baseline`、`FAPI2MessageSigning`、`FAPICIBA` では `invalid_request` で拒否します。以下のリフレッシュトークンの扱いは、リフレッシュトークンをローテーションするプロファイルに当てはまります。2 つの FAPI 2.0 プロファイルはローテーションしません。リフレッシュの応答に新しいリフレッシュトークンは含まれず、クライアントが持つトークンは期限が切れるか失効するまで使えます。
 
 リフレッシュトークンは[設計判断 #15](/ja/security/design-judgments#dj-15)に従います。公開クライアントには結び付け、confidential クライアントには結び付けません:
 
@@ -208,7 +208,7 @@ op.New(
 )
 ```
 
-`op.WithProfile(profile.FAPI2Baseline)` はライブラリ設定として PAR と JAR を自動有効化したうえで、`feature.DPoP` と `feature.MTLS` に対する `RequiredAnyOf` 制約を課します。JAR は Final Security Profile では任意です。どちらの送信者制約も指定されていなければ、`op.New` は DPoP を既定メンバーとして選びます。`feature.MTLS` を明示している場合はそれで制約を満たすため、DPoP は追加されません。
+`op.WithProfile(profile.FAPI2Baseline)` はライブラリ設定として PAR と JAR を自動有効化したうえで、`feature.DPoP` と `feature.MTLS` に対する `RequiredAnyOf` 制約を課します。JAR は Final Security Profile では任意です。どちらの送信者制約も指定されていなければ、`op.New` が自動で DPoP を有効にします。`feature.MTLS` を明示している場合はそれで制約を満たすため、DPoP は追加されません。`profile.FAPI2MessageSigning` では、こうして有効になった DPoP にも nonce source の要件が付いてくるため、ほかに何も設定していない Message Signing の OP には `op.WithDPoPNonceSource` が必要です（[FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing)）。
 
 ## DPoP が向いているケース
 

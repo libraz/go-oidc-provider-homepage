@@ -65,7 +65,7 @@ OP 自体はステートレスです。復旧方針は完全に `store.Store` �
 | `IATs`(DCR Initial Access Token) | 中 | 数時間 | out-of-band 発行。喪失すると再発行が必要 |
 | `RATs`(DCR Registration Access Token) | 中 | 数時間 | RP が自分のメタデータを読み書きするのに必要 |
 | `AuthorizationCodes` | 低 | n/a | one-shot で寿命 60 秒。復元しないこと |
-| `PARs` | 低 | n/a | one-shot で寿命は既定 60 秒（`WithPARLifetime`）。復元しないこと |
+| `PARs` | 低 | n/a | one-shot で寿命は既定 60 秒（`WithPARTTL`）。復元しないこと |
 | `Sessions` | 組み込み側の選択 | — | `WithSessionDurabilityPosture` の方針次第 |
 | `Interactions` | 低 | n/a | 試行ごとの状態。ユーザが自分でリトライする |
 | `ConsumedJTIs` | **復元してはならない** | — | `jti` の集合を復元すると replay 防御が巻き戻る |

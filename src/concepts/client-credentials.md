@@ -71,7 +71,7 @@ pageClass: pg-concepts-client-credentials
 </figure>
 
 ::: warning Confidential clients only
-`client_credentials` is restricted to **confidential** clients — clients with a real authentication credential (`client_secret_basic`, `client_secret_post`, `private_key_jwt`). Public clients (SPAs / native, `token_endpoint_auth_method=none`) cannot use it. `tls_client_auth` and `self_signed_tls_client_auth` are not selectable in this library; [mTLS](./mtls) binds the issued access token to a certificate instead, whichever method authenticated the client.
+`client_credentials` is restricted to **confidential** clients — clients with a real authentication credential (`client_secret_basic`, `client_secret_post`, `private_key_jwt`, and, with `feature.MTLS`, `tls_client_auth` or `self_signed_tls_client_auth`). Public clients (SPAs / native, `token_endpoint_auth_method=none`) cannot use it. [mTLS](./mtls) also binds the issued access token to the client certificate, whichever method authenticated the client.
 
 There is no end user, so there is no PKCE, no consent, no `id_token`, and **no refresh token**. The client just re-runs the grant when the access token expires.
 :::

@@ -102,18 +102,20 @@ Library-wide knobs:
 ```go
 op.New(
   /* ... */
-  op.WithBackchannelLogoutHTTPClient(myHTTPClient), // custom Transport: mTLS, proxy
-  op.WithBackchannelLogoutTimeout(5 * time.Second),
-  op.WithBackchannelFanOutBudget(30 * time.Second), // whole detached fan-out; separate from per-RP timeout
+  op.WithBackchannelLogout(op.BackchannelLogout{
+    Transport:    myTransport,         // custom http.RoundTripper: mTLS, proxy
+    Timeout:      5 * time.Second,     // per RP request
+    FanOutBudget: 30 * time.Second,    // whole detached fan-out; separate from per-RP timeout
+  }),
 )
 ```
 
-The OP copies only the `Transport` of the client you pass. It always applies its own timeout, refuses redirects, and checks every target URL against the SSRF deny-list. A nil or `*http.Transport` additionally gets the dial-time check (the OP replaces any custom dial function); through a proxy, that check covers the proxy's address and the target host is checked once before the hand-off. Any other `http.RoundTripper`, an `otelhttp` wrapper for instance, is gated on the URL alone, which does not stop DNS rebinding.
+A zero field keeps its default. The OP applies the `Transport` you pass to every delivery; it always applies its own timeout, refuses redirects, and checks every target URL against the SSRF deny-list. A nil or `*http.Transport` additionally gets the dial-time check (the OP replaces any custom dial function); through a proxy, that check covers the proxy's address and the target host is checked once before the hand-off. Any other `http.RoundTripper`, an `otelhttp` wrapper for instance, is gated on the URL alone, which does not stop DNS rebinding.
 
 Local demos and CI fixtures that bind a stub RP on loopback can opt into plain HTTP only for loopback `backchannel_logout_uri` values:
 
 ```go
-op.WithAllowInsecureBackchannelLogoutForDev()
+op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)
 ```
 
 That option widens both the registration-time URL validator and the runtime SSRF gate for `127.0.0.1`, `[::1]`, and `localhost` only. `op.New` refuses the option unless the issuer is a development host: a loopback IP literal, `localhost`, or a name under the RFC 6761 special-use TLDs `.localhost`, `.test`, `.invalid`, or `.example`. It is not a production shortcut; public hosts and non-loopback private networks still require the explicit production posture below.
@@ -128,7 +130,7 @@ The dial-time deny-list is layered on a URL-shape gate at registration time: `ba
 Embedders fronting their RPs with private DNS opt in:
 
 ```go
-op.WithAllowPrivateNetworkBackchannel()
+op.WithAllowPrivateNetwork(op.OutboundBackchannel)
 ```
 
 This must be a deliberate choice — the option is the visible site for the security trade-off.
@@ -150,7 +152,7 @@ Before detached work starts, `/end_session` groups the snapshot by subject, so m
 
 During detached target resolution, a client-registry transport fault is recorded as `op.AuditLogoutBackChannelResolveFailed`, while a clean missing client is skipped without an event. The `/end_session` request's own `id_token_hint` / `client_id` lookup has separate `op.AuditLogoutClientLookupFailed` semantics: the wire refusal is uniform and a clean missing client is silent. See the [audit event catalog](/reference/audit-events).
 
-`op.WithBackchannelFanOutBudget` changes the whole-event budget. It is independent of `op.WithBackchannelLogoutTimeout`, which limits each RP request. When the budget expires, remaining targets are recorded as failed and the detached work converges; `Provider.Shutdown(ctx)` waits for outstanding fan-outs when the process is draining.
+`BackchannelLogout.FanOutBudget` changes the whole-event budget. It is independent of `BackchannelLogout.Timeout`, which limits each RP request. When the budget expires, remaining targets are recorded as failed and the detached work converges; `Provider.Shutdown(ctx)` waits for outstanding fan-outs when the process is draining.
 
 ::: tip `backchannel_logout_session_supported` is `false`
 Discovery advertises it as `false`, and that follows directly from grant-based resolution: the OP cannot prove that an OP-side session identifier belongs to a particular RP, so a `sid` is never copied into a Logout Token. RPs must key their local session teardown on `sub`. The typed seed structs have no field for it. A client that registers dynamically with `backchannel_logout_session_required: true` in its metadata is rejected, so leave it `false` or omit it.

@@ -61,7 +61,9 @@ http.ListenAndServe(":8080", r)
 
 ```go [gin]
 r := gin.New()
-r.Any("/*path", gin.WrapH(provider))
+h := gin.WrapH(provider)
+r.Any("/oidc/*path", h)        // WithMountPrefix と同じ prefix（既定は "/oidc"）
+r.Any("/.well-known/*path", h) // discovery などの well-known ドキュメント
 http.ListenAndServe(":8080", r)
 ```
 
@@ -69,7 +71,7 @@ http.ListenAndServe(":8080", r)
 
 ## URL の prefix を決める
 
-ハンドラは完全なリクエストパスで振り分けるので、ルータはパスを書き換えずに渡す必要があり、エンドポイントの置き場所はライブラリが決めます。net/http と gin では、ハンドラをルートに登録します。chi では `WithMountPrefix` に渡したのと同じパス（既定は `/oidc`）に `Mount` し、discovery ドキュメントは prefix の外にあるため `/.well-known/*` もルートでハンドラに振り分けます。ルータにすでに `/*` の catch-all がある状態で `r.Mount("/", provider)` を呼ぶと panic します。`http.StripPrefix` で包むと、削られたパスがどのエンドポイントにも一致しなくなります。エンドポイントを動かすには `WithMountPrefix` を使います。
+ハンドラは完全なリクエストパスで振り分けるので、ルータはパスを書き換えずに渡す必要があり、エンドポイントの置き場所はライブラリが決めます。net/http では、ハンドラをルートに登録します。chi では `WithMountPrefix` に渡したのと同じパス（既定は `/oidc`）に `Mount` し、discovery ドキュメントは prefix の外にあるため `/.well-known/*` もルートでハンドラに振り分けます。gin も同じ 2 つの部分木を、`/oidc/*path` と `/.well-known/*path` の 2 本のワイルドカードルートで渡します。`r.Any("/*path", ...)` のようなルート直下の catch-all は、アプリ自身のルートが取らないパス（アプリ自身の 404 を含む）をすべて OP が受けることになるため使いません。chi でルータにすでに `/*` の catch-all がある状態で `r.Mount("/", provider)` を呼ぶと panic します。`http.StripPrefix` で包むと、削られたパスがどのエンドポイントにも一致しなくなります。エンドポイントを動かすには `WithMountPrefix` を使います。
 
 ```go
 op.New(
@@ -179,7 +181,7 @@ OP は TLS 終端 ingress の背後で動く想定です。`op.WithTrustedProxie
 
 未設定の間、OP は `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を無視し、監査・リスク判定・レート判定にはピアアドレスを使います。これらのヘッダを持つリクエストが最初に届いた時点で、設定済みの logger に警告を Provider ごとに 1 回だけ出力します。
 
-proxy 側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(headerName, cidrs)` をあわせて指定します。
+proxy 側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。
 :::
 
 ## 安全に停止する

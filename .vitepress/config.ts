@@ -261,6 +261,7 @@ export default defineConfig({
             text: 'Quick Start',
             items: [
               { text: 'Start here', link: '/getting-started/start-here' },
+              { text: 'Choose a configuration', link: '/getting-started/choose-configuration' },
               { text: 'Install', link: '/getting-started/install' },
               { text: 'Minimal OP', link: '/getting-started/minimal' },
               { text: 'Required options', link: '/getting-started/required-options' },
@@ -364,6 +365,7 @@ export default defineConfig({
                 items: [
                   { text: 'Declaring a security profile', link: '/use-cases/security-profile' },
                   { text: 'FAPI 2.0 Baseline', link: '/use-cases/fapi2-baseline' },
+                  { text: 'FAPI 2.0 Message Signing', link: '/use-cases/fapi2-message-signing' },
                   {
                     text: 'Service-to-service (client_credentials)',
                     link: '/use-cases/client-credentials'
@@ -745,6 +747,7 @@ export default defineConfig({
               text: 'Getting started',
               items: [
                 { text: 'Start here', link: '/getting-started/start-here' },
+                { text: 'Choose a configuration', link: '/getting-started/choose-configuration' },
                 {
                   text: 'Integrate with an existing database',
                   link: '/getting-started/existing-db'
@@ -773,6 +776,7 @@ export default defineConfig({
               items: [
                 { text: 'Declaring a security profile', link: '/use-cases/security-profile' },
                 { text: 'FAPI 2.0 Baseline', link: '/use-cases/fapi2-baseline' },
+                { text: 'FAPI 2.0 Message Signing', link: '/use-cases/fapi2-message-signing' },
                 {
                   text: 'Service-to-service (client_credentials)',
                   link: '/use-cases/client-credentials'
@@ -949,6 +953,7 @@ export default defineConfig({
             text: 'クイックスタート',
             items: [
               { text: 'ここから始める', link: '/ja/getting-started/start-here' },
+              { text: '構成を選ぶ', link: '/ja/getting-started/choose-configuration' },
               { text: 'インストール', link: '/ja/getting-started/install' },
               { text: '最小構成 OP', link: '/ja/getting-started/minimal' },
               { text: '必須オプション', link: '/ja/getting-started/required-options' },
@@ -1061,6 +1066,7 @@ export default defineConfig({
                     link: '/ja/use-cases/security-profile'
                   },
                   { text: 'FAPI 2.0 Baseline', link: '/ja/use-cases/fapi2-baseline' },
+                  { text: 'FAPI 2.0 Message Signing', link: '/ja/use-cases/fapi2-message-signing' },
                   {
                     text: 'サービス間通信（client_credentials）',
                     link: '/ja/use-cases/client-credentials'
@@ -1499,6 +1505,7 @@ export default defineConfig({
               text: 'クイックスタート',
               items: [
                 { text: 'ここから始める', link: '/ja/getting-started/start-here' },
+                { text: '構成を選ぶ', link: '/ja/getting-started/choose-configuration' },
                 { text: '既存のデータベースに組み込む', link: '/ja/getting-started/existing-db' },
                 { text: 'インストール', link: '/ja/getting-started/install' },
                 { text: '最小構成 OP', link: '/ja/getting-started/minimal' },
@@ -1524,6 +1531,7 @@ export default defineConfig({
               items: [
                 { text: 'セキュリティプロファイルの宣言', link: '/ja/use-cases/security-profile' },
                 { text: 'FAPI 2.0 Baseline', link: '/ja/use-cases/fapi2-baseline' },
+                { text: 'FAPI 2.0 Message Signing', link: '/ja/use-cases/fapi2-message-signing' },
                 {
                   text: 'サービス間通信（client_credentials）',
                   link: '/ja/use-cases/client-credentials'

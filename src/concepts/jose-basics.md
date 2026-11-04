@@ -216,7 +216,7 @@ The permitted JWE set in `internal/jose/jweparam.go` is closed in the same way.
 | `alg` (key management) | `RSA-OAEP-256`, `ECDH-ES`, `ECDH-ES+A128KW`, `ECDH-ES+A256KW` | `RSA1_5` (Bleichenbacher class), `dir` (no key wrap), `A*KW` / `A*GCMKW` (symmetric — same key-distribution problem as HMAC). |
 | `enc` (content encryption) | `A128GCM`, `A256GCM` | `A*CBC-HS*` (AES-CBC with HMAC — historic CBC-with-MAC pitfalls, plus a wider attack surface than GCM). |
 
-Every refused algorithm has a documented attack class that the OAuth / OIDC ecosystem has either retired (`RSA1_5`) or never adopted in a profile (CBC-with-MAC for OAuth bearers). The embedder can narrow the advertised set per deployment with `op.WithSupportedEncryptionAlgs(algs, encs []string)` but cannot widen it past the library's allow-list.
+Every refused algorithm has a documented attack class that the OAuth / OIDC ecosystem has either retired (`RSA1_5`) or never adopted in a profile (CBC-with-MAC for OAuth bearers). The embedder can narrow the advertised set per deployment with `op.WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement, ContentEncryption})` but cannot widen it past the library's allow-list.
 
 ## Read next
 

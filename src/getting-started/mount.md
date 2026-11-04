@@ -61,7 +61,9 @@ http.ListenAndServe(":8080", r)
 
 ```go [gin]
 r := gin.New()
-r.Any("/*path", gin.WrapH(provider))
+h := gin.WrapH(provider)
+r.Any("/oidc/*path", h)        // the same prefix as WithMountPrefix (default "/oidc")
+r.Any("/.well-known/*path", h) // discovery and other well-known documents
 http.ListenAndServe(":8080", r)
 ```
 
@@ -69,7 +71,7 @@ http.ListenAndServe(":8080", r)
 
 ## Choose the URL prefix
 
-The handler routes on full request paths, so the router must pass the path through unchanged and the library decides where its endpoints live. On net/http and gin that means registering the handler at the root. On chi, `Mount` it at the same path you gave `WithMountPrefix` (default `/oidc`) and route `/.well-known/*` to it at the root, because the discovery document sits outside the prefix. `r.Mount("/", provider)` panics when the router already has a `/*` catch-all. Do not wrap the handler in `http.StripPrefix`: the stripped path no longer matches any endpoint. To move the endpoints, use `WithMountPrefix`:
+The handler routes on full request paths, so the router must pass the path through unchanged and the library decides where its endpoints live. On net/http, register the handler at the root. On chi, `Mount` it at the same path you gave `WithMountPrefix` (default `/oidc`) and route `/.well-known/*` to it at the root, because the discovery documents sit outside the prefix. gin takes the same two subtrees as two wildcard routes, `/oidc/*path` and `/.well-known/*path`. A root catch-all such as `r.Any("/*path", ...)` would make the OP answer every path your own routes leave unclaimed, your 404s included. `r.Mount("/", provider)` on chi panics when the router already has a `/*` catch-all. Do not wrap the handler in `http.StripPrefix`: the stripped path no longer matches any endpoint. To move the endpoints, use `WithMountPrefix`:
 
 ```go
 op.New(
@@ -179,7 +181,7 @@ The OP expects to run behind a TLS-terminating ingress. Use `op.WithTrustedProxi
 
 Without it the OP ignores `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` and uses the peer address for audit, risk, and rate decisions. The first request that carries one of those headers logs a single warning per provider on the configured logger.
 
-If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, add `op.WithMTLSProxy(headerName, cidrs)`.
+If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, add `op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})`. An empty `TrustedProxies` falls back to the `op.WithTrustedProxies` ranges.
 :::
 
 ## Shut down gracefully

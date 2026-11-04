@@ -74,7 +74,7 @@ OP はリクエストをまたいでステートレスで、すべてのレプ�
 
 ただし本番の複数レプリカでは、レプリカ間の可視性が必要なデータを共有ストレージへ配置してください。インメモリストア（`inmem`）はプロセス単位なので、レプリカが複数なら `Sessions` と `Interactions` は SQL、DynamoDB、Redis のいずれかの共有バックエンドに置きます。
 
-Redis アダプタが実装するサブストアは `Sessions`、`Interactions`、`ConsumedJTIs`(JAR / DPoP / private_key_jwt の replay set)です。[hot/cold split](/ja/use-cases/hot-cold-redis) を参照してください。`Sessions` と `Interactions` は追い出されても構いません。`ConsumedJTIs` は別で、有効なマーカーが追い出されると、塞いでいた replay の窓が再び開きます。`noeviction` の Redis か永続バックエンドで動かしてください。DPoP server-nonce ストアはサブストアではなく、`op.WithDPoPNonceSource` 経由で差し込む別の seam です。
+Redis アダプタが実装するサブストアは `Sessions`、`Interactions`、`ConsumedJTIs`(JAR / DPoP / private_key_jwt の replay set)です。[hot/cold split](/ja/use-cases/hot-cold-redis) を参照してください。`Sessions` と `Interactions` は追い出されても構いません。`ConsumedJTIs` は別で、有効なマーカーが追い出されると、塞いでいた replay の窓が再び開きます。`noeviction` の Redis か永続バックエンドで動かしてください。DPoP server-nonce ストアはサブストアではなく、`op.WithDPoPNonceSource` 経由で差し込む別の seam です。同じ Redis store が `DPoPNonceSource` としてその実装を提供します（[DPoP server-nonce ストア](#dpop-server-nonce-ストア) を参照）。
 
 authn-factor 用のロックアウトカウンタも `store.Store` のサブストアには含まれませんが、`WithStore` の値が `AuthnLockouts()` メソッドを持っていれば、`op.New` がそこから取得します。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は Users 側のバックエンドのものを転送するため、hot/cold 構成でも追加の設定なしに Users 側の耐久カウンタが使われます。自動で選ばれたものは `op.WithAuthnLockoutStore` で上書きできます。`WithStore` の値が持たない場合（Redis adapter は実装していません）も、このオプションで渡します。
 
@@ -104,21 +104,18 @@ device-code の確認でも、レコード状態と試行状態を分けて考�
 選択肢は 2 つです:
 
 1. **server-nonce フローを無効化する。** `WithDPoPNonceSource` を渡さない形です。クライアントは server 供給の nonce 無しで進みます。RFC 9449 §8 のハードニングが要らないなら、これで足ります。ただし FAPI 2.0 Message Signing と FAPI-CIBA のプロファイルは source を必須とし、DPoP を有効にしたまま渡さないと `op.New` が起動を拒否します。
-2. **分散ソースを差し込む。** 共有ストア（Redis、Memcached）に対する `op.DPoPNonceSource` 実装を組み込みます。Redis の nonce source をライブラリが同梱しないのは意図的です。オプションの組み合わせ（TTL、ローテーション周期、取りこぼし許容度）が運用者ごとに違いすぎるためです。
+2. **Redis で 1 つの source を共有する。** `op/storeadapter/redis` の `Store.DPoPNonceSource(rotate)` が、現在の nonce と 1 つ前の nonce を store のキー prefix 配下の 1 つの Redis キーに置く `op.DPoPNonceSource` を返します。同じ prefix を指すレプリカは、すべて同じ値を発行し、同じ値を受理します。Redis 以外の共有ストアを使う場合は、2 メソッド（`IssueNonce`、`Validate`）の `op.DPoPNonceSource` を自前で実装します。
 
 ```go
-// スケッチ — 分散実装を差し込み口の裏に置く形。
-// op.DPoPNonceSource は 2 メソッドだけ。ローテーション周期と
-// 猶予期間は実装側が判断します。
-type redisNonces struct{ rdb *redis.Client }
+nonces, err := redisStore.DPoPNonceSource(time.Minute) // op/storeadapter/redis
+if err != nil {
+  log.Fatal(err)
+}
 
-func (r *redisNonces) IssueNonce() string         { /* ... */ }
-func (r *redisNonces) Validate(nonce string) bool { /* ... */ }
-
-op.WithDPoPNonceSource(&redisNonces{rdb: client})
+op.WithDPoPNonceSource(nonces)
 ```
 
-source を渡すと、`/token`、`/par`、`/userinfo` は `nonce` claim が無い、または受理できない DPoP proof を拒否し、新しい値を `DPoP-Nonce` ヘッダに載せた `use_dpop_nonce` を返します。インメモリ版でこのやり取りを確認できる [`examples/51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) を参照してください。本番版は同じ interface を実装します。
+source を渡すと、`/token`、`/par`、`/userinfo` は `nonce` claim が無い、または受理できない DPoP proof を拒否し、新しい値を `DPoP-Nonce` ヘッダに載せた `use_dpop_nonce` を返します。インメモリ版でこのやり取りを確認できる [`examples/51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) を参照してください。Redis に接続できないときや、キーが追い出されたときの Redis source の挙動は [DPoP nonce フロー](/ja/use-cases/dpop-nonce#実装) にあります。
 
 ## Session 配置
 
@@ -147,7 +144,7 @@ srv.Shutdown(ctx)      // 受付を停止
 provider.Shutdown(ctx) // detached fan-out を drain
 ```
 
-`WithBackchannelFanOutBudget` は detached fan-out 全体（既定 30 秒）を制限し、`WithBackchannelLogoutTimeout` は各 RP リクエストを別々に制限します（既定 5 秒）。`Provider.Shutdown(ctx)` は実行中の fan-out が完了するまで待ちますが、provider がリクエストを受け付けるのを止めるわけではありません。HTTP サーバを先に止めるのはそのためです。drain 中も全レプリカで共有セッション／grant store を使って対象解決を一貫させてください。
+`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限し、`BackchannelLogout.Timeout` は各 RP リクエストを別々に制限します（既定 5 秒）。どちらも `WithBackchannelLogout` に渡す値のフィールドです。`Provider.Shutdown(ctx)` は実行中の fan-out が完了するまで待ちますが、provider がリクエストを受け付けるのを止めるわけではありません。HTTP サーバを先に止めるのはそのためです。drain 中も全レプリカで共有セッション／grant store を使って対象解決を一貫させてください。
 
 ## Cookie 鍵の一貫性
 

@@ -90,8 +90,8 @@ A receiver has at most one stream. A second create is answered with 409.
 
 | Option | Effect |
 |---|---|
-| `op.WithAllowPrivateNetworkSharedSignals()` | allows RFC 1918 and IPv6 ULA push endpoints. Cloud metadata addresses stay refused |
-| `op.WithAllowInsecureSharedSignalsPushForDev()` | allows `http` and loopback push endpoints. `op.New` refuses it unless the issuer itself is a development host (loopback, `localhost`, or a `.localhost`, `.test`, `.invalid`, `.example` name) |
+| `op.WithAllowPrivateNetwork(op.OutboundSharedSignals)` | allows RFC 1918 and IPv6 ULA push endpoints. Cloud metadata addresses stay refused |
+| `op.WithAllowInsecureOutboundForDev(op.OutboundSharedSignals)` | allows `http` and loopback push endpoints. `op.New` refuses it unless the issuer itself is a development host (loopback, `localhost`, or a `.localhost`, `.test`, `.invalid`, `.example` name) |
 
 Use both only for local testing against a receiver on the same machine.
 

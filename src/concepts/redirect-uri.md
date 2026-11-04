@@ -84,7 +84,7 @@ Registration (DCR or `op.WithStaticClients`) applies the same validator. `redire
 
 | `application_type` | Accepted schemes |
 |---|---|
-| `web` (default) | `https` with a host and no userinfo. Also `http` on the loopback IP literals `127.0.0.1` and `[::1]`; `http://localhost` only with `op.WithAllowLocalhostLoopback()`. Custom schemes are refused. |
+| `web` (default) | `https` with a host and no userinfo. Also `http` on the loopback IP literals `127.0.0.1` and `[::1]`; `http://localhost` only with `op.WithAllowLocalhostRedirectURIs()`. Custom schemes are refused. |
 | `native` | `https` (claimed links), loopback `http` as above, and private-use schemes such as `com.example.app:/cb`. |
 
 Private-use schemes must contain a dot (reverse-DNS form), because RFC 8252 §7.1 warns that short names like `myapp:` collide across applications. `javascript:`, `data:`, `file:`, `ftp:`, `ws:` and `wss:` are refused outright.
@@ -102,7 +102,7 @@ The library honours the carve-out for **public clients and `application_type=nat
 | Registered redirect URI | Behaviour |
 |---|---|
 | `http` on `127.0.0.1` or `[::1]` | A public or native client may use any port at authorize time. Scheme, host, path and query must still match exactly. A confidential web client gets exact matching, port included. |
-| `http` on the textual `localhost` | **Refused at registration unless `op.WithAllowLocalhostLoopback()` is set**, for web and native clients alike. `localhost` resolves through DNS, which can be hijacked. Once admitted, it follows the same any-port rule as the IP literals. |
+| `http` on the textual `localhost` | **Refused at registration unless `op.WithAllowLocalhostRedirectURIs()` is set**, for web and native clients alike. `localhost` resolves through DNS, which can be hijacked. Once admitted, it follows the same any-port rule as the IP literals. |
 | `https` on a loopback host | No port relaxation. Certificate authorities do not issue certificates for `127.0.0.1`, so this combination is rare. |
 
 <figure class="fig">
@@ -138,7 +138,7 @@ The library honours the carve-out for **public clients and `application_type=nat
     <text class="fg-t" x="48" y="316">Rejected</text>
     <text class="fg-s" x="48" y="340">OP shows an error page; no redirect happens</text>
   </svg>
-  <figcaption class="fig-note">The only loopback exception is the port. A <code>localhost</code> registration reaches the second test only if <code>op.WithAllowLocalhostLoopback()</code> let it through at registration.</figcaption>
+  <figcaption class="fig-note">The only loopback exception is the port. A <code>localhost</code> registration reaches the second test only if <code>op.WithAllowLocalhostRedirectURIs()</code> let it through at registration.</figcaption>
 </figure>
 
 ::: warning DNS rebinding is the reason `localhost` is special
@@ -154,7 +154,7 @@ A redirect URI reaches the OP by one of two paths, and both use the same validat
 
 ## Common mistakes
 
-- **Registering `http://localhost/...` for development.** Registration fails unless `op.WithAllowLocalhostLoopback()` is set, and that option belongs on a developer machine only. Prefer `http://127.0.0.1:<port>/...`, which needs no option.
+- **Registering `http://localhost/...` for development.** Registration fails unless `op.WithAllowLocalhostRedirectURIs()` is set. Prefer `http://127.0.0.1:<port>/...`, which needs no option.
 - **Trailing-slash drift.** `https://app.example.com/cb` and `https://app.example.com/cb/` are different URIs. Register one form and have the RP framework send it verbatim.
 - **Mixed case in the host.** An RP framework fed a pasted URL may upper-case the host. The comparison is case-sensitive, so the request no longer matches.
 - **Path-only registration.** `/cb` has no scheme or host, so it is not a valid redirect URI, and registration rejects it.

@@ -178,7 +178,7 @@ curl -s -d 'grant_type=client_credentials' \
 ```
 
 ::: details FAPI 2.0 client_credentials
-With `op.WithProfile(profile.FAPI2Baseline)`, `client_secret_basic` is filtered out. This library accepts `private_key_jwt` as the token endpoint client-auth method; mTLS can satisfy sender constraint, but RFC 8705 mTLS client authentication is not wired. Stack `feature.DPoP` to additionally bind the issued access token to a client-held key.
+With `op.WithProfile(profile.FAPI2Baseline)`, `client_secret_basic` is filtered out. The profile accepts `private_key_jwt` as the token endpoint client-auth method, and, with `feature.MTLS`, `tls_client_auth` and `self_signed_tls_client_auth` ([client authentication choices](/use-cases/fapi2-baseline#client-authentication)). Stack `feature.DPoP` to additionally bind the issued access token to a client-held key.
 :::
 
 ## Validating on the resource server

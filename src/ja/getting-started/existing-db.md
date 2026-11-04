@@ -21,10 +21,12 @@ users テーブルを読む 3 つのメソッドを持つ型を書きます。�
 ```go
 func (u users) FindBySubject(ctx context.Context, sub string) (*store.User, error)
 func (u users) FindByUsername(ctx context.Context, login string) (*store.User, error)
-func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error) // PHC argon2id
+func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error) // PHC argon2id、または保存済みのレガシーハッシュそのまま
 ```
 
-`FindBySubject` は ID トークンと `/userinfo` 用の claim を読み、`FindByUsername` はログイン識別子を subject に変換し、`ReadPasswordHash` は保存済みのハッシュを返します。PostgreSQL ではクエリのプレースホルダが `?` ではなく `$1`、`$2` になります。契約の詳細、claim の型、すでに持っている bcrypt ハッシュの扱いは [既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照してください。
+`FindBySubject` は ID トークンと `/userinfo` 用の claim を読み、`FindByUsername` はログイン識別子を subject に変換し、`ReadPasswordHash` は保存済みのハッシュを返します。PostgreSQL ではクエリのプレースホルダが `?` ではなく `$1`、`$2` になります。契約の詳細と claim の型は [既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照してください。
+
+**bcrypt のハッシュ。** OP が標準で検証できるのは argon2id です。users テーブルに bcrypt のハッシュがある場合は、ステップ 4 で `PrimaryPassword.LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()}` を設定し、`ReadPasswordHash` は各ハッシュを保存されたまま返します。この scheme を設定しないと、`$2a$`、`$2b$`、`$2y$` のハッシュを検証できる仕組みが OP になく、該当ユーザは全員サインインに失敗します。認識できないハッシュを最初に見つけたとき、プロセスごとに 1 回だけ WARN ログを出します。ユーザもハッシュも含まれないので、`op.WithLogger` で渡したロガーを確認してください。scheme を設定し、ストアが `store.UserPasswordHashUpdater` も実装していれば、各ハッシュは所有者が次にサインインに成功したとき argon2id に書き換えられます。この書き戻しは [bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) で説明しています。
 
 ## 3. OP の migration を適用する
 
@@ -60,7 +62,16 @@ if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 }
 ```
 
-OP のファイルとアプリケーション自身の migration は、どちらも 1 番から採番されます。既定の `schema_migrations` テーブルを共有すると、OP の migration が適用済みとみなされて飛ばされるため、別のテーブルを指定します。URL ではなく既存の `*sql.DB` を `mysql.WithInstance` に渡す場合は、各ファイルが複数の文を含むため、DSN に `multiStatements=true` を付けて開いてください。PostgreSQL は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照してください。
+OP のファイルとアプリケーション自身の migration は、どちらも 1 番から採番されます。既定の `schema_migrations` テーブルを共有すると、OP の migration が適用済みとみなされて飛ばされるため、別のテーブルを指定します。各ファイルは複数の文を含みます。上のような `mysql://` URL では golang-migrate が複数文の実行を自動で有効にします。既存の `*sql.DB` を `mysql.WithInstance` に渡す場合は、その DSN に `multiStatements=true` が必要です。`Store.Migrate` には不要です。PostgreSQL は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照してください。
+
+**goose と Flyway** は `fs.FS` ではなくディスク上のファイルを読みます。`op-schema` は、データベースに接続せずに、同じファイルを各ツールの命名とヘッダで書き出します。
+
+```sh
+go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema \
+    export --dialect mysql --prefix oidc_ --format goose --out db/oidc
+```
+
+`--dialect` は `mysql`、`postgres`、`sqlite` のいずれかです。`--format` は `golang-migrate`、`goose`、`flyway` のいずれかです。`--prefix` には `oidcsql.WithTablePrefix` に渡す値を指定し（既定は `oidc_`）、`--out` のディレクトリは無ければ作られます。ツールが適用するのは prefix だけなので、`WithNaming` で名前を上書きしている場合は `Store.Migrations()` からファイルを自分で書き出してください。OP のファイルは、アプリケーション側とは別のディレクトリ・別のバージョンテーブルで管理します。ツールごとの設定は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。
 
 `Store.Migrations()` は、golang-migrate の命名規則に沿った migration ファイルを `fs.FS` として返します。構成で使わないテーブルのものも含め、すべて適用してください。有効にしていない機能のテーブルは空のまま残るので、スキーマレビューでは OP が書き込む数より多くの `oidc_*` テーブルが見えます。構成が実際に読むテーブルは [TABLES.md の該当節](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md#which-tables-a-configuration-reads) にあります。migration ツールがない場合は、`Store.Migrate(ctx)` がファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録します。各レプリカの起動時ではなく deploy job から 1 回だけ、DDL に十分な長さの context で呼んでください。作成される `oidc_users` テーブルは、自前のユーザーストアがユーザーを返している間は空のままで、同期は要りません。適用順は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)、テーブルの一覧は [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) にあります。
 
@@ -95,8 +106,13 @@ handler, err := op.New(
     op.WithStore(st),
     op.WithKeyset(keys),
     op.WithCookieKeys(cookieKeys...),
+    op.WithLogger(slog.Default()), // OP の警告とリクエスト時のレコード。未指定だと後者は捨てられる
     op.WithLoginFlow(op.LoginFlow{
-        Primary: op.PrimaryPassword{Store: users{db}},
+        Primary: op.PrimaryPassword{
+            Store: users{db},
+            // テーブルに bcrypt のハッシュがある場合はコメントを外す:
+            // LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()},
+        },
     }),
 )
 if err != nil {
@@ -123,6 +139,18 @@ mux.Handle("/", handler) // 自分のルートはこの隣にそのまま登録�
 ```
 
 エンドポイントは `/oidc` 配下に置かれ（`op.WithMountPrefix` で移動できます）、discovery ドキュメントは issuer 直下の `/.well-known/openid-configuration` のままです。リバースプロキシの後ろでは、OP がクライアントのアドレスとスキームを正しく得られるよう、プロキシの CIDR を `op.WithTrustedProxies` に渡します。chi や gin、パス付きの issuer は [ルータへのマウント](/ja/getting-started/mount) を参照してください。
+
+**アプリケーションのホストに置かれる cookie。** OP は issuer のホストに 5 つの cookie を設定します。どれも `HttpOnly`、`Secure`、`Path=/` で、`__Host-` プレフィックスが付きます。そのため、mount prefix にかかわらず、ブラウザはアプリケーション自身のページを含むそのホストのすべてのルートに送ります。`Domain` は付かないので、兄弟サブドメインには届きません。
+
+| cookie | 有効期間 | 内容 |
+|---|---|---|
+| `__Host-oidc_session` | アイドル 14 日まで | サインイン済みのブラウザセッション（暗号化） |
+| `__Host-oidc_interaction` | 1 時間 | 進行中のログインまたは同意（暗号化） |
+| `__Host-oidc_csrf` | ブラウザセッション | OP のフォームの double-submit トークン |
+| `__Host-oidc_logout_csrf` | 5 分 | RP 起点ログアウトを確認するトークン |
+| `__Host-oidc_locale` | 1 年 | ユーザが OP の画面で選んだ言語 |
+
+アプリケーション自身のセッション cookie はそのまま使えます。これらは置き換えるものではないので、ミドルウェアで `__Host-oidc_` の名前を削除しないでください。
 
 ## 5. RP を登録する
 

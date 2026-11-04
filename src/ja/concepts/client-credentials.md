@@ -70,7 +70,7 @@ pageClass: pg-concepts-client-credentials
 </figure>
 
 ::: warning Confidential クライアントのみ
-`client_credentials` は **confidential クライアント**（実認証情報を持つもの: `client_secret_basic`、`client_secret_post`、`private_key_jwt`）に限られます。public クライアント（SPA / ネイティブ、`token_endpoint_auth_method=none`）は使えません。`tls_client_auth` と `self_signed_tls_client_auth` は本ライブラリでは選べません。代わりに [mTLS](./mtls) が、どの方式で認証したクライアントに対しても、発行アクセストークンを証明書に結び付けます。
+`client_credentials` は **confidential クライアント**（実認証情報を持つもの: `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`feature.MTLS` を有効にした場合は `tls_client_auth` と `self_signed_tls_client_auth`）に限られます。public クライアント（SPA / ネイティブ、`token_endpoint_auth_method=none`）は使えません。[mTLS](./mtls) は、どの方式で認証したクライアントに対しても、発行アクセストークンをクライアント証明書に結び付けます。
 
 エンドユーザがいないため、PKCE / 同意 / `id_token` / **リフレッシュトークン** はありません。クライアントはアクセストークンが期限切れになったら grant を再実行します。
 :::

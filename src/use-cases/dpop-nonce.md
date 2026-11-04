@@ -102,7 +102,20 @@ op.New(
 The rotation interval (`5*time.Minute` above) is how often the "current" nonce changes; it must be positive, and `op.NewInMemoryDPoPNonceSource` returns an error for zero or less. The OP accepts both the current and previous values, so a client racing through a rotation boundary doesn't see a hard failure.
 
 ::: warning Multi-instance deployments
-A process-local nonce source breaks across replicas — instance B has no record of the nonce instance A issued. Production HA deployments plug a shared store (Redis) behind a custom `DPoPNonceSource`. The library deliberately doesn't ship a Redis nonce source: the option matrix (TTL, rotation cadence, missed-rotation tolerance) is too deployment-specific to standardise.
+A process-local nonce source breaks across replicas — instance B has no record of the nonce instance A issued. Replicas share one source through Redis:
+
+```go
+src, err := redisStore.DPoPNonceSource(time.Minute) // op/storeadapter/redis
+if err != nil { /* ... */ }
+
+op.New(
+  /* required options */
+  op.WithFeature(feature.DPoP),
+  op.WithDPoPNonceSource(src),
+)
+```
+
+The state is one key under the store's key prefix, so replicas that must agree share the prefix and a Redis instance. The source keeps the current and the previous nonce, as the in-memory one does, and the first call after the interval, on any replica, installs the next value. Replicas should keep their clocks well within the rotation interval of each other. If Redis is unreachable, `IssueNonce` returns an empty string and `Validate` returns false, so a Redis outage rejects nonce-bearing proofs; `Failures()` counts those calls. If the key is evicted, the next call mints a fresh value and clients holding the old one retry once. Keep the key on an instance whose eviction policy spares it.
 :::
 
 ## When the OP demands the nonce

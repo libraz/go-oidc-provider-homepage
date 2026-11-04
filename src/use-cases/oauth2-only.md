@@ -87,7 +87,7 @@ curl -u oauth-cli:oauth2-only-demo-secret-rotate-me \
      http://127.0.0.1:8080/oidc/token | jq
 ```
 
-The response carries `access_token` and no `id_token`, because the granted scope has no `openid`. The example calls `op.WithAllowLocalhostLoopback()` so that the `http://localhost` redirect URI is accepted; without it only the IP literals `127.0.0.1` and `[::1]` are.
+The response carries `access_token` and no `id_token`, because the granted scope has no `openid`. The example calls `op.WithAllowLocalhostRedirectURIs()` so that the `http://localhost` redirect URI is accepted; without it only the IP literals `127.0.0.1` and `[::1]` are.
 
 ## Mutual exclusion
 

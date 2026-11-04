@@ -85,18 +85,18 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `id_token_signing_alg_values_supported` | ID トークンの署名に使う JWS アルゴリズム。OP 署名鍵は ECDSA P-256 のため、本ライブラリは `ES256` のみを公開します。 |
 | `request_parameter_supported` / `request_uri_parameter_supported` | JAR を有効にした場合だけ `true`。それ以外は `false`。 |
 | `request_object_signing_alg_values_supported` | JAR の `request=` パラメータで受理する JWS アルゴリズム: `RS256`、`PS256`、`ES256`、`EdDSA`。FAPI profile では `PS256`、`ES256`、`EdDSA` に絞られます。JAR を有効にした場合のみ出力。 |
-| `token_endpoint_auth_methods_supported` | クライアントが `/token` で認証する方式。既定のリストには `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`none` が含まれ、FAPI profile では絞り込まれます。introspection と revocation の auth method リストからは、confidential caller を必須とするため `none` が意図的に除かれます。mTLS 送信者制約の metadata は `mtls_endpoint_aliases` で別に広告します。 |
+| `token_endpoint_auth_methods_supported` | クライアントが `/token` で認証する方式。既定のリストには `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`none` が含まれ、FAPI profile では絞り込まれます。introspection と revocation の auth method リストからは、confidential caller を必須とするため `none` が意図的に除かれます。`feature.MTLS` を有効にすると、リストには `tls_client_auth` と `self_signed_tls_client_auth` も加わります。mTLS エンドポイントの metadata は `mtls_endpoint_aliases` で別に広告します。 |
 | `code_challenge_methods_supported` | PKCE 変換。本ライブラリが広告するのは **`S256` のみ**。 |
 | `subject_types_supported` | `public` と、`op.WithPairwiseSubject(...)` を組み込んだ場合は `pairwise`。 |
 | `claims_supported` | OP が返せる claim。`op.WithClaimsSupported(...)` を渡さない限り出力されません。ユーザストアの中身はライブラリには分からないためです。 |
 | `scopes_supported` | public な scope。標準の OIDC scope と、`op.WithScope(...)` で public として登録した scope です。private な scope は載りません。 |
 | `dpop_signing_alg_values_supported` | DPoP 機能（RFC 9449）を有効化した場合のみ。 |
 | `require_pushed_authorization_requests` | PAR を必須とするプロファイル（FAPI 2.0 系）でのみ `true` として出力。 |
-| `claims_parameter_supported` | 既定は `true`。OIDC §5.5 の `claims` request を広告・処理しない場合は `op.WithClaimsParameterSupported(false)` を渡す。 |
+| `claims_parameter_supported` | 既定は `true`。OIDC §5.5 の `claims` request を広告・処理しない場合は `op.WithClaimsParameterDisabled()` を渡す。 |
 | `authorization_details_types_supported` | `authorization_details` で受理する RFC 9396 の `type` 値。`op.WithAuthorizationDetailTypes(...)` を組み込んだときのみ出現。 |
 | `grant_management_endpoint` | grant management エンドポイントの URL。`op.WithGrantManagement(...)` を組み込んだときのみ出現。 |
 | `grant_management_actions_supported` | OP が受理する grant management アクション（`create` / `replace` / `merge` / `query` / `revoke`）。`grant_management_endpoint` と一緒に出現。 |
-| `grant_management_action_required` | `WithGrantManagement(..., actionRequired=true)` のときのみ `true` として出力。認可リクエストは `grant_management_action` を必ず含める必要がある。 |
+| `grant_management_action_required` | `WithGrantManagement(op.GrantManagement{..., ActionRequired: true})` のときのみ `true` として出力。認可リクエストは `grant_management_action` を必ず含める必要がある。 |
 
 `op.WithProtectedResources(...)` を組み込むと、OP はさらに RFC 9728 protected-resource metadata を `/.well-known/oauth-protected-resource` で配信します。登録リソースごとに 1 つの文書があり、`openid-configuration` のフィールドではなく独立した well-known 文書です。
 
@@ -136,7 +136,7 @@ discovery は `op.New` の時点で、組み込まれた機能集合から一度
 - **`none` alg は出さない。** `id_token_signing_alg_values_supported` と `request_object_signing_alg_values_supported` に `none` は含まれません。これは `/token` に列挙される `none` client-authentication method とは別の話で、`none` は署名アルゴリズムとしては使いません（[JOSE 基礎](/ja/concepts/jose-basics) と [設計判断 #11](/ja/security/design-judgments#dj-11) を参照）。
 - **ID トークンに HMAC 系 alg を出さない。** `HS256` / `HS384` / `HS512` は広告しません。alg-confusion 攻撃はこれらに到達できることが前提なので、本ライブラリは到達できる経路をそもそも作りません。
 - **JAR を組み込まない限り、request object への対応を示さない。** JAR がなければ `request_parameter_supported` と `request_uri_parameter_supported` は `false` で、request object のアルゴリズム一覧も出力されません。`pushed_authorization_request_endpoint` は PAR を組み込んだときだけ登場します。
-- **`claims_parameter_supported` の既定は `true` だが、無効化できる。** `op.WithClaimsParameterSupported(false)` を渡すと、discovery 文書は OIDC §5.5 対応を広告せず、authorize / PAR は malformed JSON の拒否後に `claims` payload を無視します。
+- **`claims_parameter_supported` の既定は `true` だが、無効化できる。** `op.WithClaimsParameterDisabled()` を渡すと、discovery 文書は OIDC §5.5 対応を広告せず、authorize / PAR は malformed JSON の拒否後に `claims` payload を無視します。
 - **`frontchannel_logout_supported` も `check_session_iframe` も出さない。** Front-Channel Logout 1.0 / Session Management 1.0 は実装していないため、discovery 文書はそれらについて沈黙します。組み込み側は代わりに Back-Channel Logout 1.0 を使います — [設計判断 #5](/ja/security/design-judgments#dj-5) を参照。
 
 ::: warning Discovery は契約面

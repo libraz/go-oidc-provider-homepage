@@ -55,7 +55,7 @@ op.WithIssuer("https://op.example.com")
 The issuer is the OP's identity: a URL that appears as `iss` in every token and as the prefix of the discovery URL. Relying parties compare it byte for byte, so the library accepts only one spelling.
 
 ::: warning Issuer validation: specification and library policy
-OIDC Discovery 1.0 §3 requires an HTTPS issuer URL without a query or fragment, and requires the `issuer` value in the metadata to match it exactly. This library additionally rejects trailing slashes, uppercase scheme or host, default ports (`:443` for HTTPS, `:80` for HTTP), and non-canonical paths (`..`, `.`, or duplicate slashes). For local development it permits plain HTTP only on loopback IP literals (`127.0.0.0/8`, `[::1]`); the textual host `localhost` needs the explicit opt-in `op.WithAllowLocalhostLoopback()`. The HTTP exception is library policy, not an exception in OIDC Discovery.
+OIDC Discovery 1.0 §3 requires an HTTPS issuer URL without a query or fragment, and requires the `issuer` value in the metadata to match it exactly. This library additionally rejects trailing slashes, uppercase scheme or host, default ports (`:443` for HTTPS, `:80` for HTTP), and non-canonical paths (`..`, `.`, or duplicate slashes). For local development it permits plain HTTP only on loopback IP literals (`127.0.0.0/8`, `[::1]`); the textual host `localhost` needs the explicit development opt-in `op.WithAllowLocalhostIssuerForDev()`. The HTTP exception is library policy, not an exception in OIDC Discovery.
 
 The check runs inside `op.New` (`internal/discovery.ValidateIssuer`), so a typo fails startup instead of producing a discovery document that relying parties reject. The strictness gives every deployment one spelling of the issuer for RFC 9207 comparisons. See [Issuer](/concepts/issuer) for the full canonical form.
 :::
@@ -126,11 +126,11 @@ Cookies always carry the `__Host-` prefix (no `Domain`, `Path=/`, `Secure`). The
 
 ```go
 op.WithLoginFlow(op.LoginFlow{
-  Primary: op.PrimaryPassword{Store: st.UserPasswords()},
+  Primary: op.PrimaryPassword{Store: users}, // your own store.UserPasswordStore over your users table
 })
 ```
 
-A `LoginFlow` declares how a user signs in: one `Primary` step that identifies the user, and optional `Rules` that add steps such as TOTP when a condition holds. `PrimaryPassword` checks a password against a `store.UserPasswordStore`; the in-memory adapter's `UserPasswords()` is the simplest one. Production code points it at its own user table.
+A `LoginFlow` declares how a user signs in: one `Primary` step that identifies the user, and optional `Rules` that add steps such as TOTP when a condition holds. `PrimaryPassword` checks a password against a `store.UserPasswordStore`, and a production OP passes its own: a type with `FindBySubject`, `FindByUsername` and `ReadPasswordHash` over the users table the application already has ([Bring your own user store](/use-cases/byo-userstore), [Integrate with an existing database](/getting-started/existing-db)). The same store supplies the ID token and `/userinfo` claims. For a first run with no users table, the in-memory adapter's `st.UserPasswords()` is the shortest stand-in, and the bundled SQL adapter's `oidc_users` table is the durable one for an application that has no users yet.
 
 `op.New` also refuses a flow that cannot work:
 

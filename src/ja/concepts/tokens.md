@@ -292,7 +292,7 @@ UserInfo の claim を使う前に、RP はレスポンスの `sub` が ID ト�
 | `op.WithRefreshTokenOfflineTTL(d)` | `offline_access` リフレッシュトークン寿命 | `WithRefreshTokenTTL` 継承 |
 | `op.WithAccessTokenRevocationStrategy(s)` | OP 側で JWT アクセストークンを失効させる方式（grant tombstone、JTI registry、なし） | grant tombstone |
 | `op.WithClaimsSupported(...)` | OP が返せる claim の列挙。discovery 文書に出る | — |
-| `op.WithClaimsParameterSupported(false)` | OIDC §5.5 の正しい `claims` 要求を広告せず投影しない。malformed JSON は引き続き拒否 | on |
+| `op.WithClaimsParameterDisabled()` | OIDC §5.5 の正しい `claims` 要求を広告せず投影しない。malformed JSON は引き続き拒否 | on |
 | `op.WithStrictOfflineAccess()` | 発行とリフレッシュ交換を OIDC Core §11 の厳格解釈に切り替え、`offline_access` が granted scope に含まれているときに限りリフレッシュトークンを発行・受理する（下の callout 参照） | off（緩い設定。`openid` + クライアントの `refresh_token` grant で発行）|
 
 ::: details `offline_access` とは

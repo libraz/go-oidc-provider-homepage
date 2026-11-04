@@ -119,16 +119,10 @@ OP は猶予期間中にリフレッシュトークンの連鎖を再度ロー�
 
 OFCS のリフレッシュトークン回帰テストはローテーションとリトライの間に約 32 秒待つため、それ以下の猶予期間に縮めると適合性が後退します。
 
-`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` では、0 秒から既定の **60 秒まで（60 秒を含む）** の明示設定が許容されます。60 秒を超える猶予期間だけが `op.New` で拒否され、オプションを省略した場合は既定値が使われます。この上限はライブラリの設定であり、現行 FAPI 仕様への適合条件ではありません。Security Profile §5.3.2.1(9) は、例外的な状況を除く通常のリフレッシュトークンローテーションを禁止しています。`profile.FAPICIBA` にはこのリフレッシュ猶予の上限検査は適用されず、より長い猶予期間も設定できます。
+`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` は、FAPI 2.0 Security Profile §5.3.2.1(9) に従ってリフレッシュトークンをローテーションしないため、猶予期間そのものがありません。リフレッシュ応答は新しいアクセストークンを返し、`refresh_token` は含みません。提示したリフレッシュトークンは、期限が切れるか失効するまで有効なままです。`op.WithRefreshGracePeriod` を明示すると、値にかかわらず `op.New` が拒否します。`profile.FAPICIBA` はローテーションを続け、より長い猶予期間も設定できます。
 
 ```go
-// NG: FAPI Baseline では 60 秒を超える猶予窓は指定できない
-op.New(
-  op.WithProfile(profile.FAPI2Baseline),
-  op.WithRefreshGracePeriod(61*time.Second),
-)
-
-// OK: FAPI Baseline では 60 秒（既定値）も許容される
+// NG: FAPI 2.0 プロファイルには設定すべきローテーションの猶予窓がない
 op.New(
   op.WithProfile(profile.FAPI2Baseline),
   op.WithRefreshGracePeriod(60*time.Second),

@@ -89,7 +89,7 @@ What is **permanently rejected**:
 
 - `RSA1_5` — CVE-2017-11424 padding oracle. Never shipped.
 
-`op.WithSupportedEncryptionAlgs(algs, encs)` can **narrow** the set further (e.g. ECDH-ES + A256GCM only) but cannot extend it. The narrowing is enforced, not just advertised: an inbound request object naming an excluded `alg` or `enc` is rejected before any key is touched, a client registered (by DCR or static seed) for an excluded pair is refused, and no outbound response is encrypted with one. Out-of-allow-list values yield a configuration error at `op.New`, and each half (`algs`, `encs`) may be narrowed by only one call.
+`op.WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement, ContentEncryption})` can **narrow** the set further (e.g. ECDH-ES + A256GCM only) but cannot extend it. The narrowing is enforced, not just advertised: an inbound request object naming an excluded `alg` or `enc` is rejected before any key is touched, a client registered (by DCR or static seed) for an excluded pair is refused, and no outbound response is encrypted with one. Out-of-allow-list values yield a configuration error at `op.New`, and each half (`KeyManagement` for `alg`, `ContentEncryption` for `enc`) may be narrowed by only one call.
 
 ## Wiring the encryption keyset
 
@@ -120,10 +120,10 @@ provider, err := op.New(
   }),
 
   // Optional: narrow the advertised algs.
-  op.WithSupportedEncryptionAlgs(
-    []string{"RSA-OAEP-256"},
-    []string{"A256GCM"},
-  ),
+  op.WithSupportedEncryptionAlgs(op.EncryptionAlgs{
+    KeyManagement:     []string{"RSA-OAEP-256"}, // JWE alg
+    ContentEncryption: []string{"A256GCM"},      // JWE enc
+  }),
 )
 ```
 

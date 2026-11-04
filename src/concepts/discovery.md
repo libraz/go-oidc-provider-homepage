@@ -85,18 +85,18 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `id_token_signing_alg_values_supported` | JWS algorithms used to sign ID Tokens. The library publishes `ES256` only because OP signing keys are ECDSA P-256. |
 | `request_parameter_supported` / `request_uri_parameter_supported` | `true` only when JAR is enabled; otherwise `false`. |
 | `request_object_signing_alg_values_supported` | JWS algorithms accepted on JAR `request=` parameters: `RS256`, `PS256`, `ES256`, `EdDSA`. FAPI profiles narrow it to `PS256`, `ES256`, `EdDSA`. Present only when JAR is enabled. |
-| `token_endpoint_auth_methods_supported` | How clients authenticate at `/token`. The default list includes `client_secret_basic`, `client_secret_post`, `private_key_jwt`, and `none`; FAPI profiles narrow it. The introspection and revocation auth-method lists intentionally omit `none`, because those endpoints require a confidential caller. mTLS sender-constraint metadata is advertised separately via `mtls_endpoint_aliases`. |
+| `token_endpoint_auth_methods_supported` | How clients authenticate at `/token`. The default list includes `client_secret_basic`, `client_secret_post`, `private_key_jwt`, and `none`; FAPI profiles narrow it. The introspection and revocation auth-method lists intentionally omit `none`, because those endpoints require a confidential caller. With `feature.MTLS` enabled the lists also contain `tls_client_auth` and `self_signed_tls_client_auth`. mTLS endpoint metadata is advertised separately via `mtls_endpoint_aliases`. |
 | `code_challenge_methods_supported` | PKCE transformations. The library advertises **only** `S256`. |
 | `subject_types_supported` | `public` and (when `op.WithPairwiseSubject(...)` is wired) `pairwise`. |
 | `claims_supported` | Claims the OP can return. Omitted unless you pass `op.WithClaimsSupported(...)`, because the library cannot know what your user store holds. |
 | `scopes_supported` | Public scopes: the standard OIDC scopes plus every scope registered with `op.WithScope(...)` as public. Private scopes are not listed. |
 | `dpop_signing_alg_values_supported` | Present only when the DPoP feature (RFC 9449) is enabled. |
 | `require_pushed_authorization_requests` | Present as `true` only under a profile that mandates PAR (the FAPI 2.0 profiles). |
-| `claims_parameter_supported` | Defaults to `true`; pass `op.WithClaimsParameterSupported(false)` to stop advertising and honoring OIDC §5.5 `claims` requests. |
+| `claims_parameter_supported` | Defaults to `true`; pass `op.WithClaimsParameterDisabled()` to stop advertising and honoring OIDC §5.5 `claims` requests. |
 | `authorization_details_types_supported` | The RFC 9396 `type` values accepted in `authorization_details`. Present only when `op.WithAuthorizationDetailTypes(...)` is wired. |
 | `grant_management_endpoint` | The grant management endpoint URL. Present only when `op.WithGrantManagement(...)` is wired. |
 | `grant_management_actions_supported` | The grant management actions the OP accepts (`create` / `replace` / `merge` / `query` / `revoke`). Present with `grant_management_endpoint`. |
-| `grant_management_action_required` | Emitted as `true` only when `WithGrantManagement(..., actionRequired=true)` — an authorization request must then carry `grant_management_action`. |
+| `grant_management_action_required` | Emitted as `true` only when `WithGrantManagement(op.GrantManagement{..., ActionRequired: true})` — an authorization request must then carry `grant_management_action`. |
 
 When `op.WithProtectedResources(...)` is wired, the OP additionally serves RFC 9728 protected-resource metadata at `/.well-known/oauth-protected-resource` (one document per registered resource) — a separate well-known document, not a field on `openid-configuration`.
 
@@ -136,7 +136,7 @@ The library narrows the discovery document deliberately:
 - **No `none` alg.** `id_token_signing_alg_values_supported` and `request_object_signing_alg_values_supported` never contain `none`. This is separate from the `none` client-authentication method listed for `/token`; `none` is never a signing algorithm (see [JOSE basics](/concepts/jose-basics) and [design judgment #11](/security/design-judgments#dj-11)).
 - **No HMAC-family alg for ID Tokens.** `HS256` / `HS384` / `HS512` are not advertised. The alg-confusion attack class needs them to be reachable, so the library never makes them reachable.
 - **No request-object support unless JAR is wired.** Without JAR, `request_parameter_supported` and `request_uri_parameter_supported` are `false` and the request-object algorithm lists are absent. `pushed_authorization_request_endpoint` appears only when PAR is wired.
-- **`claims_parameter_supported` defaults to `true`, but can be disabled.** Passing `op.WithClaimsParameterSupported(false)` makes the discovery document omit OIDC §5.5 support and makes authorize / PAR ignore `claims` payloads after malformed JSON has been rejected.
+- **`claims_parameter_supported` defaults to `true`, but can be disabled.** Passing `op.WithClaimsParameterDisabled()` makes the discovery document omit OIDC §5.5 support and makes authorize / PAR ignore `claims` payloads after malformed JSON has been rejected.
 - **No `frontchannel_logout_supported` or `check_session_iframe`.** Front-Channel Logout 1.0 / Session Management 1.0 are not implemented; the discovery document is silent about them. Embedders use Back-Channel Logout 1.0 instead — see [design judgment #5](/security/design-judgments#dj-5).
 
 ::: warning Discovery is a contract surface

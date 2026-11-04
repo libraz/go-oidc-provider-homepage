@@ -21,7 +21,7 @@ op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{
 }})
 ```
 
-`op.BcryptHashScheme()` recognises hashes with the `$2a$`, `$2b$` and `$2y$` prefixes. For a stored hash that is not argon2id, the OP asks each scheme in `LegacySchemes`, in declaration order, whether it recognises the encoding, and the first one that does decides. A hash that no scheme recognises is treated like a wrong password. A nil element in the list makes `op.New` fail. Leaving the field nil or empty accepts argon2id only.
+`op.BcryptHashScheme()` recognises hashes with the `$2a$`, `$2b$` and `$2y$` prefixes. For a stored hash that is not argon2id, the OP asks each scheme in `LegacySchemes`, in declaration order, whether it recognises the encoding, and the first one that does decides. A hash that no scheme recognises is treated like a wrong password, and the first one met is logged once per process as a WARN that names neither the user nor the hash and points at `LegacySchemes`. A nil element in the list makes `op.New` fail. Leaving the field nil or empty accepts argon2id only.
 
 `op.PasswordHashScheme` is an interface with two methods. `Recognizes(encoded []byte) bool` selects the scheme from the stored encoding, and `Verify(ctx, encoded, password) (bool, error)` reports a match. `Verify` returns an error only for a backend fault, never for a mismatch. A second scheme for another format has the same shape as the bcrypt one.
 

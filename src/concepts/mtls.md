@@ -10,9 +10,7 @@ pageClass: pg-concepts-mtls
 
 mTLS is attractive in deployments that already operate a PKI: B2B service meshes, open-banking environments, and backend-only APIs where every party has a client certificate issued by an internal CA. Because the binding lives at the TLS layer, the application code does not have to sign anything per request; the trade-off is that the TLS terminator (reverse proxy, load balancer) must be configured to expose the verified certificate to the OP.
 
-::: warning Implementation boundary
-`feature.MTLS` wires certificate-bound access tokens (`cnf.x5t#S256`) and certificate extraction from direct TLS or a trusted reverse-proxy header. The Final FAPI 2.0 Security Profile permits mTLS or `private_key_jwt` for token-endpoint client authentication. This library does not dispatch `tls_client_auth` or `self_signed_tls_client_auth` as token-endpoint methods; use `private_key_jwt` for that path and mTLS as the sender-constraint layer.
-:::
+RFC 8705 has two halves, and `feature.MTLS` switches both on. One binds access tokens to the client certificate (`cnf.x5t#S256`). The other lets a client authenticate with the certificate itself, as `tls_client_auth` or `self_signed_tls_client_auth` ([Client authentication with a certificate](#client-authentication-with-a-certificate)). A client may use either half without the other: a `private_key_jwt` client can still receive certificate-bound tokens.
 
 ::: details Specs referenced on this page
 - [RFC 8705](https://datatracker.ietf.org/doc/html/rfc8705) — Mutual-TLS Client Authentication and Certificate-Bound Access Tokens
@@ -23,9 +21,7 @@ mTLS is attractive in deployments that already operate a PKI: B2B service meshes
 
 ## Trusting the certificate
 
-RFC 8705 defines certificate client-authentication modes, but this library's public mTLS seam is the sender-constraint path. The Final FAPI 2.0 Security Profile permits mTLS or `private_key_jwt` for token-endpoint authentication; this token endpoint does not advertise or dispatch `tls_client_auth` / `self_signed_tls_client_auth`, so register the client for `private_key_jwt` when using this library.
-
-When `feature.MTLS` is enabled, the OP obtains a client certificate from the direct TLS handshake or from the trusted proxy path described below, computes its RFC 8705 thumbprint, and binds the issued token. Chain validation normally belongs to the TLS terminator. If the OP must validate the chain itself, pass a non-nil public pool:
+When `feature.MTLS` is enabled, the OP obtains a client certificate from the direct TLS handshake or from the trusted proxy path described below, computes its RFC 8705 thumbprint, and binds the issued token. For token binding alone, chain validation normally belongs to the TLS terminator. If the OP must validate the chain itself, pass a non-nil public pool:
 
 ```go
 import "crypto/x509"
@@ -37,7 +33,7 @@ op.WithFeature(feature.MTLS),
 op.WithMTLSRootCAs(pool),
 ```
 
-`WithMTLSRootCAs(pool *x509.CertPool)` is an optional public option. A non-nil pool is used for both handshake certificates and certificates selected from `WithMTLSProxy`; the chain must validate for client authentication. Passing `nil` is a configuration error. To trust nothing, pass an empty `x509.NewCertPool()`. Leave the option unset when the direct TLS stack or trusted proxy has already validated the external client chain.
+`WithMTLSRootCAs(pool *x509.CertPool)` is a public option. A non-nil pool is used for both handshake certificates and certificates selected from `WithMTLSProxy`; the chain must validate for client authentication. Passing `nil` is a configuration error. To trust nothing, pass an empty `x509.NewCertPool()`. Leave the option unset for token binding when the direct TLS stack or trusted proxy has already validated the external client chain. A deployment that authenticates clients with `tls_client_auth` behind a proxy cannot leave it unset (see below).
 
 ## Confirmation claim — `cnf.x5t#S256`
 
@@ -102,25 +98,43 @@ In many production deployments the OP does not terminate TLS itself. An nginx, e
 The OP needs to know **which header** carries the cert and **which IP ranges** are allowed to set it. Without the second guard, any internet client could send a forged header and impersonate a properly-authenticated client.
 
 ```go
-op.WithMTLSProxy("X-SSL-Cert", []string{"10.0.0.0/8"})
+op.WithMTLSProxy(op.MTLSProxy{
+  HeaderName:     "X-SSL-Cert",
+  TrustedProxies: []string{"10.0.0.0/8"},
+})
 ```
 
-The two arguments are both required (see `op/options_fapi_proxy.go`):
+`op.MTLSProxy` has two fields:
 
-- An empty `headerName` returns a configuration error. To disable the header path, omit the option entirely.
-- An empty `trustedCIDRs` slice is rejected at construction time so a misconfiguration cannot silently widen the allow-list.
+- `HeaderName` must not be empty. To disable the header path, omit the option entirely.
+- `TrustedProxies` lists the CIDRs allowed to set the header. When it is empty, the OP uses the ranges given to `op.WithTrustedProxies`. If both are empty, `op.New` fails, so a misconfiguration cannot silently widen the allow-list.
 
-`WithMTLSProxy` and `WithMTLSRootCAs` take effect only together with `feature.MTLS`. Without the feature they are validated and then ignored: forwarded certificates are not read and tokens carry no `cnf.x5t#S256`. `op.New` logs a partial-wiring warning rather than failing, so check the startup log.
+`WithMTLSProxy` and `WithMTLSRootCAs` take effect only together with `feature.MTLS`. Configuring either without the feature is an `op.New` error, whatever the profile: an option that would be read by nothing is a misconfiguration, not a no-op.
 
 The header must hold exactly one field with exactly one `CERTIFICATE` PEM block. Duplicate fields, a certificate chain, or trailing data are rejected as a malformed certificate (`invalid_request`) so two hops cannot pick different leaves. A request from a trusted proxy that carries no header is treated as presenting no certificate, even if the proxy's own transport certificate is on the connection.
 
 The direct path reads `http.Request.TLS.PeerCertificates`; the Go HTTP server has to be configured to request client certificates (`tls.Config.ClientAuth`) for any to arrive. The proxy path is consulted only when the request's `RemoteAddr` is inside one of the configured trusted CIDRs; a request from elsewhere ignores the header and fails closed. When the request comes from a trusted proxy, the forwarded certificate is authoritative and takes precedence over any certificate on the proxy-to-OP TLS hop. The proxy's transport certificate is not treated as the OAuth client certificate.
 
-`op.MTLSProxy` is the public configuration type. `op.MTLSProxyConfig(provider)` returns the recorded `HeaderName` and a fresh `TrustedProxies` slice, or the zero value when the option was not configured. Embedder-side edge code can use that public projection to keep its header-stripping policy aligned with the OP; it does not require importing an internal verifier.
+`(*op.Provider).MTLSProxy()` returns the recorded `op.MTLSProxy`, or the zero value when the option was not configured. `TrustedProxies` in the returned value is the effective list after the fallback to `op.WithTrustedProxies`, as CIDR strings in a fresh slice. Embedder-side edge code can use that public projection to keep its header-stripping policy aligned with the OP; it does not require importing an internal verifier.
+
+## Client authentication with a certificate
+
+A client registered with one of the two RFC 8705 §2 methods authenticates at every endpoint that authenticates clients: token, PAR, introspection, revocation, CIBA backchannel authentication and device authorization. With `feature.MTLS` enabled, discovery adds both methods to the supported authentication methods of those endpoints; without the feature they are not advertised.
+
+| Method | Seed type | What the OP checks |
+|---|---|---|
+| `tls_client_auth` (RFC 8705 §2.1) | `op.TLSClientAuthClient` | The certificate's chain validates, and the certificate matches the one registered identifier |
+| `self_signed_tls_client_auth` (RFC 8705 §2.2) | `op.SelfSignedTLSClientAuthClient` | The certificate's public key equals a key in the client's `JWKS` or the document at its `JWKSURI`; no chain is walked |
+
+`op.TLSClientAuthClient` takes exactly one of `SubjectDN`, `SANDNS`, `SANURI`, `SANIP` and `SANEmail`: the five registration values of RFC 8705 §2.1.2. Zero or several is a registration error. `op.SelfSignedTLSClientAuthClient` takes `JWKS` or `JWKSURI`, and a `JWKSURI` is fetched through the same SSRF-gated path as any other client `jwks_uri` (`op.WithAllowPrivateNetwork(op.OutboundJWKS)`, `op.WithJWKSHTTPTransport`). Dynamic registration accepts and returns the same metadata.
+
+`tls_client_auth` never accepts a certificate whose chain was not verified. Over a direct TLS connection that means the Go server verified the client certificate against its `ClientCAs` (`r.TLS.VerifiedChains` is not empty). Behind `op.WithMTLSProxy` the OP verifies the forwarded certificate against `op.WithMTLSRootCAs`, so that option is required: `op.New` fails when `tls_client_auth` is combined with `WithMTLSProxy` and no root pool. A forwarded certificate the OP did not verify cannot authenticate a PKI client.
+
+The certificate that authenticated the client also becomes the binding of the access token it receives (`cnf.x5t#S256`), so no second certificate or proof is involved. A failed authentication is an `invalid_client` response and an audit event, the same as for any other method.
 
 ## Wiring
 
-Minimal mTLS sender-constraint wiring:
+Minimal mTLS wiring behind a proxy:
 
 ```go
 import (
@@ -131,19 +145,23 @@ import (
 op.New(
   /* required options */
   op.WithFeature(feature.MTLS),
-  op.WithMTLSProxy("X-SSL-Cert", []string{"10.0.0.0/8"}),
+  op.WithMTLSProxy(op.MTLSProxy{
+    HeaderName:     "X-SSL-Cert",
+    TrustedProxies: []string{"10.0.0.0/8"},
+  }),
+  op.WithMTLSRootCAs(pool), // required for tls_client_auth clients behind a proxy
 )
 ```
 
-When the OP terminates TLS itself (test environments, single-tenant on-prem deployments), the `WithMTLSProxy` line can be omitted — the OP reads the certificate directly from `http.Request.TLS.PeerCertificates`. Add `WithMTLSRootCAs(x509.NewCertPool())` populated with the deployment CA when the OP should re-check the chain.
+When the OP terminates TLS itself (test environments, single-tenant on-prem deployments), the `WithMTLSProxy` line can be omitted — the OP reads the certificate directly from `http.Request.TLS.PeerCertificates`. Add `WithMTLSRootCAs(pool)` populated with the deployment CA when the OP should re-check the chain.
 
-`op.WithProfile(profile.FAPI2Baseline)` imposes `RequiredAnyOf` over `[DPoP, MTLS]`. If neither is explicit, the profile selects DPoP as the default member. Deployments that want mTLS sender constraint should enable `feature.MTLS`; that explicit choice satisfies the constraint and suppresses the DPoP default. This library uses `private_key_jwt` for the client's token endpoint authentication, although the Final Security Profile also permits mTLS there.
+`op.WithProfile(profile.FAPI2Baseline)` imposes `RequiredAnyOf` over `[DPoP, MTLS]`. If neither is explicit, the profile selects DPoP as the default member. Deployments that want mTLS should enable `feature.MTLS`; that explicit choice satisfies the constraint and suppresses the DPoP default. The same feature also makes `tls_client_auth` and `self_signed_tls_client_auth` available, so a FAPI client can authenticate with its certificate or with `private_key_jwt`. [FAPI 2.0 Baseline](/use-cases/fapi2-baseline#client-authentication) lists the seed types.
 
 ## Pitfalls
 
-- **TLS terminator must export the cert correctly.** Proxies differ in header name and encoding. The OP accepts a single PEM certificate, raw or percent-encoded (nginx `$ssl_client_escaped_cert`), and not DER or a structured multi-field value such as Envoy's `x-forwarded-client-cert`. Pin the header name in `WithMTLSProxy` and have the proxy strip any inbound copy of the header.
+- **TLS terminator must export the cert correctly.** Proxies differ in header name and encoding. The OP accepts a single PEM certificate, raw or percent-encoded (nginx `$ssl_client_escaped_cert`), and not DER or a structured multi-field value such as Envoy's `x-forwarded-client-cert`. Pin the header name in `op.MTLSProxy` and have the proxy strip any inbound copy of the header.
 - **Certificate renewal changes the binding.** A token is bound to the leaf certificate it was issued with, and so is its refresh chain. After the client's certificate rotates, an old access token no longer satisfies the resource server, and a refresh with the new certificate fails with `invalid_grant`. The client has to run the authorization again, so size certificate lifetimes against the refresh-token lifetime.
-- **Do not configure an unsupported mTLS client-authentication method.** The Final Security Profile permits mTLS at the token endpoint, but this library's token endpoint dispatches `private_key_jwt`; mTLS remains available as the sender-constraint layer.
+- **Registering a certificate client without `feature.MTLS`.** Discovery advertises the two methods only when the feature is on, so enable it for every client seeded as `op.TLSClientAuthClient` or `op.SelfSignedTLSClientAuthClient`.
 - **`RemoteAddr` semantics behind multiple proxies.** When the OP sits behind two layers of proxy, only the **innermost** proxy's IP appears in `RemoteAddr` — that is the one that must be in `trustedCIDRs`. Outer proxies are irrelevant to the header allow-list because the OP never sees them directly.
 
 ## When mTLS shines
@@ -164,5 +182,5 @@ When the OP terminates TLS itself (test environments, single-tenant on-prem depl
 
 - [DPoP (RFC 9449)](/concepts/dpop) — the alternative sender-constraint mechanism, bound to a client-held key.
 - [Sender constraint — selection guide](/concepts/sender-constraint) — comparison table and when to pick which.
-- [Use case: FAPI 2.0 Security Profile](/use-cases/fapi2-baseline) — full wiring with `private_key_jwt` client authentication and sender constraint.
+- [Use case: FAPI 2.0 Security Profile](/use-cases/fapi2-baseline) — full wiring with `private_key_jwt` or certificate client authentication and sender constraint.
 - [Design judgments](/security/design-judgments) — resolved tensions in the spec stack.

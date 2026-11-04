@@ -52,7 +52,7 @@ pageClass: pg-use-cases-byo-userstore
 | OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-migration ツールで `Store.Migrations()` を適用するか、deploy job から `Store.Migrate(ctx)` を 1 回呼んでください。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけで、自前のユーザストアを渡したときには確認しません。`members` テーブルにカラムは増えません。
+migration ツールで `Store.Migrations()` を適用するか、deploy job から `Store.Migrate(ctx)` を 1 回呼んでください。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()`（または `UserPasswords()`）を `PrimaryPassword.Store`、`StepEmailOTP.Users`、`op.WithUserStore` のいずれかに渡したときだけです。どれにも自前のユーザストアを渡していれば確認しません。`members` テーブルにカラムは増えません。
 
 OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。`op.WithStore` に渡した `store.Store` がこの取得元になることはなく、3 番目のフォールバックもありません。
 
@@ -144,7 +144,7 @@ type SchemaValidator interface {
 
 ## レガシーなパスワードハッシュ
 
-既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes`（v1.5 以降）に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが `store.UserPasswordHashUpdater` を実装していれば `UpdatePasswordHash` で argon2id に置き換えます。この書き戻しが、OP がユーザレコードに対して行う唯一の書き込みです。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
+既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes` に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが `store.UserPasswordHashUpdater` を実装していれば `UpdatePasswordHash` で argon2id に置き換えます。この書き戻しが、OP がユーザレコードに対して行う唯一の書き込みです。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
 
 > **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、bcrypt ハッシュを持つ既存の users テーブルを `op.PrimaryPassword{LegacySchemes: ...}` の裏に置き、`op.WithUserStore` を呼びません。
 
@@ -193,7 +193,9 @@ if err != nil || !checkPassword(hash, submittedPassword) {
 
 `store.User.Claims` に値を入れても、それだけで全 RP に出るわけではありません。OP は scope と claims request によるフィルタを引き続き適用します。この例は member 行から独自の `tenant` claim を読みますが、それを許可する scope がないため demo RP には返りません。
 
-標準 claim は OpenID Connect Core §5.1 が定める JSON の型で返してください。`email_verified` と `phone_number_verified` は真偽値、`address` はオブジェクト、`updated_at` は数値で、それ以外は文字列です。変換は `FindBySubject` の中で行います。よくあるのは、DB の真偽値をドライバが整数として読み出す場合です。`store.StandardClaims`（v1.5 以降）で map を組み立てれば、型は構造上正しくなります。各フィールドが対応する Go の型を持ち、未設定のフィールドは省かれ、`email_verified` は `email` があるときだけ出ます。独自 claim は、返された map に足します。
+標準 claim は OpenID Connect Core §5.1 が定める JSON の型で返してください。`email_verified` と `phone_number_verified` は真偽値、`address` はオブジェクトで、それ以外は文字列です。変換は `FindBySubject` の中で行います。よくあるのは、DB の真偽値をドライバが整数として読み出す場合です。`store.StandardClaims` で map を組み立てれば、型は構造上正しくなります。各フィールドが対応する Go の型を持ち、未設定のフィールドは省かれ、`email_verified` は `email` があるときだけ出ます。独自 claim は、返された map に足します。
+
+`sub` と `updated_at` は map に含めません。`sub` は `store.User.Subject` です。`updated_at` は `store.User.UpdatedAt` から取られるので、行が最後に更新された時刻を設定してください。`profile` scope が許可されたとき、OP が Unix 秒として開示します。`UpdatedAt` がゼロ値なら claim は出ず、`Claims["updated_at"]` に自分で数値を入れた場合はそちらが優先されます。
 
 ```go
 claims := store.StandardClaims{

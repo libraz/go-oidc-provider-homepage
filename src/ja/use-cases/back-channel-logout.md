@@ -102,18 +102,20 @@ op.WithStaticClients(op.PublicClient{
 ```go
 op.New(
   /* ... */
-  op.WithBackchannelLogoutHTTPClient(myHTTPClient), // カスタム Transport（mTLS、プロキシ）
-  op.WithBackchannelLogoutTimeout(5 * time.Second),
-  op.WithBackchannelFanOutBudget(30 * time.Second), // detached fan-out 全体。RP ごとの timeout とは別
+  op.WithBackchannelLogout(op.BackchannelLogout{
+    Transport:    myTransport,         // カスタム http.RoundTripper（mTLS、プロキシ）
+    Timeout:      5 * time.Second,     // RP ごとのリクエスト
+    FanOutBudget: 30 * time.Second,    // detached fan-out 全体。RP ごとの timeout とは別
+  }),
 )
 ```
 
-渡した client のうち、OP が使うのは `Transport` だけです。timeout は OP 側の設定を必ず適用し、リダイレクトは拒否し、宛先 URL は毎回 SSRF 拒否リストで検査します。`Transport` が nil か `*http.Transport` なら接続時の検査も加わります（独自の dial 関数は OP のものに置き換わります）。プロキシ経由の場合、接続時の検査が見るのはプロキシのアドレスで、宛先ホストは引き渡しの前に 1 度だけ検査されます。それ以外の `http.RoundTripper`（`otelhttp` のラッパーなど）は URL だけで判定するため、DNS rebinding は防げません。
+ゼロ値のフィールドは既定値になります。渡した `Transport` はすべての配送に使われ、timeout は OP 側の設定を必ず適用し、リダイレクトは拒否し、宛先 URL は毎回 SSRF 拒否リストで検査します。`Transport` が nil か `*http.Transport` なら接続時の検査も加わります（独自の dial 関数は OP のものに置き換わります）。プロキシ経由の場合、接続時の検査が見るのはプロキシのアドレスで、宛先ホストは引き渡しの前に 1 度だけ検査されます。それ以外の `http.RoundTripper`（`otelhttp` のラッパーなど）は URL だけで判定するため、DNS rebinding は防げません。
 
 loopback 上に stub RP を立てるローカル demo や CI fixture では、loopback の `backchannel_logout_uri` に限って plain HTTP を許容できます。
 
 ```go
-op.WithAllowInsecureBackchannelLogoutForDev()
+op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)
 ```
 
 このオプションは、登録時の URL 検証と実行時の SSRF 判定の両方を `127.0.0.1`、`[::1]`、`localhost` に限って緩和します。issuer が開発用ホストでない場合、`op.New` はこのオプションを拒否します。開発用ホストとは、loopback の IP リテラル、`localhost`、RFC 6761 の特殊用途 TLD である `.localhost`、`.test`、`.invalid`、`.example` 配下の名前のことです。本番用の近道ではありません。public host と loopback 以外の private network は、下記の本番向け方針を別途明示する必要があります。
@@ -145,7 +147,7 @@ op.WithAllowInsecureBackchannelLogoutForDev()
 RP を private DNS の内側に置くときは明示的に許可します。
 
 ```go
-op.WithAllowPrivateNetworkBackchannel()
+op.WithAllowPrivateNetwork(op.OutboundBackchannel)
 ```
 
 この緩和は意図的に選び取る必要があります — オプションを明示的に存在させることで、セキュリティ上のトレードオフが設定箇所に可視化されます。
@@ -167,7 +169,7 @@ detached 処理を開始する前に `/end_session` は snapshot を subject 単
 
 detached の通知先解決中に client registry への transport 障害が起きた場合は `op.AuditLogoutBackChannelResolveFailed` として記録し、正常な「client が存在しない」結果はイベントなしでスキップします。`/end_session` 自身の `id_token_hint` / `client_id` lookup には別の `op.AuditLogoutClientLookupFailed` があり、通信路上は一律の拒否、正常な「client が存在しない」結果はイベントなしです。詳細は [監査イベントカタログ](/ja/reference/audit-events) を参照してください。
 
-`op.WithBackchannelFanOutBudget` はイベント全体の予算を変更します。各 RP のリクエストを制限する `op.WithBackchannelLogoutTimeout` とは独立しています。予算が切れると残りの通知先も失敗として記録され、detached 処理は収束します。プロセス終了時は `Provider.Shutdown(ctx)` が実行中の fan-out を待ちます。
+`BackchannelLogout.FanOutBudget` はイベント全体の予算を変更します。各 RP のリクエストを制限する `BackchannelLogout.Timeout` とは独立しています。予算が切れると残りの通知先も失敗として記録され、detached 処理は収束します。プロセス終了時は `Provider.Shutdown(ctx)` が実行中の fan-out を待ちます。
 
 ::: tip `backchannel_logout_session_supported` は `false`
 discovery はこれを `false` として広告します。これは grant ベースの解決から直接導かれる帰結です。OP 側の session 識別子が特定の RP のものであることを OP は証明できないため、`sid` を Logout Token に載せることはありません。RP は `sub` を手がかりにローカル session を破棄してください。型付きのクライアント定義には、このためのフィールドがありません。動的登録でメタデータに `backchannel_logout_session_required: true` を指定したクライアントは拒否されるので、`false` のままにするか省略してください。

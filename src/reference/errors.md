@@ -94,7 +94,7 @@ Returned by the constructor; the OP never starts.
 | Sentinel | Code | Trigger |
 |---|---|---|
 | `op.ErrIssuerRequired` | `configuration_error` | `WithIssuer` not supplied |
-| `op.ErrIssuerInvalid` | `configuration_error` | issuer is not an absolute URL in canonical form: it has a trailing slash, query or fragment, or its scheme is not `https` (`http` is admitted only for a loopback IP literal, and for `localhost` with `WithAllowLocalhostLoopback`) |
+| `op.ErrIssuerInvalid` | `configuration_error` | issuer is not an absolute URL in canonical form: it has a trailing slash, query or fragment, or its scheme is not `https` (`http` is admitted only for a loopback IP literal, and for `localhost` with `WithAllowLocalhostIssuerForDev`) |
 | `op.ErrStoreRequired` | `configuration_error` | `WithStore` not supplied |
 | `op.ErrUserStoreRequired` | `configuration_error` | `WithUserStore` received nil |
 | `op.ErrKeysetRequired` | `configuration_error` | `WithKeyset` not supplied or empty |

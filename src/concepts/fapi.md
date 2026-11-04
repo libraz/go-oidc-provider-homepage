@@ -162,9 +162,9 @@ Confidential clients have to prove their identity to the token endpoint. The FAP
 
 Both classes avoid the `client_secret_basic` failure mode (a long-lived shared secret leaks once and remains compromised until it is replaced).
 
-Implementation note: this library advertises and dispatches `private_key_jwt` for token-endpoint authentication under its FAPI profiles. Its mTLS verifier supplies certificate-bound tokens, but `tls_client_auth` and `self_signed_tls_client_auth` are not dispatched as token-endpoint authentication methods. That is a library limitation, not a restriction in the Final Security Profile.
+Implementation note: under its FAPI profiles this library advertises and dispatches `private_key_jwt`, and, when `feature.MTLS` is enabled, `tls_client_auth` and `self_signed_tls_client_auth` too. The seed types are `op.PrivateKeyJWTClient`, `op.TLSClientAuthClient` and `op.SelfSignedTLSClientAuthClient`; [FAPI 2.0 Baseline](/use-cases/fapi2-baseline#client-authentication) lists them.
 
-The Final Security Profile requires the `aud` claim to be the issuer identifier as a string. This library's verifier also accepts the token-endpoint URL and a JSON array form for interoperability, so a deployment using those alternatives must not claim Final Security Profile conformance without an additional enforcement layer.
+The Final Security Profile requires the `aud` claim to be the issuer identifier as a string. Under `profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` the verifier accepts exactly that and rejects an array or an endpoint URL with `invalid_client`. Other profiles keep accepting the issuer or the token endpoint URL, as RFC 7523 allows.
 :::
 
 ## FAPI 2.0 × RFC requirement matrix
@@ -198,7 +198,7 @@ A few rows deserve a short prose note.
 
 **Why JAR and JARM are separate methods.** Message Signing defines signed authorization requests, signed authorization responses, and signed introspection responses as distinct methods. An implementation can select the methods its deployment needs. `profile.FAPI2MessageSigning` is a library setting that auto-enables PAR, JAR, and JARM. If the separately enabled `feature.Introspect` mounts `/introspect`, the profile forces that endpoint's successful responses into the signed RFC 9701 format. When DPoP is active, the library profile also requires a configured DPoP nonce source; the Final Message Signing specification does not.
 
-**What differs in this library.** `profile.FAPI2Baseline` auto-enables PAR and JAR, restricts token-endpoint client authentication to `private_key_jwt`, uses ES256 for OP-issued JWTs, and enforces exact redirect-URI matching. These are implementation choices or stricter settings; they must not be presented as additional Final Security Profile requirements. The library also rotates refresh tokens in its normal refresh flow, whereas the Final Security Profile prohibits routine rotation and allows it only in extraordinary circumstances. Review the running configuration before making a conformance claim.
+**What differs in this library.** `profile.FAPI2Baseline` auto-enables PAR and JAR, uses ES256 for OP-issued JWTs, and enforces exact redirect-URI matching. These are implementation choices or stricter settings; they must not be presented as additional Final Security Profile requirements. The two FAPI 2.0 profiles follow the Final text on two further points: client assertions must carry the issuer identifier as a string `aud`, and refresh tokens are not rotated. A passing `op.New` is still not a conformance claim, so review the running configuration, including the TLS setup, before making one.
 
 ### See also
 
@@ -224,29 +224,32 @@ op.New(
 The profile call:
 
 1. Auto-enables `feature.PAR` and `feature.JAR` as library settings. JAR is optional in the Final Security Profile.
-2. Intersects `token_endpoint_auth_methods_supported` with the library's FAPI allow-list. Use `private_key_jwt` for the token-endpoint client-auth path; mTLS remains available for sender-constrained access tokens.
-3. Requires at least one sender-constraint feature: explicit `feature.MTLS` is preserved, otherwise `feature.DPoP` is selected as the canonical default.
+2. Intersects `token_endpoint_auth_methods_supported` with the library's FAPI allow-list: `private_key_jwt`, plus `tls_client_auth` and `self_signed_tls_client_auth` when `feature.MTLS` is enabled.
+3. Requires at least one sender-constraint feature: explicit `feature.MTLS` is preserved, otherwise `feature.DPoP` is enabled by default.
 4. Keeps OP-issued ID Tokens on `ES256` by refusing `op.WithSigningAlgorithm(op.AlgRS256)` at `op.New`, since `RS256` is outside the Final Security Profile's set (`PS256`, `ES256`, or `EdDSA`). The library issues no other algorithm, so the profile always signs with `ES256`.
 5. Forces exact-match `redirect_uri` comparison as a library policy.
 
-The library's refresh flow also rotates refresh tokens during normal use. The Final Security Profile prohibits routine refresh-token rotation, so this setting alone is not evidence of Final conformance.
+6. Does not rotate refresh tokens, as the Final Security Profile requires: a refresh response carries a new access token and no `refresh_token`. The profile is therefore incompatible with `op.WithRefreshGracePeriod`, which `op.New` rejects.
 
 Options that conflict with the profile cause `op.New` to refuse to start; the constructor catches those detected conflicts before the OP is created. The main constraints, by what they act on:
 
 | Setting | Under FAPI 2.0 and FAPI-CIBA profiles |
 |---|---|
-| Token-endpoint client authentication | `private_key_jwt` only; dynamic registration refuses any other `token_endpoint_auth_method` with `invalid_client_metadata` |
+| Token-endpoint client authentication | `private_key_jwt`, plus `tls_client_auth` and `self_signed_tls_client_auth` when `feature.MTLS` is enabled; dynamic registration refuses any other `token_endpoint_auth_method` with `invalid_client_metadata` |
 | Algorithms on client-signed input (assertions, request objects) | `PS256`, `ES256`, `EdDSA`; `RS256` is rejected at runtime, in discovery and at registration |
+| Client assertion `aud` | the issuer identifier as a single string under the two FAPI 2.0 profiles; `profile.FAPICIBA` keeps accepting the issuer and the endpoint URLs |
+| Refresh tokens | not rotated under the two FAPI 2.0 profiles, and `op.WithRefreshGracePeriod` is rejected; `profile.FAPICIBA` keeps rotating |
+| DPoP `htu` | compared with the endpoint URL the OP advertises, not with a URL rebuilt from the request |
 | `op.WithAccessTokenTTL` | at most 10 minutes |
-| `op.WithPARLifetime` | strictly below 600 seconds |
+| `op.WithPARTTL` | strictly below 600 seconds |
 | Request object at `/par` and `/bc-authorize`, and at `/auth` under a FAPI profile | replaces the unsigned query or form parameters instead of being merged with them, so every authorization parameter must be inside the signed object |
 | Access-token revocation strategy | `RevocationStrategyNone` is refused |
 | `op.WithFirstPartyClients`, `op.WithOpenIDScopeOptional` | refused under the FAPI 2.0 profiles |
-| DPoP nonce source | `op.WithDPoPNonceSource` is required with DPoP under `FAPI2MessageSigning` and `FAPICIBA` |
+| DPoP nonce source | `op.WithDPoPNonceSource` is required with DPoP under `FAPI2MessageSigning` and `FAPICIBA`. This is the library's preset, not a MUST of the Final specifications |
 | `profile.FAPICIBA` | `grant.CIBA` must be enabled (it is not auto-enabled); CIBA default and maximum expiry at most 10 minutes |
 | Responses | every response carries an `x-fapi-interaction-id`: the request's value, or a generated one |
 
-To select the library's Message Signing profile, use `profile.FAPI2MessageSigning` instead of `profile.FAPI2Baseline`; when DPoP is active, also configure `WithDPoPNonceSource`. The conformance suite covers both settings; see [OFCS status](/compliance/ofcs).
+To select the library's Message Signing profile, use `profile.FAPI2MessageSigning` instead of `profile.FAPI2Baseline`; when DPoP is active, also configure `WithDPoPNonceSource`. [FAPI 2.0 Message Signing](/use-cases/fapi2-message-signing) lists what changes for the embedder. The conformance suite covers both settings; see [OFCS status](/compliance/ofcs).
 
 ## Read next
 

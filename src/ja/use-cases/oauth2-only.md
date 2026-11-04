@@ -87,7 +87,7 @@ curl -u oauth-cli:oauth2-only-demo-secret-rotate-me \
      http://127.0.0.1:8080/oidc/token | jq
 ```
 
-レスポンスには `access_token` が入り、`id_token` は入りません。付与された scope に `openid` がないためです。example は `op.WithAllowLocalhostLoopback()` を呼んで `http://localhost` の redirect URI を許可しています。これを呼ばない場合に受け付けるのは、IP リテラルの `127.0.0.1` と `[::1]` だけです。
+レスポンスには `access_token` が入り、`id_token` は入りません。付与された scope に `openid` がないためです。example は `op.WithAllowLocalhostRedirectURIs()` を呼んで `http://localhost` の redirect URI を許可しています。これを呼ばない場合に受け付けるのは、IP リテラルの `127.0.0.1` と `[::1]` だけです。
 
 ## 排他関係
 

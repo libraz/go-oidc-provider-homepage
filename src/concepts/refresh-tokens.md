@@ -115,16 +115,10 @@ The OP does not rotate the refresh-token chain again during a grace retry: it re
 ::: tip Default is 60 seconds
 The default grace period is **60 seconds** (`refresh.GraceTTLDefault`) when `WithRefreshGracePeriod` is not supplied. Pass `op.WithRefreshGracePeriod(0)` to disable grace entirely (strict single-use), or a non-negative duration to set the window explicitly. Negative values are rejected at construction time. The OFCS refresh-token regression test waits ~32 s between rotation and retry, so any grace below that range will regress conformance.
 
-Under `profile.FAPI2Baseline` and `profile.FAPI2MessageSigning`, explicitly configured values from zero through the default **60 seconds** (inclusive) are accepted. Only a grace period wider than 60 seconds is rejected at `op.New`; omitting the option keeps the default. This limit is a library setting, not a final FAPI conformance rule: Security Profile §5.3.2.1(9) prohibits routine refresh-token rotation except under extraordinary circumstances. `profile.FAPICIBA` does not apply this refresh-grace gate and may use a wider window.
+`profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` do not rotate refresh tokens, as FAPI 2.0 Security Profile §5.3.2.1(9) requires, so no grace window exists under them. A refresh response carries a new access token and no `refresh_token`, the presented refresh token stays valid until it expires or is revoked, and `op.New` rejects an explicit `op.WithRefreshGracePeriod` for any value. `profile.FAPICIBA` keeps rotating and may use a wider window.
 
 ```go
-// Rejected: FAPI Baseline caps an explicit grace period at 60 seconds.
-op.New(
-  op.WithProfile(profile.FAPI2Baseline),
-  op.WithRefreshGracePeriod(61*time.Second),
-)
-
-// Accepted: the 60-second default may be configured explicitly.
+// Rejected: a FAPI 2.0 profile has no rotation window to configure.
 op.New(
   op.WithProfile(profile.FAPI2Baseline),
   op.WithRefreshGracePeriod(60*time.Second),

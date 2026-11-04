@@ -102,7 +102,20 @@ op.New(
 ローテーション間隔（上の `5*time.Minute`）は「現行」nonce が切り替わる頻度です。正の値が必須で、0 以下だと `op.NewInMemoryDPoPNonceSource` がエラーを返します。OP は現行値と直前の値の両方を受理するので、ローテーション境界でリクエストが競合してもハード失敗にはなりません。
 
 ::: warning 複数インスタンス構成
-プロセスローカルな nonce ソースはレプリカを跨げません — インスタンス B はインスタンス A が出した nonce を知りません。本番 HA 構成では、独自 `DPoPNonceSource` の裏に共有ストア（Redis）を置きます。Redis nonce ソースをライブラリに同梱しないのは意図的です。オプション群（TTL、ローテーション周期、ローテーション境界の取りこぼし許容度）が運用ごとに異なりすぎるためです。
+プロセスローカルな nonce ソースはレプリカを跨げません — インスタンス B はインスタンス A が出した nonce を知りません。レプリカ間では、Redis を介して 1 つのソースを共有します。
+
+```go
+src, err := redisStore.DPoPNonceSource(time.Minute) // op/storeadapter/redis
+if err != nil { /* ... */ }
+
+op.New(
+  /* 必須オプション */
+  op.WithFeature(feature.DPoP),
+  op.WithDPoPNonceSource(src),
+)
+```
+
+状態は store のキー prefix 配下の 1 つのキーに置かれます。nonce を共有するレプリカは、prefix と Redis インスタンスを揃えてください。ソースは in-memory 版と同じく現在の nonce と 1 つ前の nonce を保持し、周期が過ぎた後の最初の呼び出しが、どのレプリカであっても次の値を設定します。レプリカ間の時計のずれは、ローテーション周期よりずっと小さく保ってください。Redis に接続できないときは、`IssueNonce` が空文字列を返し `Validate` が false を返すため、nonce を伴う proof は Redis の障害中は拒否されます。`Failures()` がこの呼び出しの回数を数えます。キーが追い出された場合は、次の呼び出しで新しい値が作られ、古い値を持つクライアントは 1 回だけ再試行します。キーは、追い出しポリシーの対象外になるインスタンスに置いてください。
 :::
 
 ## OP が nonce を要求するエンドポイント

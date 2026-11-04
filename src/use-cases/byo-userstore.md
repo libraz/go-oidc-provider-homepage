@@ -52,7 +52,7 @@ The example uses two storage halves:
 | OAuth / OIDC records: clients, authorization codes, refresh tokens, grants, sessions, PAR, IATs, RATs, access tokens | bundled `op/storeadapter/sql` schema |
 | End-user records: subject, email, name, locale, password hash, tenant metadata | embedder-owned `members` table |
 
-Apply `Store.Migrations()` with your migration tool, or call `Store.Migrate(ctx)` once from a deploy job. `oidc_users` is created along with the other tables, because the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`; with your own user store supplied it does not. Your `members` table gains no column.
+Apply `Store.Migrations()` with your migration tool, or call `Store.Migrate(ctx)` once from a deploy job. `oidc_users` is created along with the other tables, because the release migrations alter it and `Store.ValidateSchema` checks it. It stays empty with this pattern. `op.New` checks it only when the adapter's own `Users()` (or `UserPasswords()`) is passed to `PrimaryPassword.Store`, `StepEmailOTP.Users` or `op.WithUserStore`; when each of those carries your own user store, it does not. Your `members` table gains no column.
 
 The OP reads `/userinfo` and ID Token claims from the first source in this list that is set. The `store.Store` given to `op.WithStore` is never one of them; there is no third fallback.
 
@@ -144,7 +144,7 @@ type SchemaValidator interface {
 
 ## Legacy password hashes
 
-If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` (since v1.5) to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store implements `store.UserPasswordHashUpdater`, replaces it with argon2id through `UpdatePasswordHash`. That write-back is the only write the OP makes to your user records. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
+If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store implements `store.UserPasswordHashUpdater`, replaces it with argon2id through `UpdatePasswordHash`. That write-back is the only write the OP makes to your user records. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
 
 > **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) wraps an existing users table with bcrypt hashes behind `op.PrimaryPassword{LegacySchemes: ...}` and does not call `op.WithUserStore`.
 
@@ -193,7 +193,9 @@ if err != nil || !checkPassword(hash, submittedPassword) {
 
 Putting a value in `store.User.Claims` does not automatically release it to every RP. The OP still applies scope and claims-request filtering. The example deliberately loads a custom `tenant` claim from the member row, but the demo RP does not receive it because no granted scope authorises it.
 
-Standard claims must have the JSON type OpenID Connect Core §5.1 gives them: strings, except `email_verified` and `phone_number_verified` (booleans), `address` (an object) and `updated_at` (a number). Convert in `FindBySubject`; a database boolean that the driver scans as an integer is the usual case. Building the map with `store.StandardClaims` (since v1.5) gets the types right by construction: each field has the matching Go type, unset fields are left out, and `email_verified` is released only alongside `email`. Custom claims are added to the map it returns.
+Standard claims must have the JSON type OpenID Connect Core §5.1 gives them: strings, except `email_verified` and `phone_number_verified` (booleans) and `address` (an object). Convert in `FindBySubject`; a database boolean that the driver scans as an integer is the usual case. Building the map with `store.StandardClaims` gets the types right by construction: each field has the matching Go type, unset fields are left out, and `email_verified` is released only alongside `email`. Custom claims are added to the map it returns.
+
+`sub` and `updated_at` are not part of the map. `sub` is `store.User.Subject`. `updated_at` comes from `store.User.UpdatedAt`: set it to the time your row last changed, and the OP releases it as Unix seconds when the `profile` scope is granted. A zero `UpdatedAt` leaves the claim out, and a number you put in `Claims["updated_at"]` yourself takes precedence.
 
 ```go
 claims := store.StandardClaims{

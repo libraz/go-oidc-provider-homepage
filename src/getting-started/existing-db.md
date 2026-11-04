@@ -21,10 +21,12 @@ Write a type with three methods over your users table. Each returns `store.ErrNo
 ```go
 func (u users) FindBySubject(ctx context.Context, sub string) (*store.User, error)
 func (u users) FindByUsername(ctx context.Context, login string) (*store.User, error)
-func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error) // PHC argon2id
+func (u users) ReadPasswordHash(ctx context.Context, sub string) ([]byte, error) // PHC argon2id, or the legacy hash as stored
 ```
 
-`FindBySubject` loads the claims for the ID token and `/userinfo`, `FindByUsername` turns a login identifier into a subject, and `ReadPasswordHash` returns the stored hash. PostgreSQL spells query placeholders `$1`, `$2`, not `?`. [Bring your own user store](/use-cases/byo-userstore) covers the contract, claim types and bcrypt hashes you already hold.
+`FindBySubject` loads the claims for the ID token and `/userinfo`, `FindByUsername` turns a login identifier into a subject, and `ReadPasswordHash` returns the stored hash. PostgreSQL spells query placeholders `$1`, `$2`, not `?`. [Bring your own user store](/use-cases/byo-userstore) covers the contract and the claim types.
+
+**bcrypt hashes.** The OP verifies argon2id natively. A users table that holds bcrypt hashes needs `PrimaryPassword.LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()}` in step 4, and `ReadPasswordHash` returns each hash exactly as stored. Without the scheme the OP finds no verifier for a `$2a$`, `$2b$` or `$2y$` hash and every such user fails to sign in. The first unrecognised hash logs one WARN per process, naming neither the user nor the hash, so check the logger set with `op.WithLogger`. With the scheme set, each hash is rewritten as argon2id on its owner's next successful login when the store also implements `store.UserPasswordHashUpdater`; [Migrating bcrypt passwords](/use-cases/legacy-passwords) covers that write-back.
 
 ## 3. Apply the OP's migrations
 
@@ -60,7 +62,16 @@ if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 }
 ```
 
-The OP's files and your application's migrations are both numbered from 1. Sharing the default `schema_migrations` table would make the OP's migrations look already applied, so they would be skipped. If you pass an existing `*sql.DB` to `mysql.WithInstance` instead of a URL, open it with `multiStatements=true` in the DSN, because each file holds several statements. For PostgreSQL, see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
+The OP's files and your application's migrations are both numbered from 1. Sharing the default `schema_migrations` table would make the OP's migrations look already applied, so they would be skipped. Each file holds several statements. golang-migrate turns on multi-statement execution by itself for a `mysql://` URL like the one above; an existing `*sql.DB` passed to `mysql.WithInstance` needs `multiStatements=true` in its own DSN. `Store.Migrate` does not need it. For PostgreSQL, see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request).
+
+**goose and Flyway** read files from disk, not from an `fs.FS`. `op-schema` writes the same files with each tool's names and headers, without a database connection:
+
+```sh
+go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema \
+    export --dialect mysql --prefix oidc_ --format goose --out db/oidc
+```
+
+`--dialect` is `mysql`, `postgres` or `sqlite`. `--format` is `golang-migrate`, `goose` or `flyway`. `--prefix` takes the value you pass to `oidcsql.WithTablePrefix` (default `oidc_`), and `--out` is created when missing. The tool applies a prefix only; for `WithNaming` overrides, write the files from `Store.Migrations()` yourself. Keep the OP's files in a directory and a version table of their own, next to your application's. [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) shows the table setting for each tool.
 
 `Store.Migrations()` returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. A table whose feature you leave off stays empty, so a schema review sees more `oidc_*` tables than the OP writes to; [which tables a configuration reads](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md#which-tables-a-configuration-reads) lists the ones yours uses. Without a migration tool, `Store.Migrate(ctx)` applies them in order and records the progress in the `oidc_schema_migrations` table; call it once from a deploy job rather than from every replica's startup, with a context long enough for the DDL. The `oidc_users` table they create stays empty while your own user store serves the users, and needs no sync. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
 
@@ -95,8 +106,13 @@ handler, err := op.New(
     op.WithStore(st),
     op.WithKeyset(keys),
     op.WithCookieKeys(cookieKeys...),
+    op.WithLogger(slog.Default()), // OP warnings and request-time records; without it the latter are discarded
     op.WithLoginFlow(op.LoginFlow{
-        Primary: op.PrimaryPassword{Store: users{db}},
+        Primary: op.PrimaryPassword{
+            Store: users{db},
+            // Uncomment when the table holds bcrypt hashes:
+            // LegacySchemes: []op.PasswordHashScheme{op.BcryptHashScheme()},
+        },
     }),
 )
 if err != nil {
@@ -123,6 +139,18 @@ mux.Handle("/", handler) // your own routes stay registered beside it
 ```
 
 The endpoints live under `/oidc` (`op.WithMountPrefix` moves them), and the discovery document stays at `/.well-known/openid-configuration` under the issuer. Behind a reverse proxy, list its CIDRs with `op.WithTrustedProxies` so the OP sees the client address and scheme. [Mount on your router](/getting-started/mount) covers chi, gin and path issuers.
+
+**Cookies on your host.** The OP sets five cookies on the issuer's host. Each is `HttpOnly`, `Secure` and `Path=/`, and carries the `__Host-` prefix, so the browser sends them to every route of the host, your own pages included, whatever the mount prefix is. None has a `Domain`, so they never reach a sibling subdomain.
+
+| Cookie | Lifetime | Holds |
+|---|---|---|
+| `__Host-oidc_session` | up to 14 days idle | the signed-in browser session (encrypted) |
+| `__Host-oidc_interaction` | 1 hour | the login or consent in progress (encrypted) |
+| `__Host-oidc_csrf` | browser session | the double-submit token of the OP's forms |
+| `__Host-oidc_logout_csrf` | 5 minutes | the token that confirms RP-initiated logout |
+| `__Host-oidc_locale` | 1 year | the language the user picked on the OP's pages |
+
+Your application keeps its own session cookie; these do not replace it, and your middleware should leave the `__Host-oidc_` names alone.
 
 ## 5. Register the relying party
 

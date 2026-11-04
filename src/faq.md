@@ -134,15 +134,18 @@ In one call, it applies this library's FAPI profile policy across these areas:
 | Knob | Effect |
 |---|---|
 | Feature flags | enables `feature.PAR` and this library's JAR setting; selects `feature.DPoP` unless `feature.MTLS` is explicitly enabled |
-| Client auth | narrows `token_endpoint_auth_methods_supported` to `private_key_jwt`, the method implemented by this library profile |
+| Client auth | narrows `token_endpoint_auth_methods_supported` to `private_key_jwt`, plus `tls_client_auth` and `self_signed_tls_client_auth` when `feature.MTLS` is enabled |
 | Alg constraints | narrows client-signed request and assertion algorithms to the profile allow-list |
 | `redirect_uri` | enforces exact match (no wildcarding) |
 | PKCE | requires S256 on every code request |
 | `state` / `nonce` | one of the two required on every authorize request |
 | PAR | `/auth` rejects a request that was not pushed to `/par` first |
-| Lifetimes | caps `WithAccessTokenTTL` at 10 minutes, and `WithPARLifetime` must stay below 600 seconds |
+| Lifetimes | caps `WithAccessTokenTTL` at 10 minutes, and `WithPARTTL` must stay below 600 seconds |
+| Client assertions | `aud` must be the issuer identifier as a single JSON string; an array or an endpoint URL is `invalid_client` |
+| Refresh tokens | not rotated: a refresh response carries no `refresh_token`, and `WithRefreshGracePeriod` is rejected |
+| DPoP `htu` | compared with the endpoint URL the OP advertises, so a TLS-terminating proxy needs no DPoP-specific setting |
 
-The final FAPI 2.0 Security Profile requires PAR, PKCE with S256, and sender-constrained tokens. The exact `redirect_uri` row is this library's policy; FAPI 2.0 §5.5 does not require pre-registration of exact values. JAR, this library's algorithm narrowing, and the refusal of RS256 issuance under the FAPI profiles are library profile settings, not requirements of the FAPI Security Profile.
+The final FAPI 2.0 Security Profile requires PAR, PKCE with S256, sender-constrained tokens, an issuer-only string `aud` on client assertions, and no routine refresh-token rotation. The exact `redirect_uri` row is this library's policy; FAPI 2.0 §5.5 does not require pre-registration of exact values. JAR, this library's algorithm narrowing, and the refusal of RS256 issuance under the FAPI profiles are library profile settings, not requirements of the FAPI Security Profile.
 
 ::: warning Subsequent options that contradict the profile cause `op.New` to return an error.
 The profile is intentionally rigid, so it cannot be partially relaxed by accident.
@@ -150,15 +153,15 @@ The profile is intentionally rigid, so it cannot be partially relaxed by acciden
 
 ### Baseline vs Message Signing — when do I need each?
 
-In this library, Message Signing is `profile.FAPI2Baseline` plus JARM, and it also requires an `op.WithDPoPNonceSource` whenever DPoP is active. Pick it when your RP needs **non-repudiation** of the authorization request and response — an open-banking style audit chain, for example. Otherwise the library's Baseline profile is enough.
+In this library, Message Signing is `profile.FAPI2Baseline` plus mandatory signed request objects, JARM and signed introspection responses, and it also requires an `op.WithDPoPNonceSource` whenever DPoP is active; the nonce rule is this library's preset, not a requirement of the Final specification. Pick it when your RP needs **non-repudiation** of the authorization request and response — an open-banking style audit chain, for example. Otherwise the library's Baseline profile is enough. [FAPI 2.0 Message Signing](/use-cases/fapi2-message-signing) lists what changes for the embedder.
 
 | `FAPI2Baseline` (library profile) | Message Signing |
 |---|---|
-| PAR + JAR (library setting) + PKCE (S256) + DPoP / mTLS | + JARM (signed authorization response) |
+| PAR + JAR (library setting) + PKCE (S256) + DPoP / mTLS | + signed request objects required, JARM (signed authorization response), signed introspection responses |
 
 ### Can I run FAPI 2.0 without DPoP?
 
-Yes. Switch to mTLS sender binding by enabling it with `op.WithFeature(feature.MTLS)` and, when a proxy terminates TLS, configuring the certificate header with `op.WithMTLSProxy(...)`. FAPI 2.0 §5.3.2.1(4)–(5) requires "DPoP **or** mTLS"; this library's FAPI profile still uses `private_key_jwt` for `/token` client authentication.
+Yes. Switch to mTLS sender binding by enabling it with `op.WithFeature(feature.MTLS)` and, when a proxy terminates TLS, configuring the certificate header with `op.WithMTLSProxy(op.MTLSProxy{...})`. FAPI 2.0 §5.3.2.1(4)–(5) requires "DPoP **or** mTLS". Clients still authenticate with `private_key_jwt`, or, with `feature.MTLS` enabled, with `tls_client_auth` or `self_signed_tls_client_auth`.
 
 <div id="tokens" class="faq-anchor"></div>
 
@@ -166,12 +169,12 @@ Yes. Switch to mTLS sender binding by enabling it with `op.WithFeature(feature.M
 
 ### My refresh-token retry returns `invalid_grant` — but the request was already in flight.
 
-That's the **rotation grace window**. The default is 60 seconds: if the rotation network round-trip dropped, presenting the previous refresh token within the window returns the saved successor without rotating again. A sender-constrained retry may receive a newly bound access token. After the window, or if the chain was already revoked for reuse detection, you get `invalid_grant`.
+That's the **rotation grace window** of the profiles that rotate refresh tokens. The default is 60 seconds: if the rotation network round-trip dropped, presenting the previous refresh token within the window returns the saved successor without rotating again. A sender-constrained retry may receive a newly bound access token. After the window, or if the chain was already revoked for reuse detection, you get `invalid_grant`.
 
 ::: details Tune the window
-For a non-FAPI profile, `op.WithRefreshGracePeriod(90 * time.Second)` widens it. Under this library's `profile.FAPI2Baseline` or `profile.FAPI2MessageSigning`, explicit values from `0` through `60s` (inclusive; the default) are accepted and only a value above `60s` is rejected. `op.WithRefreshGracePeriod(0)` disables grace entirely (strict single-use); negative values are rejected at the option site. See <a class="doc-ref" href="/security/design-judgments">Design judgments §2</a>.
+`op.WithRefreshGracePeriod(90 * time.Second)` widens it. `op.WithRefreshGracePeriod(0)` disables grace entirely (strict single-use); negative values are rejected at the option site. See <a class="doc-ref" href="/security/design-judgments">Design judgments §2</a>.
 
-This window is a library setting, not a final FAPI conformance rule. FAPI 2.0 Security Profile §5.3.2.1(9) prohibits routine refresh-token rotation except under extraordinary circumstances.
+The two FAPI 2.0 profiles (`profile.FAPI2Baseline`, `profile.FAPI2MessageSigning`) do not rotate refresh tokens, as FAPI 2.0 Security Profile §5.3.2.1(9) requires, so there is no retry window to tune: `op.New` rejects `op.WithRefreshGracePeriod` under them. `profile.FAPICIBA` keeps rotating.
 :::
 
 ### Why didn't I get a refresh token?
@@ -218,7 +221,7 @@ op.WithDPoPNonceSource(src)
 See [`examples/51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) for the wiring shape.
 
 ::: warning Multi-instance deployments
-A process-local nonce source breaks across replicas. For HA, plug a shared store (Redis) behind your `DPoPNonceSource`. The library deliberately doesn't ship a Redis nonce source yet — the option matrix (TTL, rotation cadence, missed-rotation tolerance) is too specific to operator setup.
+A process-local nonce source breaks across replicas. For HA, use the Redis source from `op/storeadapter/redis`: `redisStore.DPoPNonceSource(rotate)` returns an `op.DPoPNonceSource` that every replica sharing the store's key prefix issues and validates against. See [Multi-instance deployment](/operations/multi-instance#dpop-server-nonce-store).
 :::
 
 ### `dpop_signing_alg_values_supported` — RS256 missing?
@@ -323,7 +326,7 @@ The `/end_session` handler snapshots each subject from the OP session before it 
 
 ### My CLI's `127.0.0.1:54312/cb` redirect_uri got rejected.
 
-This library's default redirect-URI matching is byte-exact, and its FAPI profiles keep that policy. Loopback port wildcarding (RFC 8252 §7.3) is **opt-in per client**: the registered `redirect_uris` list must contain a loopback URI, and the OP will then ignore port mismatch when scheme is `http`, the registered hostname is a loopback shape (`127.0.0.1`, `::1`, or — when registration-side opt-in is on — the textual `localhost`), the requested host matches the registered one, and path / query / fragment exact-match. The textual `localhost` is admitted only when the embedder opted in at registration time (`op.WithAllowLocalhostLoopback()` for web clients, `application_type=native` for native clients); deployments that need the strict literal-IP-only posture leave both opt-ins off. See <a class="doc-ref" href="/security/design-judgments">Design judgments §4</a>.
+This library's default redirect-URI matching is byte-exact, and its FAPI profiles keep that policy. Loopback port wildcarding (RFC 8252 §7.3) is **opt-in per client**: the registered `redirect_uris` list must contain a loopback URI, and the OP will then ignore port mismatch when scheme is `http`, the registered hostname is a loopback shape (`127.0.0.1`, `::1`, or — when registration-side opt-in is on — the textual `localhost`), the requested host matches the registered one, and path / query / fragment exact-match. The textual `localhost` is admitted only when the embedder opted in at registration time (`op.WithAllowLocalhostRedirectURIs()` for web clients, `application_type=native` for native clients); deployments that need the strict literal-IP-only posture leave both opt-ins off. See <a class="doc-ref" href="/security/design-judgments">Design judgments §4</a>.
 
 <div id="observability" class="faq-anchor"></div>
 

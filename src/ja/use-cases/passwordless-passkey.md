@@ -80,7 +80,7 @@ passkey が単独で置かれると、それがログインの唯一の要素に
 ceremony を実行して認証要素選択プロンプトも表示できるフロントエンドを `op.WithUI(op.SPAUI{...})` で使うか、自前の `interaction.Driver` を `op.DriverUI` で使います。ライブラリ外で作った driver は、対応できるものとみなされます。番号付き example が共有する SPA バンドルは両方のプロンプトを処理するので、example 29 は専用の UI を持ちません。認証要素のラベルは i18n キー `auth.factor.password` と `auth.factor.passkey` から引きます。カタログにない kind は、kind の文字列がそのまま表示されます。プロンプトのプロトコルは[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)を参照してください。
 
 ::: warning passkey に必要なのは IP ではなくドメイン
-WebAuthn の Relying Party ID はドメイン名でなければならず、ブラウザは IP リテラルを拒否します。ローカル開発では、issuer を `localhost` にし、[`op.WithAllowLocalhostLoopback()`](/ja/reference/options) を設定します。本番の relying party は https の背後に置いてください。
+WebAuthn の Relying Party ID はドメイン名でなければならず、ブラウザは IP リテラルを拒否します。ローカル開発では、issuer を `localhost` にし、[`op.WithAllowLocalhostIssuerForDev()`](/ja/reference/options) を設定します。本番の relying party は https の背後に置いてください。
 :::
 
 ## 登録は組み込み側のページ

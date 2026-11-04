@@ -74,7 +74,6 @@ The two mechanisms differ in where their output lands. In the authorization code
 ```go
 op.New(
   /* required options */
-  op.WithClaimsParameterSupported(true), // the default; shown for clarity
   op.WithClaimsSupported(
     "sub", "iss", "aud", "exp", "iat", "auth_time", "nonce",
     "name", "given_name", "family_name", "preferred_username",
@@ -84,7 +83,7 @@ op.New(
 )
 ```
 
-`claims_parameter_supported` defaults to `true`. Pass `op.WithClaimsParameterSupported(false)` to remove the advertisement and ignore valid `claims` payloads. Scope-derived claims continue to work; malformed JSON is still rejected at the request boundary. `WithClaimsSupported` only fills the discovery `claims_supported` list (omitted when unset); it does not restrict which claims the OP can release.
+`claims_parameter_supported` defaults to `true`. Pass `op.WithClaimsParameterDisabled()` to remove the advertisement and ignore valid `claims` payloads. Scope-derived claims continue to work; malformed JSON is still rejected at the request boundary. `WithClaimsSupported` only fills the discovery `claims_supported` list (omitted when unset); it does not restrict which claims the OP can release.
 
 The discovery document then advertises:
 

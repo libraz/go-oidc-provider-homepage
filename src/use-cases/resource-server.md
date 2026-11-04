@@ -43,7 +43,7 @@ verifier, err := rs.New(rs.Config{
 | `Introspection` | Enables opaque tokens; see below. |
 | `DPoP` | `rs.DPoPAllowed` (zero value) or `rs.DPoPRequired`. |
 | `DPoPReplay` | A `store.ConsumedJTIStore` for used DPoP proofs. Nil keeps them in process. |
-| `MTLSProxy` | The `*op.MTLSProxy` naming a trusted proxy and its certificate header, the value `op.WithMTLSProxy` records and `op.MTLSProxyConfig` reads back. |
+| `MTLSProxy` | The `*op.MTLSProxy` naming a trusted proxy and its certificate header, the value `op.WithMTLSProxy` records and `(*op.Provider).MTLSProxy()` reads back. |
 | `HTTPClient`, `Logger`, `Clock` | Transport and timeout for outbound fetches, a logger for their failures, and a time source. |
 
 Every outbound fetch (discovery, JWK Set, introspection) goes through the library's SSRF-hardened client: https is required, redirects are never followed, responses are size-capped, and private addresses are refused. `AllowPrivateNetwork` admits private addresses, and plain http to a loopback IP literal, for local development only. Example 36 sets it because its issuer is `http://127.0.0.1:8080`.

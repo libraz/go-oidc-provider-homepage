@@ -89,7 +89,7 @@ AES-256 を Galois/Counter Mode で動かしたものです。256-bit の鍵は 
 
 - `RSA1_5` — CVE-2017-11424 padding oracle。発送せず
 
-`op.WithSupportedEncryptionAlgs(algs, encs)` は許可セットを **狭める** ことだけができます（ECDH-ES + A256GCM のみなど）。広げることはできません。狭めた結果は広告だけでなく強制されます。除外した `alg` / `enc` を名指しする inbound の request object は、鍵に触れる前に拒否されます。除外した組を指定したクライアントは DCR でも静的シードでも登録できず、outbound 応答がその組で暗号化されることもありません。許可リスト外の値は `op.New` で構成エラーになり、`algs` と `encs` はそれぞれ 1 回の呼び出しでしか狭められません。
+`op.WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement, ContentEncryption})` は許可セットを **狭める** ことだけができます（ECDH-ES + A256GCM のみなど）。広げることはできません。狭めた結果は広告だけでなく強制されます。除外した `alg` / `enc` を名指しする inbound の request object は、鍵に触れる前に拒否されます。除外した組を指定したクライアントは DCR でも静的シードでも登録できず、outbound 応答がその組で暗号化されることもありません。許可リスト外の値は `op.New` で構成エラーになり、`KeyManagement`（`alg`）と `ContentEncryption`（`enc`）はそれぞれ 1 回の呼び出しでしか狭められません。
 
 ## 暗号化鍵集合の登録
 
@@ -119,10 +119,10 @@ provider, err := op.New(
   }),
 
   // 任意: 広告 alg を狭める
-  op.WithSupportedEncryptionAlgs(
-    []string{"RSA-OAEP-256"},
-    []string{"A256GCM"},
-  ),
+  op.WithSupportedEncryptionAlgs(op.EncryptionAlgs{
+    KeyManagement:     []string{"RSA-OAEP-256"}, // JWE alg
+    ContentEncryption: []string{"A256GCM"},      // JWE enc
+  }),
 )
 ```
 

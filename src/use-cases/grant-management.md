@@ -85,14 +85,17 @@ import "github.com/libraz/go-oidc-provider/op"
 
 op.New(
   /* required options */
-  op.WithGrantManagement([]op.GrantManagementAction{
-    op.GrantActionCreate, op.GrantActionReplace, op.GrantActionMerge,
-    op.GrantActionQuery, op.GrantActionRevoke,
-  }, false),
+  op.WithGrantManagement(op.GrantManagement{
+    Actions: []op.GrantManagementAction{
+      op.GrantActionCreate, op.GrantActionReplace, op.GrantActionMerge,
+      op.GrantActionQuery, op.GrantActionRevoke,
+    },
+    ActionRequired: false,
+  }),
 )
 ```
 
-The first argument is the **closed set** of actions the OP accepts; it is advertised as `grant_management_actions_supported`, and the endpoint refuses any operation outside it. The second argument is `actionRequired`: when `true`, an authorization request that omits `grant_management_action` is rejected (discovery advertises `grant_management_action_required: true`). At least one action is required and each must be one of the five values; a duplicate or unknown action is rejected at `op.New`, and so is a second `WithGrantManagement` call.
+`Actions` is the **closed set** of actions the OP accepts; it is advertised as `grant_management_actions_supported`, and the endpoint refuses any operation outside it. With `ActionRequired` set to `true`, an authorization request that omits `grant_management_action` is rejected (discovery advertises `grant_management_action_required: true`). At least one action is required and each must be one of the five values; a duplicate or unknown action is rejected at `op.New`, and so is a second `WithGrantManagement` call.
 
 The discovery document then advertises:
 

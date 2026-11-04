@@ -216,7 +216,7 @@ JOSE のアルゴリズムレジストリには、既知の攻撃につながる
 | `alg`（鍵管理） | `RSA-OAEP-256`、`ECDH-ES`、`ECDH-ES+A128KW`、`ECDH-ES+A256KW` | `RSA1_5`（Bleichenbacher クラス）、`dir`（鍵ラップなし）、`A*KW` / `A*GCMKW`（対称 — HMAC と同じ鍵配布の問題）。 |
 | `enc`（コンテンツ暗号化） | `A128GCM`、`A256GCM` | `A*CBC-HS*`（AES-CBC と HMAC — CBC-with-MAC 由来の歴史的落とし穴と、GCM より広い攻撃面）。 |
 
-拒否しているアルゴリズムにはいずれも、文書化された攻撃クラスがあり、OAuth / OIDC エコシステムはすでに退役させた（`RSA1_5`）か、プロファイルとして採用しませんでした（OAuth bearer の CBC-with-MAC）。組み込み側は `op.WithSupportedEncryptionAlgs(algs, encs []string)` でデプロイごとに広告集合をさらに絞り込めますが、本ライブラリの許可リストを超えて広げることはできません。
+拒否しているアルゴリズムにはいずれも、文書化された攻撃クラスがあり、OAuth / OIDC エコシステムはすでに退役させた（`RSA1_5`）か、プロファイルとして採用しませんでした（OAuth bearer の CBC-with-MAC）。組み込み側は `op.WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement, ContentEncryption})` でデプロイごとに広告集合をさらに絞り込めますが、本ライブラリの許可リストを超えて広げることはできません。
 
 ## 次に読む
 

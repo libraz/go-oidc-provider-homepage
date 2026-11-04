@@ -94,7 +94,7 @@ sentinel 比較は Go の `errors.Is` の既定どおり、ポインタ同一性
 | Sentinel | コード | 発生条件 |
 |---|---|---|
 | `op.ErrIssuerRequired` | `configuration_error` | `WithIssuer` を渡していない |
-| `op.ErrIssuerInvalid` | `configuration_error` | issuer が正規形の絶対 URL でない。末尾スラッシュ・query・fragment がある、または scheme が `https` でない（`http` が許されるのは loopback の IP リテラルだけで、`localhost` は `WithAllowLocalhostLoopback` を渡した場合に限る） |
+| `op.ErrIssuerInvalid` | `configuration_error` | issuer が正規形の絶対 URL でない。末尾スラッシュ・query・fragment がある、または scheme が `https` でない（`http` が許されるのは loopback の IP リテラルだけで、`localhost` は `WithAllowLocalhostIssuerForDev` を渡した場合に限る） |
 | `op.ErrStoreRequired` | `configuration_error` | `WithStore` を渡していない |
 | `op.ErrUserStoreRequired` | `configuration_error` | `WithUserStore` に nil を渡した |
 | `op.ErrKeysetRequired` | `configuration_error` | `WithKeyset` を渡していない、または空 |

@@ -69,7 +69,7 @@ Each [substore](/concepts/glossary) maps to one table, 25 in all. What you do wi
 ::: details What op.New and ValidateSchema check
 - `op.New` checks, at construction, only the tables your configuration uses, and names every missing one in a single error; run against an empty database, that error lists what the configuration needs.
 - The default configuration needs 13 tables. Nine of them are checked in every configuration and may stay empty, because revocation and token checks reach them whatever you configure.
-- `oidc_users` is required only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`. `oidc_authn_lockouts` is not required when `op.WithAuthnLockoutStore` names another store.
+- `oidc_users` is required only when the adapter's own `Users()` (or `UserPasswords()`) is passed to `PrimaryPassword.Store`, `StepEmailOTP.Users` or `op.WithUserStore`. `oidc_authn_lockouts` is not required when `op.WithAuthnLockoutStore` names another store.
 - `Store.ValidateSchema`, the deploy gate, checks every table, and the release migrations `ALTER` the optional tables too.
 - `schema/<dialect>/v1.sql` is the same complete current schema as a single file, for reference and review.
 :::
@@ -161,7 +161,7 @@ The OP's files and your application's migrations are both numbered from 1, so a 
 - **An existing database** is first recorded at the last release it applied, then takes only the later files. With golang-migrate, a database created by v1.3.0 runs `migrate force 4` against the OP's version table, after which `migrate up` applies v1.4.0 onwards.
 - **A database created by `Migrate`** already has the version table, so golang-migrate pointed at `oidc_schema_migrations` continues from the recorded version without `migrate force`.
 - **A database created from `v1.sql` or `Schema()`** carries the newest schema but no version record. Calling `Migrate` records it, or record it at the newest migration yourself (`migrate force N`, where N is the highest file number, on the OP's own version table). Otherwise a tool replays the files from the first one.
-- **MySQL** needs `multiStatements=true` in golang-migrate's DSN, because each file holds several statements. `Migrate` itself does not need it.
+- **MySQL**: each file holds several statements. golang-migrate enables multi-statement execution by itself for a `mysql://` URL; a `*sql.DB` passed to `mysql.WithInstance` needs `multiStatements=true` in its DSN. `Migrate` itself does not need it.
 - **Atlas** reads the files with `format=golang-migrate` once `atlas migrate hash` has written `atlas.sum`.
 - **goose**: copy each file and add `-- +goose Up` at the top.
 - **Flyway**: rename each file to `V<N>__vX_Y_Z.sql`.

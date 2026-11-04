@@ -1,18 +1,32 @@
 ---
 title: FAPI 2.0 Baseline
-description: Enable this library's FAPI2Baseline profile with PAR, JAR support, DPoP-or-mTLS, private_key_jwt, ES256 ID Tokens, a 10-minute access token cap and the 60-minute request-object age bound.
+description: Enable this library's FAPI2Baseline profile, which follows the Final FAPI 2.0 Security Profile, and decide client authentication, sender constraint, proxy handling and the server certificate.
 pageClass: pg-use-cases-fapi2-baseline
 ---
 
 # Use case — FAPI 2.0 Baseline
 
+## Relationship to the Final Security Profile
+
+The OpenID Foundation published the FAPI 2.0 Security Profile as a Final specification. Earlier drafts called the same profile "Baseline", and this library keeps `profile.FAPI2Baseline` as the name of its preset for it. `op.New` refuses a configuration that contradicts the preset, so these Final requirements hold without further options:
+
+- **PAR and PKCE.** Authorization requests arrive through `/par`, and `code_challenge_method=S256` is the only accepted method.
+- **Sender-constrained tokens.** DPoP or mTLS. When neither is configured, the preset enables DPoP.
+- **Client authentication** with `private_key_jwt`, or with the two RFC 8705 §2 mTLS methods when `feature.MTLS` is on. Shared-secret methods and public clients are refused.
+- **Client assertion `aud`** (§5.3.2.1(8)). The value must be the issuer identifier as a single JSON string. An array or an endpoint URL is rejected with `invalid_client`. Other profiles keep accepting the issuer or the token endpoint URL.
+- **No refresh-token rotation** (§5.3.2.1(9)). A refresh response carries a new access token and no `refresh_token`, and the refresh token the client holds stays redeemable until it expires or is revoked. Replay detection by rotation does not exist under this preset, while revocation, grant revocation and logout still invalidate the token. `op.WithRefreshGracePeriod` has no window to set, so `op.New` rejects it.
+- **DPoP `htu`.** At the OP's own endpoints the proof's `htu` is compared with the endpoint URL the OP advertises in discovery, or with its `mtls_endpoint_aliases` URL when one is configured.
+- **Algorithms and lifetimes** (§5.4.1, §5.3.2.2). `PS256`, `ES256` and `EdDSA` on client-signed input, a PAR `request_uri` lifetime below 600 seconds, and server-side access-token revocation.
+
+Beyond the Final specification, the preset also switches on JAR support, requires pre-registered exact-match `redirect_uri` values, signs ID tokens with `ES256` only, refuses `RS256` issuance, and caps access tokens at 10 minutes. Those are the library's choices and not Final requirements. A passing `op.New` is not a conformance claim: TLS configuration, client behaviour and the certification itself sit outside the preset.
+
 ## What is FAPI 2.0?
 
-**FAPI** ("Financial-grade API") is a family of OAuth 2.0 security profiles maintained by the OpenID Foundation. The current FAPI 2.0 Security Profile requires PAR, PKCE with `S256`, sender-constrained tokens (DPoP **or** mTLS), confidential clients, and JWT algorithms from `PS256`, `ES256`, or `EdDSA`. It does not require JAR or restrict ID Token signing to `ES256`, and it is an OAuth profile: OIDC applies when the client needs an authenticated user's identifier. This library's `profile.FAPI2Baseline` goes further in three places. It switches on JAR support, it uses `private_key_jwt` for client authentication, and it signs ID Tokens with `ES256` and refuses `op.WithSigningAlgorithm(op.AlgRS256)` at `op.New`. The authorization endpoint is `/auth` under the mount prefix, so the default `/oidc` mount serves it at `/oidc/auth`.
+**FAPI** ("Financial-grade API") is a family of OAuth 2.0 security profiles maintained by the OpenID Foundation. The FAPI 2.0 Security Profile requires PAR, PKCE with `S256`, sender-constrained tokens (DPoP **or** mTLS), confidential clients, and JWT algorithms from `PS256`, `ES256`, or `EdDSA`. It does not require JAR, and it is an OAuth profile: OIDC applies when the client needs an authenticated user's identifier. The authorization endpoint is `/auth` under the mount prefix, so the default `/oidc` mount serves it at `/oidc/auth`.
 
-The bar exists because banking, healthcare, and government deployments need a profile that can be audited against a checklist instead of "did you remember to set every flag?". FAPI 2.0 supersedes FAPI 1.0, which is still in use. The final document is titled Security Profile; this library names its preset `profile.FAPI2Baseline`. The separate `profile.FAPI2MessageSigning` preset adds JARM, a DPoP nonce-source constraint and response signing; those are library preset behaviours, not requirements of the final Security Profile.
+The bar exists because banking, healthcare, and government deployments need a profile that can be audited against a checklist instead of "did you remember to set every flag?". FAPI 2.0 supersedes FAPI 1.0, which is still in use. The separate `profile.FAPI2MessageSigning` preset adds JARM, signed request objects and signed introspection; [FAPI 2.0 Message Signing](/use-cases/fapi2-message-signing) lists what changes for the embedder.
 
-This library exposes Baseline as a **single profile switch** (`op.WithProfile(profile.FAPI2Baseline)`) that enables its required checks and refuses to start in any combination that would silently violate the library profile.
+This library exposes Baseline as a **single profile switch** (`op.WithProfile(profile.FAPI2Baseline)`) that enables its required checks and refuses to start in any combination that contradicts them.
 
 A primer with each acronym (PAR, JAR, JARM, DPoP, mTLS, ES256) walked through is at [FAPI 2.0 primer](/concepts/fapi). This page covers the wiring.
 
@@ -26,7 +40,7 @@ A primer with each acronym (PAR, JAR, JARM, DPoP, mTLS, ES256) walked through is
 - [RFC 7518](https://datatracker.ietf.org/doc/html/rfc7518) — JOSE algorithms
 :::
 
-> **Sources:** [`examples/03-fapi2/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) covers the profile flow. [`examples/50-fapi-tls-jwks`](https://github.com/libraz/go-oidc-provider/tree/main/examples/50-fapi-tls-jwks) shows `op.FAPITLSConfig()` and `op.LoadPublicJWKS`. `FAPITLSConfig` sets TLS 1.2 as the minimum and holds TLS 1.2 to the FAPI 1.0 RW cipher allow-list (RSA-keyed AEAD suites, so it needs an RSA server certificate); TLS 1.3 is still negotiated when the client offers it, since Go exposes no TLS 1.3 cipher-suite allow-list. `LoadPublicJWKS` strips private JWK material before client registration.
+> **Sources:** [`examples/03-fapi2/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) covers the profile flow. [`examples/50-fapi-tls-jwks`](https://github.com/libraz/go-oidc-provider/tree/main/examples/50-fapi-tls-jwks) shows `op.FAPITLSConfig()` and `op.LoadPublicJWKS`. `LoadPublicJWKS` strips private JWK material before client registration.
 
 ## What the library's `FAPI2Baseline` enforces
 
@@ -34,13 +48,16 @@ A primer with each acronym (PAR, JAR, JARM, DPoP, mTLS, ES256) walked through is
 |---|---|---|
 | Pushed Authorization Requests | RFC 9126 | `feature.PAR` auto-enabled by the profile. `request_uri` returned from `/par` is the only authorize entry. |
 | Proof Key for Code Exchange | RFC 7636 | `code_challenge_method=S256` required; `plain` rejected. |
-| Sender-constrained tokens (DPoP **or** mTLS) | RFC 9449 / RFC 8705 | `profile.RequiredAnyOf` returns `{DPoP, MTLS}` for this profile, so either one satisfies the requirement; if neither is configured, the constructor auto-selects DPoP as the no-infrastructure default. |
+| Sender-constrained tokens (DPoP **or** mTLS) | RFC 9449 / RFC 8705 | `profile.RequiredAnyOf` returns `{DPoP, MTLS}` for this profile, so either one satisfies the requirement; if neither is configured, the constructor enables DPoP as the no-infrastructure default. |
 | JWT algorithms | FAPI 2.0 §5.4.1 | The profile permits `PS256`, `ES256`, and `EdDSA`. This library's `id_token_signing_alg_values_supported` is `["ES256"]` under the profile; `op.New` refuses `RS256` together with it, and `none` / HS* are never advertised. |
+| Client authentication | FAPI 2.0 §5.3.2.1 | `private_key_jwt`; with `feature.MTLS`, also `tls_client_auth` and `self_signed_tls_client_auth`. See [Client authentication](#client-authentication). |
+| Client assertion `aud` | FAPI 2.0 §5.3.2.1(8) | Only the issuer identifier as a JSON string. An array or an endpoint URL fails with `invalid_client`. |
+| Refresh tokens | FAPI 2.0 §5.3.2.1(9) | Not rotated. Refresh responses carry no `refresh_token`; `op.WithRefreshGracePeriod` is rejected by `op.New`. |
+| DPoP `htu` | RFC 9449 §4.3 | Compared with the endpoint URL the OP advertises, or its `mtls_endpoint_aliases` URL. |
 | Short-lived access tokens | Library policy | `op.New` rejects an access token lifetime above 10 minutes (`profile.MaxAccessTokenTTL`). |
-| PAR lifetime | FAPI 2.0 §5.3.2.2 | `op.New` rejects `op.WithPARLifetime` at or above 600 seconds. |
+| PAR lifetime | FAPI 2.0 §5.3.2.2 | `op.New` rejects `op.WithPARTTL` at or above 600 seconds. |
 | Signed request objects | RFC 9101 | `feature.JAR` is auto-enabled, so `request` is accepted at `/par` and `/auth` but not mandatory (`profile.FAPI2MessageSigning` makes it so). When a request object is used, it replaces the unsigned query or form parameters instead of being merged with them. `RS256` is rejected for request objects and client assertions. |
 | `redirect_uri` exact match | Library policy | The library requires a pre-registered URI and compares it byte-for-byte, without wildcards. The final FAPI 2.0 Security Profile instead requires `redirect_uri` in the authenticated PAR request; it does not mandate pre-registration. |
-| Client authentication | FAPI 2.0 §5.3.2.1 | FAPI allows mTLS or `private_key_jwt`. This library dispatches only `private_key_jwt` for token endpoint client authentication; mTLS can satisfy sender constraint, but mTLS client-auth dispatch is not wired. |
 
 ## Architecture
 
@@ -133,25 +150,59 @@ provider, err := op.New(
 )
 ```
 
-`PrivateKeyJWTClient` is the typed seed for FAPI clients — it forces `token_endpoint_auth_method=private_key_jwt` automatically, so the embedder never has to spell that field out. The companion typed seeds are `op.PublicClient` and `op.ConfidentialClient`; all three implement `op.ClientSeed` and feed `WithStaticClients(seeds ...ClientSeed)`.
+The example keeps the in-memory user store for brevity; a real OP passes its own `store.UserPasswordStore` ([Bring your own user store](/use-cases/byo-userstore)). `PrivateKeyJWTClient` is the typed seed for FAPI clients — it forces `token_endpoint_auth_method=private_key_jwt` automatically, so the embedder never has to spell that field out. The companion typed seeds are listed under [Client authentication](#client-authentication); all of them implement `op.ClientSeed` and feed `WithStaticClients(seeds ...ClientSeed)`.
 
 The paired RP in the example (`rpkit.NewFAPI2`) pushes the request to `/par` with a `private_key_jwt` assertion and sends a DPoP proof at `/token`, so the whole flow can be driven from a browser at `http://127.0.0.1:9090/`. The default grant set is already `authorization_code` plus `refresh_token`, so the example does not call `op.WithGrants`.
 
 The library's `WithProfile` call:
 
 1. Enables `feature.PAR` and `feature.JAR` automatically.
-2. Intersects `token_endpoint_auth_methods_supported` with the FAPI 2.0 §5.3.2.1 allow-list; configure clients with `private_key_jwt` for the token endpoint.
+2. Intersects `token_endpoint_auth_methods_supported` with the FAPI 2.0 §5.3.2.1 allow-list: `private_key_jwt`, plus the two mTLS methods when `feature.MTLS` is enabled.
 3. Keeps `id_token_signing_alg_values_supported = ["ES256"]` (the OP advertises and signs `ES256` ID Tokens). The profile refuses `op.WithSigningAlgorithm(op.AlgRS256)`, because FAPI 2.0 Security Profile §5.4.1 does not permit `RS256`; the library has no `PS256` or `EdDSA` issuing option, although the profile permits both.
 4. Forces `redirect_uri` exact match (no wildcards anywhere).
 5. Satisfies the DPoP-or-mTLS sender-constraint requirement by preserving an explicit `feature.MTLS` opt-in when present, or by adding `feature.DPoP` when neither binding was selected.
+6. Pins client assertions to an issuer-only string `aud`, stops refresh-token rotation, and rejects `op.WithRefreshGracePeriod`.
 
 For JAR, `profile.MaxRequestObjectAge(profile.FAPI2Baseline)` returns `60 * time.Minute`. `op.New` passes that value to the request-object verifier, which applies it to the signed request object's `iat` age while still checking its `nbf` and `exp` claims.
 
-::: tip mTLS instead of DPoP
-The profile's default sender binding is DPoP because it needs no TLS client-certificate plumbing. If your deployment standardizes on mTLS, enable `feature.MTLS` explicitly and configure `op.WithMTLSProxy(...)` for a TLS-terminating proxy; that explicit choice suppresses the DPoP default.
+## Client authentication {#client-authentication}
 
-This is mTLS sender constraint, not token endpoint mTLS client authentication. Keep the client registered with `private_key_jwt` and use the forwarded certificate only to bind issued access tokens.
+Pick one method per client. The seed type fixes `token_endpoint_auth_method`, so none of them takes an auth-method field.
+
+| Method | Seed type | Registration | Also needs |
+|---|---|---|---|
+| `private_key_jwt` | `op.PrivateKeyJWTClient` | `JWKS` (public JWK Set as JSON) or `JWKSURI`, exactly one | nothing beyond the profile |
+| `tls_client_auth` | `op.TLSClientAuthClient` | exactly one of `SubjectDN`, `SANDNS`, `SANURI`, `SANIP`, `SANEmail` | `WithFeature(feature.MTLS)`; a chain-verified certificate |
+| `self_signed_tls_client_auth` | `op.SelfSignedTLSClientAuthClient` | `JWKS` or `JWKSURI`, exactly one | `WithFeature(feature.MTLS)` |
+
+- A `JWKSURI` is fetched through the same SSRF-gated path as any client `jwks_uri` (`op.WithAllowPrivateNetwork(op.OutboundJWKS)` admits a private-network host, `op.WithJWKSHTTPTransport` supplies the transport).
+- `tls_client_auth` accepts only a certificate whose chain was verified. Over a direct TLS connection the server must verify client certificates against its own `ClientCAs`. Behind a proxy that forwards the certificate in a header, the OP verifies it against `op.WithMTLSRootCAs`, and `op.New` fails if `tls_client_auth` is combined with `op.WithMTLSProxy` and no root pool.
+- `self_signed_tls_client_auth` matches the certificate's public key against the client's key set and walks no chain.
+- Configuring `op.WithMTLSProxy` or `op.WithMTLSRootCAs` without `feature.MTLS` is an `op.New` error.
+- `op.WithMTLSProxy(op.MTLSProxy{HeaderName, TrustedProxies})` names the header and the proxy CIDRs allowed to set it. When `TrustedProxies` is empty, the `op.WithTrustedProxies` ranges are used.
+- The certificate that authenticated the client also binds the access token it receives (`cnf.x5t#S256`).
+
+[mTLS](/concepts/mtls#client-authentication-with-a-certificate) explains the certificate handling in detail.
+
+::: tip mTLS instead of DPoP
+The profile's default sender binding is DPoP because it needs no TLS client-certificate plumbing. If your deployment standardizes on mTLS, enable `feature.MTLS` explicitly and configure `op.WithMTLSProxy(...)` for a TLS-terminating proxy; that explicit choice suppresses the DPoP default. Sender constraint and client authentication are separate choices: a client registered with `private_key_jwt` can still receive certificate-bound tokens.
 :::
+
+## Decisions for a FAPI deployment
+
+### Behind a TLS-terminating proxy
+
+DPoP needs no proxy handling. The OP compares a proof's `htu` with the endpoint URL it advertises, built from the issuer, the mount prefix and the endpoint path, so a proxy that rewrites the scheme or host does not change the result. The same holds for the `mtls_endpoint_aliases` URL when you configure one with `op.WithDiscoveryMetadata`.
+
+`op.WithTrustedProxies` is still needed. It governs the client address that the audit trail, risk decisions and lockout use, and the scheme and host that the OP's other checks read: whether a login or logout request comes from the issuer's origin, the scheme test on `redirect_uri` values, and the `Secure` decision for cookies. Without it the OP ignores `X-Forwarded-*` and logs one warning. [Mount on your router](/getting-started/mount#client-ip-and-withtrustedproxies) and [Issuer](/concepts/issuer) show the setup. A resource server built with `op/rs` still compares the DPoP `htu` with the request it receives, because the OP does not know the API's public URL; restore the host and TLS state of the forwarded request before it reaches the verifier ([Protect an API](/use-cases/resource-server)).
+
+### Server certificate
+
+`op.FAPITLSConfig()` allows TLS 1.2 only with RSA-keyed AEAD suites, which follows the cipher allow-list of the FAPI 1.0 Read-Write profile that the conformance suite checks. It therefore needs an RSA server certificate. With an ECDSA certificate no TLS 1.2 suite remains and TLS 1.2 handshakes fail; TLS 1.3 is not restricted by the list and still negotiates. If your policy requires an ECDSA certificate, compose your own `tls.Config` instead of using the helper. When a proxy terminates TLS, the proxy's cipher policy applies and `FAPITLSConfig` is not involved. The OP's `ES256` signing key is a separate key and unaffected.
+
+### Several replicas
+
+Replicas share the session, grant and replay-set stores ([Multi-instance deployment](/operations/multi-instance)). The DPoP nonce source is the one extra piece, and only when nonces are switched on. `profile.FAPI2Baseline` does not require nonces. If you add `op.WithDPoPNonceSource`, replicas must share it: use `Store.DPoPNonceSource` from `op/storeadapter/redis`, because the in-memory source issues values that other replicas do not recognize. `profile.FAPI2MessageSigning` requires the source whenever DPoP is active.
 
 ## Verifying the surface
 
@@ -165,7 +216,7 @@ curl -s http://localhost:8080/.well-known/openid-configuration | jq '{
 }'
 ```
 
-Expected:
+Expected with the default DPoP sender binding:
 
 ```json
 {
@@ -177,12 +228,10 @@ Expected:
 }
 ```
 
-Under `profile.FAPI2Baseline` the library publishes `["ES256"]` for `id_token_signing_alg_values_supported` (every issued ID Token is signed `ES256`); an OP without a FAPI profile publishes its own issuing algorithm, which is `["RS256"]` after `op.WithSigningAlgorithm(op.AlgRS256)`. The live FAPI 2.0 Security Profile allows `PS256`, `ES256`, and `EdDSA` for JWT algorithms (§5.4.1); the library's issuing choice of `ES256` or `RS256` is narrower, and `RS256` is refused under the profile. `dpop_signing_alg_values_supported` covers DPoP proof acceptance and is `["ES256", "EdDSA", "PS256"]`.
+With `feature.MTLS` enabled, `token_endpoint_auth_methods_supported` also lists `tls_client_auth` and `self_signed_tls_client_auth`. Under `profile.FAPI2Baseline` the library publishes `["ES256"]` for `id_token_signing_alg_values_supported` (every issued ID Token is signed `ES256`); an OP without a FAPI profile publishes its own issuing algorithm, which is `["RS256"]` after `op.WithSigningAlgorithm(op.AlgRS256)`. The live FAPI 2.0 Security Profile allows `PS256`, `ES256`, and `EdDSA` for JWT algorithms (§5.4.1); the library's issuing choice of `ES256` or `RS256` is narrower, and `RS256` is refused under the profile. `dpop_signing_alg_values_supported` covers DPoP proof acceptance and is `["ES256", "EdDSA", "PS256"]`.
 
 ## Conformance
 
-The library's `profile.FAPI2Baseline` is a policy preset, not a claim that every deployment conforms to every requirement in the current final Security Profile. The core refresh-token flow rotates refresh tokens, while FAPI 2.0 Security Profile §5.3.2.1(9) prohibits routine rotation except under extraordinary circumstances. The client-assertion verifier also accepts a token-endpoint URL or array `aud`, whereas §5.3.2.1(8) requires the issuer identifier as a string. Review these differences before making a conformance claim.
+The library's `profile.FAPI2Baseline` is a policy preset, not a claim that a deployment conforms to the Final Security Profile. The differences listed under [Relationship to the Final Security Profile](#relationship-to-the-final-security-profile) are choices that are stricter than the specification; TLS configuration, client behaviour and certification are separate steps.
 
-The OFCS [`fapi2-security-profile-id2-test-plan`](/compliance/ofcs) exercises this exact wiring: 48 PASSED / 9 REVIEW (manual reviewer) / 1 SKIPPED (RSA-key negative test that needs an additional client key) / **0 FAILED** in the latest baseline.
-
-For the full OFCS picture and the REVIEW / SKIPPED breakdown, see [OFCS conformance status](/compliance/ofcs).
+The OpenID Foundation conformance suite results for the FAPI 2.0 plans, with the suite version and run date, are on [OFCS conformance status](/compliance/ofcs).

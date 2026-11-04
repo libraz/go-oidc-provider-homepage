@@ -59,11 +59,11 @@ OIDC Discovery 1.0 §4 は、issuer 末尾のスラッシュを除いたうえ�
 - **host は全て小文字であること**。`https://IDP.example.com` も `https://IDP.EXAMPLE.COM/oidc` も拒否されます。`u.Host` は生の case を保持するので、authority の中に大文字があれば検査で落ちます。
 - **既定ポートを省略すること**。`https://idp.example.com:443`、`https://idp.example.com:443/oidc`、`http://127.0.0.1:80` は拒否されます。冗長な既定ポートは、ロードバランサが片側だけ正規化した瞬間に byte 一致を壊します。
 - **path が正規形であること**。`..` セグメント、`.` セグメント、重複スラッシュ（`https://idp.example.com/a/../b`、`https://idp.example.com/a/./b`、`https://idp.example.com//oidc`）は拒否されます。検証は `path.Clean` を通し、round-trip しないものは弾きます。
-- **`https` であること**。唯一の例外は loopback の IP リテラル（`127.0.0.0/8` と `[::1]`）で、開発時の起動が TLS なしで済むよう plain `http` を許容します。テキストの `localhost` は例外に **含まれません**。DNS で解決される名前は乗っ取られる可能性があるためです（RFC 8252 §8.3）。`op.WithAllowLocalhostLoopback()` を使うと `localhost` を明示的に許可できます。ローカルで passkey を扱う場合はこれが必要です。WebAuthn の Relying Party ID はドメインでなければならず、`127.0.0.1` の issuer には対にできる RP ID が存在しないからです。開発マシンの中だけで使ってください。このオプションで判定結果が変わるため、issuer の検証は `WithIssuer` の中ではなく `op.New` の検証パスで走り、オプションを渡す順序は結果に影響しません。
+- **`https` であること**。唯一の例外は loopback の IP リテラル（`127.0.0.0/8` と `[::1]`）で、開発時の起動が TLS なしで済むよう plain `http` を許容します。テキストの `localhost` は例外に **含まれません**。DNS で解決される名前は乗っ取られる可能性があるためです（RFC 8252 §8.3）。`op.WithAllowLocalhostIssuerForDev()` を使うと、issuer の `localhost` を明示的に許可できます。ローカルで passkey を扱う場合はこれが必要です。WebAuthn の Relying Party ID はドメインでなければならず、`127.0.0.1` の issuer には対にできる RP ID が存在しないからです。開発マシンの中だけで使ってください（redirect URI の `localhost` は別のオプション `op.WithAllowLocalhostRedirectURIs()` で、[redirect URI](/ja/concepts/redirect-uri) を参照してください）。このオプションで判定結果が変わるため、issuer の検証は `WithIssuer` の中ではなく `op.New` の検証パスで走り、オプションを渡す順序は結果に影響しません。
 
 これらのルールにより、`iss` は discovery 文書、発行する全トークン、認可応答の `iss` パラメータで byte 完全一致になります。RFC 9207 のミックスアップ防御で RP が比較するのはこの形です。
 
-検査を通過した値は、そのまま `iss`、discovery 文書の `issuer`、そして本ライブラリが受け付ける `client_assertion` の `aud` の一つとして使われます。FAPI 2.0 Security Profile §5.3.2.1(8) が認めるのは issuer 識別子の JSON 文字列だけですが、ライブラリはトークンエンドポイント URL や配列も受け付けます。そのため、FAPI のプリセットを有効にしただけでは `client_assertion` の扱いが Final 仕様に適合したことにはなりません。詳細は[設計判断 — `client_assertion` の audience](/ja/security/design-judgments#dj-13) を参照してください。
+検査を通過した値は、そのまま `iss`、discovery 文書の `issuer`、そして本ライブラリが受け付ける `client_assertion` の `aud` の一つとして使われます。FAPI 2.0 Security Profile §5.3.2.1(8) が認めるのは issuer 識別子の JSON 文字列だけです。`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` ではライブラリがそれを強制し、ほかのプロファイルではトークンエンドポイント URL や配列も受け付けます。詳細は[設計判断 — `client_assertion` の audience](/ja/security/design-judgments#dj-13) を参照してください。
 
 ## 設定方法
 
@@ -155,7 +155,7 @@ op.dev.test {
    )
    ```
 
-   `op.WithTrustedProxies` が無いと、DPoP の `htu` 比較のようにスキームから導く検査が、`https` の issuer に対して失敗します。[ルータへのマウント](/ja/getting-started/mount)の「クライアント IP と `WithTrustedProxies`」と [本番投入チェックリスト](/ja/operations/go-live) を参照してください。
+   `op.WithTrustedProxies` が無いと、OP には `http` と見えるため、リクエストのスキームとホストを読む検査（ログイン画面とログアウト画面のオリジン判定、`redirect_uri` のスキーム判定、cookie の `Secure`）が `https` の issuer と食い違います。DPoP の `htu` 比較はこれに含まれません。OP が広告するエンドポイント URL と比較するためです。[ルータへのマウント](/ja/getting-started/mount)の「クライアント IP と `WithTrustedProxies`」と [本番投入チェックリスト](/ja/operations/go-live) を参照してください。
 3. **RP に Caddy のルート CA を信頼させる。** Caddy が起動したら、`docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt ./certs/caddy-root.crt` でルート証明書を取り出します。Go は `SSL_CERT_FILE` をシステムのバンドルに追加するのではなく、置き換えて読みます。そのため、システムのバンドルにこのルートを連結して `ca-bundle.crt` を作ります（RP 自身のイメージのバンドルを使い、`cat /etc/ssl/certs/ca-certificates.crt ./certs/caddy-root.crt > ./certs/ca-bundle.crt`）。公開ルートが含まれていないと、RP から他の HTTPS ホストへの通信が失敗します。
 4. **ブラウザにも信頼させる。** ホストで `caddy trust` を実行すると、同じルートがインストールされます。`caddy_data` ボリュームを失うと新しい CA が作られるので、その場合は手順 3 をやり直してください。
 

@@ -93,7 +93,7 @@ provider, err := op.New(
   // DeviceCodes substore.
   op.WithGrants(grant.DeviceCode),
   op.WithDeviceCodeGrant(
-    op.WithDeviceCodeExpiry(10*time.Minute),       // optional; default 10 minutes
+    op.WithDeviceCodeTTL(10*time.Minute),          // optional; default 10 minutes
     op.WithDeviceCodePollInterval(5*time.Second), // optional; default 5 seconds
   ),
 
@@ -129,7 +129,7 @@ If the configured store returns a nil `DeviceCodes()` substore, `op.New` fails w
 
 The default URI is `<issuer>/device`; pass `op.WithDeviceVerificationURI("https://acme.com/connect")` to `op.WithDeviceCodeGrant` if your verification page lives elsewhere (it must be an absolute URL).
 
-`expires_in` and `interval` have their own options, `op.WithDeviceCodeExpiry(...)` and `op.WithDeviceCodePollInterval(...)`, also passed to `op.WithDeviceCodeGrant` and independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
+`expires_in` and `interval` have their own options, `op.WithDeviceCodeTTL(...)` and `op.WithDeviceCodePollInterval(...)`, also passed to `op.WithDeviceCodeGrant` and independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
 
 <figure class="fig">
   <div class="fig-head">Device authorization record: states and who moves it</div>

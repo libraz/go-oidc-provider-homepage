@@ -162,9 +162,9 @@ Confidential クライアントは token endpoint に対して自身の身元を
 
 いずれも `client_secret_basic` の落とし穴（長寿命の共有秘密が一度漏れると、交換するまで侵害され続ける）を回避します。
 
-実装メモ: 本ライブラリの FAPI プロファイルでは、token endpoint のクライアント認証経路として `private_key_jwt` を使います。mTLS verifier は内部にあり、mTLS によるトークンの結びつけは接続済みですが、`tls_client_auth` / `self_signed_tls_client_auth` は token endpoint の認証方式として振り分けされません。これはライブラリの制限であり、Final Security Profile の制限ではありません。
+実装メモ: 本ライブラリの FAPI プロファイルは、`private_key_jwt` を広告して振り分けます。`feature.MTLS` が有効なら `tls_client_auth` と `self_signed_tls_client_auth` も同様です。seed 型は `op.PrivateKeyJWTClient`、`op.TLSClientAuthClient`、`op.SelfSignedTLSClientAuthClient` で、[FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#クライアント認証) に一覧があります。
 
-Final Security Profile は `aud` を issuer 識別子の文字列に限定します。本ライブラリの verifier は相互運用性のため token endpoint URL と JSON 配列形式も受理するため、これらを使う配備は追加の強制層なしに Final Security Profile への適合を主張できません。
+Final Security Profile は `aud` を issuer 識別子の文字列に限定します。`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` では、verifier はそれだけを受理し、配列やエンドポイント URL は `invalid_client` で拒否します。それ以外のプロファイルは、RFC 7523 が許すとおり、issuer と token endpoint URL のどちらも受理します。
 :::
 
 ## FAPI 2.0 と RFC の対応表
@@ -198,7 +198,7 @@ FAPI は **プロファイル** であり、OAuth や OIDC を作り直してい
 
 **なぜ JAR と JARM は別の方式なのか。** Message Signing は、署名付き認可リクエスト、署名付き認可レスポンス、署名付き introspection レスポンスを別々の方式として定義します。配備に必要な方式だけを選べます。`profile.FAPI2MessageSigning` はライブラリ設定として PAR、JAR、JARM を自動有効化します。別途 `feature.Introspect` を有効にして `/introspect` をマウントした場合は、成功レスポンスを署名付き RFC 9701 形式に強制します。DPoP が有効な場合、ライブラリのプロファイルは DPoP nonce source も要求しますが、Final Message Signing 仕様の要件ではありません。
 
-**本ライブラリと Final Security Profile の違い。** `profile.FAPI2Baseline` はライブラリ設定として PAR と JAR を自動有効化し、token endpoint のクライアント認証を `private_key_jwt` に限定し、OP 発行 JWT を ES256 に限定し、`redirect_uri` の完全一致を強制します。これらは Final Security Profile の追加要件ではありません。本ライブラリの通常のリフレッシュ処理はリフレッシュトークンをローテーションしますが、Final Security Profile は通常のローテーションを禁止し、例外的な状況だけを許可します。適合性を主張する前に、実行時の設定を確認してください。
+**本ライブラリと Final Security Profile の違い。** `profile.FAPI2Baseline` はライブラリ設定として PAR と JAR を自動有効化し、OP 発行 JWT を ES256 に限定し、`redirect_uri` の完全一致を強制します。これらは Final Security Profile の追加要件ではありません。2 つの FAPI 2.0 プロファイルは、さらに 2 点で最終版の記述に従います。クライアント assertion は issuer 識別子を文字列の `aud` に持つ必要があり、リフレッシュトークンはローテーションしません。`op.New` が通ったことは適合の主張にはならないため、適合を主張する前に、TLS の設定を含めて実行時の設定を確認してください。
 
 ### 続きはこちら
 
@@ -224,29 +224,32 @@ op.New(
 `WithProfile` は次をまとめて行います:
 
 1. ライブラリ設定として `feature.PAR` / `feature.JAR` を自動有効化します。JAR は Final Security Profile では任意です。
-2. `token_endpoint_auth_methods_supported` をライブラリの FAPI 許可リストに絞り込みます。token endpoint のクライアント認証経路には `private_key_jwt` を使い、mTLS は送信者制約付きアクセストークンに使います。
-3. 送信者制約 feature として、明示された `feature.MTLS` を尊重し、未指定なら `feature.DPoP` を既定として選びます。
+2. `token_endpoint_auth_methods_supported` をライブラリの FAPI 許可リストに絞り込みます。残るのは `private_key_jwt` と、`feature.MTLS` が有効な場合の `tls_client_auth`、`self_signed_tls_client_auth` です。
+3. 送信者制約 feature として、明示された `feature.MTLS` を尊重し、未指定なら `feature.DPoP` を既定で有効にします。
 4. `op.New` で `op.WithSigningAlgorithm(op.AlgRS256)` を拒否し、OP 発行 ID トークンを `ES256` に保ちます。`RS256` は Final Security Profile の集合（`PS256`、`ES256`、`EdDSA`）の外にあるためです。ライブラリはそれ以外のアルゴリズムでは発行しないので、このプロファイルでは常に `ES256` で署名します。
 5. `redirect_uri` の完全一致をライブラリの方針として強制します。
 
-本ライブラリのリフレッシュ処理は通常の利用でもリフレッシュトークンをローテーションします。Final Security Profile は通常のローテーションを禁止するため、この設定だけでは Final への適合を示せません。
+6. 最終版が求めるとおり、リフレッシュトークンをローテーションしません。リフレッシュ応答は新しいアクセストークンを返し、`refresh_token` は含みません。そのため、このプロファイルは `op.WithRefreshGracePeriod` と両立せず、`op.New` が拒否します。
 
 プロファイルと矛盾するオプションを後から重ねると、`op.New` は OP を生成する前に検出した矛盾を理由に起動を拒否します。主な制約を、対象ごとにまとめます。
 
 | 設定 | FAPI 2.0 / FAPI-CIBA プロファイル下での扱い |
 |---|---|
-| token endpoint のクライアント認証 | `private_key_jwt` のみ。動的登録でそれ以外の `token_endpoint_auth_method` を指定すると `invalid_client_metadata` で拒否される |
+| token endpoint のクライアント認証 | `private_key_jwt`。`feature.MTLS` が有効なら `tls_client_auth` と `self_signed_tls_client_auth` も使える。動的登録でそれ以外の `token_endpoint_auth_method` を指定すると `invalid_client_metadata` で拒否される |
 | クライアントが署名する入力（assertion、request object）のアルゴリズム | `PS256`、`ES256`、`EdDSA`。`RS256` は実行時、discovery、登録のいずれでも拒否される |
+| クライアント assertion の `aud` | 2 つの FAPI 2.0 プロファイルでは issuer 識別子を単一の文字列で指定したものだけ。`profile.FAPICIBA` は引き続き issuer とエンドポイント URL を受理する |
+| リフレッシュトークン | 2 つの FAPI 2.0 プロファイルではローテーションせず、`op.WithRefreshGracePeriod` は拒否される。`profile.FAPICIBA` はローテーションを続ける |
+| DPoP の `htu` | リクエストから組み立て直した URL ではなく、OP が広告するエンドポイント URL と比較する |
 | `op.WithAccessTokenTTL` | 10 分以内 |
-| `op.WithPARLifetime` | 600 秒未満 |
+| `op.WithPARTTL` | 600 秒未満 |
 | `/par` と `/bc-authorize` の request object、および FAPI プロファイル下の `/auth` | 署名なしの query / form パラメータとマージされず、置き換える。認可パラメータはすべて署名済みオブジェクトの中に入れる必要がある |
 | アクセストークンの失効戦略 | `RevocationStrategyNone` は拒否される |
 | `op.WithFirstPartyClients`、`op.WithOpenIDScopeOptional` | FAPI 2.0 プロファイル下では拒否される |
-| DPoP nonce source | `FAPI2MessageSigning` と `FAPICIBA` で DPoP を使う場合は `op.WithDPoPNonceSource` が必須 |
+| DPoP nonce source | `FAPI2MessageSigning` と `FAPICIBA` で DPoP を使う場合は `op.WithDPoPNonceSource` が必須。本ライブラリのプリセットであり、最終版仕様の MUST ではない |
 | `profile.FAPICIBA` | `grant.CIBA` を有効にしておく必要がある（自動では有効化されない）。CIBA の既定・最大有効期間は 10 分以内 |
 | レスポンス | すべてのレスポンスに `x-fapi-interaction-id` が付く。リクエストに値があればそれを、なければ生成した値を返す |
 
-ライブラリの Message Signing プロファイルを選ぶ場合は、`profile.FAPI2Baseline` を `profile.FAPI2MessageSigning` に差し替えます。DPoP を使う場合は `WithDPoPNonceSource` も構成してください。適合性テストは両プランを検査します（[OFCS 適合状況](/ja/compliance/ofcs)）。
+ライブラリの Message Signing プロファイルを選ぶ場合は、`profile.FAPI2Baseline` を `profile.FAPI2MessageSigning` に差し替えます。DPoP を使う場合は `WithDPoPNonceSource` も構成してください。組み込み側で何が変わるかは [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) にまとめています。適合性テストは両プランを検査します（[OFCS 適合状況](/ja/compliance/ofcs)）。
 
 ## 続きはこちら
 
