@@ -400,6 +400,7 @@ export default defineConfig({
                     text: 'SPA (custom interaction)',
                     link: '/use-cases/spa-custom-interaction'
                   },
+                  { text: 'Custom login UI', link: '/use-cases/custom-login-ui' },
                   { text: 'Custom consent UI', link: '/use-cases/custom-consent-ui' },
                   { text: 'Custom chooser UI', link: '/use-cases/custom-chooser-ui' },
                   { text: 'Multi-account chooser', link: '/use-cases/multi-account' },
@@ -805,6 +806,7 @@ export default defineConfig({
               text: 'UI',
               items: [
                 { text: 'SPA (custom interaction)', link: '/use-cases/spa-custom-interaction' },
+                { text: 'Custom login UI', link: '/use-cases/custom-login-ui' },
                 { text: 'Custom consent UI', link: '/use-cases/custom-consent-ui' },
                 { text: 'Custom chooser UI', link: '/use-cases/custom-chooser-ui' },
                 { text: 'Multi-account chooser', link: '/use-cases/multi-account' },
@@ -1098,6 +1100,7 @@ export default defineConfig({
                     text: 'SPA（カスタム interaction）',
                     link: '/ja/use-cases/spa-custom-interaction'
                   },
+                  { text: 'カスタムログイン UI', link: '/ja/use-cases/custom-login-ui' },
                   { text: 'カスタム同意 UI', link: '/ja/use-cases/custom-consent-ui' },
                   {
                     text: 'カスタムアカウントチューザ UI',
@@ -1557,6 +1560,7 @@ export default defineConfig({
                   text: 'SPA（カスタム interaction）',
                   link: '/ja/use-cases/spa-custom-interaction'
                 },
+                { text: 'カスタムログイン UI', link: '/ja/use-cases/custom-login-ui' },
                 { text: 'カスタム同意 UI', link: '/ja/use-cases/custom-consent-ui' },
                 {
                   text: 'カスタムアカウントチューザ UI',

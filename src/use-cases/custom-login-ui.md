@@ -1,0 +1,76 @@
+---
+title: Custom login UI
+description: Render every sign-in prompt with one HTML template through op.WithLoginUI, and what the template must echo back, guard, and declare in its CSP.
+---
+
+# Use case — Custom login UI
+
+The bundled sign-in pages work, but they carry the library's markup. `op.WithLoginUI` replaces them with a template of yours while the OP keeps owning state, CSRF, credential checks, and the redirect back to the RP.
+
+One template serves every sign-in prompt except consent, the account chooser, and passkey: password, TOTP, email OTP, recovery code, factor choice, captcha, your own `Step` prompts, and prompts declared through `op.WithInteractions`. Consent has [`op.WithConsentUI`](/use-cases/custom-consent-ui) and the chooser has [`op.WithChooserUI`](/use-cases/custom-chooser-ui); passkey prompts and error pages stay with the built-in driver.
+
+```go
+tmpl := template.Must(template.ParseFiles("login.html"))
+
+op.New(
+  /* required options */
+  op.WithLoginUI(op.LoginUI{
+    Template:              tmpl,
+    ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:",
+  }),
+)
+```
+
+The option may be called once, cannot be combined with `op.WithSPAUI`, and is meaningful only on top of a driver that returns HTML. Do not pair it with a non-HTML `op.WithInteractionDriver`. A nil `Template` fails `op.New`.
+
+## What the template receives
+
+`interaction.LoginTemplateData`:
+
+| Field | Meaning |
+|---|---|
+| `Type` | the prompt type being rendered, such as `auth.password` |
+| `Data` | the typed payload of a built-in step; `nil` for a custom `Step` and for `op.WithInteractions` prompts |
+| `Fields` | the inputs to render (`Name`, `Kind`, `Label`, `LabelText`, ...); `LabelText` falls back to the label key when the OP resolved no text |
+| `FactorField` | the form field the factor-choice prompt submits under |
+| `Error` | a one-shot notice for a rejected submission, or `nil` |
+| `Locale` | the BCP 47 tag the OP resolved |
+| `StateRef`, `CSRFToken` | continuation and CSRF values to echo back |
+| `SubmitMethod`, `SubmitAction` | where the form posts |
+
+## What the template must do
+
+- **Echo the hidden state.** Render `state_ref` and `csrf_token` as hidden inputs with those exact names. A form that drops either is refused on submission.
+- **Guard `Data`.** Wrap typed access in a `with .Data` block or branch on `.Type`. Reading a field of a nil `Data` fails the render.
+- **Submit the factor choice.** For the factor-choice prompt, list `.Data.Options` as radio inputs and submit the chosen option's `Kind` under `.FactorField`.
+
+```html
+<form method="{{.SubmitMethod}}" action="{{.SubmitAction}}">
+  <input type="hidden" name="state_ref" value="{{.StateRef}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{range .Fields}}
+    <label>{{.LabelText}} <input name="{{.Name}}" type="{{inputType .Kind}}"></label>
+  {{end}}
+  {{if eq .Type "auth.choose_factor"}}{{with .Data}}{{range .Options}}
+    <label><input type="radio" name="{{$.FactorField}}" value="{{.Kind}}"> {{.LabelText}}</label>
+  {{end}}{{end}}{{end}}
+  <button type="submit">Continue</button>
+</form>
+```
+
+`inputType` is a function the template is parsed with (`template.FuncMap`), mapping `interaction.FieldPassword` to `password`, `interaction.FieldEmail` to `email`, `interaction.FieldHidden` to `hidden` and the rest to `text`; a template cannot compare against those constants itself. [`examples/37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) defines it.
+
+## One CSP for every login page
+
+`LoginUI.ContentSecurityPolicy` follows the rules of [`ConsentUI.ContentSecurityPolicy`](/use-cases/custom-consent-ui#csp-for-a-custom-template): empty keeps the library default, which blocks every subresource, and a non-empty value is validated when `op.New` runs.
+
+The policy is shared by every login prompt. Loosening `script-src` so a captcha widget can load also loosens the password and TOTP pages. Name hosts only, and never `'unsafe-inline'`: the page holds the CSRF token and the continuation state.
+
+## Try it
+
+[`examples/37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) runs a password login through a branded template whose stylesheet the example serves itself, so the CSP can say `style-src 'self'`.
+
+## Read next
+
+- [Custom consent UI](/use-cases/custom-consent-ui) — the same pattern for the consent screen.
+- [SPA / custom interaction](/use-cases/spa-custom-interaction) — when a front end owns every screen.

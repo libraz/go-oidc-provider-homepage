@@ -42,8 +42,8 @@ RP の `/auth` へのリダイレクトから、OP が code を付けて RP へ�
 | やりたいこと | オプション | 併用できるもの | 競合するもの |
 |---|---|---|---|
 | OP 標準のページをそのまま使う | なし（HTML ドライバが既定） | すべて | なし |
-| OP のページを自前のマークアップにする | `op.WithConsentUI`、`op.WithChooserUI`、`op.WithLogoutUI` | 相互に併用可。`op.WithLocale` による文言の上書きも併用可 | `op.WithConsentUI` と `op.WithSPAUI` の併用は `op.New` が失敗します（どちらかを `op.WithDefaults` で包んだ場合を除く）。`op.WithChooserUI` と `op.WithSPAUI` の併用は、SPA 側が chooser テンプレートを覆うため起動時に警告を出すだけです |
-| すべての画面を SPA が担う | `op.WithSPAUI` | `op.WithLogoutUI`（ログアウトのページはサーバ描画のまま）。JSON のプロンプトエンベロープを返す driver を渡した `op.WithInteractionDriver`（`WithSPAUI` の下では `interaction.JSONDriver{}` が既定） | `op.WithConsentUI`（失敗）、`op.WithChooserUI`（警告つきで無視）、同梱の HTML driver（`interaction.HTMLDriver`、`interaction.TemplateOverlayDriver`）を渡した `op.WithInteractionDriver`（失敗） |
+| OP のページを自前のマークアップにする | `op.WithLoginUI`、`op.WithConsentUI`、`op.WithChooserUI`、`op.WithLogoutUI` | 相互に併用可。`op.WithLocale` による文言の上書きも併用可 | `op.WithConsentUI` または `op.WithLoginUI` と `op.WithSPAUI` の併用は、いずれも `op.New` が失敗します（どちらかを `op.WithDefaults` で包んだ場合を除く）。`op.WithChooserUI` と `op.WithSPAUI` の併用は、SPA 側が chooser テンプレートを覆うため起動時に警告を出すだけです |
+| すべての画面を SPA が担う | `op.WithSPAUI` | `op.WithLogoutUI`（ログアウトのページはサーバ描画のまま）。JSON のプロンプトエンベロープを返す driver を渡した `op.WithInteractionDriver`（`WithSPAUI` の下では `interaction.JSONDriver{}` が既定） | `op.WithConsentUI` と `op.WithLoginUI`（失敗）、`op.WithChooserUI`（警告つきで無視）、同梱の HTML driver（`interaction.HTMLDriver`、`interaction.TemplateOverlayDriver`）を渡した `op.WithInteractionDriver`（失敗） |
 | OP から HTML を出さない、または独自のフロントエンドを使う | `op.WithInteractionDriver`（例: `interaction.JSONDriver{}`） | テンプレート系のオプションは HTML ドライバ用なので、別の形式を描画するドライバには効きません | ブラウザの SPA には `op.WithSPAUI` を使ってください。このドライバの終端応答は `fetch()` が追えない `302` です |
 
 組み込みの HTML ドライバはクライアント側スクリプトを描画しないため、`PrimaryPasskey` ステップには `op.WithSPAUI` か、ceremony を実行するドライバが必要です。

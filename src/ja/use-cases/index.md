@@ -96,6 +96,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 |---|---|---|
 | 組み込み HTML のログイン・同意・アカウント選択 | [`19-default-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/19-default-ui) | [UI の方式を選ぶ](/ja/use-cases/spa-custom-interaction#choosing-a-ui-path) |
 | SPA から UI を扱う | [`16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction)、[`10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login)、[`17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) | [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) |
+| カスタム HTML サインイン画面 | [`37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) | [カスタムログイン UI](/ja/use-cases/custom-login-ui) |
 | カスタム HTML 同意画面 | [`11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) | [カスタム同意 UI](/ja/use-cases/custom-consent-ui) |
 | カスタム HTML アカウント選択 | [`12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) | [カスタムアカウント選択 UI](/ja/use-cases/custom-chooser-ui) |
 | マルチアカウント選択（`prompt=select_account`） | [`13-multi-account`](https://github.com/libraz/go-oidc-provider/tree/main/examples/13-multi-account) | [マルチアカウント選択](/ja/use-cases/multi-account) |
@@ -170,7 +171,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | 00–09 | bootstrap、core flow、profile、storage adapter |
 | 10–19 | UI / browser integration（SPA、consent、chooser、CORS、i18n） |
 | 20–29 | MFA、認証ルール、user-store projection |
-| 30–39 | advanced grant、subject mode、encrypted token、federation、resource server |
+| 30–39 | advanced grant、subject mode、encrypted token、federation、resource server。37 は UI のあふれ分 |
 | 40–49 | governance: first-party、DCR、back-channel logout |
 | 50–59 | operations: FAPI helpers、metrics、tracing、DPoP nonce |
 | 60–69 | scope、claim、compliance-adjacent example |

@@ -96,6 +96,7 @@ Every example folder maps to one of the use-case pages below.
 |---|---|---|
 | Built-in HTML login, consent, and chooser | [`19-default-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/19-default-ui) | [Choosing a UI path](/use-cases/spa-custom-interaction#choosing-a-ui-path) |
 | Drive UI from a SPA | [`16-custom-interaction`](https://github.com/libraz/go-oidc-provider/tree/main/examples/16-custom-interaction), [`10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login), [`17-spa-composite-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/17-spa-composite-store) | [SPA / custom interaction](/use-cases/spa-custom-interaction) |
+| Custom HTML sign-in page | [`37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) | [Custom login UI](/use-cases/custom-login-ui) |
 | Custom HTML consent page | [`11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) | [Custom consent UI](/use-cases/custom-consent-ui) |
 | Custom HTML account chooser | [`12-custom-chooser-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/12-custom-chooser-ui) | [Custom chooser UI](/use-cases/custom-chooser-ui) |
 | Multi-account chooser (`prompt=select_account`) | [`13-multi-account`](https://github.com/libraz/go-oidc-provider/tree/main/examples/13-multi-account) | [Multi-account chooser](/use-cases/multi-account) |
@@ -170,7 +171,7 @@ The example folders are grouped by topic, not by the order they were written:
 | 00–09 | bootstrap, core flows, profiles, storage adapters |
 | 10–19 | UI and browser integration (SPA, consent, chooser, CORS, i18n) |
 | 20–29 | MFA, authentication rules, and user-store projection |
-| 30–39 | advanced grants, subject modes, encrypted tokens, federation, resource servers |
+| 30–39 | advanced grants, subject modes, encrypted tokens, federation, resource servers; 37 holds the UI overflow |
 | 40–49 | governance: first-party, DCR, back-channel logout |
 | 50–59 | operations: FAPI helpers, metrics, tracing, DPoP nonce |
 | 60–69 | scopes, claims, and compliance-adjacent examples |

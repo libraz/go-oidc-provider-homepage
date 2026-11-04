@@ -1,0 +1,76 @@
+---
+title: カスタムログイン UI
+description: op.WithLoginUI で、すべてのサインイン prompt を 1 つの HTML テンプレートで描画します。テンプレートが戻すべき値、ガード、CSP を説明します。
+---
+
+# ユースケース — カスタムログイン UI
+
+同梱のサインイン画面でも動きますが、マークアップはライブラリのものです。`op.WithLoginUI` を使うと、画面を自前のテンプレートに差し替えられます。state、CSRF、認証情報の検証、RP へのリダイレクトは引き続き OP が担当します。
+
+1 つのテンプレートが、同意・アカウントチューザ・パスキーを除くすべてのサインイン prompt を描画します。パスワード、TOTP、メール OTP、リカバリコード、factor 選択、captcha、自前の `Step` の prompt、`op.WithInteractions` で宣言した prompt が対象です。同意には [`op.WithConsentUI`](/ja/use-cases/custom-consent-ui)、チューザには [`op.WithChooserUI`](/ja/use-cases/custom-chooser-ui) があります。パスキーの prompt とエラーページは、組み込みのドライバのままです。
+
+```go
+tmpl := template.Must(template.ParseFiles("login.html"))
+
+op.New(
+  /* 必須オプション */
+  op.WithLoginUI(op.LoginUI{
+    Template:              tmpl,
+    ContentSecurityPolicy: "default-src 'none'; style-src 'self'; img-src 'self' data:",
+  }),
+)
+```
+
+このオプションは 1 回だけ呼べます。`op.WithSPAUI` とは併用できず、HTML を返すドライバの上でのみ意味を持ちます。HTML を返さない `op.WithInteractionDriver` とは組み合わせないでください。`Template` が nil だと `op.New` が失敗します。
+
+## テンプレートが受け取るもの
+
+`interaction.LoginTemplateData` です。
+
+| フィールド | 意味 |
+|---|---|
+| `Type` | 描画中の prompt の種別（例: `auth.password`） |
+| `Data` | 組み込み Step の型付きペイロード。自前の `Step` と `op.WithInteractions` の prompt では `nil` |
+| `Fields` | 描画する入力欄（`Name`、`Kind`、`Label`、`LabelText` など）。OP が文言を解決できなかった場合、`LabelText` にはラベルキーが入ります |
+| `FactorField` | factor 選択 prompt が送信するフォームのフィールド名 |
+| `Error` | 拒否された送信に対する一度きりの通知。なければ `nil` |
+| `Locale` | OP が解決した BCP 47 タグ |
+| `StateRef`、`CSRFToken` | そのまま戻す continuation と CSRF の値 |
+| `SubmitMethod`、`SubmitAction` | フォームの送信先 |
+
+## テンプレートが守ること
+
+- **hidden の state を戻す。** `state_ref` と `csrf_token` を、この名前のまま hidden 入力として出力します。どちらかが欠けたフォームは、送信時に拒否されます。
+- **`Data` をガードする。** 型付きの参照は `with .Data` ブロックで囲むか、`.Type` で分岐します。nil の `Data` のフィールドを読むと、描画が失敗します。
+- **factor の選択を送る。** factor 選択 prompt では、`.Data.Options` を radio 入力として並べ、選ばれた option の `Kind` を `.FactorField` の名前で送信します。
+
+```html
+<form method="{{.SubmitMethod}}" action="{{.SubmitAction}}">
+  <input type="hidden" name="state_ref" value="{{.StateRef}}">
+  <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+  {{range .Fields}}
+    <label>{{.LabelText}} <input name="{{.Name}}" type="{{inputType .Kind}}"></label>
+  {{end}}
+  {{if eq .Type "auth.choose_factor"}}{{with .Data}}{{range .Options}}
+    <label><input type="radio" name="{{$.FactorField}}" value="{{.Kind}}"> {{.LabelText}}</label>
+  {{end}}{{end}}{{end}}
+  <button type="submit">Continue</button>
+</form>
+```
+
+`inputType` はテンプレートの parse 時に `template.FuncMap` で渡す関数で、`interaction.FieldPassword` を `password`、`interaction.FieldEmail` を `email`、`interaction.FieldHidden` を `hidden`、それ以外を `text` に対応させます。テンプレートからはこれらの定数と直接比較できないためです。定義は [`examples/37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) にあります。
+
+## すべてのログインページで共通の CSP
+
+`LoginUI.ContentSecurityPolicy` の規則は [`ConsentUI.ContentSecurityPolicy`](/ja/use-cases/custom-consent-ui#カスタムテンプレートの-csp) と同じです。空ならライブラリの既定値で、サブリソースはすべてブロックされます。空でない値は `op.New` の実行時に検証されます。
+
+このポリシーはすべてのログイン prompt で共通です。captcha のウィジェットを読み込むために `script-src` を緩めると、パスワードや TOTP のページも緩みます。指定するのはホストだけにし、`'unsafe-inline'` は使わないでください。ページには CSRF トークンと continuation の state が載っているためです。
+
+## 動かしてみる
+
+[`examples/37-custom-login-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/37-custom-login-ui) は、パスワードログインを自前のテンプレートで描画します。スタイルシートは example 自身が配信するので、CSP を `style-src 'self'` にできます。
+
+## 次に読む
+
+- [カスタム同意 UI](/ja/use-cases/custom-consent-ui) — 同意画面についての同じパターンです。
+- [SPA / カスタムインタラクション](/ja/use-cases/spa-custom-interaction) — フロントエンドがすべての画面を担う場合です。
