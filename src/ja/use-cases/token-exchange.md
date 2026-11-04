@@ -122,7 +122,7 @@ provider, err := op.New(
 `op.WithTokenExchangeGrant(...)` が行うこと:
 
 1. RFC 8693 URN（`urn:ietf:params:oauth:grant-type:token-exchange`）を `/token` に登録
-2. 組み込みのハンドラを有効にする。`subject_token` / `actor_token` の解決、audience の正規化、scope の積集合、`act` チェーンの構築、`cnf` の付け替え、TTL の頭打ちを行う
+2. 組み込みのハンドラを有効にする。`subject_token` / `actor_token` の解決、audience の正規化、scope の上限適用、`act` チェーンの構築、`cnf` の付け替え、TTL の頭打ちを行う
 3. 組み込み側が用意した `TokenExchangePolicy` を、リクエストごとの可否判定として登録する
 
 ::: warning ポリシーは必須、既定拒否（deny-by-default）
@@ -131,7 +131,7 @@ nil の `TokenExchangePolicy` は `op.New` で失敗します（`op.ErrTokenExch
 
 ## `TokenExchangePolicy` を実装する
 
-ポリシーのインターフェースは小さいですが、交換を許すかどうかの判断はここで決まります。解決済みの `TokenExchangeRequest`（トークンは検証済み、audience は正規化済み、scope は積集合を適用済み）を受け取り、`*TokenExchangeDecision`（さらに絞り込む場合）かエラーを返します。
+ポリシーのインターフェースは小さいですが、交換を許すかどうかの判断はここで決まります。解決済みの `TokenExchangeRequest`（トークンは検証済み、audience は正規化済み、scope は上限を適用済み）を受け取り、`*TokenExchangeDecision`（さらに絞り込む場合）かエラーを返します。
 
 ```go
 type myPolicy struct{ /* dependencies */ }
@@ -199,8 +199,8 @@ OP は、決定を適用した後に部分集合の規則をもう一度検証�
 | `actor_token` なし、呼び出し元のクライアントが `subject_token` のクライアントと異なる | `{ "sub": <呼び出し元の client_id> }`。以前の `act` は内側に入れ子で残る |
 | `actor_token` なし、呼び出し元が `subject_token` の発行先と同じクライアント（自己交換） | 新しいエントリは追加しない。以前の `act` はそのまま残り、`token_exchange.self_exchange` が記録される |
 
-::: details scope の積集合とは
-発行されるトークンの scope は、次の 3 つの上限を同時に超えられません。(a) リクエストが求めた範囲、(b) `subject_token` がもともと持っていた範囲、(c) 呼び出し側のクライアントに登録されている範囲です。OP はこの 3 つを突き合わせ、結果が空なら `invalid_scope` にします。トークン交換が安全でいられるのはこのためで、`profile` しか持たないユーザのトークンから、service-a が `admin:write` を手に入れることはできません。
+::: details scope の上限とは
+発行されるトークンの scope は、次の 3 つの上限を同時に超えられません。(a) リクエストが求めた範囲、(b) `subject_token` がもともと持っていた範囲、(c) 呼び出し側のクライアントに登録されている範囲です。リクエストの `scope` が (b) か (c) を超えると `invalid_scope` になり、黙って削られることはありません。`scope` を省略した場合は、`subject_token` の scope を (c) の範囲に絞ったものを使い、結果が空なら `invalid_scope` にします。トークン交換が安全でいられるのはこのためで、`profile` しか持たないユーザのトークンから、service-a が `admin:write` を手に入れることはできません。
 :::
 
 ::: details TTL 上限とは

@@ -118,7 +118,7 @@ provider, err := op.New(
 `op.WithTokenExchangeGrant(...)` does three things:
 
 1. Registers the RFC 8693 URN (`urn:ietf:params:oauth:grant-type:token-exchange`) at `/token`.
-2. Wires the built-in handler that resolves `subject_token` / `actor_token`, normalises audiences, intersects scope, builds the `act` chain, rebinds `cnf`, and clamps TTL.
+2. Wires the built-in handler that resolves `subject_token` / `actor_token`, normalises audiences, bounds scope, builds the `act` chain, rebinds `cnf`, and clamps TTL.
 3. Stores your `TokenExchangePolicy` for per-request admission.
 
 ::: warning Policy is required, deny by default
@@ -127,7 +127,7 @@ A nil `TokenExchangePolicy` fails at `op.New` (`op.ErrTokenExchangePolicyNil`). 
 
 ## Implementing `TokenExchangePolicy`
 
-The policy interface is small but decisive. It receives a resolved `TokenExchangeRequest` (tokens verified, audience normalised, scope intersected) and returns either a `*TokenExchangeDecision` (with optional narrowing overrides) or an error.
+The policy interface is small but decisive. It receives a resolved `TokenExchangeRequest` (tokens verified, audience normalised, scope bounded) and returns either a `*TokenExchangeDecision` (with optional narrowing overrides) or an error.
 
 ```go
 type myPolicy struct{ /* dependencies */ }
@@ -195,8 +195,8 @@ The policy can narrow the result but never widen it:
 | No `actor_token`, calling client differs from the `subject_token`'s client | `{ "sub": <calling client_id> }`, with any earlier `act` nested inside |
 | No `actor_token`, calling client is the one the `subject_token` was issued to (self-exchange) | No new entry; any earlier `act` is kept as is, and `token_exchange.self_exchange` is recorded |
 
-::: details Scope intersection — what's that?
-The issued token's scope cannot exceed three different ceilings simultaneously: (a) what the request asked for, (b) what the subject_token already had, (c) what the calling client is allowed in its registration. The OP intersects all three; an empty result is `invalid_scope`. This is what makes token-exchange safe — service-a cannot magically gain `admin:write` from a user token that only had `profile`.
+::: details Scope ceilings — what's that?
+The issued token's scope cannot exceed three different ceilings simultaneously: (a) what the request asked for, (b) what the subject_token already had, (c) what the calling client is allowed in its registration. A requested `scope` that exceeds (b) or (c) is `invalid_scope`, never silently trimmed. When the request omits `scope`, the subject_token's scope narrowed to (c) is used instead; an empty result is `invalid_scope`. This is what makes token-exchange safe — service-a cannot magically gain `admin:write` from a user token that only had `profile`.
 :::
 
 ::: details TTL ceiling — what's that?
