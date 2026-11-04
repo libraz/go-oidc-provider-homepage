@@ -64,9 +64,17 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
   <figcaption class="fig-note">テーブル名に <code>oidc_</code> の接頭辞を付けているのは、既存のスキーマにそのまま同居させても衝突しないようにするためです。その上の層はスキーマの存在を知りません。</figcaption>
 </figure>
 
-[サブストア](/ja/concepts/glossary)はそれぞれ 1 つのテーブルに対応し、全部で 25 個です。推奨は、`Store.Migrations()` のファイルを migration ツールで適用してすべてのテーブルを作り（[既存 DB で最初のリクエストを受ける前に](#sql-migration-before-first-request)を参照）、使わないものは空のままにしておくことです。`schema/<dialect>/v1.sql` は同じ現行スキーマ全体を 1 ファイルにしたもので、開発用 DB 向けです。リリースごとの migration は任意のテーブルにも `ALTER` を行い、`Store.ValidateSchema` もすべてのテーブルを検証します。`op.New` 自体が構築時に確認するのは設定が使うテーブルだけで、足りなければその名前を挙げて止まります。そのため、設定していない機能のテーブルは起動時には存在しなくても構いません。既定の構成で必要なのは 13 個で、`op.New` が `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけなので、自前のユーザストアを使えば要求せず（それでも作成してください。空のままです）、`op.WithAuthnLockoutStore` を使えば `oidc_authn_lockouts` も要求しません。空のデータベースに対して実行すれば、設定に必要なテーブルがエラーに一度に列挙されます。多くのテーブルは、それを使う機能を設定したときにだけ書き込まれますが、失効処理やトークン検査が設定にかかわらず参照する数個は、常に確認され、空のままのこともあります。
+[サブストア](/ja/concepts/glossary)はそれぞれ 1 つのテーブルに対応し、全部で 25 個です。組み込み側がやることは多くありません。`Store.Migrations()` のファイルをすべて migration ツールで適用し（[既存 DB で最初のリクエストを受ける前に](#sql-migration-before-first-request)を参照）、構成で使わないテーブルは空のままにしておきます。自分のテーブルに加える変更は、users テーブルに不透明な subject 列が無い場合にそれを足すことだけです。自前のユーザストアを使う場合、`oidc_users` は作られますが空のままで、同期も要りません。
 
-[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) はテーブルごとのリファレンスです。冒頭で最小構成に必要なテーブルを挙げ、続いて各テーブルの `WithNaming` のキー、保持する内容、`op.New` が確認する条件、行が現れる条件、カラムを載せています。アダプタのソースから生成されており、モジュールに含まれるコピーは、実行しているリリースと一致します。組み込み側の `users` テーブルが再利用されない不透明な識別子をすでに持っていれば、カラムは増えません。OP は `store.UserStore` を通じてその subject を読み、その場合 `oidc_users` は空のままです。auto-increment の ID やメールアドレスしか持たないテーブルには、そうした列を 1 つ足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方)を参照してください。
+::: details op.New と ValidateSchema が確認するもの
+- `op.New` は構築時に、構成が使うテーブルだけを確認し、足りないものを 1 つのエラーにまとめて挙げます。空のデータベースに対して実行すれば、構成に必要なテーブルがそのエラーに一覧されます。
+- 既定の構成で必要なのは 13 個です。そのうち 9 個は、失効処理やトークン検査が構成にかかわらず参照するため、どの構成でも確認され、空のままのこともあります。
+- `oidc_users` を要求するのは、アダプタ自身の `Users()` か `UserPasswords()` を `op.WithUserStore` や `op.PrimaryPassword` に渡したときだけです。`op.WithAuthnLockoutStore` で別のストアを指定していれば、`oidc_authn_lockouts` も要求しません。
+- デプロイ時のゲートである `Store.ValidateSchema` はすべてのテーブルを検証し、リリースごとの migration は任意のテーブルにも `ALTER` を行います。
+- `schema/<dialect>/v1.sql` は同じ現行スキーマを 1 ファイルにしたもので、開発用 DB 向けです。
+:::
+
+[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) はテーブルごとのリファレンスです。冒頭でやることと最小構成に必要なテーブルを挙げ、続いて各テーブルの `WithNaming` のキー、保持する内容、`op.New` が確認する条件、行が現れる条件、カラムを載せています。アダプタのソースから生成されており、モジュールに含まれるコピーは、実行しているリリースと一致します。subject 列を足す SQL は [subject の選び方](/ja/use-cases/byo-userstore#choosing-the-subject) にあります。
 
 ::: info 失効の書き込みは grant と同じトランザクションに入る
 `oidc_grant_revocations` と `oidc_revoked_jtis` は、既定の `RevocationStrategyGrantTombstone` を支えます。`oidc_opaque_access_tokens` に書き込まれるのは、opaque 形式のアクセストークンを設定したときだけです。どちらのグループも、起点となる grant やリフレッシュの書き込みと同じトランザクションでコミットされるため、カスケードが途中で切れて「失効した grant の隣に、まだ引き換え可能なトークンが残る」状況にはなりません。
@@ -271,7 +279,7 @@ SQL アダプタの session ストアは、セッションが再起動後も残�
 
 固定しているイメージ（`mysql:8.4`、`postgres:16-alpine`）は、`examples/07-mysql-store` および `examples/09-redis-volatile` の docker-compose スタックが使うエンジンマトリクスと揃えてあるので、アダプタレベルと example レベルの統合検証で同じ組み合わせを共有できます。
 
-## retention GC をスケジュールする
+## retention GC をスケジュールする {#schedule-retention-gc}
 
 SQL アダプタは、期限切れの行をすべてリクエスト経路で削除するわけではありません。アプリケーションの cron、leader election した worker、または別の保守スケジューラから `(*oidcsql.Store).GC(ctx, cutoff)` を呼び出します。
 

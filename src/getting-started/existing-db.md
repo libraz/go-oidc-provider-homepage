@@ -1,6 +1,6 @@
 ---
 title: Integrate with an existing database
-description: Add an OP to an application that already has a users table and a database, in five steps from the subject column to retiring a user.
+description: Add an OP to an application that already has a users table and a database, in six steps from the subject column to retiring a user.
 pageClass: pg-getting-started-existing-db
 ---
 
@@ -39,10 +39,23 @@ st, err := oidcsql.New(db, oidcsql.Postgres()) // op/storeadapter/sql
 if err != nil {
     log.Fatal(err)
 }
-// Apply st.Migrations() with your migration tool.
+// Production: apply st.Migrations() with your migration tool.
+// Development only: err = st.Migrate(ctx) creates the tables in place.
 ```
 
 `Store.Migrations()` is the production path. It returns the migration files as an `fs.FS` in the golang-migrate naming convention. Apply all of them, even the ones for tables your configuration leaves unused. [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request) describes the order, and [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) lists the tables.
+
+Expired codes, tokens and sessions are not deleted in the request path, so these tables grow until a retention sweep runs. Start one on a single replica next to the provider:
+
+```go
+go func() {
+    if err := st.RunGC(ctx, time.Hour, nil); err != nil { // sweeps now, then hourly
+        log.Print(err)
+    }
+}()
+```
+
+[Schedule retention GC](/use-cases/sql-store#schedule-retention-gc) covers a sweep driven by your own scheduler instead.
 
 ## 4. Construct the provider
 
@@ -82,7 +95,35 @@ openssl rand -hex 32 > cookie.key
 
 The store behind `PrimaryPassword` also supplies the ID token and `/userinfo` claims, so `op.WithUserStore` is not needed. [Required options](/getting-started/required-options) names what `op.New` refuses to start without, and [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) is the runnable version with an existing users table.
 
-## 5. When a user leaves
+**The sign-in pages.** Without a UI option the OP renders its built-in HTML login and consent pages (`interaction.HTMLDriver`). `op.WithSPAUI` hands login and consent to your own SPA ([SPA / custom interaction](/use-cases/spa-custom-interaction)), and `op.WithInteractionDriver` with your own `interaction.Driver` serves your own server-rendered pages. `op.WithConsentUI` swaps the consent template alone and leaves the login page built in ([Custom consent UI](/use-cases/custom-consent-ui)).
+
+**Inside your existing server.** `ListenAndServe` above runs the OP on its own. In an application that already has a router, mount the handler at the root of that router next to your own routes instead of wrapping it in `http.StripPrefix`:
+
+```go
+mux.Handle("/", handler) // your own routes stay registered beside it
+```
+
+The endpoints live under `/oidc` (`op.WithMountPrefix` moves them), and the discovery document stays at `/.well-known/openid-configuration` under the issuer. Behind a reverse proxy, list its CIDRs with `op.WithTrustedProxies` so the OP sees the client address and scheme. [Mount on your router](/getting-started/mount) covers chi, gin and path issuers.
+
+## 5. Register the relying party
+
+The OP accepts requests only from clients it knows, so until one is registered `/oidc/auth` rejects every request. Declare the application that signs users in with `op.WithStaticClients` in the same option list:
+
+```go
+op.WithStaticClients(op.ConfidentialClient{
+    ID:           "my-app",
+    Secret:       secretFromYourSecretStore, // or SecretHash, see below
+    AuthMethod:   op.AuthClientSecretBasic,
+    RedirectURIs: []string{"https://app.example.com/callback"},
+    Scopes:       []string{"openid", "profile", "email"},
+}),
+```
+
+Start-up writes a client that is missing from the store, but refuses one whose stored record differs from the definition. An edit (a new redirect URI, a rotated secret) is therefore applied by `op.SyncStaticClients(ctx, st, seeds...)` from a deploy job before the new version starts. To keep the plaintext out of the configuration, set `SecretHash` to the hash `go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` prints for it. [Client onboarding](/use-cases/client-onboarding) covers dynamic registration and an admin API.
+
+The OP shows a consent screen before it releases claims to a client. When the relying party is your own application, list its ID with `op.WithFirstPartyClients("my-app")` to skip that screen. The ID must also be declared in `op.WithStaticClients`, and a FAPI 2.0 profile refuses the option. [First-party consent skip](/use-cases/first-party) explains the trust decision it encodes.
+
+## 6. When a user leaves
 
 Decide whether you are disabling the user or erasing them.
 

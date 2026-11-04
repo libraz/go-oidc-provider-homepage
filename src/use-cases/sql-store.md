@@ -64,9 +64,17 @@ The Redis and DynamoDB adapters are separate modules for the same reason.
   <figcaption class="fig-note">The tables carry an <code>oidc_</code> prefix so they can sit in a schema you already own without colliding with anything. Nothing above them knows the schema exists.</figcaption>
 </figure>
 
-Each [substore](/concepts/glossary) maps to one table, 25 in all. Create all of them by applying the files from `Store.Migrations()` with a migration tool (see [Before the first request on an existing database](#sql-migration-before-first-request)) and leave the unused ones empty. `schema/<dialect>/v1.sql` is the same current schema as a single file for a development database, the release migrations `ALTER` the optional tables too, and `Store.ValidateSchema` checks every table. `op.New` itself checks, at construction, only the tables your configuration uses and names any that is missing, so a table for a feature you have not configured need not exist at start-up: the default configuration needs 13, `op.New` requires `oidc_users` only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`, so it is not required when you supply your own user store (create it anyway; it stays empty), and it does not require `oidc_authn_lockouts` with `op.WithAuthnLockoutStore`. Run against an empty database, its error names every table your configuration needs in one pass. Most tables fill only when the feature that uses them is configured, but a few are checked whatever you configure and may stay empty, because revocation and token checks reach them regardless.
+Each [substore](/concepts/glossary) maps to one table, 25 in all. What you do with them is short: apply every file from `Store.Migrations()` with your migration tool (see [Before the first request on an existing database](#sql-migration-before-first-request)), and leave the tables your configuration does not use empty. The only change to your own tables is an opaque subject column on your users table, when it lacks one. With your own user store, `oidc_users` exists but stays empty and needs no sync.
 
-[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) is the per-table reference. It opens with the tables a minimal deployment needs, then gives each table's `WithNaming` key, what it holds, the condition under which `op.New` checks it, when rows appear, and its columns. It is generated from the adapter source, and the copy inside the module matches the release you run. Your own `users` table gains no column when it already has an opaque, never-reused identifier: the OP reads that subject through a `store.UserStore`, and `oidc_users` stays empty in that case. A table keyed only by an auto-increment id or an email address adds one such column; see [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject).
+::: details What op.New and ValidateSchema check
+- `op.New` checks, at construction, only the tables your configuration uses, and names every missing one in a single error; run against an empty database, that error lists what the configuration needs.
+- The default configuration needs 13 tables. Nine of them are checked in every configuration and may stay empty, because revocation and token checks reach them whatever you configure.
+- `oidc_users` is required only when the adapter's own `Users()` or `UserPasswords()` is what you pass to `op.WithUserStore` or `op.PrimaryPassword`. `oidc_authn_lockouts` is not required when `op.WithAuthnLockoutStore` names another store.
+- `Store.ValidateSchema`, the deploy gate, checks every table, and the release migrations `ALTER` the optional tables too.
+- `schema/<dialect>/v1.sql` is the same current schema as a single file, for a development database.
+:::
+
+[`schema/TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) is the per-table reference. It opens with what to do and the tables a minimal deployment needs, then gives each table's `WithNaming` key, what it holds, the condition under which `op.New` checks it, when rows appear, and its columns. It is generated from the adapter source, and the copy inside the module matches the release you run. [Choosing the subject](/use-cases/byo-userstore#choosing-the-subject) has the SQL that adds the subject column.
 
 ::: info Revocation writes share the grant's transaction
 `oidc_grant_revocations` and `oidc_revoked_jtis` back the default `RevocationStrategyGrantTombstone`, and `oidc_opaque_access_tokens` fills only when an opaque access-token format is configured. Both groups commit in the same transaction as the grant or refresh write that triggers them, so a half-committed cascade cannot leave a revoked grant next to a still-redeemable token.
@@ -265,7 +273,7 @@ The SQL adapter's session store reports that sessions survive a restart, so `op.
 
 The same contract test suite (`op/store/contract`) that exercises `inmem` runs against the SQL adapter under `go test -tags=testcontainers`, spinning up real MySQL / Postgres engines via testcontainers-go. So when the library says "the SQL adapter implements `Store`," it means against a real engine, not a mock. The pinned images (`mysql:8.4`, `postgres:16-alpine`) match the engine matrix the docker-compose stacks under `examples/07-mysql-store` and `examples/09-redis-volatile` use, so adapter-level and example-level integration share a single matrix.
 
-## Schedule retention GC
+## Schedule retention GC {#schedule-retention-gc}
 
 The SQL adapter does not delete every expired row in the request path. Schedule `(*oidcsql.Store).GC(ctx, cutoff)` from the application's cron, leader-elected worker, or other maintenance scheduler:
 

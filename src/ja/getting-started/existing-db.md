@@ -1,6 +1,6 @@
 ---
 title: 既存のデータベースに組み込む
-description: users テーブルとデータベースを持つ既存アプリケーションに OP を組み込む手順を、subject 列の用意からユーザの無効化・消去まで 5 ステップで示します。
+description: users テーブルとデータベースを持つ既存アプリケーションに OP を組み込む手順を、subject 列の用意からユーザの無効化・消去まで 6 ステップで示します。
 pageClass: pg-getting-started-existing-db
 ---
 
@@ -39,10 +39,23 @@ st, err := oidcsql.New(db, oidcsql.Postgres()) // op/storeadapter/sql
 if err != nil {
     log.Fatal(err)
 }
-// st.Migrations() を migration ツールで適用する。
+// 本番: st.Migrations() を migration ツールで適用する。
+// 開発時のみ: err = st.Migrate(ctx) でその場にテーブルを作る。
 ```
 
 本番での経路は `Store.Migrations()` です。golang-migrate の命名規則に沿った migration ファイルを `fs.FS` として返します。構成で使わないテーブルのものも含め、すべて適用してください。適用順は [永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)、テーブルの一覧は [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md) にあります。
+
+期限切れの認可コード・トークン・セッションはリクエスト処理の中では削除されないため、retention sweep を動かすまでこれらのテーブルは増え続けます。プロバイダと並べて、1 つのレプリカで sweep を起動してください。
+
+```go
+go func() {
+    if err := st.RunGC(ctx, time.Hour, nil); err != nil { // すぐに 1 回、以後 1 時間ごと
+        log.Print(err)
+    }
+}()
+```
+
+自前のスケジューラから sweep を呼ぶ方法は [retention GC をスケジュールする](/ja/use-cases/sql-store#schedule-retention-gc) にあります。
 
 ## 4. プロバイダを構築する
 
@@ -82,7 +95,35 @@ openssl rand -hex 32 > cookie.key
 
 `PrimaryPassword` のストアが ID トークンと `/userinfo` の claim も供給するので、`op.WithUserStore` は不要です。`op.New` が起動を拒否する条件は [必須オプション](/ja/getting-started/required-options)、既存の users テーブルを使って動かせる版は [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) にあります。
 
-## 5. ユーザがいなくなるとき
+**サインイン画面。** UI のオプションを指定しなければ、OP 組み込みの HTML のログイン画面と同意画面（`interaction.HTMLDriver`）が使われます。ログインと同意を自前の SPA に任せるなら `op.WithSPAUI`（[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)）、自前のサーバサイド描画のページにするなら独自の `interaction.Driver` を `op.WithInteractionDriver` に渡します。`op.WithConsentUI` が差し替えるのは同意画面のテンプレートだけで、ログイン画面は組み込みのままです（[カスタム同意 UI](/ja/use-cases/custom-consent-ui)）。
+
+**既存のサーバに載せる。** 上の `ListenAndServe` は OP を単体で動かす形です。すでにルータを持つアプリケーションでは、`http.StripPrefix` で包まず、そのルータのルートに自分のルートと並べて handler を登録します。
+
+```go
+mux.Handle("/", handler) // 自分のルートはこの隣にそのまま登録しておける
+```
+
+エンドポイントは `/oidc` 配下に置かれ（`op.WithMountPrefix` で移動できます）、discovery ドキュメントは issuer 直下の `/.well-known/openid-configuration` のままです。リバースプロキシの後ろでは、OP がクライアントのアドレスとスキームを正しく得られるよう、プロキシの CIDR を `op.WithTrustedProxies` に渡します。chi や gin、パス付きの issuer は [ルータへのマウント](/ja/getting-started/mount) を参照してください。
+
+## 5. RP を登録する
+
+OP は登録済みのクライアントからのリクエストしか受け付けないため、1 件も登録しないうちは `/oidc/auth` がすべてのリクエストを拒否します。ユーザをサインインさせるアプリケーションを、同じオプション列で `op.WithStaticClients` に宣言します。
+
+```go
+op.WithStaticClients(op.ConfidentialClient{
+    ID:           "my-app",
+    Secret:       secretFromYourSecretStore, // または SecretHash（後述）
+    AuthMethod:   op.AuthClientSecretBasic,
+    RedirectURIs: []string{"https://app.example.com/callback"},
+    Scopes:       []string{"openid", "profile", "email"},
+}),
+```
+
+起動時、ストアに無いクライアントは書き込まれますが、保存済みのレコードが定義と食い違うクライアントがあると起動を拒否します。そのため、定義の変更（redirect URI の追加、シークレットのローテーションなど）は、新しいバージョンを起動する前にデプロイジョブから `op.SyncStaticClients(ctx, st, seeds...)` で反映します。平文を設定に置きたくない場合は、`go run github.com/libraz/go-oidc-provider/cmd/op-client-secret -argon2id` が出力するハッシュを `SecretHash` に設定します。動的登録や管理 API は [クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding) を参照してください。
+
+OP はクライアントへ claim を渡す前に同意画面を表示します。RP が自社のアプリケーションであれば、`op.WithFirstPartyClients("my-app")` にその ID を指定すると同意画面を省略できます。指定する ID は `op.WithStaticClients` でも宣言されている必要があり、FAPI 2.0 プロファイルではこのオプションを指定すると起動を拒否します。このオプションが表す信頼の判断は [ファーストパーティ同意スキップ](/ja/use-cases/first-party) で説明しています。
+
+## 6. ユーザがいなくなるとき
 
 ユーザを無効化するのか、消去するのかを決めます。
 

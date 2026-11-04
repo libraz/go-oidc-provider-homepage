@@ -16,7 +16,7 @@ outline: 2
 ## ストレージ
 
 - スキーマは、開発用の簡易手段である `Store.Migrate` ではなく、`Store.Migrations()` を自前のマイグレーションツールで適用する。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
-- MySQL では、既存データベースのインデックスとバイナリ照合順序は `Store.Migrations()` のファイルからしか入らない。スキーマの確認はインデックスの欠落を検出しません。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
+- MySQL では、既存データベースのインデックスとバイナリ照合順序は `Store.Migrations()` のファイルからしか入らない（`Store.Migrate` は既存のテーブルを変更できないため）。インデックスの欠落とバイナリでない照合順序は、スキーマの確認が報告します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
 - 起動時に `op.New` が、設定が使うテーブルのスキーマを確認する。テーブルやカラムが足りなければ、後続のリクエストが失敗するのではなく起動が止まります。すべてのテーブルを検証するのは、deploy gate での `Store.ValidateSchema` です。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
 - retention sweep（`Store.GC` または `RunGC`）を、ちょうど 1 つのレプリカでスケジュールする。期限切れの行を消す処理はほかにないため、sweep が動くまでテーブルは際限なく増え続けます。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
 - サブストアごとにバックアップと復旧目標を決めてある。[バックアップ / DR](/ja/operations/backup)を参照してください。
