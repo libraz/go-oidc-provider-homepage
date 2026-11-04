@@ -107,8 +107,8 @@ Returned by the constructor; the OP never starts.
 | `op.ErrCustomGrantBuiltinCollision` | `configuration_error` | handler name equals a built-in `grant_type` |
 | `op.ErrCustomGrantDuplicate` | `configuration_error` | handler name already registered by an earlier `WithCustomGrant` |
 | `op.ErrCustomGrantSecretLikeExempt` | `configuration_error` | `ParamPolicy.DupesAllowed` names a security-sensitive parameter |
-| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `RegisterTokenExchange` received a nil policy |
-| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `RegisterTokenExchange` called twice |
+| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchange` received a nil policy |
+| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchange` called twice |
 
 Three more sentinels are returned after construction rather than by `op.New`:
 

@@ -100,7 +100,7 @@ provider, err := op.New(
   // built-in grants this OP also serves. RefreshToken is listed because
   // the policy below may opt into refresh issuance.
   op.WithGrants(grant.ClientCredentials, grant.RefreshToken),
-  op.RegisterTokenExchange(myPolicy),
+  op.WithTokenExchange(myPolicy),
 
   op.WithStaticClients(op.ConfidentialClient{
     ID:         "service-a",
@@ -115,14 +115,14 @@ provider, err := op.New(
 )
 ```
 
-`op.RegisterTokenExchange(...)` does three things:
+`op.WithTokenExchange(...)` does three things:
 
 1. Registers the RFC 8693 URN (`urn:ietf:params:oauth:grant-type:token-exchange`) at `/token`.
 2. Wires the built-in handler that resolves `subject_token` / `actor_token`, normalises audiences, intersects scope, builds the `act` chain, rebinds `cnf`, and clamps TTL.
 3. Stores your `TokenExchangePolicy` for per-request admission.
 
 ::: warning Policy is required, deny by default
-A nil `TokenExchangePolicy` fails at `op.New` (`op.ErrTokenExchangePolicyNil`). The grant has no safe default — every exchange must be evaluated by deployment policy. Calling `RegisterTokenExchange` twice fails with `op.ErrTokenExchangeDuplicate`.
+A nil `TokenExchangePolicy` fails at `op.New` (`op.ErrTokenExchangePolicyNil`). The grant has no safe default — every exchange must be evaluated by deployment policy. Calling `WithTokenExchange` twice fails with `op.ErrTokenExchangeDuplicate`.
 :::
 
 ## Implementing `TokenExchangePolicy`

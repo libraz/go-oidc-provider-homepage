@@ -107,8 +107,8 @@ sentinel 比較は Go の `errors.Is` の既定どおり、ポインタ同一性
 | `op.ErrCustomGrantBuiltinCollision` | `configuration_error` | handler の名前が組み込み `grant_type` と一致する |
 | `op.ErrCustomGrantDuplicate` | `configuration_error` | handler の名前が先の `WithCustomGrant` で登録済み |
 | `op.ErrCustomGrantSecretLikeExempt` | `configuration_error` | `ParamPolicy.DupesAllowed` に、機微なパラメータを指定した |
-| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `RegisterTokenExchange` に nil の policy を渡した |
-| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `RegisterTokenExchange` を 2 回呼んだ |
+| `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchange` に nil の policy を渡した |
+| `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchange` を 2 回呼んだ |
 
 次の 3 つの sentinel は、`op.New` ではなく構築後に返ります。
 

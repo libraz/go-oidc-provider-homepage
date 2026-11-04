@@ -118,7 +118,7 @@ pageClass: pg-reference-options
 - **これから新規に OP を立ち上げる** → まず [`WithIssuer`](/ja/getting-started/required-options#withissuer)、[`WithStore`](/ja/getting-started/required-options#withstore)、[`WithKeyset`](/ja/getting-started/required-options#withkeyset)、[`WithCookieKeys`](/ja/getting-started/required-options#withcookiekeys)、[`WithLoginFlow`](/ja/getting-started/required-options#withloginflow) を渡します。後ろの 2 つは `authorization_code` grant が有効な場合に必須で、既定 grant 集合では有効です。詳しくは[必須オプション](/ja/getting-started/required-options) と[最小 OP の組み立て](/ja/use-cases/minimal-op)。
 - **FAPI を採用せず OAuth 2.1 の姿勢にしたい** → これが既定です。`WithProfile` なしの OP は `profile.OAuth21` で動き、すべての authorization-code request に PKCE を要求し、それ以外は OIDC Core の既定を保ちます。PKCE を送れない RP のために、`WithProfile(profile.OIDCCore)` で外せます。FAPI 2.0 には本ライブラリの `profile.FAPI2Baseline`（または `profile.FAPI2MessageSigning`、`profile.FAPICIBA`）を使います。これらのプロファイルは mTLS が明示されていなければ DPoP を既定選択します。プロファイルが必要とする grant が組み込まれていない場合、OP はエンドポイントを勝手に mount せず `op.New` が失敗します（`profile.FAPICIBA` は `grant.CIBA` を必要とします）。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile)、[ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline)、[ガイド: FAPI](/ja/concepts/fapi) を参照。
 - **プロファイル全体ではなく、機能を 1 つだけ有効にしたい** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`。public / native client は常に PKCE 必須で、既定の `profile.OAuth21` と FAPI プロファイル下ではすべての認可コードクライアントに PKCE が必須です。Dynamic Registration、RAR、Grant Management は追加設定が必要なので、それぞれ専用オプションから有効化します。
-- **`/token` で受け付ける grant の集合を絞りたい** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`。協力者（collaborator）を要する grant は専用のオプション（`WithCIBA(...)`、`WithJWTBearerGrant(...)`）で有効にします。詳しくは[grant を有効にする規則](#grant-を有効にする規則)を参照してください。`WithCustomGrant(...)` と `RegisterTokenExchange(...)` も、それぞれの grant に必要なものをまとめて公開します。
+- **`/token` で受け付ける grant の集合を絞りたい** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`。協力者（collaborator）を要する grant は専用のオプション（`WithCIBA(...)`、`WithJWTBearerGrant(...)`）で有効にします。詳しくは[grant を有効にする規則](#grant-を有効にする規則)を参照してください。`WithCustomGrant(...)` と `WithTokenExchange(...)` も、それぞれの grant に必要なものをまとめて公開します。
 - **送信者制約付きのアクセストークンにしたい** → DPoP 系: `WithFeature(feature.DPoP)` + 必要に応じて `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`。mTLS 系: `WithFeature(feature.MTLS)` + 必要に応じて `WithMTLSProxy(headerName, trustedCIDRs)`。詳しくは[ガイド: 送信者制約付きトークン](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls)、[ユースケース: DPoP nonce](/ja/use-cases/dpop-nonce)。
 - **アクセストークンを JWT / opaque で切り替えたい** → OP 全体の既定は `WithAccessTokenFormat(...)`、RFC 8707 リソースごとに分けたいときは `WithAccessTokenFormatPerAudience(...)`。[ガイド: アクセストークンの形式](/ja/concepts/access-token-format) を参照。
 - **sector ごとに pairwise `sub` にしたい** → `WithPairwiseSubject(salt)`(32 byte 以上の salt)。[ユースケース: pairwise subject](/ja/use-cases/pairwise-subject) を参照。
@@ -172,7 +172,7 @@ pageClass: pg-reference-options
 
 ### grant と feature の有効化方法
 
-有効化の仕組みは 3 種類あり、各機能はそのうちちょうど 1 つを使います。
+有効化の仕組みは 3 種類あります。協力者を要しない grant は `WithGrants`、協力者を要する機能は専用のオプション、プロトコル拡張は `WithFeature`（またはその機能を要求するプロファイル）で有効にします。`WithGrants` と専用オプションのどちらからでも有効にできるのは `device_code` だけです。
 
 | 機能 | 有効化の方法 |
 |---|---|
@@ -181,7 +181,7 @@ pageClass: pg-reference-options
 | Device code（RFC 8628） | `WithDeviceCodeGrant`。`WithGrants` で選んだ集合に、オプションの順序にかかわらず `grant.DeviceCode` が加わる |
 | CIBA poll モード | `WithCIBA`。これを使わずに `WithGrants` へ `grant.CIBA` を入れると `op.New` が失敗する |
 | JWT bearer（RFC 7523） | `WithJWTBearerGrant`。これを使わずに `WithGrants` へ `grant.JWTBearer` を入れると `op.New` が失敗する |
-| Token exchange（RFC 8693） | `RegisterTokenExchange`（`WithIDJAGIssuance` でもこの grant が有効になる） |
+| Token exchange（RFC 8693） | `WithTokenExchange`（`WithIDJAGIssuance` でもこの grant が有効になる） |
 | 独自の `grant_type` | `WithCustomGrant` |
 | PAR、JAR、JARM、DPoP、mTLS、introspection、revocation | `WithFeature(feature.X)`、またはそれを要求するプロファイルによる自動有効化 |
 | 動的クライアント登録、RAR、Grant Management | それぞれ専用のオプション（`WithDynamicRegistration`、`WithAuthorizationDetailTypes`、`WithGrantManagement`）。フラグを `WithFeature` に渡さない |
@@ -304,7 +304,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 | `WithDeviceCodePollInterval` | `time.Duration` | `WithDeviceCodeGrant` のサブオプション。広告する poll `interval` を上書き。これより速い poll は `slow_down` | 5 秒 |
 | `WithCIBA` | `...op.CIBAOption` | CIBA poll mode を有効化。`/bc-authorize` を公開し CIBA URN を登録。サブオプション: `WithCIBAHintResolver`(必須)、`WithCIBADefaultExpiresIn`、`WithCIBAMaxExpiresIn`、`WithCIBAPollInterval`、`WithCIBAMaxPollViolations`。負の有効期限や間隔は `op.New` が拒否する。`profile.FAPICIBA` では、既定と最大の有効期限を 10 分までに制限する | 無効 |
 | `WithCustomGrant` | `op.CustomGrantHandler` | 組み込み側が定義する `grant_type` URN を `/token` に登録。custom name の重複と組み込み grant type との collision は構築時に拒否される。handler はアクセストークンをそのまま返すか、`BoundAccessToken` 要求として返して OP に署名させる | なし |
-| `RegisterTokenExchange` | `op.TokenExchangePolicy` | RFC 8693 token-exchange grant を有効化。ポリシーがリクエスト単位で受理可否（admission）を判断し、OP の既定値をさらに狭めることもできる | 無効 |
+| `WithTokenExchange` | `op.TokenExchangePolicy` | RFC 8693 token-exchange grant を有効化。ポリシーがリクエスト単位で受理可否（admission）を判断し、OP の既定値をさらに狭めることもできる | 無効 |
 
 device-code・CIBA・token exchange の各 grant が発行する credential は、記録された grant の配下に置かれます。そのため grant の失効、ユーザ削除、pairwise `sub` の解決がこれらにも届きます。custom grant は、handler が grant を記録した場合にだけ grant に紐づきます。custom grant 自身の refresh rotation が発行するアクセストークンは常に JWT です。
 
@@ -431,7 +431,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 ```sh
 git clone https://github.com/libraz/go-oidc-provider.git
 cd go-oidc-provider
-grep -hE '^func (With[A-Z]|RegisterTokenExchange)' $(ls op/*.go | grep -v _test.go) | sort -u
+grep -hE '^func With[A-Z]' $(ls op/*.go | grep -v _test.go) | sort -u
 ```
 
 出力には `WithInMemoryDPoPNonceLogger` と `...ForTest` 系も含まれますが、これらは `op.NewInMemoryDPoPNonceSource` 用のヘルパーで、`op.New` のオプションではありません。

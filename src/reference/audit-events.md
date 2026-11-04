@@ -332,7 +332,7 @@ Fire from `/bc-authorize` and the token-endpoint CIBA grant. `ciba.poll_abuse.lo
 
 ### Token Exchange (RFC 8693)
 
-Fire from the in-tree `RegisterTokenExchange` handler. `requested` is emitted at handler entry, before parsing and structural validation, so structurally rejected attempts are included. Every successful exchange then emits `requested` + `granted`, with `granted` and `refresh_issued` recorded only once issuance has succeeded; an issuance failure records `custom_grant.failed` instead. Later rejections emit `requested` + one of the failure-class events. `policy_denied`, `scope_inflation_blocked`, and `audience_blocked` are the policy-decision signals SOC dashboards usually want.
+Fire from the in-tree `WithTokenExchange` handler. `requested` is emitted at handler entry, before parsing and structural validation, so structurally rejected attempts are included. Every successful exchange then emits `requested` + `granted`, with `granted` and `refresh_issued` recorded only once issuance has succeeded; an issuance failure records `custom_grant.failed` instead. Later rejections emit `requested` + one of the failure-class events. `policy_denied`, `scope_inflation_blocked`, and `audience_blocked` are the policy-decision signals SOC dashboards usually want.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|

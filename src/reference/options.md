@@ -118,7 +118,7 @@ This page is a flat reference of the public `op.New` options. With 80+ options t
 - **You're booting a fresh OP for the first time** → start with [`WithIssuer`](/getting-started/required-options#withissuer), [`WithStore`](/getting-started/required-options#withstore), [`WithKeyset`](/getting-started/required-options#withkeyset), [`WithCookieKeys`](/getting-started/required-options#withcookiekeys), and [`WithLoginFlow`](/getting-started/required-options#withloginflow). The last two are required when `authorization_code` is enabled, which is the default grant set. See [Required options](/getting-started/required-options) and the [minimal OP walkthrough](/use-cases/minimal-op).
 - **You want OAuth 2.1 posture without adopting FAPI** → this is the default: an OP without `WithProfile` runs `profile.OAuth21`, which requires PKCE on every authorization-code request and otherwise keeps the OIDC Core defaults. `WithProfile(profile.OIDCCore)` opts out for relying parties that cannot send PKCE. For this library's FAPI 2.0 profiles, use `profile.FAPI2Baseline` (or `profile.FAPI2MessageSigning`, `profile.FAPICIBA`); these profiles auto-select DPoP unless you explicitly enable mTLS. A profile that needs a grant you did not wire fails `op.New` rather than mounting the endpoint for you — `profile.FAPICIBA` requires `grant.CIBA`. See [Declaring a security profile](/use-cases/security-profile), [Use case: FAPI 2.0 Baseline](/use-cases/fapi2-baseline) and [Concepts: FAPI](/concepts/fapi).
 - **You want a single feature without committing to a profile** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`. Public and native clients always require PKCE; the default `profile.OAuth21` and this library's FAPI profiles require it for every authorization-code client. Dynamic Registration, RAR, and Grant Management are enabled through their dedicated options because they need extra configuration.
-- **You want to restrict the grant types accepted at `/token`** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`. Grants that need a collaborator are turned on through their own option instead (`WithCIBA(...)`, `WithJWTBearerGrant(...)`); see [Turning on a grant](#turning-on-a-grant). `WithCustomGrant(...)` and `RegisterTokenExchange(...)` likewise mount what their grants need.
+- **You want to restrict the grant types accepted at `/token`** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`. Grants that need a collaborator are turned on through their own option instead (`WithCIBA(...)`, `WithJWTBearerGrant(...)`); see [Turning on a grant](#turning-on-a-grant). `WithCustomGrant(...)` and `WithTokenExchange(...)` likewise mount what their grants need.
 - **You want sender-constrained access tokens** → DPoP path: `WithFeature(feature.DPoP)` plus optional `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`. mTLS path: `WithFeature(feature.MTLS)` plus optional `WithMTLSProxy(headerName, trustedCIDRs)`. See [Concepts: sender-constrained tokens](/concepts/sender-constraint), [DPoP](/concepts/dpop), [mTLS](/concepts/mtls), and [Use case: DPoP nonce](/use-cases/dpop-nonce).
 - **You want JWT versus opaque access tokens** → `WithAccessTokenFormat(...)` for the OP-wide default and `WithAccessTokenFormatPerAudience(...)` for RFC 8707 resource-scoped overrides. See [Concepts: access-token format](/concepts/access-token-format).
 - **You want pairwise `sub` per sector** → `WithPairwiseSubject(salt)` (32-byte salt minimum). See [Use case: pairwise subject](/use-cases/pairwise-subject).
@@ -172,7 +172,7 @@ Three options are repeatable with a narrower rule. `WithEndpoints` may be called
 
 ### How each grant and feature is enabled
 
-Three mechanisms exist, and each capability uses exactly one of them.
+Three mechanisms exist: `WithGrants` for a grant that needs no collaborator, a dedicated option for a capability that needs one, and `WithFeature` (or a profile that requires the feature) for a protocol extension. `device_code` is the one capability both `WithGrants` and its dedicated option reach.
 
 | Capability | Enabled by |
 |---|---|
@@ -181,7 +181,7 @@ Three mechanisms exist, and each capability uses exactly one of them.
 | Device code (RFC 8628) | `WithDeviceCodeGrant`; it adds `grant.DeviceCode` to whatever `WithGrants` selected, in either order |
 | CIBA poll mode | `WithCIBA`; `grant.CIBA` in `WithGrants` without it fails `op.New` |
 | JWT bearer (RFC 7523) | `WithJWTBearerGrant`; `grant.JWTBearer` in `WithGrants` without it fails `op.New` |
-| Token exchange (RFC 8693) | `RegisterTokenExchange` (`WithIDJAGIssuance` also enables the grant) |
+| Token exchange (RFC 8693) | `WithTokenExchange` (`WithIDJAGIssuance` also enables the grant) |
 | Your own `grant_type` | `WithCustomGrant` |
 | PAR, JAR, JARM, DPoP, mTLS, introspection, revocation | `WithFeature(feature.X)`, or switched on by the profile that requires it |
 | Dynamic registration, RAR, Grant Management | their own options (`WithDynamicRegistration`, `WithAuthorizationDetailTypes`, `WithGrantManagement`); do not pass the flag to `WithFeature` |
@@ -302,7 +302,7 @@ See [Use case: pairwise subject](/use-cases/pairwise-subject).
 | `WithDeviceCodePollInterval` | `time.Duration` | sub-option of `WithDeviceCodeGrant`; overrides the advertised polling `interval`, and clients polling faster receive `slow_down` | 5 s |
 | `WithCIBA` | `...op.CIBAOption` | enables CIBA poll mode; mounts `/bc-authorize` and registers the CIBA URN. Sub-options: `WithCIBAHintResolver` (required), `WithCIBADefaultExpiresIn`, `WithCIBAMaxExpiresIn`, `WithCIBAPollInterval`, `WithCIBAMaxPollViolations`. Negative expiry or interval values fail `op.New`; under `profile.FAPICIBA` the default and maximum expiry are capped at 10 minutes | disabled |
 | `WithCustomGrant` | `op.CustomGrantHandler` | registers an embedder-defined `grant_type` URN at `/token`; duplicate custom names and collisions with every built-in grant type are rejected at construction. The handler returns a verbatim access token or a `BoundAccessToken` request the OP signs | none |
-| `RegisterTokenExchange` | `op.TokenExchangePolicy` | enables the RFC 8693 token-exchange grant; the policy decides admission per request and may narrow OP-computed defaults | disabled |
+| `WithTokenExchange` | `op.TokenExchangePolicy` | enables the RFC 8693 token-exchange grant; the policy decides admission per request and may narrow OP-computed defaults | disabled |
 
 Credentials from the device-code, CIBA and token-exchange grants sit under a recorded grant, so grant revocation, user deletion and pairwise `sub` resolution reach them. A custom grant is bound to a grant only when its handler records one, and a custom grant's own refresh rotations always mint JWT access tokens.
 
@@ -429,7 +429,7 @@ The catalog is taken from the live source. To audit:
 ```sh
 git clone https://github.com/libraz/go-oidc-provider.git
 cd go-oidc-provider
-grep -hE '^func (With[A-Z]|RegisterTokenExchange)' $(ls op/*.go | grep -v _test.go) | sort -u
+grep -hE '^func With[A-Z]' $(ls op/*.go | grep -v _test.go) | sort -u
 ```
 
 `WithInMemoryDPoPNonceLogger` and the `...ForTest` variants appear in the output but are helpers for `op.NewInMemoryDPoPNonceSource`, not `op.New` options.

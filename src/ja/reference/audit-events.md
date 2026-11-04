@@ -332,7 +332,7 @@ interaction driver が応答を commit する前に render に失敗した場合
 
 ### Token Exchange (RFC 8693)
 
-同梱の `RegisterTokenExchange` ハンドラから発火します。`requested` は parse と構造検証より前の handler 入口で発火するため、構造上の拒否も含みます。成功時は `requested` + `granted` を発火します。`granted` と `refresh_issued` は発行に成功したあとにだけ記録し、発行に失敗した場合は代わりに `custom_grant.failed` を記録します。後段の拒否時は `requested` + 失敗系イベント 1 つを発火します。`policy_denied` / `scope_inflation_blocked` / `audience_blocked` が、SOC ダッシュボードで通常追うポリシー判定シグナルです。
+同梱の `WithTokenExchange` ハンドラから発火します。`requested` は parse と構造検証より前の handler 入口で発火するため、構造上の拒否も含みます。成功時は `requested` + `granted` を発火します。`granted` と `refresh_issued` は発行に成功したあとにだけ記録し、発行に失敗した場合は代わりに `custom_grant.failed` を記録します。後段の拒否時は `requested` + 失敗系イベント 1 つを発火します。`policy_denied` / `scope_inflation_blocked` / `audience_blocked` が、SOC ダッシュボードで通常追うポリシー判定シグナルです。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
