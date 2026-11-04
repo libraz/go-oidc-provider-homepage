@@ -74,6 +74,7 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
     <a href="#dj-13"><strong>#13</strong><span><code>client_assertion</code> は OIDC の token endpoint audience と FAPI の issuer audience の両方を受ける（2 つの FAPI 2.0 プロファイルを除く）。</span></a>
     <a href="#dj-25"><strong>#25</strong><span>DPoP nonce challenge は assertion <code>jti</code> 消費より前に行う。</span></a>
     <a href="#dj-26"><strong>#26</strong><span>CIBA は poll mode のみ。slow_down strike には上限を置く。</span></a>
+    <a href="#dj-40"><strong>#40</strong><span>DPoP 証明の検証失敗は OAuth のエラー封筒で返し、独自コードは nonce challenge だけに残す。</span></a>
   </section>
   <section class="dj-group">
     <h3>トークン、grant、失効</h3>
@@ -717,4 +718,16 @@ Grant Management は **既定では無効で、明示的に experimental とし�
 
 ::: tip 選択
 **取得は JAR やクライアント JWKS の取得と、プロセス全体の外向き負荷 gate（同時 64）を共有し、同じ URL への同時要求は 1 回の取得にまとめ、失敗は 5 秒キャッシュします**。したがって最悪でも、同時 64 件の取得が、それぞれ 5 秒と 5 KiB で打ち切られます。gate が埋まっているときは `server_error` で失敗し、その失敗はキャッシュしません。origin ごとの予算はありません。`ClientIDMetadataDocuments.Allow` は、取得の前に、キャッシュヒットの場合も含めて毎回 `client_id` URL を受け取るので、組み込み側は許可リストや独自のリミッタでここで絞り込み、絞った内容は即時に効きます。実装は `internal/cimd` と `internal/remotecache` にあります。
+:::
+
+<a class="faq-anchor" id="dj-40"></a>
+
+## 40. DPoP 証明の検証失敗は OAuth のエラー封筒で返す
+
+**仕様**: RFC 9449 §7 は、サーバが拒否した証明に対するエラーコードとして `invalid_dpop_proof` を、§8 はサーバが求める nonce を欠いた証明に対する `use_dpop_nonce` を定めています。
+
+**衝突**: `/token`、`/par` などフォームポストを受けるエンドポイントは、不正なリクエストをすべて RFC 6749 §5.2 のコードで返しています。ヘッダ 1 つのために別のコードを設けると、リライングパーティのライブラリは DPoP のためだけに分岐を足すことになります。不正な証明への対処は、ほかの不正なリクエストと変わりません。
+
+::: tip 選択
+**フォームポストのエンドポイントは、形式不正・署名不正・時刻外れ・再送・不一致の証明に `400 invalid_request` を返します**。description には RFC 9449 の言い回しで失敗の種類を書き、内部の原因は返しません。クライアントの対処が異なる 2 つのコードだけは RFC のとおりに残します。nonce が欠けている、または古い場合は `use_dpop_nonce` を返し、新しい値を `DPoP-Nonce` ヘッダに載せるので、クライアントはその値で再送します。保護リソースが証明や誤った方式で提示されたトークンを拒否する場合は、`401` と `WWW-Authenticate: DPoP error="invalid_token"` を返します（[DPoP](/ja/concepts/dpop) を参照）。実装は `internal/dpop` にあります。
 :::

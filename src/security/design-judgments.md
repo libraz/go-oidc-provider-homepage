@@ -74,6 +74,7 @@ Start with the cards for the surface you are changing. Each detailed entry then 
     <a href="#dj-13"><strong>#13</strong><span><code>client_assertion</code> accepts both OIDC token-endpoint and FAPI issuer audiences, except under the two FAPI 2.0 profiles.</span></a>
     <a href="#dj-25"><strong>#25</strong><span>DPoP nonce challenges happen before assertion <code>jti</code> consumption.</span></a>
     <a href="#dj-26"><strong>#26</strong><span>CIBA is poll mode only; slow-down strikes are bounded.</span></a>
+    <a href="#dj-40"><strong>#40</strong><span>DPoP proof failures use the OAuth error envelope; only the nonce challenge keeps its own code.</span></a>
   </section>
   <section class="dj-group">
     <h3>Tokens, grants, and revocation</h3>
@@ -705,4 +706,16 @@ After a step-up, the issued tokens keep the session's `acr`, `amr` and `auth_tim
 
 ::: tip Decision
 **Fetches share the process-wide outbound load gate with JAR and client JWKS fetches (64 concurrent), concurrent requests for one URL are merged into a single fetch, and failures are cached for 5 seconds.** The worst case is therefore 64 concurrent fetches, each capped at 5 seconds and 5 KiB. When the gate is full, the request fails with `server_error` and the failure is not cached. There is no per-origin budget. `ClientIDMetadataDocuments.Allow` receives the `client_id` URL on every resolution, cache hits included, before any fetch, so an embedder narrows exposure there with an allow-list or its own limiter, and a tightened list takes effect immediately. Implemented in `internal/cimd` and `internal/remotecache`.
+:::
+
+<a class="faq-anchor" id="dj-40"></a>
+
+## 40. DPoP proof failures use the OAuth error envelope
+
+**Spec:** RFC 9449 §7 defines the error code `invalid_dpop_proof` for a proof the server rejects, and §8 defines `use_dpop_nonce` for a proof that lacks the nonce the server requires.
+
+**Conflict:** `/token`, `/par` and the other form-post endpoints already answer every malformed request with the RFC 6749 §5.2 codes. A separate code for one header makes every relying-party library add a branch for DPoP alone, although its handling of a malformed proof is the same as for any other malformed request.
+
+::: tip Decision
+**A form-post endpoint returns `400 invalid_request` for a malformed, mis-signed, stale, replayed or mismatched proof.** The description names the failure in RFC 9449 wording; the underlying cause is not echoed. Two codes stay as the RFC defines them, because a client acts on each differently: a missing or stale nonce returns `use_dpop_nonce` with a fresh value in the `DPoP-Nonce` header, so the client retries with it, and a protected resource that rejects a proof or a token presented under the wrong scheme returns `401` with `WWW-Authenticate: DPoP error="invalid_token"` (see [DPoP](/concepts/dpop)). Implemented in `internal/dpop`.
 :::

@@ -142,6 +142,19 @@ A `LoginFlow` declares how a user signs in: one `Primary` step that identifies t
 
 A factor the library does not ship plugs in as an `op.ExternalStep` wrapping your `op.Authenticator`, as `Primary` or inside `Rules`. [Multi-factor authentication](/use-cases/mfa-step-up) builds on this option.
 
+## Running locally {#running-locally}
+
+The defaults assume production: https only, and outbound fetches to public addresses only. `http://127.0.0.1` and `http://[::1]` are exempt from the issuer and `redirect_uri` checks, so a local OP on a loopback IP literal needs no option. Each case the IP literal does not cover has its own option, and none of them widens another:
+
+| Need | Option | Allowed in production |
+|---|---|---|
+| `http://localhost` in a redirect URI | `op.WithAllowLocalhostRedirectURIs()` | Yes, for native clients that really listen on `localhost`; `op.New` logs a warning |
+| `localhost` as the issuer host, for example a local passkey setup whose WebAuthn RP ID must be a domain | `op.WithAllowLocalhostIssuerForDev()` | No; refused unless the issuer host is `localhost` |
+| A plain-http `backchannel_logout_uri` or Shared Signals push endpoint on a loopback address | `op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)` (or `op.OutboundSharedSignals`) | No; refused unless the issuer is a development host (a loopback IP literal, `localhost`, or a name under `.localhost`, `.test`, `.invalid` or `.example`) |
+| A client JWKS, JAR `request_uri`, `sector_identifier_uri`, Client ID Metadata Document or back-channel receiver on a private network | `op.WithAllowPrivateNetwork(...)` with the matching `op.Outbound*` targets | Yes, for internal deployments; each target is lifted separately |
+
+The `redirect_uri` and issuer exemptions do not reach the outbound SSRF gates: a client JWKS or a back-channel receiver on a loopback or private address stays refused until its target is listed. A local setup where the relying party runs at another container's address usually needs `op.WithAllowPrivateNetwork` with the targets of the features it uses, such as `op.OutboundJWKS` for a `private_key_jwt` client. Details are in [Redirect URI](/concepts/redirect-uri), [Issuer](/concepts/issuer) and the [network options](/reference/options#mtls-proxy-network).
+
 ## Also needed in practice
 
 Starting is not the same as being usable. These options are not required to boot, but nearly every real OP sets them:

@@ -142,6 +142,19 @@ op.WithLoginFlow(op.LoginFlow{
 
 ライブラリにない認証要素は、自前の `op.Authenticator` を `op.ExternalStep` で包んで、`Primary` か `Rules` に置きます。[多要素認証](/ja/use-cases/mfa-step-up)はこのオプションの上に組み立てます。
 
+## ローカルで動かす {#running-locally}
+
+既定値は本番を前提にしており、https のみを受け付け、外向きの取得も公開アドレス宛てに限ります。issuer と `redirect_uri` の検査では `http://127.0.0.1` と `http://[::1]` が除外されているので、ループバックの IP リテラルで動かすローカルの OP にはオプションは要りません。IP リテラルで足りないケースにはそれぞれ専用のオプションがあり、1 つを指定しても他の制限は緩みません。
+
+| 必要なこと | オプション | 本番での使用 |
+|---|---|---|
+| redirect URI に `http://localhost` を使う | `op.WithAllowLocalhostRedirectURIs()` | 可。`localhost` で待ち受けるネイティブクライアントのため。`op.New` が警告を出します |
+| issuer のホストを `localhost` にする（WebAuthn の RP ID がドメインでなければならないローカルの passkey 環境など） | `op.WithAllowLocalhostIssuerForDev()` | 不可。issuer のホストが `localhost` でなければ拒否されます |
+| ループバック上の平文 http の `backchannel_logout_uri` や Shared Signals の push 先 | `op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)`（または `op.OutboundSharedSignals`） | 不可。issuer が開発用ホスト（ループバックの IP リテラル、`localhost`、`.localhost` / `.test` / `.invalid` / `.example` 配下の名前）でなければ拒否されます |
+| プライベートネットワーク上のクライアント JWKS、JAR の `request_uri`、`sector_identifier_uri`、Client ID Metadata Document、バックチャネルの受信先 | `op.WithAllowPrivateNetwork(...)` に対応する `op.Outbound*` を指定 | 可。社内向けの配備のため。対象ごとに個別に解除します |
+
+`redirect_uri` と issuer の除外は、外向きの SSRF ゲートには及びません。ループバックやプライベートアドレス上のクライアント JWKS やバックチャネルの受信先は、その対象を指定するまで拒否されたままです。リライングパーティを別コンテナのアドレスで動かすローカル環境では、使う機能に応じた対象を `op.WithAllowPrivateNetwork` に指定するのが普通です。`private_key_jwt` のクライアントなら `op.OutboundJWKS` が必要です。詳細は [Redirect URI](/ja/concepts/redirect-uri)、[Issuer](/ja/concepts/issuer)、[ネットワーク関連のオプション](/ja/reference/options#mtls-プロキシ-ネットワーク) にあります。
+
 ## 実運用では必要になるもの
 
 起動できることと、使えることは別です。次のオプションは起動には不要ですが、実際の OP のほとんどが設定します。
