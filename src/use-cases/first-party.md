@@ -32,12 +32,20 @@ OAuth 2.0 has long left this exemption to the operator's discretion; the upcomin
 op.New(
   /* required options */
   op.WithFirstPartyClients("first-party-app", "internal-dashboard"),
-  op.WithStaticClients(op.PublicClient{
-    ID:           "first-party-app",
-    RedirectURIs: []string{"https://app.example.com/callback"},
-    Scopes:       []string{"openid", "profile", "email"},
-    GrantTypes:   []string{"authorization_code", "refresh_token"},
-  }),
+  op.WithStaticClients(
+    op.PublicClient{
+      ID:           "first-party-app",
+      RedirectURIs: []string{"https://app.example.com/callback"},
+      Scopes:       []string{"openid", "profile", "email"},
+      GrantTypes:   []string{"authorization_code", "refresh_token"},
+    },
+    op.PublicClient{
+      ID:           "internal-dashboard",
+      RedirectURIs: []string{"https://dashboard.example.com/callback"},
+      Scopes:       []string{"openid", "profile"},
+      GrantTypes:   []string{"authorization_code", "refresh_token"},
+    },
+  ),
 )
 ```
 

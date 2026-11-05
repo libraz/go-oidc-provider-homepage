@@ -28,18 +28,19 @@ OIDC Core 1.0 §3.1.2.1 requires `openid` in an OIDC authorization request; with
 op.New(
   /* required options */
   op.WithOpenIDScopeOptional(),
+  op.WithAllowLocalhostRedirectURIs(), // admit the http://localhost redirect URIs below
   op.WithScope(op.PublicScope("api:read", "Read your API resources")),
   op.WithStaticClients(
     // OIDC client: lists "openid", so /token still returns an id_token.
     op.ConfidentialClient{
-      ID: "oidc-rp", Secret: "…", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oidc-rp", Secret: "oidc-rp-secret-at-least-32-bytes-0123", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code", "refresh_token"},
       Scopes:       []string{"openid", "profile", "email"},
     },
     // OAuth-only client: no "openid" in its scopes.
     op.ConfidentialClient{
-      ID: "oauth-cli", Secret: "…", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oauth-cli", Secret: "oauth-cli-secret-at-least-32-bytes-012", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code"},
       Scopes:       []string{"api:read"},

@@ -72,6 +72,7 @@ import (
   "time"
 
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/grant"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -86,9 +87,12 @@ provider, err := op.New(
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
-  // WithDeviceCodeGrant adds the device-code grant to the default
-  // {authorization_code, refresh_token} set, mounts /device_authorization
-  // and requires the DeviceCodes substore.
+  // The input device has no browser, so naming grant.DeviceCode here drops the
+  // default {authorization_code, refresh_token} pair (which would need a LoginFlow).
+  op.WithGrants(grant.DeviceCode),
+
+  // WithDeviceCodeGrant mounts /device_authorization and requires the
+  // DeviceCodes substore.
   op.WithDeviceCodeGrant(op.DeviceCodeGrant{
     TTL:          10 * time.Minute, // optional; default 10 minutes
     PollInterval: 5 * time.Second,  // optional; default 5 seconds

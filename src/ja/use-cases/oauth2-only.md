@@ -28,18 +28,19 @@ OIDC Core 1.0 §3.1.2.1 では、OIDC の認可リクエストに `openid` が�
 op.New(
   /* 必須オプション */
   op.WithOpenIDScopeOptional(),
+  op.WithAllowLocalhostRedirectURIs(), // 以下の http://localhost の redirect URI を許可
   op.WithScope(op.PublicScope("api:read", "Read your API resources")),
   op.WithStaticClients(
     // OIDC クライアント: "openid" を含むので /token は id_token も返す。
     op.ConfidentialClient{
-      ID: "oidc-rp", Secret: "…", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oidc-rp", Secret: "oidc-rp-secret-at-least-32-bytes-0123", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code", "refresh_token"},
       Scopes:       []string{"openid", "profile", "email"},
     },
     // OAuth 専用クライアント: scope に "openid" を含まない。
     op.ConfidentialClient{
-      ID: "oauth-cli", Secret: "…", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oauth-cli", Secret: "oauth-cli-secret-at-least-32-bytes-012", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code"},
       Scopes:       []string{"api:read"},
@@ -115,4 +116,4 @@ OP のクライアントがすべて OIDC の RP なら、オプションは指�
 ## 続きはこちら
 
 - [トークン入門](/ja/concepts/tokens) — アクセストークンと ID トークンの中身。
-- [Client Credentials](/ja/use-cases/client-credentials) — もう一つの「エンドユーザなし」経路。
+- [サービス間（client_credentials）](/ja/use-cases/client-credentials) — もう一つの「エンドユーザなし」経路。

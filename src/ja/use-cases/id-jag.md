@@ -100,6 +100,8 @@ provider, err := op.New(
   op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
+  // authorization_code grant にはログインフローが必要。
+  op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{Store: st.UserPasswords()}}),
   // 後述の「相互運用」を参照: draft の必須アルゴリズムは RS256。
   op.WithSigningAlgorithm(op.AlgRS256),
   op.WithIDJAGIssuance(idjagPolicy{}),
@@ -180,6 +182,8 @@ provider, err := op.New(
   op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
+  // ここではエンドユーザがサインインしないため、既定の authorization_code grant を外す。
+  op.WithGrants(grant.ClientCredentials),
 
   op.WithJWTBearerGrant(op.JWTBearerGrant{
     Issuers: []op.AssertionIssuer{{

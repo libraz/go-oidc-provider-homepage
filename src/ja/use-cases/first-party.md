@@ -32,16 +32,24 @@ OAuth 2.0 はこの除外を運用者の裁量に委ねてきました。最近�
 op.New(
   /* 必須オプション */
   op.WithFirstPartyClients("first-party-app", "internal-dashboard"),
-  op.WithStaticClients(op.PublicClient{
-    ID:           "first-party-app",
-    RedirectURIs: []string{"https://app.example.com/callback"},
-    Scopes:       []string{"openid", "profile", "email"},
-    GrantTypes:   []string{"authorization_code", "refresh_token"},
-  }),
+  op.WithStaticClients(
+    op.PublicClient{
+      ID:           "first-party-app",
+      RedirectURIs: []string{"https://app.example.com/callback"},
+      Scopes:       []string{"openid", "profile", "email"},
+      GrantTypes:   []string{"authorization_code", "refresh_token"},
+    },
+    op.PublicClient{
+      ID:           "internal-dashboard",
+      RedirectURIs: []string{"https://dashboard.example.com/callback"},
+      Scopes:       []string{"openid", "profile"},
+      GrantTypes:   []string{"authorization_code", "refresh_token"},
+    },
+  ),
 )
 ```
 
-`op.New` は構築時にリストを検査します。掲載する ID は `WithStaticClients` にも登録されている必要があり、なければ `unknown client_id` で失敗します。リストが受け付けるのはこの ID だけです。自前のクライアントストアにしか存在しないクライアントや、[Dynamic Client Registration](/ja/use-cases/dynamic-registration) で作られたクライアントは、リストに書いてもファーストパーティになりません。
+`op.New` は構築時にリストを検査します。掲載する ID は `WithStaticClients` にも登録されている必要があり、なければ `unknown client_id` で失敗します。リストが受け付けるのはこの ID だけです。自前のクライアントストアにしか存在しないクライアントや、[動的クライアント登録](/ja/use-cases/dynamic-registration) で作られたクライアントは、リストに書いてもファーストパーティになりません。
 
 リスト掲載のクライアントに対して、`/auth` はユーザに代わって同意の grant を作り、同意画面なしで認可コードを発行します。ユーザが先にサインインする必要がある場合も同じです。セッションがない場合、リクエストが `prompt=login` を持つ場合、ステップアップが必要な場合が該当し、grant はそのサインインで確立された subject に紐づきます。リスト外のクライアントには通常どおり同意画面を表示します。`prompt=none` の場合、リスト外のクライアントは `consent_required` になりますが、リスト掲載のクライアントは認可コードを受け取ります。
 

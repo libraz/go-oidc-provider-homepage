@@ -72,6 +72,7 @@ import (
   "time"
 
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/grant"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
@@ -86,8 +87,11 @@ provider, err := op.New(
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
 
-  // WithDeviceCodeGrant は既定の {authorization_code, refresh_token} に
-  // device-code grant を加え、/device_authorization を公開し、
+  // 入力デバイスにはブラウザがないため、grant.DeviceCode だけを指定して既定の
+  // {authorization_code, refresh_token}(LoginFlow が必要になる)を外します。
+  op.WithGrants(grant.DeviceCode),
+
+  // WithDeviceCodeGrant は /device_authorization を公開し、
   // DeviceCodes サブストアを必須にします。
   op.WithDeviceCodeGrant(op.DeviceCodeGrant{
     TTL:          10 * time.Minute, // 任意。既定 10 分
@@ -123,7 +127,7 @@ device-code サブストア（`store.DeviceCodeStore`）は必須です。in-mem
 `/device_authorization` は、ユーザが承認するページを指す `verification_uri` を返します。**このページをライブラリはホストしません**。理由は 2 つです。
 
 1. **ブランドと UX**: ページは既存のサインイン UI の隣に置くのが自然です。
-2. **不正対策**: レコード単位の総当たり制限、IP の rate limit、CAPTCHA、監査対応は、組み込み側の既存の不正対策に属します。
+2. **不正対策**: レコード単位の総当たり制限、IP のレート制限、CAPTCHA、監査対応は、組み込み側の既存の不正対策に属します。
 
 既定の URI は `<issuer>/device` です。verification ページが別の場所にあるなら、`op.DeviceCodeGrant` の `VerificationURI: "https://acme.com/connect"` で上書きします（絶対 URL が必要です）。
 

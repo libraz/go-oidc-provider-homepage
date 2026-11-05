@@ -100,6 +100,8 @@ provider, err := op.New(
   op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
+  // The authorization_code grant needs a login flow.
+  op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{Store: st.UserPasswords()}}),
   // See "Interop" below: the draft's mandatory algorithm is RS256.
   op.WithSigningAlgorithm(op.AlgRS256),
   op.WithIDJAGIssuance(idjagPolicy{}),
@@ -180,6 +182,8 @@ provider, err := op.New(
   op.WithUserStore(st.Users()),
   op.WithKeyset(myKeyset),
   op.WithCookieKeys(myCookieKey),
+  // No end user signs in here, so drop the default authorization_code grant.
+  op.WithGrants(grant.ClientCredentials),
 
   op.WithJWTBearerGrant(op.JWTBearerGrant{
     Issuers: []op.AssertionIssuer{{
