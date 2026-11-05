@@ -105,4 +105,4 @@ curl https://op.example.com/.well-known/oauth-protected-resource/api
 
 - [Discovery](/ja/concepts/discovery) — OP 自身の `/.well-known/openid-configuration`。
 - [Rich authorization requests](/ja/use-cases/authorization-details) — クライアントが狙うリソースでのアクセスを記述する。
-- [mTLS](/ja/concepts/mtls) / [送信者制約付きトークン](/ja/concepts/sender-constraint) — リソースサーバが検証する Bearer トークン の束縛。
+- [mTLS](/ja/concepts/mtls) / [送信者制約付きトークン](/ja/concepts/sender-constraint) — リソースサーバが検証する Bearer トークンの束縛。

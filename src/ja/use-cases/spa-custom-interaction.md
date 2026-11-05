@@ -439,7 +439,7 @@ await fetch(stateURL, {
 
 リクエストに `redirect_uri` があれば、クライアント向けの `access_denied` を載せた終端のエンベロープが返り、なければ `204` が返ります。
 
-### Referrer-Policy と form の POST
+### Referrer-Policy とフォームの POST
 
 既定の `cors` mode の `fetch()` は実際の `Origin` を送るので、上のコードは `Referrer-Policy` の影響を受けません。`Referrer-Policy: no-referrer` で配信されたページからの通常の HTML form の POST は異なります。ブラウザが `Origin: null` を送り、状態ルートは `403` を返します。ログアウトの確認 form も同じです。OP は、この組み合わせを検知すると、provider ごとに 1 回だけ `WARN` を出します。[自前のミドルウェアと重ねる](/ja/getting-started/mount#自前のミドルウェアと重ねる)を参照してください。
 

@@ -6,22 +6,22 @@ pageClass: pg-getting-started-mount
 
 # ルータへのマウント
 
-`op.New` は `*op.Provider` を返します。`ServeHTTP` メソッドを持つので、標準の `http.Handler` としてそのまま使えます。ライブラリは listener を持たず、ルータも選びません。
+`op.New` は `*op.Provider` を返します。`ServeHTTP` メソッドを持つので、標準の `http.Handler` としてそのまま使えます。ライブラリはリスナを持たず、ルータも選びません。
 
 OP は、組み込み側のルータの中で自前のハンドラと並ぶ位置に入ります。ミドルウェアは OP も外側から包み、OP が受け持たないパスはすべて組み込み側のものです。
 
 <figure class="fig">
   <div class="fig-head">OP がサーバのどこに入るか</div>
   <svg class="fig-svg" role="img" aria-labelledby="mount-title" viewBox="0 0 960 488" xmlns="http://www.w3.org/2000/svg">
-    <title id="mount-title">OP のハンドラは組み込み側のルータの内側、自前のハンドラと並ぶ位置に入ります。listener とミドルウェアが両方を外側から包むため、追加の実装なしに OP のエンドポイントまで計測とアクセスログが届きます。</title>
+    <title id="mount-title">OP のハンドラは組み込み側のルータの内側、自前のハンドラと並ぶ位置に入ります。リスナとミドルウェアが両方を外側から包むため、追加の実装なしに OP のエンドポイントまで計測とアクセスログが届きます。</title>
     <!-- request path: listener, middleware, router -->
     <rect class="fg-box" x="32" y="24" width="896" height="72" rx="8"/>
-    <text class="fg-t" x="48" y="52">自前の listener</text>
+    <text class="fg-t" x="48" y="52">自前のリスナ</text>
     <text class="fg-mxs" x="48" y="76">http.ListenAndServe</text>
     <path class="fg-edge" d="M480,96 V136" marker-end="url(#fg-a)"/>
     <rect class="fg-box" x="32" y="136" width="896" height="72" rx="8"/>
     <text class="fg-t" x="48" y="164">自前のミドルウェア</text>
-    <text class="fg-mxs" x="48" y="188">otelhttp · promhttp · access log</text>
+    <text class="fg-mxs" x="48" y="188">otelhttp · promhttp · アクセスログ</text>
     <path class="fg-edge" d="M480,208 V248" marker-end="url(#fg-a)"/>
     <rect class="fg-box" x="32" y="248" width="896" height="72" rx="8"/>
     <text class="fg-t" x="48" y="276">自前のルータ</text>
@@ -39,7 +39,7 @@ OP は、組み込み側のルータの中で自前のハンドラと並ぶ位�
     <text class="fg-mxs" x="520" y="420">/oidc/*</text>
     <text class="fg-s" x="520" y="444">選んだ mount prefix 配下の subtree 1 つだけ</text>
   </svg>
-  <figcaption class="fig-note">リクエストはルータが振り分ける前に listener とミドルウェアを通るので、計測とアクセスログは OP にも届きます。OP が占有するのは 1 つの subtree だけで、その外側には触れません。ホストだけの issuer では discovery はホストのルートに公開されますが、パスを含む issuer では RFC 8414 と OpenID Connect Discovery が定める場所にも公開されます。</figcaption>
+  <figcaption class="fig-note">リクエストはルータが振り分ける前にリスナとミドルウェアを通るので、計測とアクセスログは OP にも届きます。OP が占有するのは 1 つの部分木だけで、その外側には触れません。ホストだけの issuer では discovery はホストのルートに公開されますが、パスを含む issuer では RFC 8414 と OpenID Connect Discovery が定める場所にも公開されます。</figcaption>
 </figure>
 
 ## net/http、chi、gin で使う
@@ -149,11 +149,11 @@ http.ListenAndServe(":8080", accessLog(mux))                       // 観測だ�
 
 ### クライアント IP と `WithTrustedProxies`
 
-OP が `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を信頼するのは、TCP のピア（`r.RemoteAddr`）が `op.WithTrustedProxies` に渡した CIDR に含まれるときだけです。chi の `middleware.RealIP` は、これらのヘッダから、送信元を問わず `RemoteAddr` を書き換えます。そのため `RealIP` の後ろでは、OP から見たピアが proxy ではなくなります。OP は転送されたスキームとホストを無視し、監査とリスク判定に記録するクライアントのアドレスはヘッダの値になります。サーバに直接到達できるクライアントなら、この値を偽装できます。どちらかを選んでください。OP に届く経路から `RealIP` を外して proxy の範囲を `op.WithTrustedProxies` に列挙するか、`RealIP` を組み込み側のルートのグループだけに付けます。
+OP が `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を信頼するのは、TCP のピア（`r.RemoteAddr`）が `op.WithTrustedProxies` に渡した CIDR に含まれるときだけです。chi の `middleware.RealIP` は、これらのヘッダから、送信元を問わず `RemoteAddr` を書き換えます。そのため `RealIP` の後ろでは、OP から見たピアがプロキシではなくなります。OP は転送されたスキームとホストを無視し、監査とリスク判定に記録するクライアントのアドレスはヘッダの値になります。サーバに直接到達できるクライアントなら、この値を偽装できます。どちらかを選んでください。OP に届く経路から `RealIP` を外して proxy の範囲を `op.WithTrustedProxies` に列挙するか、`RealIP` を組み込み側のルートのグループだけに付けます。
 
 ### `Referrer-Policy: no-referrer` は form の POST を壊す
 
-OP のログイン画面とログアウト画面は、自分自身に form を送信するため、同一 origin の `Origin` ヘッダが必要です。proxy、セキュリティヘッダのミドルウェア、あるいは組み込んだテンプレート内の `<meta name="referrer">` がそれらのページに `Referrer-Policy: no-referrer` を設定すると、ブラウザは代わりに `Origin: null` を送ります。allow-list の外は拒否するという OP の規則は変わりません。SPA の状態ルートは `403`、`/end_session` は `400` を返します。さらに provider ごとに 1 回だけ、次の `WARN` を出力します。
+OP のログイン画面とログアウト画面は、自分自身に form を送信するため、同一 origin の `Origin` ヘッダが必要です。プロキシ、セキュリティヘッダのミドルウェア、あるいは組み込んだテンプレート内の `<meta name="referrer">` がそれらのページに `Referrer-Policy: no-referrer` を設定すると、ブラウザは代わりに `Origin: null` を送ります。許可リストの外は拒否するという OP の規則は変わりません。SPA の状態ルートは `403`、`/end_session` は `400` を返します。さらに provider ごとに 1 回だけ、次の `WARN` を出力します。
 
 ```text
 request rejected: the browser sent Origin: null on a same-origin form POST; a Referrer-Policy of no-referrer on the OP's pages (from a proxy, a security-header middleware, or a <meta name=referrer> in an embedder template) causes this — the OP's login and logout pages need same-origin
@@ -169,24 +169,24 @@ OP がルータに載せるものは、意図的に絞ってあります。
 |---|---|
 | discovery（issuer に応じたパス） | `/metrics`（組み込み側が `promhttp` で公開） |
 | `/jwks` | `/healthz`、`/readyz` |
-| `/auth`、`/token`、`/userinfo` | リクエスト時間の histogram middleware |
-| `/end_session` | OpenTelemetry の HTTP サーバ span middleware |
+| `/auth`、`/token`、`/userinfo` | リクエスト時間のヒストグラム用ミドルウェア |
+| `/end_session` | OpenTelemetry の HTTP サーバスパン用ミドルウェア |
 | オプション: `/par`、`/introspect`、`/revoke`、`/register`、`/device_authorization`、`/bc-authorize`、`/grant_management` | `/debug/pprof` の公開 |
-| `/interaction/{uid}`（ログイン・同意画面）。`op.SPAUI` を使うときは `LoginMount` 配下のパス | 汎用の IP 別 rate limiter |
+| `/interaction/{uid}`（ログイン・同意画面）。`op.SPAUI` を使うときは `LoginMount` 配下のパス | 汎用の IP 別レートリミッタ |
 
 OP は **業務** メトリクスとログ・監査イベントを、`op.WithPrometheus`、`op.WithLogger`、`op.WithAuditLogger` を通じて、利用者が所有する出力先に流します。OpenTelemetry のスパンは作りません。**HTTP ライフサイクルの観測は組み込み側の責務です。** `otelhttp` や `promhttp.InstrumentHandler` で、自分の SRE 規約に合わせてルータをラップしてください。
 
-::: tip TLS / Proxy
-OP は TLS 終端 ingress の背後で動く想定です。`op.WithTrustedProxies(cidrs ...)` で、`X-Forwarded-For` を提供する proxy の範囲を許可リスト化してください。
+::: tip TLS / プロキシ
+OP は TLS 終端 ingress の背後で動く想定です。`op.WithTrustedProxies(cidrs ...)` で、`X-Forwarded-For` を提供するプロキシの範囲を許可リスト化してください。
 
-未設定の間、OP は `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を無視し、監査・リスク判定・レート判定にはピアアドレスを使います。これらのヘッダを持つリクエストが最初に届いた時点で、設定済みの logger に警告を Provider ごとに 1 回だけ出力します。
+未設定の間、OP は `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を無視し、監査・リスク判定・レート判定にはピアアドレスを使います。これらのヘッダを持つリクエストが最初に届いた時点で、設定済みのロガーに警告を Provider ごとに 1 回だけ出力します。
 
-proxy 側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`feature.MTLS` を有効にしていないと `op.New` が `op.WithMTLSProxy` を拒否します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。
+プロキシ側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`feature.MTLS` を有効にしていないと `op.New` が `op.WithMTLSProxy` を拒否します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。
 :::
 
 ## 安全に停止する
 
-`/end_session` は OP のセッションを消した時点でブラウザに応答し、RP への Back-Channel Logout トークンの送信はバックグラウンドで行います。リクエストの処理経路はこの送信を待たないため、`http.Server.Shutdown` の直後にプロセスを終了すると、送信待ちのログアウト通知が失われることがあります。listener がリクエストの受け付けを止めたあとで、`Provider.Shutdown` を呼んでください。
+`/end_session` は OP のセッションを消した時点でブラウザに応答し、RP への Back-Channel Logout トークンの送信はバックグラウンドで行います。リクエストの処理経路はこの送信を待たないため、`http.Server.Shutdown` の直後にプロセスを終了すると、送信待ちのログアウト通知が失われることがあります。リスナがリクエストの受け付けを止めたあとで、`Provider.Shutdown` を呼んでください。
 
 ```go
 srv := &http.Server{Addr: ":8080", Handler: mux}

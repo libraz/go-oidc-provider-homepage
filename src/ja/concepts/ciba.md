@@ -6,11 +6,11 @@ pageClass: pg-concepts-ciba
 
 # CIBA — Client-Initiated Backchannel Authentication
 
-CIBA は [device flow](/ja/concepts/device-code) とは別の形の問題を解きます。device code は 2 つの面が「画面に表示された短いコード」を介して OP で合流します。**CIBA** ではリクエストを開始する装置がそもそも **ユーザに見えていない** — 組み込み側の通知サービスが、ユーザがすでに信頼している **別の認証デバイス** に要求を届けます。
+CIBA は [Device Code](/ja/concepts/device-code) とは別の形の問題を解きます。device code は 2 つの面が「画面に表示された短いコード」を介して OP で合流します。**CIBA** ではリクエストを開始する装置がそもそも **ユーザに見えていない** — 組み込み側の通知サービスが、ユーザがすでに信頼している **別の認証デバイス** に要求を届けます。
 
 代表的な構成:
 
-- **利用デバイス（consumption device）** — POS 端末、コールセンタの操作画面、店内 kiosk、銀行の振込承認パネル等。**誰** であるべきかは知っている（ロイヤリティカード、電話番号、口座番号）が、認証する手段はない。
+- **利用デバイス（consumption device）** — POS 端末、コールセンタの操作画面、店内のキオスク端末、銀行の振込承認パネル等。**誰** であるべきかは知っている（ロイヤリティカード、電話番号、口座番号）が、認証する手段はない。
 - **認証デバイス（authentication device）** — ユーザのスマホで、銀行アプリがすでにインストール・サインイン済み。組み込み側の通知サービスが「Acme Coffee で 800 円を承認しますか？」などの要求を表示し、ユーザは **承認 / 拒否** をタップする。
 
 利用デバイスはユーザに credential を一切聞きません — OP に「Alice にスマホで承認してもらってください」と頼むだけです。
@@ -21,21 +21,21 @@ CIBA は [device flow](/ja/concepts/device-code) とは別の形の問題を解�
 :::
 
 ::: details 用語の補足
-- **`auth_req_id`** — `/bc-authorize` の応答として返る不透明な識別子。利用デバイスはこれを使って `/token` を poll し、認証デバイスはこれに対して承認する。
+- **`auth_req_id`** — `/bc-authorize` の応答として返る不透明な識別子。利用デバイスはこれを使って `/token` をポーリングし、認証デバイスはこれに対して承認する。
 - **Hint** — 利用デバイスが OP に **どのユーザ** を聞くかを伝える方法。CIBA Core §7.1 で 3 種類が定義されている:
   - `login_hint` — 組み込み側が subject にマップする不透明値（`alice@example.com`、口座番号など）。
   - `id_token_hint` — 過去に発行された ID トークン。`sub` claim でユーザを識別する。
   - `login_hint_token` — 組み込み側が署名検証してから subject にマップする署名付き JWT（別の上流システムが発行したものなど）。
 - **配信モード** — OP が承認を利用デバイスに伝える方法:
-  - **poll** — デバイスが `auth_req_id` で `/token` を poll します。本ライブラリが実装している配信モードはこれだけです。
+  - **poll** — デバイスが `auth_req_id` で `/token` をポーリングします。本ライブラリが実装している配信モードはこれだけです。
 :::
 
-## フローの動き方（poll mode）
+## フローの動き方（poll モード）
 
 <figure class="fig">
-  <div class="fig-head">OP がスマホに働きかけ、端末は poll するだけ</div>
+  <div class="fig-head">OP がスマホに働きかけ、端末はポーリングするだけ</div>
   <svg class="fig-svg" role="img" aria-labelledby="ciba-poll-title" viewBox="0 0 960 872" xmlns="http://www.w3.org/2000/svg">
-    <title id="ciba-poll-title">CIBA の poll モードを示した図。POS 端末が backchannel authentication エンドポイントを呼び、OP が login hint を subject に解決し、組み込み側の通知サービスがスタッフのスマホへ届け、端末はユーザが承認するまでトークンエンドポイントを poll します。</title>
+    <title id="ciba-poll-title">CIBA の poll モードを示した図。POS 端末が backchannel authentication エンドポイントを呼び、OP が login hint を subject に解決し、組み込み側の通知サービスがスタッフのスマホへ届け、端末はユーザが承認するまでトークンエンドポイントをポーリングします。</title>
     <!-- phase bands -->
     <rect class="fg-group" x="32" y="104" width="896" height="336" rx="8"/>
     <text class="fg-lbl fg-halo" x="56" y="132">要求を開始する</text>
@@ -73,7 +73,7 @@ CIBA は [device flow](/ja/concepts/device-code) とは別の形の問題を解�
     <text class="fg-mxs" x="352" y="404" text-anchor="middle">expires_in: 600 · interval: 5</text>
     <!-- poll -->
     <path class="fg-edge" d="M192,566 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-m" x="352" y="532" text-anchor="middle">POST /token · poll</text>
+    <text class="fg-m" x="352" y="532" text-anchor="middle">POST /token · ポーリング</text>
     <text class="fg-mxs" x="352" y="554" text-anchor="middle">grant_type=…:ciba</text>
     <!-- pending -->
     <path class="fg-edge fg-edge--muted" d="M512,622 H192" marker-end="url(#fg-am)"/>
@@ -84,7 +84,7 @@ CIBA は [device flow](/ja/concepts/device-code) とは別の形の問題を解�
     <text class="fg-mxs" x="668" y="682" text-anchor="middle">approve(auth_req_id)</text>
     <!-- next poll -->
     <path class="fg-edge" d="M192,750 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-edge-lbl" x="352" y="740" text-anchor="middle">POST /token · 次の poll</text>
+    <text class="fg-edge-lbl" x="352" y="740" text-anchor="middle">POST /token · 次のポーリング</text>
     <!-- tokens -->
     <path class="fg-edge fg-edge--accent" d="M512,822 H192" marker-end="url(#fg-ac)"/>
     <text class="fg-m" x="352" y="788" text-anchor="middle">200 · access_token</text>
@@ -112,7 +112,7 @@ CIBA は [device flow](/ja/concepts/device-code) とは別の形の問題を解�
 
 ## Hint — 「どのユーザか」を OP に伝える
 
-利用デバイスはユーザを認証できないので、OP に **どのユーザを承認サービスの対象にするか** を伝える必要があります。CIBA Core §7.1 は 3 種類の hint を定義しており、OP は単一の `HintResolver` interface でそれら全てを受け付けます:
+利用デバイスはユーザを認証できないので、OP に **どのユーザを承認サービスの対象にするか** を伝える必要があります。CIBA Core §7.1 は 3 種類の hint を定義しており、OP は単一の `HintResolver` インタフェースでそれら全てを受け付けます:
 
 ```go
 op.WithCIBAGrant(op.CIBAGrant{
@@ -167,21 +167,21 @@ OP が受け付けるのは 50 文字までで、制御文字は拒否します�
 | `requested_expiry` が正の整数でない、または `profile.FAPICIBA` 下で 10 分を超える | `400 invalid_request`（FAPI-CIBA 以外で `CIBAGrant.MaxRequestTTL` を超える値は切り詰められる） |
 | クライアントの JWKS を取得できない request object | `503` |
 
-`grant_type=urn:openid:params:grant-type:ciba` の `/token` は、[device flow](./device-code) と同じ 4 つの polling コードで応答します。`authorization_pending`、`slow_down`、`access_denied`（認証デバイスで拒否された、または `slow_down` 違反が 5 回）、`expired_token` です。
+`grant_type=urn:openid:params:grant-type:ciba` の `/token` は、[Device Code](./device-code) と同じ 4 つのポーリング用コードで応答します。`authorization_pending`、`slow_down`、`access_denied`（認証デバイスで拒否された、または `slow_down` 違反が 5 回）、`expired_token` です。
 
 `auth_req_id` の有効期間は既定で 600 秒（`requested_expiry` で短縮可能）、`interval` は 5 秒です。`op.CIBAGrant` の `DefaultRequestTTL`、`MaxRequestTTL`、`PollInterval` フィールドで調整できます。負の値、および `profile.FAPICIBA` 下での 10 分を超える有効期間は、`op.New` が失敗します。
 
-承認されたリクエストを引き換える時点で、OP は device flow と同様にそのクライアントへの同意の grant を記録します。introspection と `/userinfo` は公開（pairwise）subject を返し、subject の失効でトークンも失効し、同じ scope での後続の `/auth` では同意画面が省略されます。
+承認されたリクエストを引き換える時点で、OP は Device Code と同様にそのクライアントへの同意の grant を記録します。introspection と `/userinfo` は公開（pairwise）subject を返し、subject の失効でトークンも失効し、同じ scope での後続の `/auth` では同意画面が省略されます。
 
 ## 動かしてみる
 
-[`examples/32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) は完全な POS シナリオを実演します。POS が `/bc-authorize` に POST、スタッフのスマホ（`CIBARequestStore.Approve` を直接呼ぶ goroutine でシミュレート）が承認、POS が token 発行まで poll します。end-to-end で 5 秒程度です。
+[`examples/32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) は完全な POS シナリオを実演します。POS が `/bc-authorize` に POST、スタッフのスマホ（`CIBARequestStore.Approve` を直接呼ぶ goroutine でシミュレート）が承認、POS がトークン発行までポーリングします。end-to-end で 5 秒程度です。
 
 ```sh
 (cd examples/32-ciba-pos && GOWORK=off go run -tags example .)
 ```
 
-example はロール別ファイルに分割されています（`op.go` で OP の組み立て + `HintResolver`、`rp.go` で POS 側の polling、`device.go` でスマホ承認のシミュレーション）。
+example はロール別ファイルに分割されています（`op.go` で OP の組み立て + `HintResolver`、`rp.go` で POS 側のポーリング、`device.go` でスマホ承認のシミュレーション）。
 
 ## 続きはこちら
 

@@ -1,6 +1,6 @@
 ---
 title: scope と claim
-description: scope と claim、OIDC 標準の対応表、カスタム scope 登録を整理 — wire parsing と resource indicator も扱う。
+description: scope と claim、OIDC 標準の対応表、カスタム scope 登録を整理 — 通信路上のパースと resource indicator も扱う。
 pageClass: pg-concepts-scopes-and-claims
 ---
 
@@ -45,13 +45,13 @@ GET /auth?response_type=code&client_id=...&scope=openid%20profile%20email&...
 
 ## claim: トークンや userinfo 応答の中の key-value
 
-**claim** は JSON object 内の 1 フィールドです。トークンでは OP が署名し、`/userinfo` では既定で JSON として返ります。要求に応じて署名付きまたは暗号化された JWT になることもあります。OIDC Core §5.1 が長いカタログを提供しています。トークンの metadata claim とユーザ claim は分けて考える必要があります。
+**claim** は JSON オブジェクト内の 1 フィールドです。トークンでは OP が署名し、`/userinfo` では既定で JSON として返ります。要求に応じて署名付きまたは暗号化された JWT になることもあります。OIDC Core §5.1 が長いカタログを提供しています。トークンの メタデータ claim とユーザ claim は分けて考える必要があります。
 
 - **ID トークンの claim** — `iss`、`sub`、`aud`、`iat`、`exp` は常に入ります。`nonce`、`auth_time`、`acr`、`amr`、`at_hash`、`c_hash` は、フローや要求に応じて入ります。
 - **JWT アクセストークンの claim** — RFC 9068 で `iss`、`sub`、`aud`、`client_id`、`iat`、`exp`、`jti` が必須です。`scope`、`cnf`、`auth_time`、`acr`、`amr`、`authorization_details` は条件に応じて入ります。OP 専用の private claim が 2 つあり、リソースサーバは無視してください。`gid`（失効に使う grant ID）と、`/userinfo` が読み戻す claims request の `userinfo` メンバである `userinfo_claims` です。opaque アクセストークン、リフレッシュトークン、認可コードは通信路上に claim を持ちません。
 - **ユーザ claim** — `name`、`family_name`、`email`、`email_verified`、`phone_number`、`address`、`picture` など。エンドユーザを説明する値です。grant された scope または明示的な claims request が許可し、claim ソースが値を返せる場合にだけ OP が開示します。
 
-ユーザ claim は scope が制御し、トークンの metadata claim はトークンの種類とフローによって決まります。
+ユーザ claim は scope が制御し、トークンの メタデータ claim はトークンの種類とフローによって決まります。
 
 ## OIDC Core の scope-to-claim 対応
 
@@ -68,7 +68,7 @@ OIDC Core §5.4 は `profile`、`email`、`address`、`phone` に対応するユ
 
 `scope=openid email` の要求は、ユーザ claim カタログから `sub`、`email`、`email_verified` を開示します。それ以外は何も開示しません。`scope=openid profile email` なら `profile` 群が丸ごと加わります。
 
-この対応表だけでは、開示された claim が **どこに載るか** までは分かりません。通常の scope フローでは、`sub` と ID トークンの metadata claim は ID トークンに載り、`profile`・`email`・`address`・`phone` が開示するユーザ claim は `/userinfo` から返ります。アクセストークンには grant された `scope` が入り、ID トークンには標準の `scope` claim は入りません。
+この対応表だけでは、開示された claim が **どこに載るか** までは分かりません。通常の scope フローでは、`sub` と ID トークンの メタデータ claim は ID トークンに載り、`profile`・`email`・`address`・`phone` が開示するユーザ claim は `/userinfo` から返ります。アクセストークンには grant された `scope` が入り、ID トークンには標準の `scope` claim は入りません。
 
 <figure class="fig">
   <div class="fig-head">scope が claim を開示し、ID トークンと userinfo が運ぶ</div>
@@ -100,7 +100,7 @@ OIDC Core §5.4 は `profile`、`email`、`address`、`phone` に対応するユ
     <path class="fg-rule" d="M32,304 H576"/>
     <!-- offline_access -->
     <text class="fg-m fg-dim" x="32" y="333">offline_access</text>
-    <text class="fg-xs" x="224" y="333">claim なし · 同意と refresh TTL を決める</text>
+    <text class="fg-xs" x="224" y="333">claim なし · 同意とリフレッシュの TTL を決める</text>
     <path class="fg-rule" d="M32,352 H576"/>
     <!-- ID token -->
     <path class="fg-edge fg-edge--accent" d="M576,88 H616" marker-end="url(#fg-ac)"/>
@@ -123,10 +123,10 @@ OIDC Core §5.4 は `profile`、`email`、`address`、`phone` に対応するユ
 
 `op.WithIDTokenScopeClaims("profile", "email")` は、指定した scope についてこの既定を変えます。それらの scope の claim が、`authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant の ID トークンにも書き込まれます。OIDC Core §5.4 から意図的に外れる設定で、アクセストークンがリソースサーバに結び付いているために `/userinfo` を呼べない SPA を想定しています。custom scope も指定できますが、ID トークンが予約している claim（`iss`、`sub`、`aud`、`iat`、`exp`、`auth_time`、`nonce`、`acr`、`amr`、`azp`、`at_hash`、`c_hash`、`sid`）を `Claims` に含むものは `op.New` が拒否します。[ユースケース: scope](/ja/use-cases/scopes#scope-の-claim-を-id-token-に載せる)を参照してください。
 
-`/userinfo` が開示するのは、提示されたアクセストークンに許可された scope の claim と、そのトークンを発行した認可で claims request の `userinfo` メンバが求めた claim です。claims request はアクセストークンごとに持たれる（JWT なら `userinfo_claims`、opaque なら保存された行）ため、同じユーザとクライアントによる後の認可があっても、先に発行されたトークンが読める範囲は変わりません。
+`/userinfo` が開示するのは、提示されたアクセストークンに許可された scope の claim と、そのトークンを発行した認可で `claims` リクエストの `userinfo` メンバが求めた claim です。`claims` リクエストはアクセストークンごとに持たれる（JWT なら `userinfo_claims`、opaque なら保存された行）ため、同じユーザとクライアントによる後の認可があっても、先に発行されたトークンが読める範囲は変わりません。
 
 ::: details `offline_access` は claim を開示しない
-`offline_access` は OIDC 標準 scope で、「ユーザが不在のときも動き続けたい」というクライアントの意思表明 — つまりリフレッシュトークン発行に対するユーザ向けの consent prompt です。ユーザ claim は何も開示しません。本ライブラリでは、結果として発行されるリフレッシュトークンを別の TTL バケット（`op.WithRefreshTokenOfflineTTL`）にルーティングするので、ログイン状態維持の chain は通常の短セッションのリフレッシュより長く保てます。詳細は[リフレッシュトークン](/ja/concepts/refresh-tokens)。
+`offline_access` は OIDC 標準 scope で、「ユーザが不在のときも動き続けたい」というクライアントの意思表明 — つまりリフレッシュトークン発行に対するユーザ向けの同意プロンプトです。ユーザ claim は何も開示しません。本ライブラリでは、結果として発行されるリフレッシュトークンを別の TTL バケット（`op.WithRefreshTokenOfflineTTL`）にルーティングするので、ログイン状態維持の連鎖は通常の短セッションのリフレッシュより長く保てます。詳細は[リフレッシュトークン](/ja/concepts/refresh-tokens)。
 :::
 
 ## カスタム scope
@@ -148,13 +148,13 @@ op.WithScope(op.Scope{
 よくある用途には 2 つのヘルパが用意されています。
 
 - `op.PublicScope(name, label)` — discovery 文書の `scopes_supported` に公開する scope を登録します。審査済みのクライアントなら誰でも要求できる scope に使います。
-- `op.InternalScope(name)` — `scopes_supported` から **省略** する scope を登録します（RFC 8414 §2 / OIDC Discovery §3 が省略を明示的に許容）。受理判定は scope の `AllowedClients` リストで制御されます。discoverable にしたくないが特定クライアントには許す scope に使います。
+- `op.InternalScope(name)` — `scopes_supported` から **省略** する scope を登録します（RFC 8414 §2 / OIDC Discovery §3 が省略を明示的に許容）。受理判定は scope の `AllowedClients` リストで制御されます。discovery に載せたくないが特定クライアントには許す scope に使います。
 
-OIDC 標準 scope は組み込みの既定で自動認識されます。標準名（例: `email`）に対して `WithScope` を呼ぶと組み込みエントリが上書きされます — 翻訳や追加の claim mapping を付与する目的で使うのが典型です — が、`Public: false` で標準 scope を登録すると `op.New` が失敗します。discovery 文書が「標準 scope を欠落」と公告するのを防ぐためです。
+OIDC 標準 scope は組み込みの既定で自動認識されます。標準名（例: `email`）に対して `WithScope` を呼ぶと組み込みエントリが上書きされます — 翻訳や追加の claim の対応づけを付与する目的で使うのが典型です — が、`Public: false` で標準 scope を登録すると `op.New` が失敗します。discovery 文書が「標準 scope を欠落」と公告するのを防ぐためです。
 
 `op.ParseScopeSet(raw)` は組み込み側の文字列処理用ヘルパで、Unicode の空白文字の連続で分割します。通信路上の scope パースは RFC 6749 の ASCII スペース文法でより厳格なため、`/auth` や `/par` の入力で tab や改行に頼らないでください。
 
-公開 / 内部の違い、claim mapping、同意プロンプトに scope がどう表示されるかを含む詳細は[ユースケース: scope](/ja/use-cases/scopes)を参照してください。
+公開 / 内部の違い、claim の対応づけ、同意プロンプトに scope がどう表示されるかを含む詳細は[ユースケース: scope](/ja/use-cases/scopes)を参照してください。
 
 ## scope と RFC 8707 resource indicator
 
@@ -163,8 +163,8 @@ OIDC 標準 scope は組み込みの既定で自動認識されます。標準�
 | 問い | 答え | 例 |
 |---|---|---|
 | 「同じ RS が解釈する **異なる種類** の権限ですか？」 | scope を使う。 | 同じ projects API に対する `read:projects` と `write:projects`。 |
-| 「**別の resource server** で、独自の audience が必要ですか？」 | RFC 8707 を使う。 | projects API 用のアクセストークンと billing API 用のアクセストークン。各 RS の verifier が cross-audience なトークンを拒否できるよう、`aud` を別にしたい。 |
-| 「audience ごとに lifetime / 形式 / revocation ポリシーが違いますか？」 | per-audience format で RFC 8707 を使う。 | 管理 API は opaque（即時失効）にしつつ、read API は JWT（水平スケール）を維持。本ライブラリは `op.WithAccessTokenFormatPerAudience` で実現します。 |
+| 「**別の resource server** で、独自の audience が必要ですか？」 | RFC 8707 を使う。 | projects API 用のアクセストークンと billing API 用のアクセストークン。各 RS の verifier が別 audience 向けのトークンを拒否できるよう、`aud` を別にしたい。 |
+| 「audience ごとに寿命 / 形式 / 失効ポリシーが違いますか？」 | audience ごとの形式指定で RFC 8707 を使う。 | 管理 API は opaque（即時失効）にしつつ、参照用 API は JWT（水平スケール）を維持。本ライブラリは `op.WithAccessTokenFormatPerAudience` で実現します。 |
 
 scope は **権限の幅** を、resource indicator は **対象 audience** を表現します。1 つの認可リクエストに両方を載せることもできます。例えば `scope=openid read:projects&resource=https://projects.example.com` と指定すると、本ライブラリは指定した resource 向けにアクセストークンを 1 つ発行します。組み込みの認可フローで `resource` を繰り返すと `invalid_target` で拒否されるため、別のリソースサーバには別のリクエストを使います。
 
@@ -181,10 +181,10 @@ scope は **権限の幅** を、resource indicator は **対象 audience** を�
 
 許可リストとの比較や `WithAccessTokenFormatPerAudience` も同じ正規化を通ります。そのため、authorize、PAR、token、device authorization、CIBA、token exchange の間で同じ resource の比較結果が変わることはありません。
 
-OIDC §5.5 の `claims` パラメータ（scope 単位ではなく特定の claim を細かく要求する）は[ユースケース: claims request](/ja/use-cases/claims-request)に、per-audience format のトレードオフは[アクセストークン形式](/ja/concepts/access-token-format)にあります。
+OIDC §5.5 の `claims` パラメータ（scope 単位ではなく特定の claim を細かく要求する）は[ユースケース: Claims リクエストパラメータ](/ja/use-cases/claims-request)に、audience ごとの形式指定のトレードオフは[アクセストークン形式](/ja/concepts/access-token-format)にあります。
 
 ## 次に読む
 
 - [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) — 各アーティファクトに何が入るか、scope がどう形を決めるか。
-- [ユースケース: scope](/ja/use-cases/scopes) — 公開 / 内部の違い、claim mapping、allowed-clients、同意プロンプトの表示内容。
-- [ユースケース: claims request](/ja/use-cases/claims-request) — 細かい claim 選択のための OIDC §5.5 `claims` パラメータ。
+- [ユースケース: scope](/ja/use-cases/scopes) — 公開 / 内部の違い、claim の対応づけ、許可クライアント（`AllowedClients`）、同意プロンプトの表示内容。
+- [ユースケース: Claims リクエストパラメータ](/ja/use-cases/claims-request) — 細かい claim 選択のための OIDC §5.5 `claims` パラメータ。

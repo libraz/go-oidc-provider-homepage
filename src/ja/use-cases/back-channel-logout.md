@@ -72,9 +72,9 @@ pageClass: pg-use-cases-back-channel-logout
 
 OP は RP 毎に `logout_token` に署名して RP の `backchannel_logout_uri` に POST します。トークンの中身は次のとおりです。
 
-| Claim | 意味 |
+| claim | 意味 |
 |---|---|
-| `iss` | OP issuer |
+| `iss` | OP の issuer |
 | `aud` | RP の `client_id` |
 | `iat`、`jti` | 発行時刻 + replay nonce |
 | `sub` | 終了したセッションの subject。`sid` は発行されません（[後述](#backchannel-target-resolution)） |
@@ -110,15 +110,15 @@ op.New(
 )
 ```
 
-ゼロ値のフィールドは既定値になります。渡した `Transport` はすべての配送に使われ、timeout は OP 側の設定を必ず適用し、リダイレクトは拒否し、宛先 URL は毎回 SSRF 拒否リストで検査します。`Transport` が nil か `*http.Transport` なら接続時の検査も加わります（独自の dial 関数は OP のものに置き換わります）。プロキシ経由の場合、接続時の検査が見るのはプロキシのアドレスで、宛先ホストは引き渡しの前に 1 度だけ検査されます。それ以外の `http.RoundTripper`（`otelhttp` のラッパーなど）は URL だけで判定するため、DNS rebinding は防げません。
+ゼロ値のフィールドは既定値になります。渡した `Transport` はすべての配送に使われ、タイムアウトは OP 側の設定を必ず適用し、リダイレクトは拒否し、宛先 URL は毎回 SSRF 拒否リストで検査します。`Transport` が nil か `*http.Transport` なら接続時の検査も加わります（独自の dial 関数は OP のものに置き換わります）。プロキシ経由の場合、接続時の検査が見るのはプロキシのアドレスで、宛先ホストは引き渡しの前に 1 度だけ検査されます。それ以外の `http.RoundTripper`（`otelhttp` のラッパーなど）は URL だけで判定するため、DNS rebinding は防げません。
 
-loopback 上に stub RP を立てるローカル demo や CI fixture では、loopback の `backchannel_logout_uri` に限って plain HTTP を許容できます。
+loopback 上にスタブ RP を立てるローカルのデモや CI のフィクスチャでは、loopback の `backchannel_logout_uri` に限って平文の HTTP を許容できます。
 
 ```go
 op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)
 ```
 
-このオプションは、登録時の URL 検証と実行時の SSRF 判定の両方を `127.0.0.1`、`[::1]`、`localhost` に限って緩和します。issuer が開発用ホストでない場合、`op.New` はこのオプションを拒否します。開発用ホストとは、loopback の IP リテラル、`localhost`、RFC 6761 の特殊用途 TLD である `.localhost`、`.test`、`.invalid`、`.example` 配下の名前のことです。本番用の近道ではありません。public host と loopback 以外の private network は、下記の本番向け方針を別途明示する必要があります。
+このオプションは、登録時の URL 検証と実行時の SSRF 判定の両方を `127.0.0.1`、`[::1]`、`localhost` に限って緩和します。issuer が開発用ホストでない場合、`op.New` はこのオプションを拒否します。開発用ホストとは、loopback の IP リテラル、`localhost`、RFC 6761 の特殊用途 TLD である `.localhost`、`.test`、`.invalid`、`.example` 配下の名前のことです。本番用の近道ではありません。公開ホストと loopback 以外のプライベートネットワークは、下記の本番向け方針を別途明示する必要があります。
 
 ## SSRF 防御
 
@@ -144,7 +144,7 @@ op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)
 }
 ```
 
-RP を private DNS の内側に置くときは明示的に許可します。
+RP をプライベート DNS の内側に置くときは明示的に許可します。
 
 ```go
 op.WithAllowPrivateNetwork(op.OutboundBackchannel)
@@ -160,14 +160,14 @@ op.WithAllowPrivateNetwork(op.OutboundBackchannel)
 | 上限 | 既定値 | 何を抑えるか |
 |---|---|---|
 | 重複排除後の通知先 | `DefaultMaxTargets`(256) | 1 回のログアウトで通知する client 数。後段で絞るのではなく grant クエリ自体に上限を効かせる |
-| 同時配送数 | `DefaultMaxConcurrentDeliveries`(8) | 同時に走る outbound POST の本数 |
-| detached fan-out 全体 | 30 秒（`DefaultFanOutBudget`） | 1 回のログアウトイベント全体の wall-clock 予算 |
+| 同時配送数 | `DefaultMaxConcurrentDeliveries`(8) | 同時に送信する POST の本数 |
+| detached fan-out 全体 | 30 秒（`DefaultFanOutBudget`） | 1 回のログアウトイベント全体の実時間の予算 |
 
-通知先ページに `NextCursor` が付いて返った場合、上限を超える client が該当したということです。coordinator は黙って切り捨てず、その cursor を載せた overflow の監査イベントを出します。到達できない RP が 1 つあっても、一斉通知全体は失敗せず、その RP 個別の監査イベントとして現れます。
+通知先ページに `NextCursor` が付いて返った場合、上限を超える client が該当したということです。coordinator は黙って切り捨てず、そのカーソルを載せた上限超過の監査イベントを出します。到達できない RP が 1 つあっても、一斉通知全体は失敗せず、その RP 個別の監査イベントとして現れます。
 
-detached 処理を開始する前に `/end_session` は snapshot を subject 単位でまとめるため、1 つの subject に複数のブラウザ session があっても fan-out は 1 回です。grant の問い合わせ結果も client ID 単位で重複排除されるため、対象 client ごとにその subject の Logout Token は最大 1 通だけ送られます。通知先の上限が数えるのも、この重複排除後の集合です。
+detached 処理を開始する前に `/end_session` はスナップショットを subject 単位でまとめるため、1 つの subject に複数のブラウザ session があっても fan-out は 1 回です。grant の問い合わせ結果も client ID 単位で重複排除されるため、対象 client ごとにその subject の Logout Token は最大 1 通だけ送られます。通知先の上限が数えるのも、この重複排除後の集合です。
 
-detached の通知先解決中に client registry への transport 障害が起きた場合は `audit.LogoutBackChannelResolveFailed` として記録し、正常な「client が存在しない」結果はイベントなしでスキップします。`/end_session` 自身の `id_token_hint` / `client_id` lookup には別の `audit.LogoutClientLookupFailed` があり、通信路上は一律の拒否、正常な「client が存在しない」結果はイベントなしです。詳細は [監査イベントカタログ](/ja/reference/audit-events) を参照してください。
+detached の通知先解決中にクライアントレジストリへの transport 障害が起きた場合は `audit.LogoutBackChannelResolveFailed` として記録し、正常な「client が存在しない」結果はイベントなしでスキップします。`/end_session` 自身の `id_token_hint` / `client_id` の参照には別の `audit.LogoutClientLookupFailed` があり、通信路上は一律の拒否、正常な「client が存在しない」結果はイベントなしです。詳細は [監査イベントカタログ](/ja/reference/audit-events) を参照してください。
 
 `BackchannelLogout.FanOutBudget` はイベント全体の予算を変更します。各 RP のリクエストを制限する `BackchannelLogout.Timeout` とは独立しています。予算が切れると残りの通知先も失敗として記録され、detached 処理は収束します。プロセス終了時は `Provider.Shutdown(ctx)` が実行中の fan-out を待ちます。
 
@@ -183,7 +183,7 @@ subject に grant 由来の対象 RP がない場合（すべての grant が失
 |---|---|
 | `audit.BCLNoSessionsForSubject` | `/end_session` がセッションを指定したが、grant ベースの audience 解決で対象 RP が 0 件だった。 |
 
-このイベントは `/end_session` がセッションを指定し、grant ベースの audience 解決で対象 RP が 0 件になった場合だけ発火します。揮発な `SessionStore` が snapshot 前に行を追い出すと、handler は detached notice を作らないため、fan-out も `audit.BCLNoSessionsForSubject` も開始しません。イベント extras の `op.SessionDurabilityPosture`（`SessionDurabilityVolatile` または `SessionDurabilityDurable`）は trigger / snapshot の喪失と対象 0 件を解釈する文脈であり、対象 0 件イベント自体が eviction を証明するわけではありません。`op.WithSessionDurabilityPosture` がなければ、posture はセッションストアの報告に従います（SQL と DynamoDB のアダプタは durable を報告します）。Redis で AOF 永続化を使う場合などは、明示的に宣言して上書きします。
+このイベントは `/end_session` がセッションを指定し、grant ベースの audience 解決で対象 RP が 0 件になった場合だけ発火します。揮発な `SessionStore` がスナップショット前に行を追い出すと、ハンドラは detached notice を作らないため、fan-out も `audit.BCLNoSessionsForSubject` も開始しません。イベント extras の `op.SessionDurabilityPosture`（`SessionDurabilityVolatile` または `SessionDurabilityDurable`）はトリガ / スナップショットの喪失と対象 0 件を解釈する文脈であり、対象 0 件イベント自体が eviction を証明するわけではありません。`op.WithSessionDurabilityPosture` がなければ、posture はセッションストアの報告に従います（SQL と DynamoDB のアダプタは durable を報告します）。Redis で AOF 永続化を使う場合などは、明示的に宣言して上書きします。
 
 ## フロントチャネルログアウト（別の機構）
 

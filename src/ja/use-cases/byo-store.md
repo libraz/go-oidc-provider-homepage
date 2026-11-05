@@ -89,7 +89,7 @@ pageClass: pg-use-cases-byo-store
 | `store.Transactional` | 集約 `Store` | grant が `/auth` を mount する |
 | `store.InteractionStoreCAS` | `Store.Interactions()` | grant が `/auth` を mount する |
 | `store.GrantClientLister` | `Store.Grants()` | grant が `/auth` を mount する |
-| `store.RefreshRetryResponseStore` | `Store.RefreshTokens()` | `refresh_token` が有効で cookie key が設定されている |
+| `store.RefreshRetryResponseStore` | `Store.RefreshTokens()` | `refresh_token` が有効で cookie 鍵が設定されている |
 | `store.ClientRegistry` | 集約 `Store` | `op.WithDynamicRegistration` |
 | `store.StaticClientReconciler` | 集約 `Store` | `op.WithStaticClients` |
 
@@ -99,7 +99,7 @@ pageClass: pg-use-cases-byo-store
 
 - **`Transactional`** は `store.Tx` を返し、その `AuthorizationCodes()`、`Grants()`、`RefreshTokens()`、`PushedAuthRequests()`、`AccessTokens()`、`OpaqueAccessTokens()`、`GrantRevocations()` は 1 つの下層トランザクションにバインドされます。認可の完了処理は grant、PAR の消費、認可コードの永続化をまとめて commit するため、署名や永続化の失敗が「`request_uri` だけ消費されてコードは出ていない」状態を作れません。トランザクション内の grant 読み出しは行ロック、serializable 分離、または同等の競合検出を `Save` の前に効かせる必要があります。ロックなしの `SELECT` と無条件の `Save` を 1 トランザクションに束ねただけでは、並行する同意更新は失われます。`Sessions`、`Interactions`、`ConsumedJTIs` は意図的に `Tx` から外してあります。
 - **`InteractionStoreCAS`** は、上記の永続化が始まる前に終端インタラクションを不変にします。`CompareAndSwap` は `RawState` が変化していないときだけレコードを置き換え（競合時は `ErrConflict`、不在または期限切れなら `ErrNotFound`）、`DeleteIfUnchanged` は競合が無かった場合にのみ削除します。
-- **`GrantClientLister`** は Back-Channel Logout の一斉通知が使う、上限付きの audience ビューです。`ListClientIDsBySubject(ctx, subject, cursor, limit)` は安定した昇順で最大 `limit` 件の client ID を返し、続きがあれば `NextCursor` を添えます。クエリ自体を `limit+1` 行に制限してください。`ListBySubject` を呼んで結果を切り出す実装では、ログアウト通知 1 件あたりのデータベース負荷と client registry 参照を抑えるという目的が失われます。
+- **`GrantClientLister`** は Back-Channel Logout の一斉通知が使う、上限付きの audience ビューです。`ListClientIDsBySubject(ctx, subject, cursor, limit)` は安定した昇順で最大 `limit` 件の client ID を返し、続きがあれば `NextCursor` を添えます。クエリ自体を `limit+1` 行に制限してください。`ListBySubject` を呼んで結果を切り出す実装では、ログアウト通知 1 件あたりのデータベース負荷とクライアントレジストリ参照を抑えるという目的が失われます。
 - **`RefreshRetryResponseStore`** は、封緘済みのトークンレスポンスを消費済みの前任トークンに紐づけて保存します。本ライブラリのリフレッシュ再試行の猶予期間中に、連鎖を分岐させず同じ後継トークンを返すためです。RFC 9700 §4.14.2 はローテーションと再利用検知を扱いますが、この猶予期間は規定していません。`SaveRotationWithRetry` は後継レコードと封緘済み blob を 1 つの操作で書き込む必要があり、それを原子的にできないバックエンドはこのインターフェースを公開してはなりません。blob は不透明な値として扱い、前任トークンの一方向ハッシュを鍵にし、保持期間は前任トークンの寿命を超えないようにします。
 
 次の拡張は任意で、無くても OP は起動を拒否せず機能を縮退させます:
@@ -109,7 +109,7 @@ pageClass: pg-use-cases-byo-store
 | `store.RevokeByClient` | `Store.RefreshTokens()` とアクセストークン系サブストア | 動的登録クライアントの削除時、そのサブストアの一括失効カスケードが飛ばされる |
 | `store.RefreshChainResolver` | `Store.RefreshTokens()` | chain の走査が保存ハンドル参照ではなく `Find` 経由になる |
 | `store.OpaqueAccessTokenChainRevoker` | `Store.OpaqueAccessTokens()` | リフレッシュのローテーションが、自分の chain だけでなく grant 全体の opaque アクセストークンを失効させる |
-| `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | リフレッシュトークン 1 つの失効が、同じ grant の他のリフレッシュ chain と未引き換えの認可コードの発行まで拒否する |
+| `store.IssuanceRevocationChecker` | `Store.GrantRevocations()` | リフレッシュトークン 1 つの失効が、同じ grant の他のリフレッシュ連鎖と未引き換えの認可コードの発行まで拒否する |
 | `store.SchemaValidator` | 構成が使うすべての store | `op.New` の構築時スキーマ検査が行われない（`ValidateSchema` はカタログを読むだけ）。テーブルやカラムの欠落は、それに触れる最初のリクエストで表面化する |
 
 ### Provider のメソッドが要求する拡張 {#extensions-a-provider-method-requires}
@@ -133,10 +133,10 @@ Provider のメソッドは設定ではなく呼び出しなので、`op.New` �
 
 現在の `store` インターフェースは、セキュリティに関わる read-modify-write の規則を明示しています。近い動作で済ませるのではなく、バックエンドの契約として実装してください。
 
-- `store.TOTPRecord.Version` と `store.EmailOTPRecord.Version` は、保存後にストアが発行するゼロでない opaque token です。**等価性だけ**に使い、増分、順序比較、削除 / 再作成後の再利用、JSON 文書への露出をしてはいけません。`Put` は呼び出し側の record を変更せず新しい token を割り当て、`CompareAndSwap` は `next.Version == previous.Version` を要求し、読み出した token を受け取り、`Version` を含む保存済み record 全体をフィールド単位で比較し、どちらの入力も変更せず新しい後継 token を割り当てます。古い、または不正な snapshot には `store.ErrAlreadyConsumed` を返します。
+- `store.TOTPRecord.Version` と `store.EmailOTPRecord.Version` は、保存後にストアが発行するゼロでない opaque token です。**等価性だけ**に使い、増分、順序比較、削除 / 再作成後の再利用、JSON 文書への露出をしてはいけません。`Put` は呼び出し側の record を変更せず新しい token を割り当て、`CompareAndSwap` は `next.Version == previous.Version` を要求し、読み出した token を受け取り、`Version` を含む保存済み record 全体をフィールド単位で比較し、どちらの入力も変更せず新しい後継 token を割り当てます。古い、または不正なスナップショットには `store.ErrAlreadyConsumed` を返します。
 - `store.CIBARequestStore.Approve` は Pending → Approved を原子的に遷移させます。遅延解決型の record にすでに空でない `Subject` があり、別の subject を渡した場合は `store.ErrConflict` を返して record を変更しません。空の subject は 1 回だけ設定できます。不在または期限切れには `store.ErrNotFound`、Pending でない record の承認には `store.ErrConflict` を返します。`Consume` は Approved → Consumed の単回遷移を別に行い、Consumed には `store.ErrAlreadyConsumed`、Pending または Denied には `store.ErrConflict` を返します。
 - CIBA は集約の `store.Transactional` クラスタの外にあります。`Approve` と `Consume` は read と write を分けて近似せず、それぞれで原子的な遷移を提供してください。
-- `store.InteractionStoreCAS` は `RawState` を byte 単位で比較します。byte 列をそのまま保持し、`CompareAndSwap` / `DeleteIfUnchanged` を原子的に実行してください。JSON の再エンコードや whitespace の正規化で version を変えると、正しい完了処理まで `store.ErrConflict` になります。`RawState` を含む全フィールドが同一の replacement も成功した適用として扱います。affected-row count が 0 だからといって競合と判断してはいけません。
+- `store.InteractionStoreCAS` は `RawState` を byte 単位で比較します。byte 列をそのまま保持し、`CompareAndSwap` / `DeleteIfUnchanged` を原子的に実行してください。JSON の再エンコードや whitespace の正規化で version を変えると、正しい完了処理まで `store.ErrConflict` になります。`RawState` を含む全フィールドが同一の replacement も成功した適用として扱います。更新行数が 0 だからといって競合と判断してはいけません。
 - `store.GrantRevocationStore.RevokeGrant` は冪等で、tombstone を広げる方向にしか更新しません。並行する呼び出しは、最も新しい `RevokedAt` と `ExpiresAt` に収束させます。行ロック、`GREATEST()`、条件付き書き込みのいずれかを使ってください。呼び出し側が決めた値を読んでから書き戻す方式では、先に読んだ cascade が最後に書き込み、もう一方が失効させたばかりのアクセストークンを復活させてしまいます。
 - `store.GrantStore.Save` は既存 grant を更新します。トランザクション中に row を lock するか、serializable isolation を使うか、古い基礎に対して `store.ErrConflict` を返してください。ロックなしの read と無条件の save では、並行する同意更新を黙って失います。
 
@@ -146,9 +146,9 @@ contract harness の `contract.TOTPFactory` は、`store.TOTPStore` そのもの
 
 これらの SQL 名は同梱アダプタ固有です。BYO バックエンドは別のカラムや非 SQL の表現を選べますが、registration-token store には `RegistrationAccessToken.AllowedScopes` を保存し、MFA store には最初のリクエスト前から同等の opaque compare-and-swap 状態を用意する必要があります。
 
-## 認可ごとの状態とリフレッシュ chain
+## 認可ごとの状態とリフレッシュ連鎖
 
-grant は 1 人のユーザと 1 つのクライアントの全認可で共有され、新しい認可のたびに書き換えられます。以前の認可コード、リフレッシュ chain、アクセストークンが後の認可の内容を報告しないよう、OP は認可時点の状態を発行するレコードにコピーします。次のフィールドを保存し、そのまま返してください。
+grant は 1 人のユーザと 1 つのクライアントの全認可で共有され、新しい認可のたびに書き換えられます。以前の認可コード、リフレッシュ連鎖、アクセストークンが後の認可の内容を報告しないよう、OP は認可時点の状態を発行するレコードにコピーします。次のフィールドを保存し、そのまま返してください。
 
 | レコード | 往復させるフィールド |
 |---|---|
@@ -159,7 +159,7 @@ grant は 1 人のユーザと 1 つのクライアントの全認可で共有�
 
 - **`AuthorizationRecorded`** は、他のフィールドが発行時に書き込まれたことを示す `true` です。`false` で読み戻された行は、grant から解決されます。これらを一切保存しないバックエンドでも動作はしますが、同じユーザとクライアントの後の認可によって、以前のトークンが報告する内容が変わります。フィールドは一括して保存するか、まったく保存しないかのどちらかにしてください。
 - **`ChainID`** は chain の根で割り当てられるランダムな非秘密値で、ローテーションのたびに引き継がれます。リフレッシュのローテーションは、自分の `ChainID` を持つ opaque アクセストークンだけを失効させるので、1 台のデバイスでリフレッシュしても、同じクライアント上の他のセッションは終了しません。これを有効にするには `store.OpaqueAccessTokenChainRevoker.RevokeByChain(ctx, grantID, chainID)` を実装します。空の `chainID` は何にも一致しません。
-- **`AccessTokensOnly`** は、リフレッシュトークン 1 つを `/revoke` で失効させたときに書く tombstone の印です。grant のアクセストークンは対象にしますが、同じ grant の他のリフレッシュ chain や未引き換えの認可コードは拒否してはいけません。grant 全体の cutoff とは別に保持してください。`IsRevoked` は両方を、`store.IssuanceRevocationChecker.IsIssuanceRevoked` は grant 全体の cutoff だけを参照します。このフィールドを落とすバックエンドは過剰に失効させます。どの tombstone も grant 全体を終了させるからです。
+- **`AccessTokensOnly`** は、リフレッシュトークン 1 つを `/revoke` で失効させたときに書く tombstone の印です。grant のアクセストークンは対象にしますが、同じ grant の他のリフレッシュ連鎖や未引き換えの認可コードは拒否してはいけません。grant 全体の cutoff とは別に保持してください。`IsRevoked` は両方を、`store.IssuanceRevocationChecker.IsIssuanceRevoked` は grant 全体の cutoff だけを参照します。このフィールドを落とすバックエンドは過剰に失効させます。どの tombstone も grant 全体を終了させるからです。
 
 どちらの任意インターフェースも実装しないストアは、grant 全体に作用する動作のままです。1 つの chain の失効やローテーションが、同じ grant 配下のすべての chain に及びます。
 
@@ -203,10 +203,10 @@ example は、すべてのテーブルとカラムに意図的に非 OIDC 的な
 
 1. **保存前ハッシュ（hash-on-store）。** `AuthorizationCode.ID`、`RefreshToken.ID`、`PushedAuthRequest.URI` は opaque な bearer secret であり、所持しているだけで引き換えられます。提示された値を保存前にハッシュし（SHA-256、できればサーバ側 pepper で HMAC 化）、ダイジェストのみを保存し、`Find` / `Consume` では提示値をハッシュしてダイジェストを引き、constant-time で比較します。example は自己完結のため pepper なしの SHA-256 を使い、in-memory リファレンスと同じ方針にしています。本番バックエンドは pepper を加えるべきです。
 2. **sentinel エラー。** `store.ErrNotFound`、`store.ErrAlreadyExists`、`store.ErrAlreadyConsumed`、`store.ErrConflict`、`store.ErrTxRequired` を、メソッドの godoc が定める箇所で正確に返します（`sql.ErrNoRows` → `ErrNotFound`、2 回目の `Consume` → `ErrAlreadyConsumed`）。呼び出し側は `errors.Is` でこれらを判別します。列挙された失敗モードに別のエラーを返すと、コンパイルが通っても契約違反です。
-3. **原子性と single-winner 遷移。** 認可コードの引き換え、リフレッシュトークンのローテーション、PAR の消費は、いずれも複数のレコード種別にまたがります。本ライブラリは各サブストアの `Save` / `Consume` がそれ自体で原子的であることに依拠します。ブラウザの authorization-code フローを支えるバックエンドは、複数サブストアの書き込みが 1 つの下層トランザクションを共有するよう `store.Transactional` を実装しなければなりません（[構築時に要求される capability](#構築時に要求される-capability) を参照）。有効な live record に対する単回または条件付き遷移は、並行する caller のうちちょうど 1 つだけが成功し、他は規定の sentinel を返します。完全な record が変わらない idempotent replacement も成功です。affected-row count が 0 だからといって競合と判断してはいけません。単回 `Consume` / TOTP `Accept` は、nil を返す前に消費または進捗状態を保存し、Email OTP `Consume` は入力の `ConsumedAt` が zero でもゼロでない `ConsumedAt` を保存します。example は同梱アダプタと同じ方式で実装しています — サブストアは `*sql.DB` と `*sql.Tx` の両方が満たす小さな `querier` インターフェースを受け取り、`BeginTx` がクラスタのサブストアを 1 つの `*sql.Tx` にバインドして返します。
+3. **原子性と single-winner 遷移。** 認可コードの引き換え、リフレッシュトークンのローテーション、PAR の消費は、いずれも複数のレコード種別にまたがります。本ライブラリは各サブストアの `Save` / `Consume` がそれ自体で原子的であることに依拠します。ブラウザの authorization-code フローを支えるバックエンドは、複数サブストアの書き込みが 1 つの下層トランザクションを共有するよう `store.Transactional` を実装しなければなりません（[構築時に要求される capability](#構築時に要求される-capability) を参照）。有効な live record に対する単回または条件付き遷移は、並行する caller のうちちょうど 1 つだけが成功し、他は規定の sentinel を返します。完全な record が変わらない idempotent replacement も成功です。更新行数が 0 だからといって競合と判断してはいけません。単回 `Consume` / TOTP `Accept` は、nil を返す前に消費または進捗状態を保存し、Email OTP `Consume` は入力の `ConsumedAt` が zero でもゼロでない `ConsumedAt` を保存します。example は同梱アダプタと同じ方式で実装しています — サブストアは `*sql.DB` と `*sql.Tx` の両方が満たす小さな `querier` インターフェースを受け取り、`BeginTx` がクラスタのサブストアを 1 つの `*sql.Tx` にバインドして返します。
 4. **認可コードでは期限を消費済み判定より先に確認します。** `AuthorizationCodeStore.Consume` は、期限切れかつ消費済みのコードに `store.ErrNotFound` を返します。期限切れが優先されます。期限内で消費済みなら `store.ErrAlreadyConsumed` を返します（利用できる場合は record も返し、呼び出し側が RFC 6749 §4.1.2 の replay cascade 用に `GrantID` を復元できるようにします）。この `ErrAlreadyConsumed` は replay の証拠として cascade を起動します。期限切れだけの場合は通常の invalid-grant として扱い、cascade を起動しません。正常な consume はゼロでない `ConsumedAt` を返します。
 5. **リフレッシュのローテーションでは replay の証拠を維持します。** `RefreshTokenStore.Consume` も期限判定を優先します。期限切れかつ消費済みの row は `store.ErrNotFound`、期限内の replay は record と `store.ErrAlreadyConsumed` を返し、OP が chain root を復元できるようにします。ローテーションの save は、`Revoked` の親に対して redeemable な子を残さず、原子的に `store.ErrAlreadyConsumed` を返さなければなりません。親が見つからない場合は retention で回収済みの可能性があり、revocation の証拠にはならないため、子を保存します。`SaveRotationWithRetry` にも同じ親 record の規則が適用されます。
-6. **Session、interaction、device code の record には限定された lifecycle 契約があります。** `SessionStore.Touch` が変更するのは `ExpiresAt` と `UpdatedAt` だけです。他のすべての field と secondary index を維持し、値が変わらない冪等な更新も成功として扱います。期限切れ時刻を持つ `SessionStore.Save` または `InteractionStore.Save` は、期限切れ record 自体を保存しなくてもかまいません。ただし同じ ID の有効な record がある場合は削除または置き換えが必要で、以前の record を有効なまま残してはなりません。`DeviceCodeStore.FindByUserCode` は一致した公開状態の `ID` を空にして返し、user code から redeemable な `device_code` credential が漏れないようにします。
+6. **Session、interaction、device code の record には限定されたライフサイクル契約があります。** `SessionStore.Touch` が変更するのは `ExpiresAt` と `UpdatedAt` だけです。他のすべての field と secondary index を維持し、値が変わらない冪等な更新も成功として扱います。期限切れ時刻を持つ `SessionStore.Save` または `InteractionStore.Save` は、期限切れ record 自体を保存しなくてもかまいません。ただし同じ ID の有効な record がある場合は削除または置き換えが必要で、以前の record を有効なまま残してはなりません。`DeviceCodeStore.FindByUserCode` は一致した公開状態の `ID` を空にして返し、user code から redeemable な `device_code` credential が漏れないようにします。
 7. **PAR の期限判定は `Find` 側、`Consume` 側ではありません。** `PushedAuthRequestStore.Find` は、ブラウザが `request_uri` を `/auth` に持ち込んだ時点の presentation-time expiry gate です。`Consume` は単回使用性だけを強制し、提示後に `ExpiresAt` を過ぎたことだけを理由に拒否してはいけません。そうしないと、ログイン / MFA / consent が長引いた正常フローが、OP が要求を受け付けた後の code 発行時点で失敗します。
 
 ## どの方式が合うか

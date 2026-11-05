@@ -23,7 +23,7 @@ RFC 8693 §4.1 は、`act` claim を「誰が誰の代わりに動作したか�
 <figure class="fig">
   <div class="fig-head">2 つのトークンを入れて、1 つを受け取る</div>
   <svg class="fig-svg" role="img" aria-labelledby="uc-tx-title" viewBox="0 0 960 368" xmlns="http://www.w3.org/2000/svg">
-    <title id="uc-tx-title">トークン交換の全体像。Service A は Alice のトークンを subject として、自身のトークンを actor として提示します。OP は両方を検証し、scope の積を取り、audience を正規化し、act チェーンと confirmation claim を組み直し、ポリシー判定を経て Service B 宛てのトークンを発行します。</title>
+    <title id="uc-tx-title">トークン交換の全体像。サービス A は Alice のトークンを subject として、自身のトークンを actor として提示します。OP は両方を検証し、scope の積を取り、audience を正規化し、act チェーンと confirmation claim を組み直し、ポリシー判定を経てサービス B 宛てのトークンを発行します。</title>
     <!-- subject token -->
     <rect class="fg-box" x="32" y="24" width="272" height="96" rx="8"/>
     <text class="fg-m" x="48" y="52">subject_token</text>
@@ -75,7 +75,7 @@ RFC 8693 §4.1 は、`act` claim を「誰が誰の代わりに動作したか�
     <text class="fg-s" x="704" y="212">act と cnf を検証し、</text>
     <text class="fg-s" x="704" y="236">そのうえで可否を判断する</text>
   </svg>
-  <figcaption class="fig-note">この交換は狭める方向にしか働きません。scope は積集合になり、audience は単一のサービスに絞られ、actor は落とされず記録されるため、subject token が持っていた以上の権限が返ることはありません。ポリシーが入るのは手順 5 です。service A が Alice の代理として service B に対して動いてよいかどうかを、OP が独自に判断することはありません。</figcaption>
+  <figcaption class="fig-note">この交換は狭める方向にしか働きません。scope は積集合になり、audience は単一のサービスに絞られ、actor は落とされず記録されるため、subject token が持っていた以上の権限が返ることはありません。ポリシーが入るのは手順 5 です。サービス A が Alice の代理としてサービス B に対して動いてよいかどうかを、OP が独自に判断することはありません。</figcaption>
 </figure>
 
 発行されるトークンの `cnf` は、この交換リクエストで提示された DPoP / mTLS の証明から決まります。`subject_token.cnf` を引き継ぐことはありません。それ自体が送信者制約付きの `subject_token` や `actor_token` は、同じ証明と一緒に提示する必要があり、そうでなければ交換は `invalid_grant` で失敗します。
@@ -159,7 +159,7 @@ func (p *myPolicy) Allow(ctx context.Context, req op.TokenExchangeRequest) (*op.
 }
 ```
 
-### Decision のルール
+### 判定のルール
 
 | フィールド | 振る舞い |
 |---|---|
@@ -217,7 +217,7 @@ OP は、決定を適用した後に部分集合の規則をもう一度検証�
 
 ## 通信路上での交換リクエスト
 
-Service A は自分自身として認証し、Alice のアクセストークンを提示します。`actor_token` がなければ、OP は呼び出し元のクライアントである service-a を actor として記録します。
+サービス A は自分自身として認証し、Alice のアクセストークンを提示します。`actor_token` がなければ、OP は呼び出し元のクライアントである service-a を actor として記録します。
 
 ```sh
 curl -s \
@@ -245,7 +245,7 @@ curl -s \
 }
 ```
 
-Service B は `cnf.jkt` に対して DPoP proof を検証し、`act.sub` を読み、自分の委譲規則を適用します（「transfer は alice が service-a 経由なら可、bob が service-a 経由は不可」など）。
+サービス B は `cnf.jkt` に対して DPoP proof を検証し、`act.sub` を読み、自分の委譲規則を適用します（「transfer は alice が service-a 経由なら可、bob が service-a 経由は不可」など）。
 
 行為者が認証済みのクライアントとは別の主体である場合は、`actor_token` と `actor_token_type`（同じ 3 種類の type URN）を加えます。このとき `act.sub` は actor token の `sub` になります。`DPoP` ヘッダ（`feature.DPoP` を有効にしておく必要があります）が要るのは、DPoP に結び付いた結果が欲しいときだけです。ヘッダがなければ、有効なプロファイルが送信者制約を必須としていない限り、bearer のトークンになります。
 

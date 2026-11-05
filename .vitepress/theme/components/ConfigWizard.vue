@@ -229,7 +229,7 @@ const ja: Strings = {
     sender: '送信者制約',
     subject: 'subject 種別',
     tables: '既定のテーブル以外',
-    example: 'example'
+    example: 'サンプル'
   },
   questions: [
     {

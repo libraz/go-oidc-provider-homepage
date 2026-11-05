@@ -356,29 +356,29 @@ Basic プランは PKCE なしで code フローを実行するため、適合�
 
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
-| 認可コードフロー（confidential client では PKCE 任意） | `op.WithProfile(profile.OIDCCore)`。PKCE 自体は常にサポート | [/ja/concepts/authorization-code-pkce](/ja/concepts/authorization-code-pkce) |
-| ID トークンの発行と claim | 既定で有効 | [/ja/concepts/tokens](/ja/concepts/tokens) |
-| UserInfo エンドポイント | 既定で有効 | [/ja/concepts/tokens](/ja/concepts/tokens) |
-| Discovery (`/.well-known/openid-configuration`) | 既定で有効 | [/ja/concepts/discovery](/ja/concepts/discovery) |
-| JWKS の公開 | 既定で有効 | [/ja/operations/jwks](/ja/operations/jwks) |
-| リフレッシュトークン + ローテーション | 既定で有効、長期 refresh は `offline_access` スコープが必要 | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
-| 標準スコープ（`profile`、`email`、`address`、`phone`） | スコープごとに `op.WithScope(...)` を 1 回ずつ | [/ja/concepts/scopes-and-claims](/ja/concepts/scopes-and-claims) |
-| public / pairwise サブジェクト | pairwise は `op.WithPairwiseSubject(salt)`、適用判定はクライアントの `SubjectType` | [/ja/use-cases/pairwise-subject](/ja/use-cases/pairwise-subject) |
+| 認可コードフロー（confidential client では PKCE 任意） | `op.WithProfile(profile.OIDCCore)`。PKCE 自体は常にサポート | [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) |
+| ID トークンの発行と claim | 既定で有効 | [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) |
+| UserInfo エンドポイント | 既定で有効 | [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) |
+| Discovery (`/.well-known/openid-configuration`) | 既定で有効 | [Discovery](/ja/concepts/discovery) |
+| JWKS の公開 | 既定で有効 | [JWKS エンドポイント](/ja/operations/jwks) |
+| リフレッシュトークン + ローテーション | 既定で有効、長期 refresh は `offline_access` スコープが必要 | [リフレッシュトークン](/ja/concepts/refresh-tokens) |
+| 標準スコープ（`profile`、`email`、`address`、`phone`） | スコープごとに `op.WithScope(...)` を 1 回ずつ | [scope と claim](/ja/concepts/scopes-and-claims) |
+| public / pairwise サブジェクト | pairwise は `op.WithPairwiseSubject(salt)`、適用判定はクライアントの `SubjectType` | [Pairwise subject](/ja/use-cases/pairwise-subject) |
 
 ### `fapi2-security-profile-final-test-plan` — FAPI 2.0 Baseline
 
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
-| PAR (RFC 9126) | `op.WithProfile(profile.FAPI2Baseline)` がプロファイルとして `feature.PAR` を有効化 | [/ja/concepts/fapi](/ja/concepts/fapi)、[/ja/use-cases/fapi2-baseline](/ja/use-cases/fapi2-baseline) |
-| JAR (RFC 9101) | プロファイルが `feature.JAR` を有効化 | [/ja/concepts/fapi](/ja/concepts/fapi) |
-| `S256` PKCE の強制 | プロファイルが強制 | [/ja/concepts/authorization-code-pkce](/ja/concepts/authorization-code-pkce) |
-| 認可レスポンスの `iss` (RFC 9207) | プロファイルが強制 | [/ja/concepts/issuer](/ja/concepts/issuer) |
-| ID トークン署名アルゴリズム `ES256` | 既定。OP 発行 ID トークンは `PS256` では署名せず、`op.New` は FAPI プロファイルと `op.WithSigningAlgorithm(op.AlgRS256)` の組み合わせを拒否する | [/ja/concepts/jose-basics](/ja/concepts/jose-basics) |
-| `RS256`(FAPI 文脈)・`HS*`・`none` の拒否 | FAPI プロファイルと `RS256` の組み合わせは構築時エラー。`HS*` と `none` は `internal/jose/alg.go` の closed enum に存在しない | [/ja/security/design-judgments](/ja/security/design-judgments) |
-| `private_key_jwt` | profile が強制。クライアントアサーションの `aud` は issuer を単一の文字列で指定する | [/ja/concepts/client-types](/ja/concepts/client-types) |
-| DPoP または mTLS による送信者制約 | `op.WithFeature(feature.DPoP)` か `op.WithFeature(feature.MTLS)` のいずれか（FAPI 2.0 では少なくとも一方が必須） | [/ja/concepts/sender-constraint](/ja/concepts/sender-constraint)、[/ja/concepts/dpop](/ja/concepts/dpop)、[/ja/concepts/mtls](/ja/concepts/mtls) |
-| `redirect_uri` 完全一致 | プロファイルが強制 | [/ja/concepts/redirect-uri](/ja/concepts/redirect-uri) |
-| リフレッシュトークンをローテーションしない | `profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` で profile が強制（FAPI 2.0 Security Profile Final §5.3.2.1）。それ以外の profile は既定でローテーションと再利用検知を行う | [/ja/concepts/refresh-tokens](/ja/concepts/refresh-tokens) |
+| PAR (RFC 9126) | `op.WithProfile(profile.FAPI2Baseline)` がプロファイルとして `feature.PAR` を有効化 | [FAPI 2.0 入門](/ja/concepts/fapi)、[FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) |
+| JAR (RFC 9101) | プロファイルが `feature.JAR` を有効化 | [FAPI 2.0 入門](/ja/concepts/fapi) |
+| `S256` PKCE の強制 | プロファイルが強制 | [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) |
+| 認可レスポンスの `iss` (RFC 9207) | プロファイルが強制 | [Issuer](/ja/concepts/issuer) |
+| ID トークン署名アルゴリズム `ES256` | 既定。OP 発行 ID トークンは `PS256` では署名せず、`op.New` は FAPI プロファイルと `op.WithSigningAlgorithm(op.AlgRS256)` の組み合わせを拒否する | [JOSE 基礎](/ja/concepts/jose-basics) |
+| `RS256`(FAPI 文脈)・`HS*`・`none` の拒否 | FAPI プロファイルと `RS256` の組み合わせは構築時エラー。`HS*` と `none` は `internal/jose/alg.go` の closed enum に存在しない | [設計判断](/ja/security/design-judgments) |
+| `private_key_jwt` | profile が強制。クライアントアサーションの `aud` は issuer を単一の文字列で指定する | [クライアント種別](/ja/concepts/client-types) |
+| DPoP または mTLS による送信者制約 | `op.WithFeature(feature.DPoP)` か `op.WithFeature(feature.MTLS)` のいずれか（FAPI 2.0 では少なくとも一方が必須） | [送信者制約の選定ガイド](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls) |
+| `redirect_uri` 完全一致 | プロファイルが強制 | [Redirect URI](/ja/concepts/redirect-uri) |
+| リフレッシュトークンをローテーションしない | `profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` で profile が強制（FAPI 2.0 Security Profile Final §5.3.2.1）。それ以外の profile は既定でローテーションと再利用検知を行う | [リフレッシュトークン](/ja/concepts/refresh-tokens) |
 
 ### `fapi2-message-signing-final-test-plan` — FAPI 2.0 Message Signing
 
@@ -387,9 +387,9 @@ Message Signing は Baseline に署名認可レスポンスを上乗せします
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
 | FAPI 2.0 Baseline の全項目（上記） | `op.WithProfile(profile.FAPI2MessageSigning)` | （上記と同じ） |
-| 署名された認可レスポンス（JARM） | プロファイルが `feature.JARM` を有効化 | [/ja/concepts/fapi](/ja/concepts/fapi)（JARM セクション） |
-| token レスポンスの ID トークン署名 | プロファイルが強制 | [/ja/concepts/tokens](/ja/concepts/tokens) |
-| request object 署名（`PS256` / `ES256`） | プロファイルが強制 | [/ja/concepts/fapi](/ja/concepts/fapi) |
+| 署名された認可レスポンス（JARM） | プロファイルが `feature.JARM` を有効化 | [FAPI 2.0 入門](/ja/concepts/fapi)（JARM セクション） |
+| token レスポンスの ID トークン署名 | プロファイルが強制 | [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) |
+| request object 署名（`PS256` / `ES256`） | プロファイルが強制 | [FAPI 2.0 入門](/ja/concepts/fapi) |
 
 ### `fapi-ciba-id1-test-plan` — FAPI-CIBA（Client-Initiated Backchannel Authentication）
 
@@ -397,13 +397,13 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 
 | 検証範囲 | 有効化に必要なオプション | 解説ページ |
 |---|---|---|
-| `/bc-authorize` エンドポイント + `auth_req_id` | `op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})` | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
-| ヒント解決（`login_hint` / `id_token_hint` / `login_hint_token`） | 組み込み側が `HintResolver` を提供 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
-| ポーリング規律（`authorization_pending` / `slow_down`） | 既定で有効、`CIBAGrant.PollInterval` で advertised interval を上書き可 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
-| ポーリング濫用ロックアウトの上限 | 既定 `5` strikes、`CIBAGrant.MaxPollViolations` で上下に調整可 | [/ja/use-cases/ciba](/ja/use-cases/ciba) |
-| 送信者制約付きアクセストークン | `op.WithProfile(profile.FAPICIBA)` は DPoP または mTLS を認め、指定がなければ DPoP を選ぶ。この OFCS デモは旧 ID1 プランに合わせて `feature.MTLS` を明示する | [/ja/concepts/sender-constraint](/ja/concepts/sender-constraint)、[/ja/concepts/mtls](/ja/concepts/mtls) |
-| `/bc-authorize` への署名 `request` object | `op.WithFeature(feature.JAR)`（FAPI-CIBA で自動） | [/ja/concepts/fapi](/ja/concepts/fapi) |
-| `request_object` の `iat` / `exp` claim 必須化（FAPI-CIBA §5.2.2） | プロファイルが強制 | [/ja/concepts/fapi](/ja/concepts/fapi) |
+| `/bc-authorize` エンドポイント + `auth_req_id` | `op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})` | [CIBA ポーリング方式](/ja/use-cases/ciba) |
+| ヒント解決（`login_hint` / `id_token_hint` / `login_hint_token`） | 組み込み側が `HintResolver` を提供 | [CIBA ポーリング方式](/ja/use-cases/ciba) |
+| ポーリング規律（`authorization_pending` / `slow_down`） | 既定で有効、`CIBAGrant.PollInterval` で advertised interval を上書き可 | [CIBA ポーリング方式](/ja/use-cases/ciba) |
+| ポーリング濫用ロックアウトの上限 | 既定 `5` strikes、`CIBAGrant.MaxPollViolations` で上下に調整可 | [CIBA ポーリング方式](/ja/use-cases/ciba) |
+| 送信者制約付きアクセストークン | `op.WithProfile(profile.FAPICIBA)` は DPoP または mTLS を認め、指定がなければ DPoP を選ぶ。この OFCS デモは旧 ID1 プランに合わせて `feature.MTLS` を明示する | [送信者制約の選定ガイド](/ja/concepts/sender-constraint)、[mTLS](/ja/concepts/mtls) |
+| `/bc-authorize` への署名 `request` object | `op.WithFeature(feature.JAR)`（FAPI-CIBA で自動） | [FAPI 2.0 入門](/ja/concepts/fapi) |
+| `request_object` の `iat` / `exp` claim 必須化（FAPI-CIBA §5.2.2） | プロファイルが強制 | [FAPI 2.0 入門](/ja/concepts/fapi) |
 
 ### REVIEW / SKIPPED / WARNING / FAILED の意味
 

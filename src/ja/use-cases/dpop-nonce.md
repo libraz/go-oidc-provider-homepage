@@ -84,7 +84,7 @@ OP は、受理された nonce がないリクエストや、受理対象から�
 
 ## 実装
 
-ライブラリは in-memory 参考実装を同梱しています。シングルプロセス用、HA セーフではありませんが、開発と小規模 deploy には十分:
+ライブラリは in-memory 参考実装を同梱しています。シングルプロセス用、HA セーフではありませんが、開発と小規模なデプロイには十分:
 
 ```go
 import "github.com/libraz/go-oidc-provider/op"
@@ -122,7 +122,7 @@ op.New(
 
 以下のどのエンドポイントも、リクエストが DPoP proof を持ち、`op.WithDPoPNonceSource` で nonce ソースが設定されていれば nonce を要求します。違うのはチャレンジの形です。
 
-| Endpoint | nonce が無い・古いときのチャレンジ |
+| エンドポイント | nonce が無い・古いときのチャレンジ |
 |---|---|
 | `/token`、`/par`、`/device_authorization`、`/bc-authorize`（CIBA） | `400` と JSON エラー `use_dpop_nonce`、レスポンスヘッダ `DPoP-Nonce` |
 | `/userinfo` | `401` と `WWW-Authenticate: DPoP error="use_dpop_nonce"`、レスポンスヘッダ `DPoP-Nonce`（RFC 9449 §9、リソースサーバ向けの形） |

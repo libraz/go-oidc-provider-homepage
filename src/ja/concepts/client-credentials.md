@@ -167,7 +167,7 @@ public クライアントと grant 未登録のクライアントに同じコー
 
 **送信者制約付き** アクセストークン（RFC 8705 mTLS、または RFC 9449 DPoP）は、`cnf` claim でトークンを正規クライアントが保持する鍵に結び付けます。RS は API 呼び出しごとに、呼び出し元がその鍵を保有していることを証明させます。漏洩しても、対応する秘密鍵が無いと使えません — そして秘密鍵はクライアントの外に出ません。
 
-規制対応のサービス間通信（FAPI 2.0、PSD2、OBL）では送信者制約が標準的な既定値です。mesh 層で mTLS が強制されている内部サービス間通信では、素の Bearer でも実用上問題ない場合があります。
+規制対応のサービス間通信（FAPI 2.0、PSD2、OBL）では送信者制約が標準的な既定値です。サービスメッシュ層で mTLS が強制されている内部サービス間通信では、素の Bearer でも実用上問題ない場合があります。
 :::
 
 ## 動作確認
@@ -182,4 +182,4 @@ public クライアントと grant 未登録のクライアントに同じコー
 
 - [アクセストークンの形式](./access-token-format) — JWT と opaque の違い、`aud` による形式の選択。
 - [送信者制約（DPoP / mTLS）](/ja/concepts/sender-constraint) — サービストークンをクライアント保有鍵に結び付け、盗難トークンを無効化する。
-- [ユースケース: 本番の client_credentials](/ja/use-cases/client-credentials)。
+- [ユースケース: サービス間（client_credentials）](/ja/use-cases/client-credentials)。

@@ -33,7 +33,7 @@ pageClass: pg-concepts-redirect-uri
 
 RFC 9700 §4.1 はこれを閉じています。
 
-> **RFC 9700 §4.1（訳）** authorization server は `redirect_uri` パラメータを登録 URI と単純な文字列比較で照合しなければならない。pattern matching、ワイルドカード、部分一致を使ってはならない。
+> **RFC 9700 §4.1（訳）** authorization server は `redirect_uri` パラメータを登録 URI と単純な文字列比較で照合しなければならない。パターンマッチ、ワイルドカード、部分一致を使ってはならない。
 
 本ライブラリはこれを文字どおり実装します。`https://app.example.com/cb` を登録したなら、リクエストはこの文字列と 1 バイトも違ってはなりません。
 
@@ -101,7 +101,7 @@ CLI ツールは OS が実行時に割り当てるポートで待ち受けるた
 
 | 登録された redirect URI | 挙動 |
 |---|---|
-| `127.0.0.1` または `[::1]` 上の `http` | public client と native client は、authorize 時に任意のポートを使えます。scheme・host・path・query は引き続き完全一致が必要です。confidential な web client はポートを含めて完全一致です。 |
+| `127.0.0.1` または `[::1]` 上の `http` | public クライアントとネイティブクライアントは、authorize 時に任意のポートを使えます。scheme・host・path・query は引き続き完全一致が必要です。confidential な Web クライアントはポートを含めて完全一致です。 |
 | テキストの `localhost` 上の `http` | **`op.WithAllowLocalhostRedirectURIs()` を設定しない限り、登録時に拒否されます**（web も native も同じです）。`localhost` は DNS で解決され、乗っ取られる可能性があるためです。許可した場合は、IP リテラルと同じ任意ポートのルールに従います。 |
 | loopback host 上の `https` | ポートの緩和はありません。認証局は `127.0.0.1` に証明書を発行しないので、この組み合わせはまれです。 |
 
@@ -142,7 +142,7 @@ CLI ツールは OS が実行時に割り当てるポートで待ち受けるた
 </figure>
 
 ::: warning `localhost` が特別扱いされる理由は DNS rebinding
-テキストの `localhost` は、OS が DNS で解決する名前です。`localhost` の DNS を汚染できる攻撃者（乗っ取られた LAN 内リゾルバ、悪意あるリゾルバ、敵対的な WiFi）は、OP が loopback に送ったつもりのユーザを、攻撃者の制御する host に着地させられます。IP リテラルの `127.0.0.1` と `[::1]` は DNS を使わないので既定の loopback 形式になり、`localhost` だけが明示的な opt-in を要求されます。根拠は[設計判断 — RFC 8252 loopback handling](/ja/security/design-judgments#dj-4)を参照してください。
+テキストの `localhost` は、OS が DNS で解決する名前です。`localhost` の DNS を汚染できる攻撃者（乗っ取られた LAN 内リゾルバ、悪意あるリゾルバ、敵対的な WiFi）は、OP が loopback に送ったつもりのユーザを、攻撃者の制御する host に着地させられます。IP リテラルの `127.0.0.1` と `[::1]` は DNS を使わないので既定の loopback 形式になり、`localhost` だけが明示的なオプトインを要求されます。根拠は[設計判断 — RFC 8252 loopback handling](/ja/security/design-judgments#dj-4)を参照してください。
 :::
 
 ## クライアントの登録方法
@@ -150,13 +150,13 @@ CLI ツールは OS が実行時に割り当てるポートで待ち受けるた
 redirect URI が OP に届く経路は 2 つあり、どちらも同じ validator を通ります。
 
 - **静的シード**: 構築時に `op.WithStaticClients(seeds...)` を渡し、各シードに `RedirectURIs` を列挙します（[クライアント種別](/ja/concepts/client-types#プロビジョニング方法)を参照）。OP は `op.New` の中で検証し、不正な値があれば起動を拒否します。社内ツール、シングルテナント SaaS、審査済みの FAPI クライアントのような、少数の既知クライアントに向いています。
-- **Dynamic Client Registration（RFC 7591）**: RP が `POST /register` に `redirect_uris` を含めて実行時に自己登録します。規定に違反するエントリは `400 invalid_redirect_uri` または `400 invalid_client_metadata` で拒否されます。マルチテナント SaaS、マーケットプレース、OP の運用者がクライアントを事前に把握できない用途に向いています。詳細は [Dynamic Client Registration](/ja/use-cases/dynamic-registration) を参照してください。
+- **動的クライアント登録（RFC 7591）**: RP が `POST /register` に `redirect_uris` を含めて実行時に自己登録します。規定に違反するエントリは `400 invalid_redirect_uri` または `400 invalid_client_metadata` で拒否されます。マルチテナント SaaS、マーケットプレース、OP の運用者がクライアントを事前に把握できない用途に向いています。詳細は [動的クライアント登録](/ja/use-cases/dynamic-registration) を参照してください。
 
 ## よくあるミス
 
 - **開発用に `http://localhost/...` を登録する**。`op.WithAllowLocalhostRedirectURIs()` を設定しない限り登録に失敗します。オプション不要の `http://127.0.0.1:<port>/...` を使ってください。
-- **末尾スラッシュの揺れ**。`https://app.example.com/cb` と `https://app.example.com/cb/` は別物です。形をひとつ決めて登録し、RP framework にもそのまま送らせてください。
-- **host の大文字混在**。貼り付けた URL をもとに RP framework が host を大文字化することがあります。比較は case-sensitive なので、リクエストが一致しなくなります。
+- **末尾スラッシュの揺れ**。`https://app.example.com/cb` と `https://app.example.com/cb/` は別物です。形をひとつ決めて登録し、RP のフレームワークにもそのまま送らせてください。
+- **host の大文字混在**。貼り付けた URL をもとに RP のフレームワークが host を大文字化することがあります。比較は大文字小文字を区別するので、リクエストが一致しなくなります。
 - **path だけの登録**。`/cb` には scheme も host もないため有効な redirect URI ではなく、登録時に拒否されます。
 - **ワイルドカードへの期待**。path の中の `*` は効きません。RFC 9700 がワイルドカードを禁止しています。
 
@@ -164,5 +164,5 @@ redirect URI が OP に届く経路は 2 つあり、どちらも同じ validato
 
 - [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) — redirect URI の流れと、各ステップで OP が何を確認するか。
 - [クライアント種別](/ja/concepts/client-types) — loopback のポート例外が適用されるのは public client と native client。
-- [Dynamic Client Registration](/ja/use-cases/dynamic-registration) — 実行時自己登録と、同じ検証ルールがどう適用されるか。
+- [動的クライアント登録](/ja/use-cases/dynamic-registration) — 実行時自己登録と、同じ検証ルールがどう適用されるか。
 - [設計判断 — RFC 8252 loopback handling](/ja/security/design-judgments#dj-4) — loopback 規則の明示的な根拠。

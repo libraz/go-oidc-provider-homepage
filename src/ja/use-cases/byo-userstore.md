@@ -49,10 +49,10 @@ pageClass: pg-use-cases-byo-userstore
 
 | 責務 | バックエンド |
 |---|---|
-| OAuth / OIDC レコード: clients、authorization codes、refresh tokens、grants、sessions、PAR、IAT、RAT、access tokens | 同梱の `op/storeadapter/sql` schema |
+| OAuth / OIDC レコード: クライアント、認可コード、リフレッシュトークン、grant、セッション、PAR、IAT、RAT、アクセストークン | 同梱の `op/storeadapter/sql` schema |
 | エンドユーザレコード: subject、email、name、locale、パスワードハッシュ、tenant メタデータ | 組み込み側が所有する `members` テーブル |
 
-migration ツールで `Store.Migrations()` を適用するか、deploy job から `Store.Migrate(ctx)` を 1 回呼んでください。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()`（または `UserPasswords()`）を `PrimaryPassword.Store`、`StepEmailOTP.Users`、`op.WithUserStore` のいずれかに渡したときだけです。どれにも自前のユーザストアを渡していれば確認しません。`members` テーブルにカラムは増えません。
+migration ツールで `Store.Migrations()` を適用するか、デプロイジョブから `Store.Migrate(ctx)` を 1 回呼んでください。`oidc_users` もほかのテーブルと一緒に作成されます。リリースごとの migration がこのテーブルを変更し、`Store.ValidateSchema` も確認するためです。このパターンでは空のままです。`op.New` がこのテーブルを確認するのは、アダプタ自身の `Users()`（または `UserPasswords()`）を `PrimaryPassword.Store`、`StepEmailOTP.Users`、`op.WithUserStore` のいずれかに渡したときだけです。どれにも自前のユーザストアを渡していれば確認しません。`members` テーブルにカラムは増えません。
 
 OP は `/userinfo` と ID トークンの claim を、次の表で最初に設定されているものから読みます。`op.WithStore` に渡した `store.Store` がこの取得元になることはなく、3 番目のフォールバックもありません。
 
@@ -83,7 +83,7 @@ provider, err := op.New(
 
 | メソッド | 役割 |
 |---|---|
-| `FindBySubject(ctx, sub)` | `/userinfo` とトークン組み立て用に、安定した OIDC subject と claim map を読む。 |
+| `FindBySubject(ctx, sub)` | `/userinfo` とトークン組み立て用に、安定した OIDC subject と claim のマップを読む。 |
 | `FindByUsername(ctx, username)` | メールアドレスなどのログイン識別子を、同じ安定 subject に解決する。 |
 | `ReadPasswordHash(ctx, subject)` | `op.PrimaryPassword` 用に PHC 形式のパスワードハッシュを返す。未知ユーザやパスワードレスユーザでは `store.ErrNotFound` を返す。 |
 
@@ -187,7 +187,7 @@ if err != nil || !checkPassword(hash, submittedPassword) {
 
 `op.VerifyPassword` が受け付けるのは argon2id だけです。テーブルに、ログインでまだ書き換えられていない bcrypt のハッシュが残っている場合（[レガシーなパスワードハッシュ](#レガシーなパスワードハッシュ) を参照）は、[bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) にあるように、保存されたハッシュの接頭辞で検証器を選ぶ `checkPassword` にします。argon2id のハッシュだけなら、`op.VerifyPassword(hash, submittedPassword)` を直接呼べます。
 
-`op.VerifyPassword` が行うのは比較だけです。OP の総当たり対策は OP の認証フローにだけ適用され、組み込み側が所有するパスワード変更や factor 登録の endpoint には適用されません。呼び出し側で rate limit または lockout を実装してください。
+`op.VerifyPassword` が行うのは比較だけです。OP の総当たり対策は OP の認証フローにだけ適用され、組み込み側が所有するパスワード変更や factor 登録の endpoint には適用されません。呼び出し側でレート制限またはロックアウトを実装してください。
 
 ## claim の開示
 
@@ -212,7 +212,7 @@ claims["tenant"] = tenantID
 
 ## composite が必要なケース
 
-このパターンはエンドユーザ claim の読み取り元だけを差し替えます。トランザクションが必要な OAuth レコード群は 1 つの SQL アダプタに残るため、`storeadapter/composite` は不要です。`WithUserStore` なら adapter の任意 capability を隠してしまう wrapper も不要です。
+このパターンはエンドユーザ claim の読み取り元だけを差し替えます。トランザクションが必要な OAuth レコード群は 1 つの SQL アダプタに残るため、`storeadapter/composite` は不要です。`WithUserStore` なら adapter の任意 capability を隠してしまうラッパも不要です。
 
 複数のサブストアを別バックエンドに振り分けたい場合、たとえば永続化が必要な grants / refresh tokens は SQL に置き、interactions / sessions は Redis に置く場合は [Hot / Cold 分離](/ja/use-cases/hot-cold-redis) を使います。
 

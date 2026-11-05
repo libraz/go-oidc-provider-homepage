@@ -16,7 +16,7 @@ const copy = computed(() =>
           { text: 'http.Handler', mono: true },
           { text: ' に組み込める OpenID Connect Provider。' }
         ] as Part[],
-        sub: 'net/http、chi、gin など任意のルーターで動作。PAR · JAR · DPoP · mTLS を内蔵し、PKCE は既定で必須。安全でない構成は op.New の時点で止まります。FAPI 2.0 Final の Baseline / Message Signing に対応。',
+        sub: 'net/http、chi、gin など任意のルータで動作。PAR · JAR · DPoP · mTLS を内蔵し、PKCE は既定で必須。安全でない構成は op.New の時点で止まります。FAPI 2.0 Final の Baseline / Message Signing に対応。',
         primary: { text: 'クイックスタート', link: '/ja/getting-started/install' },
         secondaryGh: { text: 'GitHub で見る', link: 'https://github.com/libraz/go-oidc-provider' },
         secondaryWhy: { text: 'go-oidc-provider とは', link: '/ja/why' },

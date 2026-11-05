@@ -37,7 +37,7 @@ pageClass: pg-use-cases-custom-chooser-ui
 | `CSRFToken` | POST 時に OP が検証するトークン |
 | `SessionIDField` | 選択アカウント用に OP が期待するフォームフィールド名 |
 | `SubmitMethod` | 通常は `POST` |
-| `SubmitAction` | interaction endpoint URL |
+| `SubmitAction` | interaction エンドポイントの URL |
 | `AddAccountURL` | 同じ group に別のアカウントをサインインさせる `/auth` の URL。PAR が必須の配備では空 |
 
 最小形は次のようになります。

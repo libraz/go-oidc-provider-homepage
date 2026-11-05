@@ -95,7 +95,7 @@ op.WithIssuer("https://idp.example.com/oidc")
 | discovery 文書（RFC 8414 §3） | `https://login.example.com/.well-known/openid-configuration/tenant-a` |
 | トークンエンドポイント | `https://login.example.com/tenant-a/oidc/token` |
 
-discovery をたどる RP がこの違いに気付くことはありませんが、proxy のルールを手で書く運用者は両方の discovery パスを通す必要があります。エンドポイントの上書きが issuer の path 側の形と衝突すると、`op.New` は失敗します。末尾スラッシュのルールは subpath にも適用されます。`https://login.example.com/tenant-a` は正規形、`https://login.example.com/tenant-a/` は正規形ではありません。
+discovery をたどる RP がこの違いに気付くことはありませんが、プロキシのルールを手で書く運用者は両方の discovery パスを通す必要があります。エンドポイントの上書きが issuer の path 側の形と衝突すると、`op.New` は失敗します。末尾スラッシュのルールは subpath にも適用されます。`https://login.example.com/tenant-a` は正規形、`https://login.example.com/tenant-a/` は正規形ではありません。
 
 ::: warning デプロイの存続期間を通じて 1 つの値
 RP がいったん issuer 文字列を保存したら、変更はすべて RP を壊します。最初の RP が連携する前に正規形を決めてください。手放さずに済むホスト名を選び、subpath の形を決め、ロードバランサに途中で host や scheme を書き換えさせないことです。本ライブラリは起動時の典型的なミスのほとんどを捕まえますが、TLS を終端するプロキシが下流で path を削ったり host を小文字化したりするのは検出できません。
@@ -144,7 +144,7 @@ op.dev.test {
 }
 ```
 
-1. **両側でホスト名を解決させる。** ホストの `/etc/hosts` に `127.0.0.1 op.dev.test` を足すと、ブラウザが公開した 443 番ポートに届きます。RP コンテナでは network alias が同じ役割を果たします。`.localhost` の名前は選ばないでください。この名前は loopback に解決される（RFC 6761 §6.3）ため、RP コンテナの中では RP 自身を指してしまいます。
+1. **両側でホスト名を解決させる。** ホストの `/etc/hosts` に `127.0.0.1 op.dev.test` を足すと、ブラウザが公開した 443 番ポートに届きます。RP コンテナではネットワークのエイリアスが同じ役割を果たします。`.localhost` の名前は選ばないでください。この名前は loopback に解決される（RFC 6761 §6.3）ため、RP コンテナの中では RP 自身を指してしまいます。
 2. **OP にプロキシの背後にいることを伝える。** Caddy は plain http で OP に転送するため、peer を信頼しない限り OP は `http` と見なします。compose のサブネットを渡します。Caddy の `reverse_proxy` は、既定で `X-Forwarded-Proto` と `X-Forwarded-Host` を送ります。
 
    ```go

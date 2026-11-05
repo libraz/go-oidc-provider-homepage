@@ -118,7 +118,7 @@ introspection の `token_type` は、DPoP や mTLS にバインドされたト�
 :::
 
 ::: details `userinfo_claims` — それは何か
-認可コードまたはその refresh chain から発行したアクセストークンに載る、ライブラリ独自の JWT private claim です。OIDC `claims` リクエストの `userinfo` メンバー（リクエストになければ `{}`）を保持し、`/userinfo` はこれをもとに claim を返します。リソースサーバは無視してください。名前は予約されており、custom grant が extra claims で設定することはできません。
+認可コードまたはそのリフレッシュトークンの連鎖から発行したアクセストークンに載る、ライブラリ独自の JWT private claim です。OIDC `claims` リクエストの `userinfo` メンバー（リクエストになければ `{}`）を保持し、`/userinfo` はこれをもとに claim を返します。リソースサーバは無視してください。名前は予約されており、custom grant が追加の claim として設定することはできません。
 :::
 
 ::: tip 通信路上の見た目だけでは RS は形式を判別できない
@@ -135,7 +135,7 @@ introspection の `token_type` は、DPoP や mTLS にバインドされたト�
 | RS レイテンシ下限 | ローカル暗号処理のみ | OP との往復（またはキャッシュ TTL）が乗る |
 | キャッシュ面 | RS が JWKS をキャッシュ（更新は稀） | RS が introspect 応答をトークンごとにキャッシュ |
 | ログアウト後の到達範囲 | OP のエンドポイント（userinfo / introspect）にだけ届く | 全 RS リクエストに届く |
-| Refresh ローテーション時の旧アクセストークン | `exp` まで生き残る | 同じ refresh chain の旧アクセストークンがローテーションと同時に失効 |
+| リフレッシュのローテーション時の旧アクセストークン | `exp` まで生き残る | 同じ連鎖の旧アクセストークンがローテーションと同時に失効 |
 | トークン byte 列からの情報漏洩 | `sub`、`scope`、`aud`、`cnf`、`acr`、`gid`、`userinfo_claims` が露出 | 何も漏れない |
 | RS 側のデバッグ性 | JWT をデコードすれば claim を直読できる | `/introspect` を呼び出す必要がある |
 | 送信者制約（DPoP / mTLS） | JWT の `cnf` claim | OP 側のレコードから `cnf` を再構成 |
@@ -151,10 +151,10 @@ opaque は検証を OP に集中させます。RS の呼び出しは（運用者
 「JWT はステートレス、opaque はステートフル」という古典的な説明は RS 側の経路だけを表します。本ライブラリでは opaque の発行行に加え、JWT にも grant tombstone や JTI 行を設定できます。違うのは **RS が毎リクエスト OP に問い合わせる必要があるか** です。
 
 ::: info ユーザ側帯域とサーバ間 RTT は別軸
-「OP 負荷集中 vs RS 分散」とは別に **「ユーザ側回線が運ぶ byte 数」 vs 「サーバ間 RTT」** の軸があります。両者を混ぜて評価しないでください。
+「OP 負荷集中と RS 分散」という対比とは別に、**「ユーザ側回線が運ぶバイト数」と「サーバ間 RTT」** という軸があります。両者を混ぜて評価しないでください。
 
 - **JWT 経路。** RP → RS の毎リクエストに数百 byte 〜 1 KB 級の JWT が乗ります。これは **ユーザ側回線の帯域** を消費する側 — モバイル / 従量課金 / 衛星リンクのような IoT 配備で効いてきます。サーバ間は静か（RS は OP を呼びません）。
-- **Opaque 経路。** RP → RS の Bearer は base64url で 43 byte、**ユーザ側帯域には優しい**。代わりに各 RS が OP に `/introspect` を呼び出す分の **サーバ間トラフィック** が増えます — 多くは内部 trust zone 内の往復で、ユーザ体感帯域には乗りません。
+- **Opaque 経路。** RP → RS の Bearer は base64url で 43 byte、**ユーザ側帯域には優しい**。代わりに各 RS が OP に `/introspect` を呼び出す分の **サーバ間トラフィック** が増えます — 多くは内部の信頼ゾーン内の往復で、ユーザ体感帯域には乗りません。
 
 つまり「OP の容量計画」と「ユーザ体感の通信量」は同じ問題ではありません。モバイルクライアントが多い API では opaque のほうがユーザ体感が軽くなる一方、OP は強くする必要がある、と分けて評価する価値があります。
 :::
@@ -246,7 +246,7 @@ opaque は検証を OP に集中させます。RS の呼び出しは（運用者
 - **JWT 経路。** トークンが OP のエンドポイント（`/userinfo`、`/introspect`、`/revoke`）に到達したときに registry を参照します。そこに来た失効済みの JWT は即座に拒否されます。**JWKS でオフライン JWT 検証している RS は registry を参照しません** — それが自己完結トークンの存在意義だからです。その RS では revoked JWT が `exp` まで通り続けます。
 - **Opaque 経路。** トークンを使うすべての経路が `/introspect` を通るので、カスケードは定義上どの RS にも届きます。
 
-何に届くかは起点によっても違います。`/end_session` と、code または refresh token の再利用検出は grant 全体を終わらせます。refresh token に対する `/revoke` が終わらせるのは、その refresh chain と grant 配下のアクセストークンだけです。同じクライアント上の、そのユーザの別 refresh chain や、まだ引き換えていない認可コードは有効なまま残ります。
+何に届くかは起点によっても違います。`/end_session` と、code または refresh token の再利用検出は grant 全体を終わらせます。refresh token に対する `/revoke` が終わらせるのは、その連鎖と grant 配下のアクセストークンだけです。同じクライアント上の、そのユーザの別の連鎖や、まだ引き換えていない認可コードは有効なまま残ります。
 
 ::: info opaque の introspection は inactive 形を統一する
 confidential client の認証後は、認可されない client、該当行なし、失効済み、期限切れ、委譲対象外の audience など、すべての inactive 経路が同じ `{"active": false}` に集約されます（RFC 7662 §2.2 準拠）。認証前の失敗はプロトコルのエラーを返します。introspection を経由した列挙や状態推測が構造的に閉じられます。
@@ -261,7 +261,7 @@ confidential client の認証後は、認可されない client、該当行な�
 
 リフレッシュトークンのローテーションも関連する調整ポイントです。本ライブラリはどのローテーションでも新しいアクセストークンを発行しますが、JWT 形式では **旧アクセストークンは `exp` まで生き残ります**（カスケードのギャップはアクセストークン TTL の範囲で閉じる設計）。
 
-一方 opaque 形式は、ローテーションのたびに、ローテーション対象の refresh chain の旧アクセストークンも同時に失効させます — **漏洩したリフレッシュトークンで旧アクセストークンを再利用される窓は、事実上 clock skew まで縮みます**。失効の範囲は grant ではなく chain なので、片方の端末でリフレッシュしても、同じクライアント上の他のセッションは終了しません。これにはオプションの `store.OpaqueAccessTokenChainRevoker`（`RevokeByChain`）を使います。実装していない store や、`ChainID` なしで記録された chain では、grant 全体を対象にする `RevokeByGrant` に切り替わります。
+一方 opaque 形式は、ローテーションのたびに、ローテーション対象の連鎖の旧アクセストークンも同時に失効させます — **漏洩したリフレッシュトークンで旧アクセストークンを再利用される窓は、事実上クロックずれの幅まで縮みます**。失効の範囲は grant ではなく連鎖なので、片方の端末でリフレッシュしても、同じクライアント上の他のセッションは終了しません。これにはオプションの `store.OpaqueAccessTokenChainRevoker`（`RevokeByChain`）を使います。実装していない store や、`ChainID` なしで記録された連鎖では、grant 全体を対象にする `RevokeByGrant` に切り替わります。
 
 もうひとつのカスケードのきっかけは **RFC 6749 §4.1.2 の認可コード再利用検出** です。盗まれた code が二度目に提示された瞬間、その grant 配下のアクセストークンがすべて失効します。
 
@@ -305,7 +305,7 @@ grant に紐づく JWT アクセストークンは、`gid` という private cla
 :::
 
 ::: details 戦略の選択方法
-下の「設定例」にある完全な browser Provider に追加する差分です。issuer、store、keyset、cookie key、login flow は意図的に省略しています。
+下の「設定例」にある完全なブラウザ用 Provider に追加する差分です。issuer、store、keyset、cookie 鍵、ログインフローは意図的に省略しています。
 
 ```go
 // 既定は RevocationStrategyGrantTombstone なので、追加オプションは不要です。
@@ -392,7 +392,7 @@ provider, err := op.New(
 )
 ```
 
-`browserFlow` は subject を確定する primary step を持つ `LoginFlow`、`cookieKey` は 32 byte の AES-256-GCM 鍵です。既定の grant set は `authorization_code` + `refresh_token` なので、ブラウザ用 Provider には cookie key と login flow が必要です。
+`browserFlow` は subject を確定する主ステップを持つ `LoginFlow`、`cookieKey` は 32 バイトの AES-256-GCM 鍵です。既定の grant の集合は `authorization_code` + `refresh_token` なので、ブラウザ用 Provider には cookie 鍵とログインフローが必要です。
 
 machine-to-machine 用の Provider では client-credentials grant だけを選びます。ブラウザの認可ステップ、login flow、cookie key は必要ありません:
 
@@ -419,7 +419,7 @@ provider, err := op.New(
 ```
 
 ::: details RFC 8707 resource indicator ごとに混成させる例
-マップキーは resource URI。空キーは予約済 — 既定 audience 用には `WithAccessTokenFormat` を使います。
+マップキーはリソース URI。空キーは予約済 — 既定 audience 用には `WithAccessTokenFormat` を使います。
 
 ```go
 provider, err := op.New(
@@ -435,11 +435,11 @@ provider, err := op.New(
 )
 ```
 
-各キーは構築時に正規化されます（scheme と host を小文字化、default port を除去、末尾スラッシュを揃える）。`/token` も `resource=` の生入力を同じヘルパで正規化してからマップ参照するので、登録済みキーと case や末尾スラッシュだけ違うリクエストでも正しい format が選ばれます。同じ値に正規化される 2 つのキーは構成エラーで拒否されます。fragment と `userinfo` セグメントはどのキーでも禁止です — RFC 8707 §2 が resource indicator にこれらを許していません。
+各キーは構築時に正規化されます（scheme と host を小文字化、既定ポートを除去、末尾スラッシュを揃える）。`/token` も `resource=` の生入力を同じヘルパで正規化してからマップ参照するので、登録済みキーと大文字小文字や末尾スラッシュだけ違うリクエストでも正しい形式が選ばれます。同じ値に正規化される 2 つのキーは構成エラーで拒否されます。fragment と `userinfo` セグメントはどのキーでも禁止です — RFC 8707 §2 が resource indicator にこれらを許していません。
 :::
 
 ::: info custom grant と token exchange
-custom grant ハンドラが返す `BoundAccessToken` は常に JWT です。opaque の行にはハンドラの claim を載せる余地がないためです。`CustomGrantResponse.AccessToken` はそのままの値で書き出されます。custom grant や token exchange を起点にした chain の refresh ローテーションも、設定した形式にかかわらず JWT を発行します。詳しくは [Custom grant](/ja/use-cases/custom-grant) を参照してください。
+custom grant ハンドラが返す `BoundAccessToken` は常に JWT です。opaque の行にはハンドラの claim を載せる余地がないためです。`CustomGrantResponse.AccessToken` はそのままの値で書き出されます。custom grant や token exchange を起点にした連鎖のリフレッシュローテーションも、設定した形式にかかわらず JWT を発行します。詳しくは [カスタム grant](/ja/use-cases/custom-grant) を参照してください。
 :::
 
 ::: tip 構築時ガード
@@ -450,9 +450,9 @@ opaque を選択しているのに、設定された `Store` の `OpaqueAccessTo
 opaque サブストアはリフレッシュトークン store と同じ「保存時にハッシュ化」方針に従います:
 
 - OP は `crypto/rand` から 32 バイト乱数を取り、base64url（パディング無し、43 文字）にエンコードして、生の値をクライアントに渡します。
-- サブストアは **生の値ではなく SHA-256 digest を永続化します**。インメモリの参照実装はテストの見通しを優先して pepper 無しのハッシュを使いますが、SQL adapter は HMAC pepper を受け付けるので、DB ダンプ単独では bearer 資格として成立しないようにできます。
+- サブストアは **生の値ではなく SHA-256 ダイジェストを永続化します**。インメモリの参照実装はテストの見通しを優先して ペッパー無しのハッシュを使いますが、SQL アダプタは HMAC のペッパーを受け付けるので、DB ダンプ単独では bearer 資格として成立しないようにできます。
 - `Find` / `RevokeByID` は提示されたトークンをハッシュ化し、digest の定数時間比較で行を引きます。
-- 期限切れ行は、code / リフレッシュトークン / PAR レコードを掃除する周期的な `GC` sweeper が同じループで落とします。
+- 期限切れ行は、code / リフレッシュトークン / PAR レコードを掃除する周期的な `GC` の掃除処理が同じループで落とします。
 
 通信路に流す byte 列には prefix もチェックサムも付けません — ブランド prefix は受動的な観測者に配備判別の手がかりを与えるだけで、introspection 側のディスパッチには何も寄与しないからです。
 :::
@@ -467,6 +467,6 @@ opaque サブストアはリフレッシュトークン store と同じ「保存
 ## 次に読む
 
 - [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) — 各アーティファクトの役割と、なぜ交換不可なのか。
-- [送信者制約（DPoP / mTLS）](/ja/concepts/sender-constraint) — `cnf` が JWT vs opaque の選択をどう跨いで残るか。
+- [送信者制約（DPoP / mTLS）](/ja/concepts/sender-constraint) — `cnf` が JWT と opaque の選択をどう跨いで残るか。
 - [リフレッシュトークン](/ja/concepts/refresh-tokens) — ローテーション、再利用検出、ローテーションがどのアクセストークンを失効させるか。
-- [Back-Channel Logout](/ja/use-cases/back-channel-logout) — OP が他の RP にログアウトを通知する仕組み。
+- [バックチャネルログアウト](/ja/use-cases/back-channel-logout) — OP が他の RP にログアウトを通知する仕組み。

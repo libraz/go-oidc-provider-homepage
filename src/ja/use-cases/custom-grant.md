@@ -304,7 +304,7 @@ OP はリフレッシュトークンごとに親を記録するので、ロー�
 - `Provider.RevokeSubject` はこれらのトークンに届きません。有効期限が来るか個別に失効させるまで有効なので、アカウント削除時にはハンドラ側で失効させてください。
 - pairwise subject を使う場合、これらのトークンでの `/userinfo` は `invalid_token` を返します。公開用の subject を引ける grant がないためです。
 
-token exchange のトークンは例外で、`subject_token` の grant の下で発行されるため、grant の失効やユーザ削除が及びます（[Token Exchange](/ja/use-cases/token-exchange) を参照）。
+token exchange のトークンは例外で、`subject_token` の grant の下で発行されるため、grant の失効やユーザ削除が及びます（[トークン交換](/ja/use-cases/token-exchange) を参照）。
 
 ## 動かしてみる
 
@@ -319,4 +319,4 @@ token exchange のトークンは例外で、`subject_token` の grant の下で
 ## 続きはこちら
 
 - [Token Exchange の組み込み](/ja/use-cases/token-exchange) — 同じディスパッチャに乗る組み込み grant。OP が意味を理解するポリシー（`act` チェーン、`cnf` の付け替え）が加わります
-- [Sender constraint](/ja/concepts/sender-constraint) — `cnf` が何で、なぜ `BoundAccessToken` が代わりに押印してくれるのが重要なのか
+- [送信者制約](/ja/concepts/sender-constraint) — `cnf` が何で、なぜ `BoundAccessToken` が代わりに押印してくれるのが重要なのか

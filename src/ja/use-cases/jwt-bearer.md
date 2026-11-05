@@ -12,13 +12,13 @@ JWT bearer grant（RFC 7523 §2.1）は、OP が信頼する相手の署名付�
 
 似ている 3 つの grant は、subject を誰が保証するかで分かれます。
 
-| Grant | クライアントが提示するもの | token が表す相手 |
+| grant | クライアントが提示するもの | トークンが表す相手 |
 |---|---|---|
 | [`client_credentials`](/ja/use-cases/client-credentials) | クライアント自身の資格情報 | クライアント自身 |
-| [トークン交換](/ja/use-cases/token-exchange) | **この OP** が発行した token | その token の subject（絞り込みや宛先変更あり） |
+| [トークン交換](/ja/use-cases/token-exchange) | **この OP** が発行したトークン | そのトークンの subject（絞り込みや宛先変更あり） |
 | JWT bearer | 信頼先として設定した **別の主体** が署名した JWT | assertion の `sub` に対応するアカウント |
 
-本人確認の根拠が OP の外にあり、署名付きの表明で足りる場合に使います。ユーザをブラウザに誘導できるなら authorization code flow のほうが単純です。入力が自分の OP の発行した token なら、トークン交換を使います。
+本人確認の根拠が OP の外にあり、署名付きの表明で足りる場合に使います。ユーザをブラウザに誘導できるなら authorization code flow のほうが単純です。入力が自分の OP の発行したトークンなら、トークン交換を使います。
 
 ::: details assertion とは
 assertion は、「issuer X が、subject Y はこの人だと保証する」という短命の JWT です。OP はユーザをログインさせません。宣言済みの issuer X の鍵で署名を確認し、assertion の宛先がこの OP であること、一度も使われていないことを確かめ、`sub` をコールバック経由でローカルのアカウントに対応付けます。
@@ -85,10 +85,10 @@ provider, err := op.New(
 | `AssertionIssuer.Profile` | `op.AssertionProfileJWT`（ゼロ値）が通常の RFC 7523 です。もう一方は [ID-JAG のページ](/ja/use-cases/id-jag) で扱います。 |
 
 ::: warning 設定ミスは `op.New` で失敗する
-`Issuers` が空、`ResolveSubject` が nil、OP 自身と同じ issuer、http の `JWKSURI`、`JWKSURI` と `JWKS` の両指定または両方なし、`AllowedClients` が空、user store 未設定、`op.WithJWTBearerGrant` なしで `op.WithGrants` に `grant.JWTBearer` を入れた場合は、すべて起動時に拒否されます。`op.WithJWTBearerGrant` は 1 回だけ指定でき、`op.WithCustomGrant` で jwt-bearer の URN を再利用することもできません。
+`Issuers` が空、`ResolveSubject` が nil、OP 自身と同じ issuer、http の `JWKSURI`、`JWKSURI` と `JWKS` の両指定または両方なし、`AllowedClients` が空、ユーザストア未設定、`op.WithJWTBearerGrant` なしで `op.WithGrants` に `grant.JWTBearer` を入れた場合は、すべて起動時に拒否されます。`op.WithJWTBearerGrant` は 1 回だけ指定でき、`op.WithCustomGrant` で jwt-bearer の URN を再利用することもできません。
 :::
 
-アカウントモデルとの接点は `ResolveSubject` です。assertion は正当でも、provisioning していない相手を指している場合は `op.ErrUnknownAssertionSubject` を返してください。`access_denied` で応答されます。それ以外のエラーや空の subject は `500 server_error`、user store に存在しない subject も `access_denied` です。
+アカウントモデルとの接点は `ResolveSubject` です。assertion は正当でも、provisioning していない相手を指している場合は `op.ErrUnknownAssertionSubject` を返してください。`access_denied` で応答されます。それ以外のエラーや空の subject は `500 server_error`、ユーザストアに存在しない subject も `access_denied` です。
 
 ## 引き換えの例
 
@@ -144,17 +144,17 @@ OP は決まった順序で検証します。クライアントがリクエス�
 | `400 invalid_grant` | assertion 自体の不備。未知の issuer、`typ` 違い、署名不正、`aud`、`exp`、`nbf`、`jti` の欠落や使用済み。どれかは応答からは分かりません。 |
 | `400 invalid_scope` | クライアントに未登録の scope、または `openid` を要求した。 |
 | `400 invalid_target` | クライアントに未登録の `resource`。 |
-| `400 access_denied` | assertion は正当だが、`ResolveSubject` が `op.ErrUnknownAssertionSubject` を返した、または user store に subject がない。 |
+| `400 access_denied` | assertion は正当だが、`ResolveSubject` が `op.ErrUnknownAssertionSubject` を返した、またはユーザストアに subject がない。 |
 | `503 server_error` | issuer の `JWKSURI` を取得できなかった。一時的な障害なので再試行してください。 |
-| `500 server_error` | resolver または user store の障害。 |
+| `500 server_error` | resolver またはユーザストアの障害。 |
 
 どの段階で失敗したかは、応答ではなく監査イベントの `reason` に記録されます。
 
-## 発行される token
+## 発行されるトークン
 
 - **refresh token も ID Token も発行しません。** access token が切れたら、クライアントは新しい assertion を用意して引き換えます。使用済みの assertion は拒否されるので、issuer から取り直す必要があります。
 - **送信者制約はリクエストに従います。** 引き換え時に DPoP proof またはクライアント証明書があれば access token に `cnf` が付き、なければ bearer token です。[送信者制約](/ja/concepts/sender-constraint) を参照してください。
-- **grant レコードには紐づきません。** `Provider.RevokeSubject` はこの token には届きません。次の発行は `ResolveSubject` と user store の確認で止まりますが、発行済みの token は通常の TTL まで有効です。
+- **grant レコードには紐づきません。** `Provider.RevokeSubject` はこのトークンには届きません。次の発行は `ResolveSubject` とユーザストアの確認で止まりますが、発行済みのトークンは通常の TTL まで有効です。
 
 ## 運用
 
@@ -171,7 +171,7 @@ OP は決まった順序で検証します。クライアントがリクエス�
 
 ## 次に読む
 
-- [トークン交換](/ja/use-cases/token-exchange): 入力の token が自分の OP の発行物ならこちら。
-- [Custom Grant](/ja/use-cases/custom-grant): ライブラリが持たない grant 用の URN ルーティング。
+- [トークン交換](/ja/use-cases/token-exchange): 入力のトークンが自分の OP の発行物ならこちら。
+- [カスタム grant](/ja/use-cases/custom-grant): ライブラリが持たない grant 用の URN ルーティング。
 - [ID-JAG](/ja/use-cases/id-jag): この grant の上に作られた experimental なアイデンティティチェーンのプロファイル。
 - [時計とリプレイ](/ja/security/clock-and-replay): `jti` store の共有とサイズ設計。

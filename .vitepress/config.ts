@@ -983,10 +983,10 @@ export default defineConfig({
                 items: [
                   { text: 'OAuth 2.0 / OIDC 入門', link: '/ja/concepts/oauth2-oidc-primer' },
                   { text: 'issuer / 発行者', link: '/ja/concepts/issuer' },
-                  { text: 'redirect URI', link: '/ja/concepts/redirect-uri' },
-                  { text: 'クライアントの種類', link: '/ja/concepts/client-types' },
+                  { text: 'Redirect URI', link: '/ja/concepts/redirect-uri' },
+                  { text: 'クライアント種別', link: '/ja/concepts/client-types' },
                   { text: 'scope と claim', link: '/ja/concepts/scopes-and-claims' },
-                  { text: 'discovery', link: '/ja/concepts/discovery' },
+                  { text: 'Discovery', link: '/ja/concepts/discovery' },
                   {
                     text: 'JOSE 入門（JWS / JWE / JWK / JWKS / kid）',
                     link: '/ja/concepts/jose-basics'
@@ -1012,7 +1012,7 @@ export default defineConfig({
                     link: '/ja/concepts/tokens'
                   },
                   {
-                    text: 'Access token の形式（JWT と opaque）',
+                    text: 'アクセストークンの形式（JWT と opaque）',
                     link: '/ja/concepts/access-token-format'
                   }
                 ]
@@ -1020,7 +1020,7 @@ export default defineConfig({
               {
                 text: 'セッションと同意',
                 items: [
-                  { text: 'session と logout', link: '/ja/concepts/sessions-and-logout' },
+                  { text: 'セッションとログアウト', link: '/ja/concepts/sessions-and-logout' },
                   { text: '同意', link: '/ja/concepts/consent' }
                 ]
               },
@@ -1085,24 +1085,24 @@ export default defineConfig({
                   { text: 'OAuth 2.0（openid なし）', link: '/ja/use-cases/oauth2-only' },
                   { text: 'DPoP nonce フロー', link: '/ja/use-cases/dpop-nonce' },
                   {
-                    text: 'Protected resource metadata（RFC 9728）',
+                    text: 'Protected resource メタデータ（RFC 9728）',
                     link: '/ja/use-cases/protected-resource-metadata'
                   },
                   { text: 'API を守る（リソースサーバ）', link: '/ja/use-cases/resource-server' }
                 ]
               },
               {
-                text: 'Grant',
+                text: '認可グラント',
                 items: [
                   { text: 'Device Code（RFC 8628）', link: '/ja/use-cases/device-code' },
-                  { text: 'CIBA poll mode', link: '/ja/use-cases/ciba' },
+                  { text: 'CIBA ポーリング方式', link: '/ja/use-cases/ciba' },
                   {
-                    text: 'Token Exchange（RFC 8693）',
+                    text: 'トークン交換（RFC 8693）',
                     link: '/ja/use-cases/token-exchange'
                   },
                   { text: 'JWT bearer（RFC 7523）', link: '/ja/use-cases/jwt-bearer' },
                   { text: 'ID-JAG（実験的）', link: '/ja/use-cases/id-jag' },
-                  { text: 'Custom Grant', link: '/ja/use-cases/custom-grant' }
+                  { text: 'カスタム grant', link: '/ja/use-cases/custom-grant' }
                 ]
               },
               {
@@ -1116,16 +1116,16 @@ export default defineConfig({
                 text: 'UI',
                 items: [
                   {
-                    text: 'SPA（カスタム interaction）',
+                    text: 'SPA / 対話画面のカスタマイズ',
                     link: '/ja/use-cases/spa-custom-interaction'
                   },
                   { text: 'カスタムログイン UI', link: '/ja/use-cases/custom-login-ui' },
                   { text: 'カスタム同意 UI', link: '/ja/use-cases/custom-consent-ui' },
                   {
-                    text: 'カスタムアカウントチューザ UI',
+                    text: 'カスタムアカウント選択 UI',
                     link: '/ja/use-cases/custom-chooser-ui'
                   },
-                  { text: 'マルチアカウントチューザ', link: '/ja/use-cases/multi-account' },
+                  { text: 'マルチアカウント選択', link: '/ja/use-cases/multi-account' },
                   { text: 'SPA 向け CORS', link: '/ja/use-cases/cors-spa' },
                   { text: 'i18n / ロケール', link: '/ja/use-cases/i18n' }
                 ]
@@ -1191,10 +1191,10 @@ export default defineConfig({
                     link: '/ja/use-cases/client-onboarding'
                   },
                   {
-                    text: 'Dynamic Client Registration',
+                    text: '動的クライアント登録',
                     link: '/ja/use-cases/dynamic-registration'
                   },
-                  { text: 'Back-Channel Logout', link: '/ja/use-cases/back-channel-logout' }
+                  { text: 'バックチャネルログアウト', link: '/ja/use-cases/back-channel-logout' }
                 ]
               },
               {
@@ -1211,7 +1211,7 @@ export default defineConfig({
               { text: '鍵ローテーション', link: '/ja/operations/key-rotation' },
               { text: 'JWKS エンドポイント', link: '/ja/operations/jwks' },
               { text: 'マルチインスタンス展開', link: '/ja/operations/multi-instance' },
-              { text: 'observability', link: '/ja/operations/observability' },
+              { text: '可観測性', link: '/ja/operations/observability' },
               { text: 'バックアップ / DR', link: '/ja/operations/backup' },
               { text: 'ストレージの保守', link: '/ja/operations/storage-maintenance' },
               { text: 'Shared Signals', link: '/ja/operations/shared-signals' }
@@ -1243,9 +1243,9 @@ export default defineConfig({
           {
             text: 'リファレンス',
             items: [
-              { text: 'Options 索引', link: '/ja/reference/options' },
+              { text: 'オプション一覧', link: '/ja/reference/options' },
               { text: 'エラーカタログ', link: '/ja/reference/errors' },
-              { text: 'Audit イベント', link: '/ja/reference/audit-events' },
+              { text: '監査イベントカタログ', link: '/ja/reference/audit-events' },
               { text: 'アーキテクチャ概観', link: '/ja/reference/architecture' }
             ]
           },
@@ -1271,10 +1271,10 @@ export default defineConfig({
               items: [
                 { text: 'OAuth 2.0 / OIDC 入門', link: '/ja/concepts/oauth2-oidc-primer' },
                 { text: 'issuer / 発行者', link: '/ja/concepts/issuer' },
-                { text: 'redirect URI', link: '/ja/concepts/redirect-uri' },
-                { text: 'クライアントの種類', link: '/ja/concepts/client-types' },
+                { text: 'Redirect URI', link: '/ja/concepts/redirect-uri' },
+                { text: 'クライアント種別', link: '/ja/concepts/client-types' },
                 { text: 'scope と claim', link: '/ja/concepts/scopes-and-claims' },
-                { text: 'discovery', link: '/ja/concepts/discovery' },
+                { text: 'Discovery', link: '/ja/concepts/discovery' },
                 {
                   text: 'JOSE 入門（JWS / JWE / JWK / JWKS / kid）',
                   link: '/ja/concepts/jose-basics'
@@ -1300,7 +1300,7 @@ export default defineConfig({
                   link: '/ja/concepts/tokens'
                 },
                 {
-                  text: 'Access token の形式（JWT と opaque）',
+                  text: 'アクセストークンの形式（JWT と opaque）',
                   link: '/ja/concepts/access-token-format'
                 }
               ]
@@ -1308,7 +1308,7 @@ export default defineConfig({
             {
               text: 'セッションと同意',
               items: [
-                { text: 'session と logout', link: '/ja/concepts/sessions-and-logout' },
+                { text: 'セッションとログアウト', link: '/ja/concepts/sessions-and-logout' },
                 { text: '同意', link: '/ja/concepts/consent' }
               ]
             },
@@ -1355,10 +1355,10 @@ export default defineConfig({
               items: [
                 { text: 'OAuth 2.0 / OIDC 入門', link: '/ja/concepts/oauth2-oidc-primer' },
                 { text: 'issuer / 発行者', link: '/ja/concepts/issuer' },
-                { text: 'redirect URI', link: '/ja/concepts/redirect-uri' },
-                { text: 'クライアントの種類', link: '/ja/concepts/client-types' },
+                { text: 'Redirect URI', link: '/ja/concepts/redirect-uri' },
+                { text: 'クライアント種別', link: '/ja/concepts/client-types' },
                 { text: 'scope と claim', link: '/ja/concepts/scopes-and-claims' },
-                { text: 'discovery', link: '/ja/concepts/discovery' },
+                { text: 'Discovery', link: '/ja/concepts/discovery' },
                 {
                   text: 'JOSE 入門（JWS / JWE / JWK / JWKS / kid）',
                   link: '/ja/concepts/jose-basics'
@@ -1384,7 +1384,7 @@ export default defineConfig({
                   link: '/ja/concepts/tokens'
                 },
                 {
-                  text: 'Access token の形式（JWT と opaque）',
+                  text: 'アクセストークンの形式（JWT と opaque）',
                   link: '/ja/concepts/access-token-format'
                 }
               ]
@@ -1392,7 +1392,7 @@ export default defineConfig({
             {
               text: 'セッションと同意',
               items: [
-                { text: 'session と logout', link: '/ja/concepts/sessions-and-logout' },
+                { text: 'セッションとログアウト', link: '/ja/concepts/sessions-and-logout' },
                 { text: '同意', link: '/ja/concepts/consent' }
               ]
             },
@@ -1439,10 +1439,10 @@ export default defineConfig({
               items: [
                 { text: 'OAuth 2.0 / OIDC 入門', link: '/ja/concepts/oauth2-oidc-primer' },
                 { text: 'issuer / 発行者', link: '/ja/concepts/issuer' },
-                { text: 'redirect URI', link: '/ja/concepts/redirect-uri' },
-                { text: 'クライアントの種類', link: '/ja/concepts/client-types' },
+                { text: 'Redirect URI', link: '/ja/concepts/redirect-uri' },
+                { text: 'クライアント種別', link: '/ja/concepts/client-types' },
                 { text: 'scope と claim', link: '/ja/concepts/scopes-and-claims' },
-                { text: 'discovery', link: '/ja/concepts/discovery' },
+                { text: 'Discovery', link: '/ja/concepts/discovery' },
                 {
                   text: 'JOSE 入門（JWS / JWE / JWK / JWKS / kid）',
                   link: '/ja/concepts/jose-basics'
@@ -1468,7 +1468,7 @@ export default defineConfig({
                   link: '/ja/concepts/tokens'
                 },
                 {
-                  text: 'Access token の形式（JWT と opaque）',
+                  text: 'アクセストークンの形式（JWT と opaque）',
                   link: '/ja/concepts/access-token-format'
                 }
               ]
@@ -1476,7 +1476,7 @@ export default defineConfig({
             {
               text: 'セッションと同意',
               items: [
-                { text: 'session と logout', link: '/ja/concepts/sessions-and-logout' },
+                { text: 'セッションとログアウト', link: '/ja/concepts/sessions-and-logout' },
                 { text: '同意', link: '/ja/concepts/consent' }
               ]
             },
@@ -1552,21 +1552,21 @@ export default defineConfig({
                 { text: 'OAuth 2.0（openid なし）', link: '/ja/use-cases/oauth2-only' },
                 { text: 'DPoP nonce フロー', link: '/ja/use-cases/dpop-nonce' },
                 {
-                  text: 'Protected resource metadata（RFC 9728）',
+                  text: 'Protected resource メタデータ（RFC 9728）',
                   link: '/ja/use-cases/protected-resource-metadata'
                 },
                 { text: 'API を守る（リソースサーバ）', link: '/ja/use-cases/resource-server' }
               ]
             },
             {
-              text: 'Grant',
+              text: '認可グラント',
               items: [
                 { text: 'Device Code（RFC 8628）', link: '/ja/use-cases/device-code' },
-                { text: 'CIBA poll mode', link: '/ja/use-cases/ciba' },
-                { text: 'Token Exchange（RFC 8693）', link: '/ja/use-cases/token-exchange' },
+                { text: 'CIBA ポーリング方式', link: '/ja/use-cases/ciba' },
+                { text: 'トークン交換（RFC 8693）', link: '/ja/use-cases/token-exchange' },
                 { text: 'JWT bearer（RFC 7523）', link: '/ja/use-cases/jwt-bearer' },
                 { text: 'ID-JAG（実験的）', link: '/ja/use-cases/id-jag' },
-                { text: 'Custom Grant', link: '/ja/use-cases/custom-grant' }
+                { text: 'カスタム grant', link: '/ja/use-cases/custom-grant' }
               ]
             },
             {
@@ -1580,16 +1580,16 @@ export default defineConfig({
               text: 'UI',
               items: [
                 {
-                  text: 'SPA（カスタム interaction）',
+                  text: 'SPA / 対話画面のカスタマイズ',
                   link: '/ja/use-cases/spa-custom-interaction'
                 },
                 { text: 'カスタムログイン UI', link: '/ja/use-cases/custom-login-ui' },
                 { text: 'カスタム同意 UI', link: '/ja/use-cases/custom-consent-ui' },
                 {
-                  text: 'カスタムアカウントチューザ UI',
+                  text: 'カスタムアカウント選択 UI',
                   link: '/ja/use-cases/custom-chooser-ui'
                 },
-                { text: 'マルチアカウントチューザ', link: '/ja/use-cases/multi-account' },
+                { text: 'マルチアカウント選択', link: '/ja/use-cases/multi-account' },
                 { text: 'SPA 向け CORS', link: '/ja/use-cases/cors-spa' },
                 { text: 'i18n / ロケール', link: '/ja/use-cases/i18n' }
               ]
@@ -1628,7 +1628,7 @@ export default defineConfig({
                   link: '/ja/use-cases/byo-userstore'
                 },
                 { text: 'bcrypt パスワードの移行', link: '/ja/use-cases/legacy-passwords' },
-                { text: 'カスタム authenticator', link: '/ja/use-cases/custom-authenticator' }
+                { text: 'カスタム認証器', link: '/ja/use-cases/custom-authenticator' }
               ]
             },
             {
@@ -1640,10 +1640,10 @@ export default defineConfig({
                   link: '/ja/use-cases/client-onboarding'
                 },
                 {
-                  text: 'Dynamic Client Registration',
+                  text: '動的クライアント登録',
                   link: '/ja/use-cases/dynamic-registration'
                 },
-                { text: 'Back-Channel Logout', link: '/ja/use-cases/back-channel-logout' }
+                { text: 'バックチャネルログアウト', link: '/ja/use-cases/back-channel-logout' }
               ]
             },
             {
@@ -1655,9 +1655,9 @@ export default defineConfig({
             {
               text: 'リファレンス',
               items: [
-                { text: 'Options 索引', link: '/ja/reference/options' },
+                { text: 'オプション一覧', link: '/ja/reference/options' },
                 { text: 'エラーカタログ', link: '/ja/reference/errors' },
-                { text: 'Audit イベントカタログ', link: '/ja/reference/audit-events' },
+                { text: '監査イベントカタログ', link: '/ja/reference/audit-events' },
                 { text: 'アーキテクチャ概観', link: '/ja/reference/architecture' }
               ]
             }
@@ -1671,7 +1671,7 @@ export default defineConfig({
                 { text: '鍵ローテーション', link: '/ja/operations/key-rotation' },
                 { text: 'JWKS エンドポイント', link: '/ja/operations/jwks' },
                 { text: 'マルチインスタンス展開', link: '/ja/operations/multi-instance' },
-                { text: 'observability', link: '/ja/operations/observability' },
+                { text: '可観測性', link: '/ja/operations/observability' },
                 { text: 'バックアップ / DR', link: '/ja/operations/backup' },
                 { text: 'ストレージの保守', link: '/ja/operations/storage-maintenance' },
                 { text: 'Shared Signals', link: '/ja/operations/shared-signals' }

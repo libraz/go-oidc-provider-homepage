@@ -39,7 +39,7 @@ if err != nil { /* 構築エラーを処理 */ }
 // 通常どおり issuer、keyset、login option とともに storage を op.New に渡す。
 ```
 
-この adapter は、任意インターフェースの `store.OpaqueAccessTokenChainRevoker` と `store.IssuanceRevocationChecker` も実装しています。リフレッシュのローテーションや `/revoke` 1 回の影響が、自分の chain の範囲に収まります。それぞれが何を変えるかは、[ストアバックエンドを自前実装する](/ja/use-cases/byo-store#認可ごとの状態とリフレッシュ-chain) を参照してください。
+この adapter は、任意インターフェースの `store.OpaqueAccessTokenChainRevoker` と `store.IssuanceRevocationChecker` も実装しています。リフレッシュのローテーションや `/revoke` 1 回の影響が、自分の chain の範囲に収まります。それぞれが何を変えるかは、[ストアバックエンドを自前実装する](/ja/use-cases/byo-store#認可ごとの状態とリフレッシュ連鎖) を参照してください。
 
 1 つの AWS アカウントで複数の OP を動かす場合は `oidcdynamo.WithTablePrefix("my_op_")` を使います。`WithNaming` は個々の物理テーブル名を上書きし、未知の論理名は構築時に拒否します。
 
@@ -117,7 +117,7 @@ DynamoDB の TTL による削除は非同期です。adapter は TTL 属性を�
 
 セキュリティ判断に使う read は strongly consistent `GetItem` を使います。global secondary index は強整合で読めないため、リフレッシュトークンの失効カスケードは index だけに頼りません。各リフレッシュトークンは、カスケードが辿るリンクと一緒に書き込まれます（ローテーションは親の子集合に加わり、chain の根はリフレッシュテーブル内の `grant-roots#<grant id>` item に加わります）。カスケードは、そのリンクを強整合 read で辿ります。アクセストークン、opaque トークン、grant の失効カスケードも、別テーブル `cascade_links` を通じて同じ規則に従います。トークンと grant は親属性（grant、client、subject）ごとに 1 件のリンクと一緒に書き込まれ、カスケードはそのリンクを強整合クエリで列挙します。各カスケードは secondary index のクエリとの和集合も取るため、リンクが存在する前に書かれた行も引き続き見つかります。transactional adapter は write をバッファし、`TransactWriteItems` で commit します。これにより認可コード発行、PAR 消費、関連するプロトコルレコードを原子的に扱えます。
 
-## 認証 factor store
+## 認証要素ストア
 
 DynamoDB adapter は `TOTPs()`、`Passkeys()`、`RecoveryCodes()`、`EmailOTPs()`、`AuthnLockouts()` も公開します。これらは `store.Store` の外にあり、対応する login-flow `Step` に直接渡してください。accessor 名は in-memory と SQL adapter と同じなので、バックエンドを変更しても login-flow の組み込み方は変わりません。ユーザストアも `store.Store` の外にあります。`Users()` を `op.WithUserStore` に、`UserPasswords()` を `op.PrimaryPassword` の `Store` に渡します。
 
@@ -137,4 +137,4 @@ AWS では、example の endpoint override 用認証情報をコピーしない�
 
 - [ストレージ構成の選び方](/ja/use-cases/storage-decision) — SQL、DynamoDB、Hot / Cold 分離を選ぶ。
 - [既存ユーザストアの投影](/ja/use-cases/byo-userstore) — アプリケーション所有の users テーブルを使い続ける。
-- [MFA / ステップアップ](/ja/use-cases/mfa-step-up) — 認証 factor store を login flow に接続する。
+- [MFA / ステップアップ](/ja/use-cases/mfa-step-up) — 認証要素ストアをログインフローに接続する。

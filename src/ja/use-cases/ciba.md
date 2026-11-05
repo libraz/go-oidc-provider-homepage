@@ -232,7 +232,7 @@ OP は値を trim し、50 文字を超える値や制御文字を含む値は `
 
 利用デバイスが要求しうるリソースサーバの URI は、あらかじめクライアントの `Resources` に登録しておきます。
 
-## sender-constrained な CIBA request
+## 送信者制約付きの CIBA リクエスト
 
 DPoP や mTLS を使う場合、`/bc-authorize` は DPoP 鍵の thumbprint と mTLS 証明書の thumbprint をレコードに保存します。`/token` では、トークンを発行する前に、レコードにあるすべての binding を再検証します。両方の binding があるリクエストでは、一致する DPoP proof と mTLS 証明書の両方が必要で、片方だけでは足りません。proof がない、または一致しない場合、`auth_req_id` は引き換えできません（`400 invalid_grant`）。成功すると、発行されるトークンの `cnf` には OP が再検証したすべての binding が入ります。DPoP proof の `htu` は、リクエストから組み立てた URL ではなく、OP が discovery で公開しているエンドポイント URL（あれば `mtls_endpoint_aliases` の URL）と照合されます。
 
@@ -258,7 +258,7 @@ CIBA フローの最後に発行される id_token の `acr` には、認証デ�
 
 `op.WithACRValuesSupported(...)` が空でない場合、エンドポイントは要求された `acr_values` の各要素を公開済みの一覧と照合し、未知の値には `400 invalid_request` を返します。一覧が空なら、どの値もそのまま受け付けます。
 
-## Polling 応答
+## ポーリング応答
 
 device-code grant と同じ形:
 

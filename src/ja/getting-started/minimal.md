@@ -216,9 +216,9 @@ op.WithStaticClients(op.PublicClient{
 })
 ```
 
-`PutUserWithPassword` はハッシュをそのまま保存するため、平文のパスワードを渡すと一致しません。`op.HashPassword` でハッシュ化してください。`PublicClient` はシークレットを持たず PKCE に依存するので、RP は code challenge を送る必要があります。次の upstream 例には、それを行う RP が付属しています。
+`PutUserWithPassword` はハッシュをそのまま保存するため、平文のパスワードを渡すと一致しません。`op.HashPassword` でハッシュ化してください。`PublicClient` はシークレットを持たず PKCE に依存するので、RP は code challenge を送る必要があります。次の例には、それを行う RP が付属しています。
 
-## upstream 例の実行
+## 付属の例の実行
 
 ```sh
 git clone https://github.com/libraz/go-oidc-provider.git

@@ -6,7 +6,7 @@ pageClass: pg-getting-started-required-options
 
 # 必須オプション
 
-`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。必須オプションが複数欠けている場合は 1 つのエラーにまとめて報告し、各項目の sentinel には引き続き `errors.Is` で一致します。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow` の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
+`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。必須オプションが複数欠けている場合は 1 つのエラーにまとめて報告し、各項目のセンチネルエラーには引き続き `errors.Is` で一致します。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow` の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
 
 <figure class="fig">
   <div class="fig-head">常に必須の 3 つと、認可コードグラントで加わる 2 つ</div>
@@ -33,16 +33,16 @@ pageClass: pg-getting-started-required-options
     <rect class="fg-box" x="500" y="208" width="428" height="96" rx="8"/>
     <text class="fg-m fg-accent" x="516" y="236">op.WithLoginFlow</text>
     <text class="fg-s" x="516" y="260">ユーザのサインイン方法</text>
-    <text class="fg-s" x="516" y="284">Primary step と、要素を足す rule</text>
+    <text class="fg-s" x="516" y="284">Primary のステップと、要素を足すルール</text>
   </svg>
   <figcaption class="fig-note">後ろの 2 つは任意ではなく条件付きの必須です。認可コードグラントを有効にしたままどちらかを省くと、<code>op.New</code> が起動時に拒否します。暗号化されていない cookie を発行したり、本番で全サインインがサーバエラーになったりする事態を防ぐためです。</figcaption>
 </figure>
 
-| Option | 必須である理由 |
+| オプション | 必須である理由 |
 |---|---|
 | [`op.WithIssuer`](#withissuer) | JWT の `iss` claim、discovery URL とエンドポイント URL、ログイン・ログアウト画面がリクエストを受け付ける origin を決めます。ここを誤ると下流の検査がすべて誤ります。 |
-| [`op.WithStore`](#withstore) | 認可コード、セッション、リフレッシュトークンの連鎖、JTI の replay 集合、クライアントの保存先です。ライブラリはストレージに依存しないので、ストアがなければ状態を置く先がありません。 |
-| [`op.WithKeyset`](#withkeyset) | ID トークン、JWT アクセストークン、JARM の署名鍵です。OP の署名アルゴリズムに合うアクティブな `crypto.Signer`（既定の `ES256` なら ECDSA P-256、`RS256` なら 2048 bit 以上の RSA）がなければ、ライブラリはトークンの発行を拒否します。 |
+| [`op.WithStore`](#withstore) | 認可コード、セッション、リフレッシュトークンの連鎖、リプレイ検出用の JTI 集合、クライアントの保存先です。ライブラリはストレージに依存しないので、ストアがなければ状態を置く先がありません。 |
+| [`op.WithKeyset`](#withkeyset) | ID トークン、JWT アクセストークン、JARM の署名鍵です。OP の署名アルゴリズムに合うアクティブな `crypto.Signer`（既定の `ES256` なら ECDSA P-256、`RS256` なら 2048 ビット以上の RSA）がなければ、ライブラリはトークンの発行を拒否します。 |
 | [`op.WithCookieKeys`](#withcookiekeys) | cookie の内容を AES-256-GCM で暗号化するための 32 バイトのランダム素材です。有効な grant に `authorization_code` が含まれる場合に必須です（既定の grant 集合は `authorization_code` と `refresh_token`）。`client_credentials` だけを提供する OP は、これなしでも起動できます。セッションと CSRF の cookie は署名だけでなく暗号化されます。 |
 | [`op.WithLoginFlow`](#withloginflow) | ユーザが本人であることを示す方法を決めます。有効な grant に `authorization_code` が含まれる場合に必須です。なければサインインできるユーザがいないため、最初の本番リクエストで失敗する代わりに `op.New` が起動を拒否します。 |
 
@@ -57,7 +57,7 @@ issuer は OP の識別子です。すべてのトークンに `iss` として�
 ::: warning issuer の検証: 仕様の要件とライブラリのポリシー
 OIDC Discovery 1.0 §3 は、issuer を query・fragment のない HTTPS URL とし、メタデータの `issuer` と完全一致させるよう求めます。本ライブラリはさらに、末尾スラッシュ、scheme・host の大文字、既定ポート（HTTPS の `:443`、HTTP の `:80`）、正規形でないパス（`..`、`.`、重複スラッシュ）を拒否します。ローカル開発では loopback IP リテラル（`127.0.0.0/8`、`[::1]`）に限って HTTP を許可します。テキストの `localhost` を使うには、開発用の明示的なオプトインである `op.WithAllowLocalhostIssuerForDev()` が必要です。HTTP の例外は OIDC Discovery の規定ではなく、ライブラリのポリシーです。
 
-検査は `op.New` の中（`internal/discovery.ValidateIssuer`）で行います。typo は起動時に失敗し、RP が拒否する discovery 文書が出回ることはありません。この厳しさによって、RFC 9207 の比較に使う issuer の表記がデプロイをまたいで 1 つに揃います。正規形の詳細は [Issuer](/ja/concepts/issuer) を参照してください。
+検査は `op.New` の中（`internal/discovery.ValidateIssuer`）で行います。綴りの誤りは起動時に失敗し、RP が拒否する discovery 文書が出回ることはありません。この厳しさによって、RFC 9207 の比較に使う issuer の表記がデプロイをまたいで 1 つに揃います。正規形の詳細は [Issuer](/ja/concepts/issuer) を参照してください。
 :::
 
 ## `WithStore`
@@ -68,7 +68,7 @@ op.WithStore(inmem.New())
 op.WithStore(myCompositeStore)
 ```
 
-`store.Store` interface は、小さなサブストア interface の和集合です（`AuthorizationCodeStore`、`RefreshTokenStore`、`SessionStore`、`ClientStore` …）。ほとんどの構成は、同梱アダプタのどれかを出発点にします。
+`store.Store` インタフェースは、小さなサブストアのインタフェースの和集合です（`AuthorizationCodeStore`、`RefreshTokenStore`、`SessionStore`、`ClientStore` …）。ほとんどの構成は、同梱アダプタのどれかを出発点にします。
 
 - [`op/storeadapter/inmem`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/inmem): 全サブストアをメモリに保持します。参考実装、開発、テスト用です。
 - [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql): `database/sql` 上の永続サブストアです（SQLite、MySQL、Postgres）。
@@ -77,9 +77,9 @@ op.WithStore(myCompositeStore)
 - [`op/storeadapter/composite`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/composite): Hot / Cold 分離です。永続サブストアを一方のバックエンドに、揮発サブストアをもう一方に振り分けます。
 
 ::: tip 既存ストレージへの接続
-store interface は意図的に小さくしてあります。Cassandra、Spanner、etcd、独自規約の Redis cluster など、すでに運用しているものの上に実装できます。`op/store/contract` の contract test suite で、同梱アダプタと同じ期待を満たすかを検査できます。
+ストアのインタフェースは意図的に小さくしてあります。Cassandra、Spanner、etcd、独自規約の Redis クラスタなど、すでに運用しているものの上に実装できます。`op/store/contract` の契約テストスイートで、同梱アダプタと同じ期待を満たすかを検査できます。
 
-一部の挙動は、省略可能な interface と追加のレコードフィールドで有効になります。`store.OpaqueAccessTokenChainRevoker` と `store.IssuanceRevocationChecker` を実装し、`ChainID` と認可ごとのフィールドを保存するストアでは、失効の範囲が 1 つのリフレッシュトークン連鎖に限られます。これらがないストアもそのまま動きますが、失効は grant 単位になり、同じクライアントにおけるユーザの他のセッションにも及ぶことがあります。
+一部の挙動は、省略可能なインタフェースと追加のレコードフィールドで有効になります。`store.OpaqueAccessTokenChainRevoker` と `store.IssuanceRevocationChecker` を実装し、`ChainID` と認可ごとのフィールドを保存するストアでは、失効の範囲が 1 つのリフレッシュトークン連鎖に限られます。これらがないストアもそのまま動きますが、失効は grant 単位になり、同じクライアントにおけるユーザの他のセッションにも及ぶことがあります。
 :::
 
 ## `WithKeyset`
@@ -91,9 +91,9 @@ op.WithKeyset(op.Keyset{
 })
 ```
 
-`Keyset` は `{KeyID, Signer}` レコードのスライスです。`Signer` は `crypto.Signer` を実装している必要があります。先頭のエントリがアクティブな鍵で、新しいトークンに署名します。その鍵の種類は OP の署名アルゴリズムと一致させます。既定は `ES256` で、ECDSA P-256 の鍵が必要です。Vault や KMS のハンドルでも、公開鍵が P-256 で署名が `ES256` として検証できれば使えます。後続のエントリは JWKS に残り、RP が古いトークンを検証できるようにします。鍵のローテーションはこの仕組みで行います。Ed25519 と P-384 の鍵、および 2048 bit 未満の RSA 鍵は `op.New` が拒否します。
+`Keyset` は `{KeyID, Signer}` レコードのスライスです。`Signer` は `crypto.Signer` を実装している必要があります。先頭のエントリがアクティブな鍵で、新しいトークンに署名します。その鍵の種類は OP の署名アルゴリズムと一致させます。既定は `ES256` で、ECDSA P-256 の鍵が必要です。Vault や KMS のハンドルでも、公開鍵が P-256 で署名が `ES256` として検証できれば使えます。後続のエントリは JWKS に残り、RP が古いトークンを検証できるようにします。鍵のローテーションはこの仕組みで行います。Ed25519 と P-384 の鍵、および 2048 ビット未満の RSA 鍵は `op.New` が拒否します。
 
-`RS256` で署名するときは、2048 bit 以上の RSA 鍵をアクティブな鍵にして、アルゴリズムを明示します。
+`RS256` で署名するときは、2048 ビット以上の RSA 鍵をアクティブな鍵にして、アルゴリズムを明示します。
 
 ```go
 op.WithSigningAlgorithm(op.AlgRS256)
@@ -130,14 +130,14 @@ op.WithLoginFlow(op.LoginFlow{
 })
 ```
 
-`LoginFlow` は、ユーザのサインイン方法を宣言します。ユーザを特定する `Primary` step が 1 つと、条件を満たしたときに TOTP などの step を足す `Rules`（任意）で構成します。`PrimaryPassword` は `store.UserPasswordStore` に対してパスワードを検証します。本番の OP では自前のストアを渡します。アプリケーションがすでに持つ users テーブルに対して `FindBySubject`、`FindByUsername`、`ReadPasswordHash` を実装した型です（[既存ユーザストアの投影](/ja/use-cases/byo-userstore)、[既存のデータベースに組み込む](/ja/getting-started/existing-db)）。ID トークンと `/userinfo` の claim も同じストアから供給されます。最初に動かすだけで users テーブルが無い場合は、in-memory アダプタの `st.UserPasswords()` が最も手軽な代用品です。ユーザがまだ存在しないアプリケーションが永続化するなら、同梱 SQL アダプタの `oidc_users` テーブルを使います。
+`LoginFlow` は、ユーザのサインイン方法を宣言します。ユーザを特定する `Primary` のステップが 1 つと、条件を満たしたときに TOTP などのステップを足す `Rules`（任意）で構成します。`PrimaryPassword` は `store.UserPasswordStore` に対してパスワードを検証します。本番の OP では自前のストアを渡します。アプリケーションがすでに持つ users テーブルに対して `FindBySubject`、`FindByUsername`、`ReadPasswordHash` を実装した型です（[既存ユーザストアの投影](/ja/use-cases/byo-userstore)、[既存のデータベースに組み込む](/ja/getting-started/existing-db)）。ID トークンと `/userinfo` の claim も同じストアから供給されます。最初に動かすだけで users テーブルが無い場合は、in-memory アダプタの `st.UserPasswords()` が最も手軽な代用品です。ユーザがまだ存在しないアプリケーションが永続化するなら、同梱 SQL アダプタの `oidc_users` テーブルを使います。
 
 動作しない flow は `op.New` が拒否します。
 
-- 先行 step が特定したユーザを前提とする step（`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）を `Primary` にした場合。`Primary` には `PrimaryPassword`、`PrimaryPasskey`、`ExternalStep` のいずれかを置き、それ以外は `Rules` に置きます。
+- 先行のステップが特定したユーザを前提とするステップ（`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`）を `Primary` にした場合。`Primary` には `PrimaryPassword`、`PrimaryPasskey`、`ExternalStep` のいずれかを置き、それ以外は `Rules` に置きます。
 - `Primary`（またはそこに置いた `StepOneOf`）の `PrimaryPasskey` に `RequireUserVerification` がない場合。そこではパスワードレスのログインとなり、唯一の認証要素になるためです。
-- 失敗を数えるステップ(`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`、`CountFailures` を持つ `ExternalStep`)があるのに、ロックアウト store が解決できない場合。`op.New` は `op.ErrAuthnLockoutStoreRequired` を返します。`AuthnLockouts()` を持つ `WithStore` のバックエンド(in-memory、SQL、DynamoDB、composite は持っています)を使うか、`op.WithAuthnLockoutStore(...)` を渡してください。
-- `WithLoginFlow` を 2 回指定した場合。1 つのプロバイダが持つ login flow は 1 つです。
+- 失敗を数えるステップ(`PrimaryPassword`、`StepTOTP`、`StepEmailOTP`、`StepRecoveryCode`、`CountFailures` を持つ `ExternalStep`)があるのに、ロックアウトストアが解決できない場合。`op.New` は `op.ErrAuthnLockoutStoreRequired` を返します。`AuthnLockouts()` を持つ `WithStore` のバックエンド(in-memory、SQL、DynamoDB、composite は持っています)を使うか、`op.WithAuthnLockoutStore(...)` を渡してください。
+- `WithLoginFlow` を 2 回指定した場合。1 つのプロバイダが持つログインフローは 1 つです。
 - エンドユーザを解決しうる grant（`client_credentials` 以外のすべて）があるのに、エンドユーザ記録の供給元がない場合。記録は、このフローの `op.PrimaryPassword` の `Store`（ID トークンと `/userinfo` の claim もここから出ます）か、`op.WithUserStore` から取られ、両方あれば `op.WithUserStore` が優先されます。`PrimaryPassword` を持たないフロー（passkey のみ）や、device-code / CIBA だけを提供する OP は `op.WithUserStore` が必須で、同梱アダプタなら `op.WithUserStore(st.Users())` です。`op.WithStore` に渡した `store.Store` がユーザの参照元になることはありません。
 
 ライブラリにない認証要素は、自前の `op.Authenticator` を `op.ExternalStep` で包んで、`Primary` か `Rules` に置きます。[多要素認証](/ja/use-cases/mfa-step-up)はこのオプションの上に組み立てます。
@@ -161,6 +161,6 @@ op.WithLoginFlow(op.LoginFlow{
 
 - `op.WithStaticClients(...)` または `op.WithDynamicRegistration(...)`: どちらかがないと、クライアントは認証できません。静的に登録する confidential client が `client_secret_basic` または `client_secret_post` を使う場合は、32 バイト以上の平文 `Secret` か `SecretHash` が必要です。ないと `op.New` が拒否します。`op.NewClientSecret` が対応する secret とハッシュの組を返します。
 - `op.WithScope(...)`: `api:read` のような独自の scope を登録します。標準の OIDC scope は登録不要です。
-- `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。`op.WithLogger` を設定しない場合、`op.New` が構成について出す起動時の診断（claim をどの user store から読むかを示す `claim_source` の行 など）は `slog.Default()` に出ますが、型が違うため外した claim の WARN のようなリクエスト時の記録は破棄されます。最初の起動から `op.WithLogger` を設定してください。
+- `op.WithAuditLogger(...)` と `op.WithLogger(...)`: 監査イベントとログを自前の基盤に流します。`op.WithLogger` を設定しない場合、`op.New` が構成について出す起動時の診断（claim をどのユーザストアから読むかを示す `claim_source` の行 など）は `slog.Default()` に出ますが、型が違うため外した claim の WARN のようなリクエスト時の記録は破棄されます。最初の起動から `op.WithLogger` を設定してください。
 
 本番に近い構成例は [ユースケース](/ja/use-cases/) を参照してください。

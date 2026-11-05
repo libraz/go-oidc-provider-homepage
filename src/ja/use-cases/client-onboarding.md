@@ -248,9 +248,9 @@ iat, err := provider.IssueInitialAccessToken(ctx, op.InitialAccessTokenSpec{
 
 ## 4. scope で保護した管理 API
 
-これは vendor SaaS 系のプロバイダが「管理 API」として同梱していることが多いパターンで、本ライブラリが意図的に同梱していないパターンでもあります。形は決まっています。特権を持つ「管理用クライアント」が `client.read` / `client.write` のような scope（必要なら `tenant=acme` のような claim も）を持つアクセストークンを取得します。組み込み側が用意した HTTP ハンドラがその AT を検証して scope と tenant 境界を解釈し、最終的に `store.ClientRegistry` を呼び出します。
+これは SaaS ベンダ系のプロバイダが「管理 API」として同梱していることが多いパターンで、本ライブラリが意図的に同梱していないパターンでもあります。形は決まっています。特権を持つ「管理用クライアント」が `client.read` / `client.write` のような scope（必要なら `tenant=acme` のような claim も）を持つアクセストークンを取得します。組み込み側が用意した HTTP ハンドラがその AT を検証して scope と tenant 境界を解釈し、最終的に `store.ClientRegistry` を呼び出します。
 
-管理用クライアントは `/introspect` を呼び出すため confidential でなければなりません。最小の M2M provider では `op.WithGrants(grant.ClientCredentials)` で client-credentials grant を有効にし、browser 用の `LoginFlow` は設定しません。browser 対応 provider なら authorization-code grant と login flow を明示的に設定します。`/introspect` は通常この管理用クライアント自身の認証情報で認証します。別のクライアントが発行したアクセストークンをハンドラが検査する必要がある場合は、対象 resource の `ProtectedResource.IntrospectionClients` に管理用クライアントを追加してください。リフレッシュトークンはクライアント間で委譲されません。
+管理用クライアントは `/introspect` を呼び出すため confidential でなければなりません。最小の M2M provider では `op.WithGrants(grant.ClientCredentials)` で client-credentials grant を有効にし、ブラウザ用の `LoginFlow` は設定しません。ブラウザ対応 provider なら authorization-code grant とログインフローを明示的に設定します。`/introspect` は通常この管理用クライアント自身の認証情報で認証します。別のクライアントが発行したアクセストークンをハンドラが検査する必要がある場合は、対象 resource の `ProtectedResource.IntrospectionClients` に管理用クライアントを追加してください。リフレッシュトークンはクライアント間で委譲されません。
 
 ```go
 // 1. 管理用クライアントの静的シード。
@@ -293,7 +293,7 @@ func adminCreateClient(registry store.ClientRegistry) http.HandlerFunc {
 - **監査ログ**。すべての CRUD 操作を、呼び出し側の `client_id` と対象の `client_id` を添えて記録します。本ライブラリの `audit.DCR*` イベントは `/register`（OP 自身が所有するパス）でしか発火しません — 組み込み側の管理 API はこのカタログには載りません。
 - **`redirect_uris` 等は自前で検証する**。`RegisterClient` は DCR ハンドラが適用する RFC 8252 / OIDC Registration §2 のルールセットを実行しません。[動的クライアント登録 → 譲れないセキュリティの最低ライン](/ja/use-cases/dynamic-registration#譲れないセキュリティの最低ライン) と [登録時に強制している内容](/ja/use-cases/dynamic-registration#登録時に強制している内容) のルール一覧をミラーしてください — `application_type` ごとの redirect URI 形式、`jwks` / `jwks_uri` の同時指定不可、URI 系 field の `https` 限定、`sector_identifier_uri` の包含検証。
 - **`client_secret` を監査ログに平文で出さない**。ログ出力前にハッシュし、平文は RFC 7591 §3.2.1 と同じ扱い、つまり一度だけ返される one-shot 素材として扱います。
-- **エンドポイントに rate limit を適用する**。JWKS の取得や `sector_identifier_uri` の検証は実 I/O のコストを伴います。無制限の管理エンドポイントは DoS の増幅手段になります。
+- **エンドポイントにレート制限を適用する**。JWKS の取得や `sector_identifier_uri` の検証は実 I/O のコストを伴います。無制限の管理エンドポイントは DoS の増幅手段になります。
 :::
 
 ## 5. 仕様外の経路を使う CLI / 管理ツール

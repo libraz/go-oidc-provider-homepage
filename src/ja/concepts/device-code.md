@@ -16,19 +16,19 @@ device-authorization grant — 通称「device code」「device flow」 — は�
 :::
 
 ::: details 用語の補足
-- **device_code** — OP が発行する、デバイスが poll に使う長い不透明な識別子。ユーザには見せない。
+- **device_code** — OP が発行する、デバイスがポーリングに使う長い不透明な識別子。ユーザには見せない。
 - **user_code** — デバイス画面に表示し、ユーザが verification ページに打ち込む短い人間可読コード（`BDWP-HQPK` 等）。
 - **verification_uri** — デバイス画面に表示する URL（`https://op.example.com/device`）。ユーザはスマホで開く。
 - **verification_uri_complete** — `user_code` を埋め込み済みの URL。デバイスが QR コードを描画できれば、ユーザはスキャンするだけで打鍵が要らなくなる。
-- **interval** — デバイスが `/token` を poll する間隔（秒）。OP が `slow_down` を返すとこの値が引き上げられる。
+- **interval** — デバイスが `/token` をポーリングする間隔（秒）。OP が `slow_down` を返すとこの値が引き上げられる。
 :::
 
 ## フローの動き方
 
 <figure class="fig">
-  <div class="fig-head">ユーザは別画面で承認し、その間デバイスは poll する</div>
+  <div class="fig-head">ユーザは別画面で承認し、その間デバイスはポーリングする</div>
   <svg class="fig-svg" role="img" aria-labelledby="device-flow-title" viewBox="0 0 960 888" xmlns="http://www.w3.org/2000/svg">
-    <title id="device-flow-title">デバイス認可グラントを示した図。デバイスが device_code と短い user_code を要求し、ユーザに移動先を表示し、ユーザが別画面で承認する間トークンエンドポイントを poll します。承認が届くと次の poll でトークンが返ります。</title>
+    <title id="device-flow-title">デバイス認可グラントを示した図。デバイスが device_code と短い user_code を要求し、ユーザに移動先を表示し、ユーザが別画面で承認する間トークンエンドポイントをポーリングします。承認が届くと次のポーリングでトークンが返ります。</title>
     <!-- phase bands -->
     <rect class="fg-group" x="32" y="104" width="896" height="296" rx="8"/>
     <text class="fg-lbl fg-halo" x="56" y="132">コードを発行する</text>
@@ -63,7 +63,7 @@ device-authorization grant — 通称「device code」「device flow」 — は�
     <text class="fg-mxs fg-accent" x="248" y="368">user_code=ABCD-EFGH</text>
     <!-- poll -->
     <path class="fg-edge" d="M192,526 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-m" x="352" y="492" text-anchor="middle">POST /token · poll</text>
+    <text class="fg-m" x="352" y="492" text-anchor="middle">POST /token · ポーリング</text>
     <text class="fg-mxs" x="352" y="514" text-anchor="middle">grant_type=…:device_code</text>
     <!-- pending -->
     <path class="fg-edge fg-edge--muted" d="M512,582 H192" marker-end="url(#fg-am)"/>
@@ -77,44 +77,44 @@ device-authorization grant — 通称「device code」「device flow」 — は�
     <text class="fg-mxs" x="568" y="706">device_code → subject</text>
     <!-- next poll -->
     <path class="fg-edge" d="M192,768 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-edge-lbl" x="352" y="758" text-anchor="middle">POST /token · 次の poll</text>
+    <text class="fg-edge-lbl" x="352" y="758" text-anchor="middle">POST /token · 次のポーリング</text>
     <!-- tokens -->
     <path class="fg-edge fg-edge--accent" d="M512,840 H192" marker-end="url(#fg-ac)"/>
     <text class="fg-m" x="352" y="806" text-anchor="middle">200 · access_token</text>
     <text class="fg-mxs" x="352" y="828" text-anchor="middle">id_token? · refresh_token?</text>
   </svg>
-  <figcaption class="fig-note">デバイスが保持するのは <code>device_code</code> だけで、パスワードは一度も見ません。短い <code>user_code</code> は、人間が文字を打てるキーボードで入力し直すためにあります。poll は承認が届くまで <code>interval</code> 秒ごとに繰り返されます。</figcaption>
+  <figcaption class="fig-note">デバイスが保持するのは <code>device_code</code> だけで、パスワードは一度も見ません。短い <code>user_code</code> は、人間が文字を打てるキーボードで入力し直すためにあります。ポーリングは承認が届くまで <code>interval</code> 秒ごとに繰り返されます。</figcaption>
 </figure>
 
 デバイス側はパスワードを一切持ちません。ユーザもデバイスには何も打ちません。2 つの面が短い `user_code` を介して OP で合流します。
 
-## Polling 応答
+## ポーリング応答
 
-トークンエンドポイント（`/token`） は poll ごとに以下のいずれかを返します:
+トークンエンドポイント（`/token`） はポーリングごとに以下のいずれかを返します:
 
 | 応答 | 意味 | デバイスのふるまい |
 |---|---|---|
-| `400 authorization_pending` | ユーザがまだ承認（または拒否）していない | `interval` 秒待って再 poll |
-| `400 slow_down` | poll が速すぎた | その後のすべての要求で interval を 5 秒延ばす（RFC 8628 §3.5）。OP は新しい interval を `LastPolledAt` と一緒に原子的に永続化するので、マルチレプリカ構成でも元に戻らない |
-| `400 access_denied` | ユーザが verification ページで **拒否** した、組み込み側が失効させた、またはデバイスが `slow_down` を 5 回無視した（`poll_abuse`） | poll を停止し「サインインがキャンセルされました」と表示 |
-| `400 expired_token` | `device_code` が `expires_in`（既定 600 秒）を超えた、または以前の poll がすでに引き換えた | poll を停止。再試行はフローからやり直す |
+| `400 authorization_pending` | ユーザがまだ承認（または拒否）していない | `interval` 秒待って再度ポーリング |
+| `400 slow_down` | ポーリングが速すぎた | その後のすべての要求で interval を 5 秒延ばす（RFC 8628 §3.5）。OP は新しい interval を `LastPolledAt` と一緒に原子的に永続化するので、マルチレプリカ構成でも元に戻らない |
+| `400 access_denied` | ユーザが verification ページで **拒否** した、組み込み側が失効させた、またはデバイスが `slow_down` を 5 回無視した（`poll_abuse`） | ポーリングを停止し「サインインがキャンセルされました」と表示 |
+| `400 expired_token` | `device_code` が `expires_in`（既定 600 秒）を超えた、または以前のポーリングがすでに引き換えた | ポーリングを停止。再試行はフローからやり直す |
 | `200 { access_token, ... }` | ユーザが承認 | 通常の token 応答として処理 |
 
-デバイスは `interval`（既定 5 秒。1 秒の揺らぎは許容）より速く poll できません。それより早い poll には `slow_down` が返り、5 回目の違反でレコードは `access_denied` で終了します。
+デバイスは `interval`（既定 5 秒。1 秒の揺らぎは許容）より速くポーリングできません。それより早いポーリングには `slow_down` が返り、5 回目の違反でレコードは `access_denied` で終了します。
 
 `device_code` レコードは閉じた状態遷移をたどり、トークンエンドポイントの応答は状態で決まります。
 
-| レコードの状態 | その状態になる契機 | 次の poll への応答 |
+| レコードの状態 | その状態になる契機 | 次のポーリングへの応答 |
 |---|---|---|
 | Pending | `POST /device_authorization` で作成された | `authorization_pending` |
 | Approved | verification ページが `ApproveUserCode` を呼んだ | トークン発行。レコードは Consumed になる |
 | Denied | ユーザが拒否した、組み込み側が失効させた、またはロックが発動した（`poll_abuse`、またはレコード指定の verify ヘルパによる `user_code_lockout`） | `access_denied` |
-| Consumed | poll が承認を引き換えた | `expired_token` |
+| Consumed | ポーリングが承認を引き換えた | `expired_token` |
 
-引き換えは Approved から Consumed への原子的な遷移 1 回で行われるため、同時に届いた 2 つの poll の両方にトークンが渡ることはありません。負けた側は `expired_token` になります。
+引き換えは Approved から Consumed への原子的な遷移 1 回で行われるため、同時に届いた 2 つのポーリングの両方にトークンが渡ることはありません。負けた側は `expired_token` になります。
 
 ::: warning user_code は構造的に brute-force 可能
-`user_code` は短いから使い物になります。長くしたら誰も入力しません。これは原理的に brute-force され得るということでもあり、ユーザが打つより速く `/device` を呼び出せる攻撃者が勝ってしまいます。本ライブラリは [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) を同梱しています。最初の手入力では、opaque なサーバ側 ceremony key を渡して `VerifyUserCodeByAttemptKey` を呼び、ユーザの認証と同意の後に `ApproveUserCode` を呼んでください。raw `user_code` を attempt key に使ってはなりません。`Deps` は mutex を含むため保持し、必ず pointer で渡してください。既定 limiter はプロセスローカルなので、マルチインスタンス構成では共有 atomic `AttemptLimiter` が必要です。
+`user_code` は短いから使い物になります。長くしたら誰も入力しません。これは原理的に総当たりされ得るということでもあり、ユーザが打つより速く `/device` を呼び出せる攻撃者が勝ってしまいます。本ライブラリは [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) を同梱しています。最初の手入力では、opaque なサーバ側 ceremony key を渡して `VerifyUserCodeByAttemptKey` を呼び、ユーザの認証と同意の後に `ApproveUserCode` を呼んでください。raw `user_code` を attempt key に使ってはなりません。`Deps` はミューテックスを含むため保持し、必ずポインタで渡してください。既定のリミッタはプロセスローカルなので、マルチインスタンス構成では共有のアトミックな `AttemptLimiter` が必要です。
 :::
 
 ## OP が提供するものと自前で作るもの
@@ -122,7 +122,7 @@ device-authorization grant — 通称「device code」「device flow」 — は�
 `op.WithDeviceCodeGrant(op.DeviceCodeGrant{...})` は `/device_authorization` をマウントし、discovery に `device_authorization_endpoint` を載せ、device grant を有効な集合に加えます。verification ページは**提供しません**。このページは自前でホストし（既定の URL は `<issuer>/device`、変更は `DeviceCodeGrant.VerificationURI` で指定します）、ユーザを認証したうえで `devicecodekit` のヘルパを呼びます。
 
 ```go
-deps := &devicecodekit.Deps{DeviceCodes: st.DeviceCodes(), Grants: st.Grants()} // 1 つ保持し、pointer で渡す
+deps := &devicecodekit.Deps{DeviceCodes: st.DeviceCodes(), Grants: st.Grants()} // 1 つ保持し、ポインタで渡す
 
 ok, err := devicecodekit.VerifyUserCodeByAttemptKey(ctx, deps, ceremonyKey, typedCode)
 // ok && err == nil なら同意画面を出し、その後
@@ -140,25 +140,25 @@ err = devicecodekit.ApproveUserCode(ctx, deps, typedCode, subject, authTime)
 
 device flow を選ぶのは、デバイス側に以下のいずれかの制約があるときです。
 
-- **ブラウザがない** — set-top box、スマート TV、音声アシスタント
+- **ブラウザがない** — セットトップボックス、スマート TV、音声アシスタント
 - **キーボードがない / 入力が困難** — TV リモコン、ゲームコントローラの D-pad
-- **CLI ツール** で web server を立てない種類のもの（`gcloud auth login`、`gh auth login`、`kubectl oidc-login` など）
-- **Headless** な自動化文脈で、provisioning 時に一度だけペアリングする運用
+- **CLI ツール** で Web サーバを立てない種類のもの（`gcloud auth login`、`gh auth login`、`kubectl oidc-login` など）
+- **画面を持たない** 自動化の文脈で、プロビジョニング時に一度だけペアリングする運用
 
-ブラウザが使えるクライアント（通常の SPA、custom URL scheme を持つネイティブアプリなど）には不要です。`authorization_code + PKCE` のほうが短く、安全で、UX も豊かです。RFC 8628 §3 自身も、device flow を標準的なフローが現実的でないときの **fallback** として位置づけています。
+ブラウザが使えるクライアント（通常の SPA、カスタム URL スキームを持つネイティブアプリなど）には不要です。`authorization_code + PKCE` のほうが短く、安全で、UX も豊かです。RFC 8628 §3 自身も、Device Code フローを標準的なフローが現実的でないときの **フォールバック** として位置づけています。
 
 ## 動かしてみる
 
-[`examples/31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) は単一バイナリで RFC 8628 の往復を実演します。OP を立ち上げ、`user_code` パネルと `verification_uri_complete` のショートカットを表示し、数秒後にブラウザ承認をシミュレートして、OP が `access_token` + `id_token` を発行するまで poll します。
+[`examples/31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) は単一バイナリで RFC 8628 の往復を実演します。OP を立ち上げ、`user_code` パネルと `verification_uri_complete` のショートカットを表示し、数秒後にブラウザ承認をシミュレートして、OP が `access_token` + `id_token` を発行するまでポーリングします。
 
 ```sh
 (cd examples/31-device-code-cli && GOWORK=off go run -tags example .)
 ```
 
-example は役割別ファイルに分割されています（`op.go` で OP の組み立て、`cli.go` でデバイス側の polling、`device.go` でブラウザ承認のシミュレーション、`probe.go` で self-verification）。各面を独立に読めます。
+example は役割別ファイルに分割されています（`op.go` で OP の組み立て、`cli.go` でデバイス側のポーリング、`device.go` でブラウザ承認のシミュレーション、`probe.go` で self-verification）。各面を独立に読めます。
 
 ## 続きはこちら
 
-- [ユースケース: device code の組み込み](/ja/use-cases/device-code) — `op.WithDeviceCodeGrant`、`devicecodekit.VerifyUserCodeByAttemptKey`、検証ページの契約、デバイス登録解除（unenroll）時に発行済みトークンを連鎖失効させる手順。
+- [ユースケース: Device Code の組み込み](/ja/use-cases/device-code) — `op.WithDeviceCodeGrant`、`devicecodekit.VerifyUserCodeByAttemptKey`、検証ページの契約、デバイス登録解除時に発行済みトークンを連鎖失効させる手順。
 - [認可コード + PKCE](/ja/concepts/authorization-code-pkce) — クライアントがブラウザを開けるなら、まずこちら。
 - [CIBA 入門](/ja/concepts/ciba) — 「ユーザが別チャネルにいる」の概念的な兄弟。コード表示を使わない方式。

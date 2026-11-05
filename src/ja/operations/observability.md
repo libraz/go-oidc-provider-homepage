@@ -214,7 +214,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 | アクティブセッション数 | ストアのクエリまたは自前メトリクス | 30 % 超の低下 |
 | JWKS リクエスト率 | HTTP ミドルウェア | RP キャッシュの健全性指標 |
 
-最初の 3 つが本番異常の S/N が高い指標です。`bcl.no_sessions_for_subject` の発生率が上昇したら、運用者は grant / client 状態と突き合わせて原因を絞り込んでください。設定した `posture` は logout trigger と session snapshot の永続性を読み解くための文脈であり、空の RP audience の原因ではありません。残り 2 つは RP 側の regression を捕まえます。
+最初の 3 つが本番異常の S/N が高い指標です。`bcl.no_sessions_for_subject` の発生率が上昇したら、運用者は grant / client 状態と突き合わせて原因を絞り込んでください。設定した `posture` は ログアウト要求と session スナップショットの永続性を読み解くための文脈であり、空の RP audience の原因ではありません。残り 2 つは RP 側の regression を捕まえます。
 
 ## レート制限と濫用シグナル
 
@@ -237,7 +237,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 - `redirect_uri.mismatch`：さまざまな値が続く場合は探索、同じ値の繰り返しは多くの場合 RP の設定ミスです。
 - `client_authn.failure`：`/introspect` は別の `audit.IntrospectionError` を使い、`/revoke` はどちらも使いません。
 - `client_authn.previous_secret`：warn レベルで、属性は `client_id` と `method` で、シークレットは含みません。そのクライアントについてこのイベントが届かなくなれば、切り替えが済んでいるので旧シークレットを外せます。Prometheus の counter はありません。
-- `device_code.verification.user_code_brute_force`：レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code](/ja/use-cases/device-code) を参照。
+- `device_code.verification.user_code_brute_force`：レコードに紐付く helper はレコード単位で制限し、最初の手入力画面を複数レプリカで動かす場合は共有 limiter と `devicecodekit.VerifyUserCodeByAttemptKey` を使います — 確認 helper は [Device Code（RFC 8628）](/ja/use-cases/device-code) を参照。
 - `ciba.poll_abuse.lockout`：閾値を超えたリクエスト自体には `slow_down` が返り、レコードが deny されるので、次のポーリングは `access_denied` になります。SOC ツールが相関できるよう、OP はイベントを発行します。
 - `rate_limit.exceeded`：ライブラリは定数だけ定義してカタログの一貫性を保ちますが、内部経路から発火させはしません。
 

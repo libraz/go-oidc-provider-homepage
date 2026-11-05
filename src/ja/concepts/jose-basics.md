@@ -126,7 +126,7 @@ OIDC では、JWS を次の用途に使います。
 
 OIDC では、組み込み側やクライアントが署名に加えて機密性も求めるときに、JWE を **外側の暗号化層** として使います。RP の公開鍵で暗号化した `id_token`、暗号化した userinfo 応答、暗号化した introspection 応答、暗号化した authorize 応答（暗号化付き JARM）が該当します。内側のトークンは JWS のままで、JWE はそれを包むだけです。
 
-`op.WithEncryptionKeyset` は逆方向の設定です。暗号化された inbound request object を復号する秘密鍵を保持し、その公開側を `use=enc` 鍵として公開します。outbound 用の鍵集合ではありません。outbound の JWE 応答は、クライアントの JWKS から選んだ `use=enc` 鍵で暗号化します。inbound の JWE が `kid` を省略した場合、OP は `alg` が要求するファミリの live 鍵に候補を絞り、`op.MaxKidlessEncryptionTrialKeys`（4）を超える数は試さずに拒否します。ファミリの鍵がそれより多いときは `kid` を送ってください。
+`op.WithEncryptionKeyset` は逆方向の設定です。暗号化された受信側のリクエストオブジェクトを復号する秘密鍵を保持し、その公開側を `use=enc` 鍵として公開します。送信用の鍵集合ではありません。送信側の JWE 応答は、クライアントの JWKS から選んだ `use=enc` 鍵で暗号化します。受信した JWE が `kid` を省略した場合、OP は `alg` が要求するファミリの現用の鍵に候補を絞り、`op.MaxKidlessEncryptionTrialKeys`（4）を超える数は試さずに拒否します。ファミリの鍵がそれより多いときは `kid` を送ってください。
 
 完全な設定（`op.WithEncryptionKeyset`、`op.WithSupportedEncryptionAlgs`）は [JWE 暗号化](/ja/use-cases/jwe-encryption) を参照。
 
@@ -168,7 +168,7 @@ OIDC では、組み込み側やクライアントが署名に加えて機密性
 }
 ```
 
-OP は公開署名鍵を `jwks_uri` で公開し、その URL は [discovery 文書](/ja/concepts/discovery)で告知されます。`op.WithEncryptionKeyset` を設定すると、同じ endpoint に inbound の暗号化 request object 用の OP の公開 `use=enc` 鍵も載ります。RP は JWKS を取得してキャッシュし、署名の検証や request object の暗号化に使います。鍵ローテーション中、OP は RP のキャッシュが追いつくまで、前の鍵を集合に残します。[運用: 鍵ローテーション](/ja/operations/key-rotation) を参照してください。
+OP は公開署名鍵を `jwks_uri` で公開し、その URL は [discovery 文書](/ja/concepts/discovery)で告知されます。`op.WithEncryptionKeyset` を設定すると、同じ endpoint に受信側の暗号化リクエストオブジェクト用の OP の公開 `use=enc` 鍵も載ります。RP は JWKS を取得してキャッシュし、署名の検証やリクエストオブジェクトの暗号化に使います。鍵ローテーション中、OP は RP のキャッシュが追いつくまで、前の鍵を集合に残します。[運用: 鍵ローテーション](/ja/operations/key-rotation) を参照してください。
 
 クライアント自身の鍵も同じ仕組みですが、クライアント記録が持てるのはインラインの `jwks` か `jwks_uri` の片方だけで、両方は持てません（RFC 7591 §2）。両方を持つ記録は、鍵を使うどの場面でも拒否されます。request object の検証、`private_key_jwt`、レスポンス暗号化のすべてです。
 
@@ -221,5 +221,5 @@ JOSE のアルゴリズムレジストリには、既知の攻撃につながる
 ## 次に読む
 
 - [ID トークン、アクセストークン、userinfo](/ja/concepts/tokens) — 各トークンの内容と JWS 検証経路の違い。
-- [運用: 鍵ローテーション](/ja/operations/key-rotation) — JWKS のライフサイクル、kid の retirement、RP キャッシュの収束。
-- [ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption) — encryption keyset の設定と alg / enc リストの絞り込み。
+- [運用: 鍵ローテーション](/ja/operations/key-rotation) — JWKS のライフサイクル、kid の廃止、RP キャッシュの収束。
+- [ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption) — 暗号化用鍵集合の設定と alg / enc リストの絞り込み。

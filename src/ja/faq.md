@@ -51,7 +51,7 @@ pageClass: pg-faq
 <ul class="faq-index">
   <li><a href="#setup-basics"><div class="faq-index-title">セットアップと基本</div><div class="faq-index-desc">必須オプション、マウント先、Issuer 正規化、最小構成</div></a></li>
   <li><a href="#fapi"><div class="faq-index-title">FAPI 2.0</div><div class="faq-index-desc">Baseline と Message Signing、DPoP / mTLS の選択</div></a></li>
-  <li><a href="#tokens"><div class="faq-index-title">トークンとローテーション</div><div class="faq-index-desc">リフレッシュ rotation の grace、<code>offline_access</code>、TTL 分離</div></a></li>
+  <li><a href="#tokens"><div class="faq-index-title">トークンとローテーション</div><div class="faq-index-desc">リフレッシュのローテーションと猶予期間、<code>offline_access</code>、TTL 分離</div></a></li>
   <li><a href="#dpop"><div class="faq-index-title">DPoP と送信者制約</div><div class="faq-index-desc">DPoP nonce の配布、対応アルゴリズムの絞り込み理由</div></a></li>
   <li><a href="#storage"><div class="faq-index-title">ストレージ</div><div class="faq-index-desc">既存 users テーブルの扱い、アダプタ選択、composite の制約</div></a></li>
   <li><a href="#ui-spa"><div class="faq-index-title">UI と SPA</div><div class="faq-index-desc">SPA 連携（React / Vue / Svelte / …）、CORS、同意画面のカスタム</div></a></li>
@@ -60,7 +60,7 @@ pageClass: pg-faq
   <li><a href="#native-loopback"><div class="faq-index-title">ネイティブアプリとループバック</div><div class="faq-index-desc"><code>127.0.0.1</code> redirect_uri のオプトイン</div></a></li>
   <li><a href="#observability"><div class="faq-index-title">観測性</div><div class="faq-index-desc"><code>/metrics</code> を自動マウントしない理由、監査イベントカタログ</div></a></li>
   <li><a href="#conformance"><div class="faq-index-title">適合性とバージョン</div><div class="faq-index-desc">REVIEW の意味、認証の称し方、更新時の安定性</div></a></li>
-  <li><a href="#errors"><div class="faq-index-title">よくあるエラー</div><div class="faq-index-desc"><code>redirect_uri</code> 不一致、<code>alg not allowed</code>、<code>jkt mismatch</code></div></a></li>
+  <li><a href="#errors"><div class="faq-index-title">よくあるエラー</div><div class="faq-index-desc"><code>redirect_uri</code> 不一致、許可されない <code>alg</code>、<code>jkt</code> の不一致</div></a></li>
   <li><a href="#adoption"><div class="faq-index-title">採用判断</div><div class="faq-index-desc">本番投入の可否、セキュリティ報告の経路</div></a></li>
 </ul>
 
@@ -83,7 +83,7 @@ pageClass: pg-faq
 エラーには欠けているオプションがすべて列挙されるので、タイポは実行時の謎ではなく起動時の失敗として現れます。`op.New` は、`WithLoginFlow` の 2 回指定や、secret がない、または 32 バイト未満の `client_secret_basic` の静的クライアント（`op.NewClientSecret` で適切な secret を生成できます）など、動作しない組み合わせも拒否します。個別の条件は [必須オプション](/ja/getting-started/required-options) にまとめています。
 
 ::: tip 推奨パターン
-32 バイトの cookie 鍵を環境ごとに 1 度 `crypto/rand` で生成し、config やシークレットマネージャー経由で渡してください。RP も含めた全体の構成は [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) にあります。
+32 バイトの cookie 鍵を環境ごとに 1 度 `crypto/rand` で生成し、設定ファイルやシークレットマネージャー経由で渡してください。RP も含めた全体の構成は [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) にあります。
 :::
 
 ### OP はどこにマウントすればいい？ prefix を変えても大丈夫？
@@ -127,13 +127,13 @@ RP の検証側でも、片側に正規形でない 1 文字が紛れただけ�
 
 ## FAPI 2.0
 
-### `op.WithProfile(profile.FAPI2Baseline)` で具体的に何が ON になる？
+### `op.WithProfile(profile.FAPI2Baseline)` で具体的に何が有効になる？
 
 1 行で、本ライブラリの FAPI プロファイル方針を次の領域に適用します:
 
 | スイッチ | 効果 |
 |---|---|
-| feature 有効化 | `feature.PAR` と本ライブラリの JAR 設定を ON。`feature.MTLS` が明示されていなければ `feature.DPoP` を既定選択 |
+| feature 有効化 | `feature.PAR` と本ライブラリの JAR 設定を有効化。`feature.MTLS` が明示されていなければ `feature.DPoP` を既定選択 |
 | クライアント認証 | `token_endpoint_auth_methods_supported` を `private_key_jwt` に絞り込み。`feature.MTLS` が有効なら `tls_client_auth` と `self_signed_tls_client_auth` も追加 |
 | alg 制約 | クライアントが署名する request / assertion の alg をプロファイル許可リストに絞り込み |
 | `redirect_uri` | 完全一致を強制（ワイルドカード不可） |
@@ -161,7 +161,7 @@ FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、
 
 ### DPoP なしで FAPI 2.0 に対応できる？
 
-可能です。`op.WithFeature(feature.MTLS)` で mTLS を有効にし、proxy が TLS を終端する場合は `op.WithMTLSProxy(op.MTLSProxy{...})` で証明書ヘッダを構成すれば、mTLS による送信者バインディングに切り替わります。FAPI 2.0 §5.3.2.1(4)–(5) は「DPoP **または** mTLS」を要求します。クライアントの認証は引き続き `private_key_jwt` で行えるほか、`feature.MTLS` を有効にしていれば `tls_client_auth` や `self_signed_tls_client_auth` も使えます。
+可能です。`op.WithFeature(feature.MTLS)` で mTLS を有効にし、プロキシが TLS を終端する場合は `op.WithMTLSProxy(op.MTLSProxy{...})` で証明書ヘッダを構成すれば、mTLS による送信者バインディングに切り替わります。FAPI 2.0 §5.3.2.1(4)–(5) は「DPoP **または** mTLS」を要求します。クライアントの認証は引き続き `private_key_jwt` で行えるほか、`feature.MTLS` を有効にしていれば `tls_client_auth` や `self_signed_tls_client_auth` も使えます。
 
 <div id="tokens" class="faq-anchor"></div>
 
@@ -172,7 +172,7 @@ FAPI 2.0 Security Profile（Final）が要求するのは PAR、S256 の PKCE、
 リフレッシュトークンをローテーションするプロファイルでの、ローテーション後の **猶予期間（grace period）** の話です。既定は 60 秒です。応答が届かなかった場合、猶予期間内に前のリフレッシュトークンを再提示すると、再ローテーションせずに保存済みの後継トークンを返します。送信者制約付きの再試行では、結び付け直したアクセストークンを発行する場合があります。期間を過ぎた場合や、再利用検知で連鎖が失効した場合は `invalid_grant` になります。
 
 ::: details 期間を調整したいとき
-`op.WithRefreshGracePeriod(90 * time.Second)` で延長できます。`op.WithRefreshGracePeriod(0)` で猶予期間を完全に無効化（厳密な single-use）にできます。負値はオプション側で拒否されます。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §2</a>。
+`op.WithRefreshGracePeriod(90 * time.Second)` で延長できます。`op.WithRefreshGracePeriod(0)` で猶予期間を完全に無効化（厳密な使い切り）にできます。負値はオプション側で拒否されます。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §2</a>。
 
 2 つの FAPI 2.0 プロファイル（`profile.FAPI2Baseline`、`profile.FAPI2MessageSigning`）は、FAPI 2.0 Security Profile §5.3.2.1(9) に従ってリフレッシュトークンをローテーションしません。調整すべき再試行の猶予期間がないため、これらのプロファイルでは `op.WithRefreshGracePeriod` を `op.New` が拒否します。`profile.FAPICIBA` はローテーションを続けます。
 :::
@@ -194,11 +194,11 @@ OIDC Core 1.0 §11 は、ユーザがその場にいなくなった後のアク�
 
 ### 「ログイン状態の維持」と通常セッションを TTL で分けたい
 
-`op.WithRefreshTokenOfflineTTL(...)` で `offline_access` chain と通常ローテーションの TTL を分離できます。`token.issued` 監査イベントが `extras.offline_access=true` を出力するので、SOC ダッシュボードで chain を分けて可視化できます。
+`op.WithRefreshTokenOfflineTTL(...)` で `offline_access` の連鎖と通常ローテーションの TTL を分離できます。`token.issued` 監査イベントが `extras.offline_access=true` を出力するので、SOC ダッシュボードで連鎖を分けて可視化できます。
 
 ### リフレッシュトークンを失効させると何が失効する？
 
-リフレッシュトークンに対する `/revoke` は、そのトークンのローテーション連鎖全体を、連鎖がどれだけ長くなっていても失効させ、同じ grant で発行したアクセストークンも受理しなくなります。同じクライアントにおけるユーザの他のリフレッシュ連鎖には影響しないため、別の端末はそのまま使え、新しいアクセストークンも発行できます。例外はリフレッシュトークンの replay です。RFC 9700 §2.2.2 は replay を盗難とみなすので、OP は replay された連鎖と、その grant で発行済みのアクセストークンをすべて失効させます。`/revoke` が連鎖から grant のリフレッシュトークン全体へ範囲を広げた場合、`token.revoked` 監査イベントは `surface: "refresh_grant"` を報告します。
+リフレッシュトークンに対する `/revoke` は、そのトークンのローテーション連鎖全体を、連鎖がどれだけ長くなっていても失効させ、同じ grant で発行したアクセストークンも受理しなくなります。同じクライアントにおけるユーザの他のリフレッシュ連鎖には影響しないため、別の端末はそのまま使え、新しいアクセストークンも発行できます。例外はリフレッシュトークンのリプレイです。RFC 9700 §2.2.2 はリプレイを盗難とみなすので、OP はリプレイされた連鎖と、その grant で発行済みのアクセストークンをすべて失効させます。`/revoke` が連鎖から grant のリフレッシュトークン全体へ範囲を広げた場合、`token.revoked` 監査イベントは `surface: "refresh_grant"` を報告します。
 
 独自ストアで連鎖単位の範囲を得るには、`store.OpaqueAccessTokenChainRevoker` と `store.IssuanceRevocationChecker` を実装し、`ChainID` を保存する必要があります。これらがなければ、失効は grant 単位のままです。
 
@@ -210,10 +210,10 @@ OIDC Core 1.0 §11 は、ユーザがその場にいなくなった後のアク�
 
 **なぜ必要か。** RFC 9449 §8 で OP がサーバ供給 nonce を `DPoP-Nonce` レスポンスヘッダ経由でクライアントに渡し、事前生成された proof による攻撃を緩和できます。
 
-**どう配るか。** 本ライブラリは in-memory のリファレンス実装と差し込み口を同梱しています:
+**どう配るか。** 本ライブラリはインメモリの参照実装と差し込み口を同梱しています:
 
 ```go
-src, err := op.NewInMemoryDPoPNonceSource(ctx, rotate) // demo グレード
+src, err := op.NewInMemoryDPoPNonceSource(ctx, rotate) // デモ用の実装
 if err != nil { /* 初期化エラー */ }
 op.WithDPoPNonceSource(src)
 ```
@@ -236,16 +236,16 @@ op.WithDPoPNonceSource(src)
 
 いいえ。ライブラリは `users` テーブルを直接読み書きせず、カラム名も問いません。既存のスキーマの上に `store.UserStore`（パスワードログインなら `store.UserPasswordStore`）を実装し、`op.PrimaryPassword` に渡すだけです（フローにパスワードステップがない場合や claim が別の場所にある場合は `op.WithUserStore` に渡します）。OP は「このクレデンシャルは有効か」「この subject にはどんな claim があるか」を尋ねるだけで、それ以外で users テーブルに触ることはありません。
 
-足すことがあるのは subject の列 1 つだけです。ユーザごとに 1 度だけ割り当てられ、再利用されない不透明な値が必要です。auto-increment の ID やメールアドレスしか持たないテーブルには、その列を足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方) を参照してください。
+足すことがあるのは subject の列 1 つだけです。ユーザごとに 1 度だけ割り当てられ、再利用されない不透明な値が必要です。自動採番の ID やメールアドレスしか持たないテーブルには、その列を足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方) を参照してください。
 
 ### どのストレージアダプタを選べばいい？
 
 | アダプタ | 想定 |
 |---|---|
-| `inmem` | テスト、demo、単一プロセス開発 |
+| `inmem` | テスト、デモ、単一プロセス開発 |
 | `sql`（SQLite / MySQL / Postgres） | 単一の永続バックエンド。最短で本番に乗せられる選択 |
 | `redis`（セッション、interaction、消費済み JTI） | `composite` で `sql` と組み合わせ、hot / cold を分離。単独のストアにはなれない |
-| `composite` | hot / cold 分離。`TxClusterKinds` は 1 つの比較可能な transactional バックエンドへまとめ、それ以外の `Kind` は分離可能 |
+| `composite` | hot / cold 分離。`TxClusterKinds` は 1 つの比較可能なトランザクション対応のバックエンドへまとめ、それ以外の `Kind` は分離可能 |
 | `dynamodb` | サブストアごとに 1 テーブルを使う永続バックエンド。`store.Transactional` によりブラウザ認可コードフローも動作する。 |
 
 <a class="doc-ref" href="/ja/use-cases/sql-store">SQL ストア</a>、<a class="doc-ref" href="/ja/use-cases/dynamodb-store">DynamoDB ストア</a>、<a class="doc-ref" href="/ja/use-cases/hot-cold-redis">Hot / Cold 分離</a> を参照。
@@ -267,11 +267,11 @@ op.WithUI(op.SPAUI{LoginMount: "/login", StaticDir: "./web/dist"})
 `op.SPAUI` は、各プロンプト（`auth.password` / `consent.scope` / `interaction.chooser` ほか）を `LoginMount/state/{uid}` で JSON として返し、`StaticDir` を指定すれば SPA の入口を `LoginMount/{uid}` で配信します。SPA（React / Vue / Svelte / Angular / vanilla、フレームワーク不問）はそこからプロンプトを取得し、`{state_ref, values}` を `X-CSRF-Token` ヘッダ（`prompt.csrf_token` をそのまま返す double-submit cookie）と共に POST します。終端で返る `{type:"redirect", location}` または `{type:"form_post", …}` のエンベロープを、ドキュメントレベルで届ければ完了です。パスワードを間違えると、`error` 付きの同じプロンプトが返り、ラベルは解決済みの `label_text` として届きます。ブラウザの SPA には `interaction.JSONDriver` を使わないでください。終端の応答が素の `302` になり、`fetch()` では辿れないためです。
 
 ::: info UI マウントオプション
-`op.WithUI` が受け取るモードは 1 つです。`op.SPAUI` は SPA の入口と JSON の状態取得面を OP 側でマウントします。このモードでは SPA の入口は `LoginMount/{uid}`、プロンプト JSON は `LoginMount/state/{uid}` です。`op.HTMLUI` の `Consent` / `Chooser` は同意画面とアカウント選択画面を組み込み側 HTML テンプレートで描画します。`op.WithLogoutUI` は `/end_session` の 2 つのページの見た目を変えるオプションで、どのモードでも有効です。`op.DriverUI` に渡した `interaction.JSONDriver`（状態取得エンドポイントは `/interaction/{uid}`）は、ブラウザ以外のクライアントや独自ドライバのために残っています。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) と [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
+`op.WithUI` が受け取るモードは 1 つです。`op.SPAUI` は SPA の入口と JSON の状態取得面を OP 側でマウントします。このモードでは SPA の入口は `LoginMount/{uid}`、プロンプト JSON は `LoginMount/state/{uid}` です。`op.HTMLUI` の `Consent` / `Chooser` は同意画面とアカウント選択画面を組み込み側 HTML テンプレートで描画します。`op.WithLogoutUI` は `/end_session` の 2 つのページの見た目を変えるオプションで、どのモードでも有効です。`op.DriverUI` に渡した `interaction.JSONDriver`（状態取得エンドポイントは `/interaction/{uid}`）は、ブラウザ以外のクライアントや独自ドライバのために残っています。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) と [カスタムアカウント選択 UI](/ja/use-cases/custom-chooser-ui) を参照してください。
 :::
 
-::: details SPA-safe なエラー描画
-エラーページは CSP `default-src 'none'; style-src 'unsafe-inline'` の下で `<div id="op-error" data-code="..." data-description="...">` を出力するので、SPA ホストは HTML を parse しなくても selector で取得できます。
+::: details SPA 向けのエラー描画
+エラーページは CSP `default-src 'none'; style-src 'unsafe-inline'` の下で `<div id="op-error" data-code="..." data-description="...">` を出力するので、SPA ホストは HTML を解析しなくてもセレクタで取得できます。
 :::
 
 ### CORS — SPA の origin を許可するには？
@@ -284,11 +284,11 @@ API エンドポイント（`/token`、`/userinfo`、`/introspect`、`/revoke`�
 
 redirect URI の origin が、cross-origin の interaction や end-session ceremony を許可することはありません。これらが受け付けるのは issuer origin と `WithCORSOrigins` に明示的に渡した origin だけで、ceremony origin は issuer と同じ site でなければなりません。実際には cross-site の origin でも preflight と CORS ヘッダまでは通りますが、ブラウザは `__Host-` ceremony cookie（`__Host-oidc_interaction` は `SameSite=Lax`、`__Host-oidc_csrf` と `__Host-oidc_logout_csrf` は `SameSite=Strict`）を送らないため、interaction と end-session のリクエストは `404` になります。ceremony UI は `op.example.com` に対する `login.example.com` のような issuer と同じ site の sibling host に配置してください。
 
-### ライブラリを fork せずに同意画面をカスタマイズできる？
+### ライブラリをフォークせずに同意画面をカスタマイズできる？
 
 可能です。主な経路は次の 3 つです。
 
-- **同梱 HTML ドライバを残し、ロケール bundle で文言を上書き。** `op.WithLocaleBundle` を使うと、seed の `en` / `ja` bundle 上に変更したいキーだけを重ねられます — 同意画面の文言はこのキー単位の上書きでカバーできるので、ブランド・コピー差し替えはこちらで足ります。詳細は [ユースケース: i18n / ロケール解決](/ja/use-cases/i18n)。
+- **同梱 HTML ドライバを残し、ロケールバンドルで文言を上書き。** `op.WithLocaleBundle` を使うと、同梱の `en` / `ja` バンドル上に変更したいキーだけを重ねられます — 同意画面の文言はこのキー単位の上書きでカバーできるので、ブランド・コピー差し替えはこちらで足ります。詳細は [ユースケース: i18n / ロケール解決](/ja/use-cases/i18n)。
 - **`op.WithUI` に `op.HTMLUI{Consent: ...}` を渡してテンプレートを差し替える。** `Consent` は `op.PageTemplate` で、その `Template` に組み込み側の `*html/template.Template` を渡すと、OP が `ConsentTemplateData` で描画し、state / CSRF / 同意永続化は引き続き OP が担当します。詳細は [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui)。
 - **`op.SPAUI` を使って画面ごと自前で描画。** 同意プロンプトが状態ルートで JSON として返るので、SPA で描画できます。詳細は [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)。
 
@@ -298,15 +298,15 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### パスワード / TOTP / passkey の検証はどこにある？
 
-ライブラリは `op.PrimaryPassword`、`op.StepTOTP`、`op.RuleAlways` などのビルディングブロックを提供します。これらを `op.LoginFlow` に組み合わせて、どの factor をどの順で実行するかを決めます。クレデンシャルの保存先は、`store.UserPasswordStore` や `store.TOTPStore` を組み込み側で実装します（in-memory アダプタは `UserPasswords()` と `TOTPs()` として公開しています）。完全カスタムな factor が必要なら `op.Authenticator` を実装してください。詳細は [`examples/20-mfa-totp`](https://github.com/libraz/go-oidc-provider/tree/main/examples/20-mfa-totp) 以降を参照してください。
+ライブラリは `op.PrimaryPassword`、`op.StepTOTP`、`op.RuleAlways` などのビルディングブロックを提供します。これらを `op.LoginFlow` に組み合わせて、どの認証要素をどの順で実行するかを決めます。クレデンシャルの保存先は、`store.UserPasswordStore` や `store.TOTPStore` を組み込み側で実装します（インメモリのアダプタは `UserPasswords()` と `TOTPs()` として公開しています）。完全にカスタムな認証要素が必要なら `op.Authenticator` を実装してください。詳細は [`examples/20-mfa-totp`](https://github.com/libraz/go-oidc-provider/tree/main/examples/20-mfa-totp) 以降を参照してください。
 
-### Step-up 認証はどう実装する？
+### ステップアップ認証はどう実装する？
 
-`LoginFlow.Rules` に `op.RuleACR("urn:example:mfa", op.StepTOTP{...})` を追加します。認可リクエストの `acr_values` にその値が含まれると、指定した step を実行します。どの ACR 値でどの factor を求めるかはフロー側で決めます。これは認可リクエストの rule であり、RFC 9470 の resource server から authorization server への challenge ではありません。完全なフローは [`examples/23-step-up`](https://github.com/libraz/go-oidc-provider/tree/main/examples/23-step-up) を参照してください。
+`LoginFlow.Rules` に `op.RuleACR("urn:example:mfa", op.StepTOTP{...})` を追加します。認可リクエストの `acr_values` にその値が含まれると、指定したステップを実行します。どの ACR 値でどの認証要素を求めるかはフロー側で決めます。これは認可リクエストのルールであり、RFC 9470 の resource server から authorization server への challenge ではありません。完全なフローは [`examples/23-step-up`](https://github.com/libraz/go-oidc-provider/tree/main/examples/23-step-up) を参照してください。
 
 ### リスクスコアが高いときだけ MFA を挟める？
 
-`LoginFlow.Risk` に `RiskAssessor` を設定し、`LoginFlow.Rules` に `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` のような rule を追加します。`RiskOutcome.Score` がしきい値を選び、rule の第2引数が実行する step です。詳細は [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa) を参照してください。
+`LoginFlow.Risk` に `RiskAssessor` を設定し、`LoginFlow.Rules` に `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` のようなルールを追加します。`RiskOutcome.Score` がしきい値を選び、ルールの第 2 引数が実行するステップです。詳細は [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa) を参照してください。
 
 <div id="logout" class="faq-anchor"></div>
 
@@ -314,11 +314,11 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### Front-Channel Logout が無いのはなぜ？
 
-モダンブラウザの既定（third-party cookie の段階廃止、`SameSite=Lax` 既定など）が、Front-Channel Logout 1.0 / Session Management 1.0 が要求する「iframe ベースのセッション通知」を実質的に動かなくしました。ライブラリは代わりに RP-Initiated Logout 1.0 + Back-Channel Logout 1.0 を提供しています。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §5</a>。
+モダンブラウザの既定（サードパーティ cookie の段階廃止、`SameSite=Lax` 既定など）が、Front-Channel Logout 1.0 / Session Management 1.0 が要求する「iframe ベースのセッション通知」を実質的に動かなくしました。ライブラリは代わりに RP-Initiated Logout 1.0 + Back-Channel Logout 1.0 を提供しています。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §5</a>。
 
 ### Back-Channel Logout の fan-out で一部の RP に届かない
 
-`/end_session` handler は detached BCL coordinator を呼ぶ前に、OP session から subject を snapshot します。coordinator は `GrantStore.ListClientIDsBySubject` で grant 由来の audience を導出し、back-channel URI を登録した eligible な client を配信対象として解決します。したがって `audit.BCLNoSessionsForSubject` は、この session-bearing logout notice に対して grant 由来の eligible な RP target が 0 件に解決されたことを示すもので、session eviction を直接示すシグナルではありません。揮発性の `SessionStore` が handler の snapshot 前に session を失うと、logout trigger / snapshot 自体が失われ、fan-out（およびこの event）は開始されません。`op.WithSessionDurabilityPosture` は宣言された durability を記録し、SOC ダッシュボードがそのリスクを解釈できるようにするものです。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §10</a>。
+`/end_session` のハンドラは、切り離して動く BCL のコーディネータを呼ぶ前に、OP セッションから subject のスナップショットを取ります。コーディネータは `GrantStore.ListClientIDsBySubject` で grant 由来の audience を導出し、back-channel URI を登録した対象クライアントを配信先として解決します。したがって `audit.BCLNoSessionsForSubject` は、このセッション情報を伴うログアウト通知に対して、grant 由来の配信対象 RP が 0 件に解決されたことを示すもので、セッションの追い出しを直接示すシグナルではありません。揮発性の `SessionStore` がハンドラのスナップショット取得前にセッションを失うと、ログアウトの契機とスナップショット自体が失われ、fan-out（およびこのイベント）は開始されません。`op.WithSessionDurabilityPosture` は宣言された耐久性を記録し、SOC ダッシュボードがそのリスクを解釈できるようにするものです。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §10</a>。
 
 <div id="native-loopback" class="faq-anchor"></div>
 
@@ -326,7 +326,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### CLI の `127.0.0.1:54312/cb` 形式の redirect_uri が拒否された
 
-本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（web クライアントは `op.WithAllowLocalhostRedirectURIs()`、native クライアントは `application_type=native`）が前提です。literal IP のみの厳格な構えを保ちたいデプロイは、両方のオプトインを外したままにしておけば従来どおりの挙動になります。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
+本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（Web クライアントは `op.WithAllowLocalhostRedirectURIs()`、ネイティブクライアントは `application_type=native`）が前提です。IP リテラルのみの厳格な構えを保ちたいデプロイは、両方のオプトインを外したままにしておけば従来どおりの挙動になります。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
 
 <div id="observability" class="faq-anchor"></div>
 
@@ -346,11 +346,11 @@ HTTP ルートのマウントはルータ側の責務です — トレーシン�
 
 | カテゴリ | カバー範囲 |
 |---|---|
-| `login.*` / `mfa.*` / `step_up.*` | ログインフローの factor 結果 |
-| `code.*` / `token.*` / `refresh.*` | code・トークンの発行 / refresh / revoke |
-| `session.*` / `logout.*` / `bcl.*` | session とログアウトのライフサイクル |
+| `login.*` / `mfa.*` / `step_up.*` | ログインフローの認証要素の結果 |
+| `code.*` / `token.*` / `refresh.*` | code・トークンの発行 / リフレッシュ / 失効 |
+| `session.*` / `logout.*` / `bcl.*` | セッションとログアウトのライフサイクル |
 | `consent.*` | 同意判断 |
-| `dcr.*` | Dynamic Client Registration |
+| `dcr.*` | 動的クライアント登録 |
 | `device_authorization.*` / `device_code.*` | RFC 8628 |
 | `ciba.*` | OIDC CIBA |
 | `token_exchange.*` | RFC 8693 |
@@ -367,15 +367,15 @@ HTTP ルートのマウントはルータ側の責務です — トレーシン�
 
 ### OFCS 適合状況に PASSED だけでなく REVIEW も出るのはなぜ？
 
-OFCS は複数の判定を記録し、素通しで合格といえるのは `PASSED` だけです。raw の `FAILED` は suite が期待結果を観測できなかったことを示し、strict verifier がレビュー済みかつ期限内の exclusion と照合できない限りリリースを止めます:
+OFCS は複数の判定を記録し、素通しで合格といえるのは `PASSED` だけです。生の `FAILED` は suite が期待結果を観測できなかったことを示し、リリース時の厳格な検証がレビュー済みかつ期限内の除外設定と照合できない限りリリースを止めます:
 
 | 判定 | 意味 |
 |---|---|
 | `PASSED` | テスト実行 / OP は仕様どおりに振る舞った |
 | `REVIEW` | テスト実行 / OP は正しく振る舞った — 人間が UI 成果物（描画されたエラーページのスクリーンショット等）を目視確認する必要がある |
-| `FAILED` | module が suite の期待結果に到達しなかった。レビュー済み・期限付き exclusion がなければ release を止める。 |
+| `FAILED` | テストモジュールが suite の期待結果に到達しなかった。レビュー済み・期限付きの除外設定がなければリリースを止める。 |
 
-本ハーネスは `REVIEW` を自動 pass にせず、そのまま記録します。現在の release run と詳細な内訳は <a class="doc-ref" href="/ja/compliance/ofcs">OFCS 適合状況</a> にまとめています。
+本ハーネスは `REVIEW` を自動で合格にせず、そのまま記録します。現在のリリースの実行結果と詳細な内訳は <a class="doc-ref" href="/ja/compliance/ofcs">OFCS 適合状況</a> にまとめています。
 
 ### 「OIDF 認証取得済み」と称してよい？
 
@@ -415,7 +415,7 @@ DPoP proof の公開鍵 thumbprint（RFC 7638）が、アクセストークン�
 
 ### `/par` 成功後に `invalid_request_uri` が返る
 
-認可コード発行後に `/oidc/auth?request_uri=…` へ再度アクセスしています。`request_uri` はコード発行時点で one-time として消費されます（RFC 9126 §2.2、詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §1</a>）。`/par` をやり直して新しい URI を発行してください。
+認可コード発行後に `/oidc/auth?request_uri=…` へ再度アクセスしています。`request_uri` はコード発行時点で使い切りとして消費されます（RFC 9126 §2.2、詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §1</a>）。`/par` をやり直して新しい URI を発行してください。
 
 <div id="adoption" class="faq-anchor"></div>
 

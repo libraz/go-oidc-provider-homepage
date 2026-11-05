@@ -376,7 +376,7 @@ op.New(
 
 ## テスト
 
-認証器は通常の Go テストで検証します。`Begin` を呼び、`interaction.FormSubmission{Values: ...}` を `Continue` に渡して、返された Prompt または Result を確認し、同じ手順を並行実行します。公開パッケージ `op/testkit` には、HTTP 層の fixture 用に subject を確定させる認証器がありますが、本番用ではありません。
+認証器は通常の Go テストで検証します。`Begin` を呼び、`interaction.FormSubmission{Values: ...}` を `Continue` に渡して、返された Prompt または Result を確認し、同じ手順を並行実行します。公開パッケージ `op/testkit` には、HTTP 層のフィクスチャ用に subject を確定させる認証器がありますが、本番用ではありません。
 
 ```go
 func TestSMSAuthenticator(t *testing.T) {

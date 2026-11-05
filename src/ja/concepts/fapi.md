@@ -164,7 +164,7 @@ Confidential クライアントは token endpoint に対して自身の身元を
 
 いずれも `client_secret_basic` の落とし穴（長寿命の共有秘密が一度漏れると、交換するまで侵害され続ける）を回避します。
 
-実装メモ: 本ライブラリの FAPI プロファイルは、`private_key_jwt` を広告して振り分けます。`feature.MTLS` が有効なら `tls_client_auth` と `self_signed_tls_client_auth` も同様です。seed 型は `op.PrivateKeyJWTClient`、`op.TLSClientAuthClient`、`op.SelfSignedTLSClientAuthClient` で、[FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#クライアント認証) に一覧があります。
+実装メモ: 本ライブラリの FAPI プロファイルは、`private_key_jwt` を広告して振り分けます。`feature.MTLS` が有効なら `tls_client_auth` と `self_signed_tls_client_auth` も同様です。シード型は `op.PrivateKeyJWTClient`、`op.TLSClientAuthClient`、`op.SelfSignedTLSClientAuthClient` で、[FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#クライアント認証) に一覧があります。
 
 Final Security Profile は `aud` を issuer 識別子の文字列に限定します。`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` では、verifier はそれだけを受理し、配列やエンドポイント URL は `invalid_client` で拒否します。それ以外のプロファイルは、RFC 7523 が許すとおり、issuer と token endpoint URL のどちらも受理します。
 :::
@@ -205,7 +205,7 @@ FAPI は **プロファイル** であり、OAuth や OIDC を作り直してい
 ### 続きはこちら
 
 - [RFC 対応一覧](/ja/compliance/rfc-matrix) — FAPI に限定しない、ライブラリ全体の RFC 別実装状況。
-- [ユースケース: FAPI 2.0 Security Profile](/ja/use-cases/fapi2-baseline) — `private_key_jwt` クライアントと DPoP を組み合わせた構成例。
+- [ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) — `private_key_jwt` クライアントと DPoP を組み合わせた構成例。
 - [送信者制約（DPoP / mTLS）](/ja/concepts/sender-constraint) — バインディングの仕組みを詳しく。
 - [CIBA](/ja/concepts/ciba) — FAPI-CIBA が制約しているバックチャネル処理。
 
@@ -258,5 +258,5 @@ op.New(
 ## 続きはこちら
 
 - [送信者制約（DPoP / mTLS）](/ja/concepts/sender-constraint) — バインディングの仕組みを詳しく。
-- [ユースケース: FAPI 2.0 Security Profile](/ja/use-cases/fapi2-baseline) — `private_key_jwt` クライアントと DPoP を組み合わせた構成例。
+- [ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) — `private_key_jwt` クライアントと DPoP を組み合わせた構成例。
 - [認可コード + PKCE](/ja/concepts/authorization-code-pkce) — FAPI 2.0 が前提にしている処理。

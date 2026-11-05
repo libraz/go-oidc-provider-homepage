@@ -15,9 +15,9 @@ outline: 2
 
 ## ストレージ
 
-- スキーマはリリースごとに deploy job から 1 回適用する。`Store.Migrations()` を自前のマイグレーションツールで適用するか `Store.Migrate(ctx)` を呼び、各レプリカの起動時には適用しない。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
+- スキーマはリリースごとにデプロイジョブから 1 回適用する。`Store.Migrations()` を自前のマイグレーションツールで適用するか `Store.Migrate(ctx)` を呼び、各レプリカの起動時には適用しない。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
 - MySQL では、既存データベースのインデックスとバイナリ照合順序は `Store.Migrations()` のファイルから入り、`Store.Migrate` かマイグレーションツールが適用する。インデックスの欠落とバイナリでない照合順序は、スキーマの確認が報告します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
-- 起動時に `op.New` が、設定が使うテーブルのスキーマを確認する。テーブルやカラムが足りなければ、後続のリクエストが失敗するのではなく起動が止まります。すべてのテーブルを検証するのは、deploy gate での `Store.ValidateSchema` です。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
+- 起動時に `op.New` が、設定が使うテーブルのスキーマを確認する。テーブルやカラムが足りなければ、後続のリクエストが失敗するのではなく起動が止まります。すべてのテーブルを検証するのは、デプロイ時のチェックでの `Store.ValidateSchema` です。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
 - retention sweep（`Store.GC` または `RunGC`）を、1 つのレプリカでスケジュールする。1 つで足り、複数のレプリカで重なって動いても安全なので、リーダー選出は要りません。期限切れの行を消す処理はほかにないため、sweep が動くまでテーブルは際限なく増え続けます。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
 - サブストアごとにバックアップと復旧目標を決めてある。[バックアップ / DR](/ja/operations/backup)を参照してください。
 
@@ -32,7 +32,7 @@ outline: 2
 ## 運用
 
 - 本番のオプション一覧に `op.WithAllowInsecureOutboundForDev` と `op.WithAllowLocalhostIssuerForDev` を含めない。どちらも開発用 issuer のためのもので、前者は開発用以外の issuer に対して `op.New` が拒否します。
-- `op.WithLogger` を設定する。未設定だと、構成時の警告や、自前ストアに足りない任意 capability を挙げるログ行は `slog.Default()` に出ますが、リクエスト時の記録はすべて破棄されます。[observability](/ja/operations/observability)を参照してください。
+- `op.WithLogger` を設定する。未設定だと、構成時の警告や、自前ストアに足りない任意 capability を挙げるログ行は `slog.Default()` に出ますが、リクエスト時の記録はすべて破棄されます。[可観測性](/ja/operations/observability) を参照してください。
 - コンテナのメモリ上限に、ハッシュ計算用の `GOMAXPROCS × 64 MiB` を見込む。パスワードの検証も `client_secret` の検証も、1 回あたり 64 MiB・約 90 ms の Argon2id を実行し、同時実行は `GOMAXPROCS` までです。高頻度の machine-to-machine クライアントは `op.WithHighEntropyClientSecrets` でこのコストを避けられます。[サービス間（client_credentials）](/ja/use-cases/client-credentials)を参照してください。
 - すべてのレプリカで、session、grant、replay 防御の集合のストアを共有する。DPoP の server nonce を有効にしている場合は同じ `op.DPoPNonceSource` も共有し、パスワードや第二要素のステップがあるログインフローには、永続的で共有されるロックアウトストアを用意する。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。
 - 停止時は先に HTTP サーバを止め、そのあとで `Provider.Shutdown` を呼ぶ。キューに残った back-channel logout の送信が完了します。[マルチインスタンス展開](/ja/operations/multi-instance)を参照してください。

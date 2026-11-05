@@ -14,7 +14,7 @@ pageClass: pg-use-cases-index
 
 多くのページは、その機能が解決する問題から始めます。続けて、複雑さに見合う構成と、標準の仕組みで足りる場合を示します。
 
-初めて読む場合は [最小構成の OP と RP のペア](/ja/use-cases/minimal-op)、次に [Comprehensive bundle](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。トピックではなく、作りたいものからページを選ぶ場合は[ここから始める](/ja/getting-started/start-here)を使ってください。
+初めて読む場合は [最小構成の OP と RP のペア](/ja/use-cases/minimal-op)、次に [総合バンドル](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。トピックではなく、作りたいものからページを選ぶ場合は[ここから始める](/ja/getting-started/start-here)を使ってください。
 
 <figure class="fig">
   <div class="fig-head">このセクションの読み進め方</div>
@@ -65,7 +65,7 @@ docker compose -f sample/compose.yaml up -d --build
 
 Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サンプルは、アプリケーションが所有する POST 経路を double-submit 方式の CSRF トークンと `Origin` の確認で保護しています。パスワード変更と TOTP 登録の確定時には、`op.VerifyPassword` で現在のパスワードも確認します。これらの保護は OP の対話エンドポイントの外側にあり、アプリケーション側が担当します。
 
-同意画面は scope 単位の granular consent の実装例になっています。これは[同梱の HTML driver](/ja/use-cases/custom-consent-ui) が意図的に提供していない部分です。ただしテンプレートではなくデモとして扱ってください。スキーマはあくまで一組み込み側のモデルで、署名鍵と cookie key は起動のたびに再生成され、公開ホスティングを想定した作りにもなっていません。
+同意画面は scope 単位のきめ細かな同意の実装例になっています。これは[同梱の HTML driver](/ja/use-cases/custom-consent-ui) が意図的に提供していない部分です。ただしテンプレートではなくデモとして扱ってください。スキーマはあくまで一組み込み側のモデルで、署名鍵と cookie 鍵は起動のたびに再生成され、公開ホスティングを想定した作りにもなっていません。
 
 ## 一覧
 
@@ -76,7 +76,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | ユースケース | 例 | ページ |
 |---|---|---|
 | 最小 OP | [`01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) | [最小構成の OP と RP のペア](/ja/use-cases/minimal-op) |
-| 典型的な option をまとめた構成 | [`02-bundle`](https://github.com/libraz/go-oidc-provider/tree/main/examples/02-bundle) | [Comprehensive bundle](/ja/use-cases/bundle) |
+| 典型的な option をまとめた構成 | [`02-bundle`](https://github.com/libraz/go-oidc-provider/tree/main/examples/02-bundle) | [総合バンドル](/ja/use-cases/bundle) |
 
 ### プロファイルとフロー
 
@@ -88,7 +88,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | FAPI 2.0 Message Signing（署名付きリクエスト、JARM、署名付き introspection、DPoP nonce source） | [`54-fapi2-message-signing`](https://github.com/libraz/go-oidc-provider/tree/main/examples/54-fapi2-message-signing)。nonce のやり取りは [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [FAPI 2.0 Message Signing](/ja/use-cases/fapi2-message-signing) |
 | TLS を終端するプロキシの背後で、証明書に結び付いたトークンを使う FAPI 2.0（`WithMTLSProxy` + `WithTrustedProxies`） | [`55-mtls-proxy`](https://github.com/libraz/go-oidc-provider/tree/main/examples/55-mtls-proxy) | [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#tls-を終端するプロキシの後ろで動かす) |
 | ネイティブアプリ: public クライアント、PKCE、loopback `127.0.0.1` の redirect | [`38-native-app`](https://github.com/libraz/go-oidc-provider/tree/main/examples/38-native-app) | [構成を選ぶ](/ja/getting-started/choose-configuration) |
-| サービス間通信用のトークン | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [client_credentials](/ja/use-cases/client-credentials) |
+| サービス間通信用のトークン | [`05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) | [サービス間（client_credentials）](/ja/use-cases/client-credentials) |
 | 事前登録なしで、HTTPS URL で名乗る MCP クライアントを受け入れる | なし | [MCP 認可サーバ](/ja/use-cases/mcp-authorization-server) |
 | DPoP のサーバ nonce フロー | [`51-dpop-nonce`](https://github.com/libraz/go-oidc-provider/tree/main/examples/51-dpop-nonce) | [DPoP nonce](/ja/use-cases/dpop-nonce) |
 | OP のトークンで API（`op/rs`）を守り、ルートごとにマウントする | [`36-resource-server`](https://github.com/libraz/go-oidc-provider/tree/main/examples/36-resource-server) | [API を守る](/ja/use-cases/resource-server) |
@@ -142,10 +142,10 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 
 | ユースケース | 例 | ページ |
 |---|---|---|
-| Custom grant_type URN | [`30-custom-grant`](https://github.com/libraz/go-oidc-provider/tree/main/examples/30-custom-grant) | [Custom Grant](/ja/use-cases/custom-grant) |
+| カスタム grant_type URN | [`30-custom-grant`](https://github.com/libraz/go-oidc-provider/tree/main/examples/30-custom-grant) | [カスタム grant](/ja/use-cases/custom-grant) |
 | Device Code (RFC 8628) | [`31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) | [Device Code](/ja/use-cases/device-code) |
-| CIBA poll mode | [`32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) | [CIBA](/ja/use-cases/ciba) |
-| Token Exchange (RFC 8693) | [`33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) | [Token Exchange](/ja/use-cases/token-exchange) |
+| CIBA ポーリング方式 | [`32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) | [CIBA](/ja/use-cases/ciba) |
+| トークン交換（RFC 8693） | [`33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) | [トークン交換](/ja/use-cases/token-exchange) |
 | 信頼するパートナーの署名付き assertion を access token と引き換える（RFC 7523） | なし | [JWT bearer grant](/ja/use-cases/jwt-bearer) |
 | 組織をまたぐアイデンティティチェーン: ID-JAG の発行と引き換え（experimental） | なし | [ID-JAG](/ja/use-cases/id-jag) |
 | クライアントが id で参照・マージ・失効できる長命な grant | なし | [Grant management](/ja/use-cases/grant-management) |
@@ -155,15 +155,15 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | ユースケース | 例 | ページ |
 |---|---|---|
 | Pairwise subject（OIDC Core §8.1） | [`34-pairwise-saas`](https://github.com/libraz/go-oidc-provider/tree/main/examples/34-pairwise-saas) | [Pairwise subject](/ja/use-cases/pairwise-subject) |
-| Encrypted id_token（JWE） | [`35-encrypted-id-token`](https://github.com/libraz/go-oidc-provider/tree/main/examples/35-encrypted-id-token) | [JWE 暗号化](/ja/use-cases/jwe-encryption) |
+| 暗号化 id_token（JWE） | [`35-encrypted-id-token`](https://github.com/libraz/go-oidc-provider/tree/main/examples/35-encrypted-id-token) | [JWE 暗号化](/ja/use-cases/jwe-encryption) |
 
 ### ガバナンス
 
 | ユースケース | 例 | ページ |
 |---|---|---|
 | ファーストパーティ同意スキップ | [`40-first-party-skip-consent`](https://github.com/libraz/go-oidc-provider/tree/main/examples/40-first-party-skip-consent) | [ファーストパーティ同意スキップ](/ja/use-cases/first-party) |
-| Dynamic Client Registration（RFC 7591） | [`41-dynamic-registration`](https://github.com/libraz/go-oidc-provider/tree/main/examples/41-dynamic-registration) | [Dynamic Client Registration](/ja/use-cases/dynamic-registration) |
-| Back-Channel Logout 1.0 | [`42-back-channel-logout`](https://github.com/libraz/go-oidc-provider/tree/main/examples/42-back-channel-logout) | [Back-Channel Logout](/ja/use-cases/back-channel-logout) |
+| 動的クライアント登録（RFC 7591） | [`41-dynamic-registration`](https://github.com/libraz/go-oidc-provider/tree/main/examples/41-dynamic-registration) | [動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| Back-Channel Logout 1.0 | [`42-back-channel-logout`](https://github.com/libraz/go-oidc-provider/tree/main/examples/42-back-channel-logout) | [バックチャネルログアウト](/ja/use-cases/back-channel-logout) |
 | RP の登録・更新・削除: 静的 seed とコード上の差し込み口 | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [クライアントオンボーディングのパターン](/ja/use-cases/client-onboarding) |
 
 ### 運用
@@ -179,12 +179,12 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 
 | 帯  | トピック |
 |-------|---------|
-| 00–09 | bootstrap、core flow、profile、storage adapter |
-| 10–19 | UI / browser integration（SPA、consent、chooser、CORS、i18n） |
-| 20–29 | MFA、認証ルール、user-store projection |
-| 30–39 | advanced grant、subject mode、encrypted token、federation、resource server。37 は UI のあふれ分 |
-| 40–49 | governance: first-party、DCR、back-channel logout |
-| 50–59 | operations: FAPI helpers、metrics、tracing、DPoP nonce |
-| 60–69 | scope、claim、compliance-adjacent example |
+| 00–09 | 基本構成、コアフロー、プロファイル、ストレージアダプタ |
+| 10–19 | UI とブラウザ統合（SPA、同意、アカウント選択、CORS、i18n） |
+| 20–29 | MFA、認証ルール、ユーザストアの投影 |
+| 30–39 | 拡張グラント、subject mode、暗号化トークン、ID 連携、リソースサーバ。37 は UI のあふれ分 |
+| 40–49 | ガバナンス: ファーストパーティ、動的登録、バックチャネルログアウト |
+| 50–59 | 運用: FAPI ヘルパ、メトリクス、トレーシング、DPoP nonce |
+| 60–69 | scope、claim、適合性に近い example |
 
 ソースリポジトリの README が一次インベントリです。

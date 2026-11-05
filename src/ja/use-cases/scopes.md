@@ -85,7 +85,7 @@ op.WithScope(op.Scope{
 op.WithIDTokenScopeClaims("profile", "email", "billing.read"),
 ```
 
-- 対象は `authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant です。custom grant の ID Token は handler が組み立てるため、影響を受けません。
+- 対象は `authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant です。custom grant の ID Token はハンドラが組み立てるため、影響を受けません。
 - 応答の scope に、その claim を開放する scope が含まれるときに、claim が追加されます。refresh では、最初に付与された scope ではなく、リクエストで絞った後の scope が基準です。
 - ユーザのレコードにない claim は載りません。`UserStore` が未設定なら、何も追加されません。
 - `claims` リクエストパラメータとは組み合わせて使えます。そこで名指しされた claim は、そのリクエストの `value` / `values` の制約で決まります。制約を満たさなければ、指定した scope が開放する claim でも載りません。

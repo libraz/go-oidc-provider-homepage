@@ -342,7 +342,7 @@ internal/authn/CompiledLoginFlow
 6. それ以外は `Rules` を順に評価します。最初にマッチしたルールの `Step.Kind()` が `CompletedSteps` にまだ含まれていなければ発火します。
 7. 発火するルールが無くなるまで繰り返し、その後にセッションを発行します。`LoginFlow.Risk` は chain ごとに最大 1 回だけ呼ばれ、結果は cache されます。
 
-`ExternalStep` 経由で自前の factor を差し込む手順は、[ユースケース: カスタム authenticator](/ja/use-cases/custom-authenticator) を参照してください。
+`ExternalStep` 経由で自前の factor を差し込む手順は、[ユースケース: カスタム認証器](/ja/use-cases/custom-authenticator) を参照してください。
 
 ## ストレージの差し込み口
 

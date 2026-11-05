@@ -51,7 +51,7 @@ OP は `store.SessionStore` に次の行を保持します。
 RFC 6265bis により、cookie 名が `__Host-` で始まるとき、ブラウザは `Secure`、`Path=/`、そして `Domain` 属性 **なし** を同時に満たさないと cookie を受理しません — つまり、OP の origin に厳密に縛られます。サブドメイン侵害でも偽造できず、兄弟ドメインからも読めません。本ライブラリが平文 HTTP では起動しないのは、まさに `__Host-` 接頭辞がそれでは成立しないからです。
 :::
 
-セッション行は `store.SessionStore` を経由します — 組み込み側がライブラリの不変条件を破ることなく、揮発性のバックエンド（Redis など）に振り向けてもよい substore です。トレードオフは [設計判断 #10](/ja/security/design-judgments#dj-10) を参照。
+セッション行は `store.SessionStore` を経由します — 組み込み側がライブラリの不変条件を破ることなく、揮発性のバックエンド（Redis など）に振り向けてもよいサブストアです。トレードオフは [設計判断 #10](/ja/security/design-judgments#dj-10) を参照。
 
 ## `/auth` でのセッションの再利用
 
@@ -61,7 +61,7 @@ RFC 6265bis により、cookie 名が `__Host-` で始まるとき、ブラウ�
 |---|---|
 | `prompt=login` | セッションは再利用せず、ユーザは最初から再認証する。 |
 | セッションの `auth_time` からの経過時間より短い `max_age` | 同じく、完全な再認証。 |
-| セッションの `acr` が満たさない `acr_values` または essential な `acr` | step-up を実行する。発行されるトークンはセッションの `acr`・`amr`・`auth_time` を保持し、step-up の factor は `mfa.*` イベントとして監査される。 |
+| セッションの `acr` が満たさない `acr_values` または必須指定（essential）の `acr` | step-up を実行する。発行されるトークンはセッションの `acr`・`amr`・`auth_time` を保持し、step-up の認証要素は `mfa.*` イベントとして監査される。 |
 | `LoginFlow` のルールまたは `Decider` が別の step を要求 | セッションの subject からチェーンを実行するため、`Primary` は繰り返さない。 |
 | 上のいずれにも該当しない | セッションが要求を処理し、トークンはその `auth_time`・`acr`・`amr` を持つ。 |
 
@@ -96,7 +96,7 @@ OP は次のことを行います。
 
 `/end_session` が返す確認画面とブラウザ向けエラー HTML には、`X-Frame-Options: DENY` と `frame-ancestors 'none'` を含む Content-Security-Policy の両方が付くため、どちらの画面も埋め込めません。
 
-native / public client では、`redirect_uri` と同じ RFC 8252 の loopback any-port ルールを `post_logout_redirect_uri` にも適用します。固定の loopback URI を登録しておき、logout 時には別の ephemeral port で戻る形を許容します。変動できるのは port だけで、host / scheme / path は登録形状と一致している必要があります。
+ネイティブ / public クライアントでは、`redirect_uri` と同じ RFC 8252 の loopback の任意ポートルールを `post_logout_redirect_uri` にも適用します。固定の loopback URI を登録しておき、ログアウト時には別の一時ポートで戻る形を許容します。変動できるのはポートだけで、host / scheme / path は登録形状と一致している必要があります。
 
 主眼は **このブラウザの OP セッションを終わらせる** ことです。ログアウトを起点にした RP はそれを把握していますが、他の RP は、OP が Back-Channel Logout も動かしていない限り把握できません。
 
@@ -111,12 +111,12 @@ native / public client では、`redirect_uri` と同じ RFC 8252 の loopback a
 detached fan-out には独立した 2 つの時間制限があります。`op.WithBackchannelLogout` に渡す `BackchannelLogout.Timeout` は 1 RP への HTTP 配送（既定 5 秒）を制限し、`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限します。後者は RP ごとの timeout ではなく、イベント全体の予算です。実行中の fan-out は `Provider.Shutdown(ctx)` でも drain されます。
 
 ::: warning 揮発セッション下では Back-Channel Logout は best-effort
-揮発な `store.SessionStore` が `/end_session` の解決と snapshot 取得より前に行を追い出すと、ブラウザからの logout trigger を失い detached fan-out は起動しません。snapshot を取得できた場合、RP audience は `SessionStore` の行を辿らず grant store から解決されます。session-bearing notice で grant 由来 RP 対象が 0 件の場合だけ、対象 0 件として監査されます。`op.SessionDurabilityPosture` ノブは trigger / snapshot の喪失と対象 0 件をダッシュボードで解釈する文脈を提供します。詳細は [設計判断 #10](/ja/security/design-judgments#dj-10) を参照。
+揮発な `store.SessionStore` が `/end_session` の解決と snapshot 取得より前に行を追い出すと、ブラウザからのログアウトの契機を失い detached fan-out は起動しません。snapshot を取得できた場合、RP audience は `SessionStore` の行を辿らず grant store から解決されます。session-bearing notice で grant 由来 RP 対象が 0 件の場合だけ、対象 0 件として監査されます。`op.SessionDurabilityPosture` ノブは trigger / snapshot の喪失と対象 0 件をダッシュボードで解釈する文脈を提供します。詳細は [設計判断 #10](/ja/security/design-judgments#dj-10) を参照。
 :::
 
 ### Front-Channel Logout 1.0 — 非実装
 
-Front-Channel Logout は、OP が RP ごとの `frontchannel_logout_uri` をひとつずつ `<iframe>` で並べた HTML を返し、各 iframe が third-party context で自身の cookie を読みに行って消す、という仕組みです。この仕組みは「third-party iframe が embedded context から自身の cookie を読める」という前提に依存しており、主要ブラウザは段階的にこの能力を取り去ってきました。
+Front-Channel Logout は、OP が RP ごとの `frontchannel_logout_uri` をひとつずつ `<iframe>` で並べた HTML を返し、各 iframe がサードパーティ文脈で自身の cookie を読みに行って消す、という仕組みです。この仕組みは「サードパーティの iframe が埋め込み文脈から自身の cookie を読める」という前提に依存しており、主要ブラウザは段階的にこの能力を取り去ってきました。
 
 - Safari ITP（2017 年〜）
 - Firefox ETP（2019 年〜）
@@ -158,9 +158,9 @@ op.New(
 
 - **テンプレートは 2 つとも必須**で、オプションは 1 回しか呼べません。サインアウトの途中で見た目が変わることはありません。
 - **テンプレートに渡るデータ。** 確認テンプレートは `interaction.LogoutConfirmTemplateData` で実行されます。フィールドは `Locale`、`Title`、`Body`、`Button`、`SubmitMethod`（常に `"POST"`）、`SubmitAction`、`ClientName`（リクエスト元クライアントの表示名。特定できなければ空）、`Fields` です。サインアウト完了テンプレートには `interaction.LogoutSignedOutTemplateData` が渡され、フィールドは `Locale`、`Title`、`Body` です。`Title`、`Body`、`Button` は、リクエストのロケールで解決済みです。
-- **`Fields` は必ず range で出力します。** 各要素（`Name`、`Value`）は、form がそのまま送り返す hidden input で、double-submit の CSRF token もその 1 つです。`.Fields` への `range` を書き忘れたテンプレートは、確認のたびに `400` で失敗してしまいます。そのため `op.New` は、サンプルの値でテンプレートを 1 回実行し、出力に欠けた値があれば拒否します。
-- **CSP はヘッダ全体を置き換えます。** `ContentSecurityPolicy` が空なら既定の `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin` が残ります。宣言した値は `sandbox` を含めてすべてを置き換えるので、`sandbox allow-forms allow-same-origin` を残すかどうかは宣言する側の判断です。`allow-forms` がないと、確認の form は送信できません。値は `op.New` のときに `interaction.NormalizeCSP` を通り、組み込み側が緩めてはならない directive は拒否されます。描画時にもう一度通り、そこで失敗した場合は厳格な既定が残ります。
-- **失敗時は閉じる側に倒れます。** テンプレートはまず buffer に描画されます。実行に失敗すると、OP は固定のエラーページを `500` で返し、途中までの出力は送りません。
+- **`Fields` は必ず range で出力します。** 各要素（`Name`、`Value`）は、form がそのまま送り返す hidden フィールドで、double-submit の CSRF トークンもその 1 つです。`.Fields` への `range` を書き忘れたテンプレートは、確認のたびに `400` で失敗してしまいます。そのため `op.New` は、サンプルの値でテンプレートを 1 回実行し、出力に欠けた値があれば拒否します。
+- **CSP はヘッダ全体を置き換えます。** `ContentSecurityPolicy` が空なら既定の `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin` が残ります。宣言した値は `sandbox` を含めてすべてを置き換えるので、`sandbox allow-forms allow-same-origin` を残すかどうかは宣言する側の判断です。`allow-forms` がないと、確認の form は送信できません。値は `op.New` のときに `interaction.NormalizeCSP` を通り、組み込み側が緩めてはならないディレクティブは拒否されます。描画時にもう一度通り、そこで失敗した場合は厳格な既定が残ります。
+- **失敗時は閉じる側に倒れます。** テンプレートはまずバッファに描画されます。実行に失敗すると、OP は固定のエラーページを `500` で返し、途中までの出力は送りません。
 - **変わらないもの。** `Referrer-Policy` は `same-origin` のままです。確認の POST が同一 origin の `Origin` に依存するためです。エラーページはテンプレート化されません。
 - **どの `op.WithUI` のモードでも有効です。** SPA モードでもログアウトはサーバが描画し、`op.SPAUI` にログアウト用の route はありません。
 
@@ -173,7 +173,7 @@ SPA は、自分でトークンを持つ relying party です。OP のセッシ�
 | 方法 | 仕組み | 制約 |
 |---|---|---|
 | リフレッシュトークン | SPA が `grant_type=refresh_token` で `/token` を呼びます。cookie も OP のページも関与しません。 | 連鎖の存続期間とローテーションの規則が適用されます。[リフレッシュトークン](/ja/concepts/refresh-tokens)を参照してください。リフレッシュが失敗したら、サインアウトされたものとして扱います。 |
-| 隠し iframe での `prompt=none` | UI を出してはならない認可リクエストを SPA が送ります。OP のセッションが生きていれば code を返し、そうでなければ `login_required` を返します。 | frame の中から OP のセッション cookie をブラウザが送る必要があります。cookie は `SameSite=Lax` なので、SPA と OP が same-site のときだけ動きます。cross-site の frame では cookie が送られず、常に `login_required` になります。 |
+| 隠し iframe での `prompt=none` | UI を出してはならない認可リクエストを SPA が送ります。OP のセッションが生きていれば code を返し、そうでなければ `login_required` を返します。 | iframe の中から OP のセッション cookie をブラウザが送る必要があります。cookie は `SameSite=Lax` なので、SPA と OP が same-site のときだけ動きます。cross-site の iframe では cookie が送られず、常に `login_required` になります。 |
 
 リフレッシュトークンを推奨します。サードパーティ cookie の方針に左右されず、OP のセッションを参照することもありません。
 
@@ -251,7 +251,7 @@ cookie は単なるポインタで、セッションの実体は `SessionStore` 
 
 ## 揮発ストアと永続ストアの選択
 
-セッションの substore は、トランザクショナルストア（認可コード、リフレッシュトークン、client）から意図的に分離されています。組み込み側は典型的には次のいずれかを選びます。
+セッションのサブストアは、トランザクショナルストア（認可コード、リフレッシュトークン、client）から意図的に分離されています。組み込み側は典型的には次のいずれかを選びます。
 
 | 方針 | `SessionStore` のバックエンド | トレードオフ |
 |---|---|---|
@@ -275,19 +275,19 @@ provider.Shutdown(ctx) // detached fan-out を drain
 | `audit.SessionDestroyed` | セッション行が削除された（ログアウト、追い出し、GC）。 |
 | `audit.SessionAlreadyAbsent` | ログアウト対象のセッションがすでに存在しない、または期限切れだった。 |
 | `audit.SessionDestroyFailed` | セッション削除がストア障害になった。リクエストは静的 503 となり、状態は保持される。 |
-| `audit.LogoutClientLookupFailed` | logout client の解決中に client registry への lookup が障害になった。通信路上は一律の拒否で、正常な「client が存在しない」結果では発火しない。 |
+| `audit.LogoutClientLookupFailed` | ログアウト対象クライアントの解決中に client registry の参照が障害になった。通信路上は一律の拒否で、正常な「client が存在しない」結果では発火しない。 |
 | `audit.LogoutRPInitiated` | **予約語** — OP は RP が要求したことだけを示すイベントを発火しない。 |
 | `audit.LogoutTokenRevokeFailed` | logout token またはログアウトカスケードの失効処理がストア障害になった。 |
 | `audit.LogoutBackChannelDelivered` | RP が `logout_token` の POST に 2xx を返した。 |
 | `audit.LogoutBackChannelFailed` | RP が non-2xx を返した、ネットワークエラー、または拒否リストで URL が遮断された。 |
 | `audit.LogoutBackChannelResolveFailed` | grant ベースの配送先解決に失敗した。 |
-| `audit.LogoutBackChannelOverflow` | 上限付き配送先解決が overflow した。 |
+| `audit.LogoutBackChannelOverflow` | 上限付き配送先解決が上限を超えた。 |
 | `audit.BCLNoSessionsForSubject` | session-bearing `/end_session` notice で grant 由来の RP 対象が 0 件だった。 |
 
 `audit.LogoutRPInitiated` は予約されたカタログ語彙です。OP は個別の「RP が要求した」イベントではなく、結果としてのセッション／配送イベントを記録します。
 
 ## 次に読む
 
-- [ユースケース: Back-Channel Logout](/ja/use-cases/back-channel-logout) — RP の `backchannel_logout_uri` の設定、署名鍵の選択、`logout_token` の payload。
+- [ユースケース: バックチャネルログアウト](/ja/use-cases/back-channel-logout) — RP の `backchannel_logout_uri` の設定、署名鍵の選択、`logout_token` の payload。
 - [設計判断](/ja/security/design-judgments) — #5、#10、#17 がログアウト方針の背後にある明示的な解釈を扱っています。
 - [運用: マルチインスタンス](/ja/operations/multi-instance) — 揮発ストアでセッションを共有しつつロードバランサ越しに OP を動かす場合の話。

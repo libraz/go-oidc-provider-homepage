@@ -142,7 +142,7 @@ dynamic 系プラン（`oidcc-dynamic`、`*-rp-initiated-logout-*`）では、co
 
 demo は OFCS テストクライアントの公開鍵を保持する `op.PrivateKeyJWTClient` を 2 件（`demo-fapi`、`demo-fapi-2`）seed します。対応する秘密鍵は [`conformance/plans/fapi2-*.json`](https://github.com/libraz/go-oidc-provider/tree/main/conformance/plans) に置かれており、OFCS が `private_key_jwt` assertion の署名に使用します。
 
-各オプションの詳細は [Concepts → FAPI](/ja/concepts/fapi)、[Concepts → DPoP](/ja/concepts/dpop)、[Use case: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を参照してください。
+各オプションの詳細は [FAPI 2.0 入門](/ja/concepts/fapi)、[DPoP](/ja/concepts/dpop)、[FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) を参照してください。
 
 ### FAPI 2.0 Message Signing
 
@@ -160,7 +160,7 @@ demo は OFCS テストクライアントの公開鍵を保持する `op.Private
 - CIBA クライアントは認可エンドポイントを訪れません。seed は空の `redirect_uri` 集合と絞り込まれた grant 一覧（CIBA URN + `refresh_token`）を持ちます。プロバイダは `op.WithGrants(AuthorizationCode, CIBA, RefreshToken)` と `op.WithCIBAGrant(op.CIBAGrant{PollInterval: time.Second, MaxPollViolations: 50, ...})` で構築し、ポーリング間隔を 1 秒、違反上限を 50 に上げて、プランの高頻度なポーリングがストライク上限に掛からないようにしています。
 - OFCS プランは認証デバイスが実在しない状態で `auth_req_id` ポーリングループを実行します。demo は in-memory `CIBARequestStore` を `cibaAutoApproveStore` でラップし、設定可能な遅延後に out-of-band の `Approve()` をスケジュールしてデバイスコールバックをシミュレーションします。**本番組み込みでは、ユーザの実際の認証デバイスのコールバックから `Approve` を呼び出す必要があります。OP プロセス内部から呼び出してはなりません。**
 
-実装の全体（auto-approve substore と hint resolver を含む）は [`cmd/op-demo/profile_fapi_ciba.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi_ciba.go) に置かれています。
+実装の全体（auto-approve サブストアとヒントリゾルバを含む）は [`cmd/op-demo/profile_fapi_ciba.go`](https://github.com/libraz/go-oidc-provider/blob/main/cmd/op-demo/profile_fapi_ciba.go) に置かれています。
 
 ## 実行方法
 
@@ -272,10 +272,10 @@ OFCS のテストロジックはリリース間で変わります（module の�
 
 `cmd/op-demo/` のプロファイル別ファイルは意図的に小さく、コメントを充実させてあります。組み込み側にそのまま構造を持ち込めるようになっています。
 
-- [Concepts → FAPI](/ja/concepts/fapi) — `op.WithProfile(profile.FAPI2Baseline)` が実際に何を変えるか。
-- [Concepts → DPoP](/ja/concepts/dpop) — DPoP がアクセストークン発行パスにどう組み込まれるか。
-- [Concepts → mTLS](/ja/concepts/mtls) — `feature.MTLS` がクライアント証明書を抽出して `cnf.x5t#S256` を生成する仕組み。
-- [Use case: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) — Baseline 対応 deployment 向けの組み込みウォークスルー。
+- [FAPI 2.0 入門](/ja/concepts/fapi) — `op.WithProfile(profile.FAPI2Baseline)` が実際に何を変えるか。
+- [DPoP](/ja/concepts/dpop) — DPoP がアクセストークン発行パスにどう組み込まれるか。
+- [mTLS](/ja/concepts/mtls) — `feature.MTLS` がクライアント証明書を抽出して `cnf.x5t#S256` を生成する仕組み。
+- [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) — Baseline 対応 deployment 向けの組み込みウォークスルー。
 
 本番組み込みでは `cmd/op-demo` の暫定要素（in-memory store、ephemeral 署名鍵、auto-approve CIBA wrapper）を vault-backed 鍵、durable storage adapter、実際のデバイスコールバックパスに置き換えます。`op.With...` の形は同じままです。
 

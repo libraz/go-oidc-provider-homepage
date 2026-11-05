@@ -1,6 +1,6 @@
 ---
 title: 同意
-description: 同意 prompt、scope の絞り込み、RAR の既存 grant 判定、first-party skip、実際に発火する audit を整理する。
+description: 同意プロンプト、scope の絞り込み、RAR の既存 grant 判定、ファーストパーティの同意スキップ、実際に発火する監査イベントを整理する。
 pageClass: pg-concepts-consent
 ---
 
@@ -18,7 +18,7 @@ pageClass: pg-concepts-consent
 - **grant** とは「ユーザ U がクライアント C に scope 集合 S を認めた」という記録で、`(subject, client_id)` の組で引く。
 - 既存の grant でカバーされない scope を要する authorize フローの最初の 1 回で **同意画面** が表示される。
 - 同じ scope 集合内に収まる以降のフローは、プロンプトを **スキップ** する。
-- 新しい scope の追加（**scope delta**）は、その差分だけを尋ねるプロンプトを再度呼び出す。
+- 新しい scope の追加（**scope の差分**）は、その差分だけを尋ねるプロンプトを再度呼び出す。
 - grant を失効させると記録が削除され、次の authorize フローでは再びプロンプトが出る。
 :::
 
@@ -74,7 +74,7 @@ OP は authorize フローのたびに、図の順で次の 4 つのケースを
 | ケース | 挙動 |
 |---|---|
 | **初回 grant** — その `(subject, client_id)` ペアに対する `Grant` が存在しない。 | プロンプト。ユーザは scope の全リストを目にします。送信時、本ライブラリは承認された scope を含む `Grant` 行を書き込みます。 |
-| **Scope delta** — `Grant` は存在するが、要求された scope 集合に「過去に承認されていない scope」が含まれる。 | プロンプト。差分が強調表示されます。ユーザは差分のみ承認、差分を拒否、全体を拒否のいずれかを選べます。承認時に行が更新されます。 |
+| **scope の差分** — `Grant` は存在するが、要求された scope 集合に「過去に承認されていない scope」が含まれる。 | プロンプト。差分が強調表示されます。ユーザは差分のみ承認、差分を拒否、全体を拒否のいずれかを選べます。承認時に行が更新されます。 |
 | **強制再プロンプト** — リクエストが `prompt=consent` を持つ。 | grant の状態に関係なくプロンプト。OIDC §3.1.2.1 が要求する挙動です。 |
 | **既存 grant が要求をカバー** — `Grant` 行がすべての要求 scope と、要求されたすべての `authorization_details` 要素をカバーしており、`prompt` が省略、`none`、または `login`（`consent` ではない）。 | スキップ。本ライブラリは認可コード発行に直接進みます。スキップ専用の監査イベントはありません。 |
 
@@ -90,17 +90,17 @@ grant は同意画面から作られるものに限りません。device code、
 本ライブラリは OIDC Core 1.0 §3.1.2.1 に沿ってこれらを適用します。`prompt=none` と `prompt=login` の併用は `invalid_request` で拒否します。
 :::
 
-## 終端 subject に対する coverage の再確認
+## 終端 subject に対するカバー判定の再確認
 
-最初の coverage 判定は authorize 開始時点で参照できる subject を使います。`prompt=login`、`max_age` の期限切れ、RFC 9470 の step-up では、その後の認証で別の subject に結び付くことがあります。account chooser によるアカウント切替も同様です。認可コードを発行する前に、本ライブラリは要求された scope と `authorization_details` を終端 subject 自身の grant に対してもう一度判定します。その grant が要求をカバーしなければ、最初の subject の grant で認可することはなく、終端 subject に対する同意を取得するか、コードを発行せずにフローを終了します。
+最初のカバー判定は authorize 開始時点で参照できる subject を使います。`prompt=login`、`max_age` の期限切れ、RFC 9470 の step-up では、その後の認証で別の subject に結び付くことがあります。アカウント選択画面によるアカウント切替も同様です。認可コードを発行する前に、本ライブラリは要求された scope と `authorization_details` を終端 subject 自身の grant に対してもう一度判定します。その grant が要求をカバーしなければ、最初の subject の grant で認可することはなく、終端 subject に対する同意を取得するか、コードを発行せずにフローを終了します。
 
-## consent-only 発行時の認証コンテキスト
+## 同意のみで発行する場合の認証コンテキスト
 
-認証 factor を実行せず、live session が残っている場合、認可コードと grant はその session の `auth_time`、`acr`、`amr` を保持します。同意画面への回答時刻で `auth_time` を置き換えたり、空の factor set で `acr` や `amr` を消したりしません。session の期限切れ、別タブでのログアウト、アカウント切替などで live context が残っていない場合は、存在しない認証コンテキストを作らず `login_required` で拒否します。
+認証要素を実行せず、有効なセッションが残っている場合、認可コードと grant はそのセッションの `auth_time`、`acr`、`amr` を保持します。同意画面への回答時刻で `auth_time` を置き換えたり、空の認証要素の集合で `acr` や `amr` を消したりしません。セッションの期限切れ、別タブでのログアウト、アカウント切替などで有効な認証コンテキストが残っていない場合は、存在しない認証コンテキストを作らず `login_required` で拒否します。
 
 ## ファーストパーティクライアント
 
-組み込み側によっては、主力 web クライアント、社内管理コンソール、自社モバイルアプリのような信頼された少数のアプリを運用しており、同意画面がユーザの手間にしかならないことがあります。`op.WithFirstPartyClients(ids ...string)` は、指定した `client_id` について、`Grant` の有無にかかわらず同意画面を **スキップ** します。列挙した ID は `op.WithStaticClients` でも登録されている必要があります。スキップの対象は静的に seed したクライアントと管理者が作成したクライアントだけで、動的登録されたクライアントには適用されません。
+組み込み側によっては、主力 web クライアント、社内管理コンソール、自社モバイルアプリのような信頼された少数のアプリを運用しており、同意画面がユーザの手間にしかならないことがあります。`op.WithFirstPartyClients(ids ...string)` は、指定した `client_id` について、`Grant` の有無にかかわらず同意画面を **スキップ** します。列挙した ID は `op.WithStaticClients` でも登録されている必要があります。スキップの対象は静的シードで登録したクライアントと管理者が作成したクライアントだけで、動的登録されたクライアントには適用されません。
 
 スキップが働くのは、次の条件がすべて満たされるときだけです。
 
@@ -132,9 +132,9 @@ op.WithUI(op.HTMLUI{
 })
 ```
 
-テンプレートには、クライアント（ID、表示名、ロゴなどのクライアントメタデータ）、要求 scope（既存 grant に対する delta があればそれも）、フォームに埋め込む CSRF トークンが渡されます。`Required` が付いた scope はユーザが外せません。`PageTemplate.ContentSecurityPolicy` は同意ページの CSP を指定します。既定ではすべてのサブリソースを禁止するため、スタイルシート、ロゴ、フォントを読み込むテンプレートは、その origin を宣言してください。フォームの `POST` を受けて、本ライブラリは CSRF を検証し、承認された scope 集合を解析し、`Grant` 行を書き込み、authorize フローを継続します。改竄された送信や古い送信には 4xx を返し、画面をキャンセルすると `access_denied` でリダイレクトします。
+テンプレートには、クライアント（ID、表示名、ロゴなどのクライアントメタデータ）、要求 scope（既存 grant に対する差分があればそれも）、フォームに埋め込む CSRF トークンが渡されます。`Required` が付いた scope はユーザが外せません。`PageTemplate.ContentSecurityPolicy` は同意ページの CSP を指定します。既定ではすべてのサブリソースを禁止するため、スタイルシート、ロゴ、フォントを読み込むテンプレートは、その origin を宣言してください。フォームの `POST` を受けて、本ライブラリは CSRF を検証し、承認された scope 集合を解析し、`Grant` 行を書き込み、authorize フローを継続します。改竄された送信や古い送信には 4xx を返し、画面をキャンセルすると `access_denied` でリダイレクトします。
 
-RFC 9396 の `authorization_details` は deep equality でカバー判定します。新しい要素やメンバの変更があれば、scope 集合が既にカバーされていても同意を求めます。組み込みの同意契約が扱うのは scope の承認で、detail ごとの承認・絞り込み UI はありません。通常の同意が完了すると、要求された detail は grant と一緒に永続化されます。
+RFC 9396 の `authorization_details` は要素の完全一致でカバー判定します。新しい要素やメンバの変更があれば、scope 集合が既にカバーされていても同意を求めます。組み込みの同意契約が扱うのは scope の承認で、detail ごとの承認・絞り込み UI はありません。通常の同意が完了すると、要求された detail は grant と一緒に永続化されます。
 
 クライアント側で同意を描画する SPA（ログインフォームをすでに扱っている React アプリなど）では、SPA の入口と静的アセットも OP にマウントさせたい場合に `op.WithUI(op.SPAUI{...})` を使います。このモードではブラウザは `LoginMount/{uid}` に着地し、SPA はプロンプトの状態を `LoginMount/state/{uid}` から取得します。SPA 本体を自前のルータで配信する場合は、低レベルな `op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})` 経路を使います。この場合、状態取得エンドポイントは `/interaction/{uid}` のままです。
 
@@ -163,7 +163,7 @@ Grant Management による失効が成功すると `grant_management.revoked` �
 | `audit.ConsentGranted` | ユーザが同意フォームを送信し、`Grant` 行が書き込まれた。 |
 | `audit.ConsentGrantedFirstParty` | ファーストパーティの自動同意が適用された（プロンプトは出していない）。 |
 
-`audit.ConsentGranted` は scope や rich authorization detail を追加する通常の再同意も表します。本ライブラリは `audit.ConsentGrantedDelta`、`audit.ConsentSkippedExisting`、`audit.ConsentRevoked` を発火しません。Grant Management による失効の成功は `audit.GrantManagementRevoked` で報告されます。
+`audit.ConsentGranted` は scope や `authorization_details` の要素を追加する通常の再同意も表します。本ライブラリは `audit.ConsentGrantedDelta`、`audit.ConsentSkippedExisting`、`audit.ConsentRevoked` を発火しません。Grant Management による失効の成功は `audit.GrantManagementRevoked` で報告されます。
 
 発火する同意イベントを組み合わせると、SOC ダッシュボードで「ユーザが明示的に同意画面をクリックした」と「操作者が事前承認した静かな経路でこのクライアントが同意を得た」を区別できます — 特定の `Grant` 行がなぜ存在するのかを振り返る際に有用です。
 
@@ -171,4 +171,4 @@ Grant Management による失効が成功すると `grant_management.revoked` �
 
 - [ユースケース: ファーストパーティクライアント](/ja/use-cases/first-party) — 操作者側の scope カタログ、`op.WithFirstPartyClients`、監査の方針。
 - [ユースケース: カスタム同意 UI](/ja/use-cases/custom-consent-ui) — `op.HTMLUI{Consent: ...}` の設定、テンプレート契約、CSRF の扱い。
-- [リファレンス: 監査イベント](/ja/reference/audit-events) — 本ライブラリが発火するすべての監査イベントと付随する extras。
+- [リファレンス: 監査イベント](/ja/reference/audit-events) — 本ライブラリが発火するすべての監査イベントと付随する追加フィールド。

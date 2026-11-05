@@ -116,23 +116,23 @@ pageClass: pg-reference-options
 </figure>
 
 - **これから新規に OP を立ち上げる** → まず [`WithIssuer`](/ja/getting-started/required-options#withissuer)、[`WithStore`](/ja/getting-started/required-options#withstore)、[`WithKeyset`](/ja/getting-started/required-options#withkeyset)、[`WithCookieKeys`](/ja/getting-started/required-options#withcookiekeys)、[`WithLoginFlow`](/ja/getting-started/required-options#withloginflow) を渡します。後ろの 2 つは `authorization_code` grant が有効な場合に必須で、既定 grant 集合では有効です。詳しくは[必須オプション](/ja/getting-started/required-options) と[最小 OP の組み立て](/ja/use-cases/minimal-op)。
-- **FAPI を採用せず OAuth 2.1 の姿勢にしたい** → これが既定です。`WithProfile` なしの OP は `profile.OAuth21` で動き、すべての authorization-code request に PKCE を要求し、それ以外は OIDC Core の既定を保ちます。PKCE を送れない RP のために、`WithProfile(profile.OIDCCore)` で外せます。FAPI 2.0 には本ライブラリの `profile.FAPI2Baseline`（または `profile.FAPI2MessageSigning`、`profile.FAPICIBA`）を使います。これらのプロファイルは mTLS が明示されていなければ DPoP を既定選択します。プロファイルが必要とする grant が組み込まれていない場合、OP はエンドポイントを勝手に mount せず `op.New` が失敗します（`profile.FAPICIBA` は `grant.CIBA` を必要とします）。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile)、[ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline)、[ガイド: FAPI](/ja/concepts/fapi) を参照。
+- **FAPI を採用せず OAuth 2.1 の姿勢にしたい** → これが既定です。`WithProfile` なしの OP は `profile.OAuth21` で動き、すべての authorization-code request に PKCE を要求し、それ以外は OIDC Core の既定を保ちます。PKCE を送れない RP のために、`WithProfile(profile.OIDCCore)` で外せます。FAPI 2.0 には本ライブラリの `profile.FAPI2Baseline`（または `profile.FAPI2MessageSigning`、`profile.FAPICIBA`）を使います。これらのプロファイルは mTLS が明示されていなければ DPoP を既定選択します。プロファイルが必要とする grant が組み込まれていない場合、OP はエンドポイントを勝手に mount せず `op.New` が失敗します（`profile.FAPICIBA` は `grant.CIBA` を必要とします）。[ユースケース: セキュリティプロファイルの宣言](/ja/use-cases/security-profile)、[ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline)、[ガイド: FAPI 2.0 入門](/ja/concepts/fapi) を参照。
 - **プロファイル全体ではなく、機能を 1 つだけ有効にしたい** → `WithFeature(feature.PAR)` / `JAR` / `JARM` / `DPoP` / `MTLS` / `Introspect` / `Revoke`。public / native client は常に PKCE 必須で、既定の `profile.OAuth21` と FAPI プロファイル下ではすべての認可コードクライアントに PKCE が必須です。Dynamic Registration、RAR、Grant Management は追加設定が必要なので、それぞれ専用オプションから有効化します。
 - **`/token` で受け付ける grant の集合を絞りたい** → `WithGrants(grant.AuthorizationCode, grant.RefreshToken, grant.ClientCredentials, grant.DeviceCode)`。協力者（collaborator）を要する grant は専用のオプション（`WithCIBAGrant(...)`、`WithJWTBearerGrant(...)`）で有効にします。詳しくは[grant を有効にする規則](#grant-を有効にする規則)を参照してください。`WithCustomGrant(...)` と `WithTokenExchangeGrant(...)` も、それぞれの grant に必要なものをまとめて公開します。
-- **送信者制約付きのアクセストークンにしたい** → DPoP 系: `WithFeature(feature.DPoP)` + 必要に応じて `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`。mTLS 系: `WithFeature(feature.MTLS)` + 必要に応じて `WithMTLSProxy(op.MTLSProxy{HeaderName: ..., TrustedProxies: ...})`。`WithMTLSProxy` と `WithMTLSRootCAs` には `feature.MTLS` が必要です。複数レプリカで DPoP nonce を使うなら、`op/storeadapter/redis` の `Store.DPoPNonceSource` を使います。詳しくは[ガイド: 送信者制約付きトークン](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls)、[ユースケース: DPoP nonce](/ja/use-cases/dpop-nonce)。
+- **送信者制約付きのアクセストークンにしたい** → DPoP 系: `WithFeature(feature.DPoP)` + 必要に応じて `WithDPoPNonceSource(op.NewInMemoryDPoPNonceSource(...))`。mTLS 系: `WithFeature(feature.MTLS)` + 必要に応じて `WithMTLSProxy(op.MTLSProxy{HeaderName: ..., TrustedProxies: ...})`。`WithMTLSProxy` と `WithMTLSRootCAs` には `feature.MTLS` が必要です。複数レプリカで DPoP nonce を使うなら、`op/storeadapter/redis` の `Store.DPoPNonceSource` を使います。詳しくは[ガイド: 送信者制約付きトークン](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls)、[ユースケース: DPoP nonce フロー](/ja/use-cases/dpop-nonce)。
 - **アクセストークンを JWT / opaque で切り替えたい** → OP 全体の既定は `WithAccessTokenFormat(...)`、RFC 8707 リソースごとに分けたいときは `WithAccessTokenFormatPerAudience(...)`。[ガイド: アクセストークンの形式](/ja/concepts/access-token-format) を参照。
-- **sector ごとに pairwise `sub` にしたい** → `WithPairwiseSubject(salt)`(32 byte 以上の salt)。[ユースケース: pairwise subject](/ja/use-cases/pairwise-subject) を参照。
-- **起動時にクライアントを静的に投入したい** → `WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...}, op.PrivateKeyJWTClient{...})`(構造体リテラル)。[ガイド: クライアントの種類](/ja/concepts/client-types) を参照。
-- **Dynamic Client Registration を使いたい** → `WithDynamicRegistration(...)`。[ユースケース: Dynamic Client Registration](/ja/use-cases/dynamic-registration) を参照。
+- **sector ごとに pairwise `sub` にしたい** → `WithPairwiseSubject(salt)`(32 byte 以上の salt)。[ユースケース: Pairwise subject](/ja/use-cases/pairwise-subject) を参照。
+- **起動時にクライアントを静的に投入したい** → `WithStaticClients(op.PublicClient{...}, op.ConfidentialClient{...}, op.PrivateKeyJWTClient{...})`(構造体リテラル)。[ガイド: クライアント種別](/ja/concepts/client-types) を参照。
+- **Dynamic Client Registration を使いたい** → `WithDynamicRegistration(...)`。[ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) を参照。
 - **introspection / revocation エンドポイントを公開したい** → `WithFeature(feature.Introspect)` および / または `WithFeature(feature.Revoke)`。細かな調整は下の「プロファイル / feature / grant」表を参照。
-- **scope カタログを拡張したい** → discovery に出す scope は `WithScope(op.PublicScope("name", "label"))`、内部用は `WithScope(op.InternalScope("name"))`。[ガイド: scope と claim](/ja/concepts/scopes-and-claims)、[ユースケース: scope](/ja/use-cases/scopes) を参照。
-- **独自の `grant_type` を追加したい** → `WithCustomGrant(handler)`。[ユースケース: custom grant](/ja/use-cases/custom-grant) を参照。
-- **i18n(国際化)対応をしたい** → `WithDefaultLocale(...)`、`WithLocaleBundle(bundle)`、`WithPreferredLocaleStore(...)`。[ユースケース: i18n](/ja/use-cases/i18n) を参照。
+- **scope カタログを拡張したい** → discovery に出す scope は `WithScope(op.PublicScope("name", "label"))`、内部用は `WithScope(op.InternalScope("name"))`。[ガイド: scope と claim](/ja/concepts/scopes-and-claims)、[ユースケース: Public / Internal スコープ](/ja/use-cases/scopes) を参照。
+- **独自の `grant_type` を追加したい** → `WithCustomGrant(handler)`。[ユースケース: カスタム grant](/ja/use-cases/custom-grant) を参照。
+- **i18n(国際化)対応をしたい** → `WithDefaultLocale(...)`、`WithLocaleBundle(bundle)`、`WithPreferredLocaleStore(...)`。[ユースケース: i18n / ロケール解決](/ja/use-cases/i18n) を参照。
 - **JWE request object を復号したい** → OP が受け取る JWE の鍵に `WithEncryptionKeyset(...)` を指定し、必要なら `WithSupportedEncryptionAlgs(op.EncryptionAlgs{KeyManagement: ..., ContentEncryption: ...})` で既定の許可リストを狭めます。外向きの JWE 応答は受信側 client の JWKS の鍵で暗号化します。[ユースケース: JWE 暗号化](/ja/use-cases/jwe-encryption) を参照してください。
 - **SPA クライアント向けに CORS を開けたい** → `WithCORSOrigins(...)`。[ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) を参照。
 - **Prometheus メトリクスを出したい** → `WithPrometheus(registry)`。ライブラリは `/metrics` を公開しないため、ハンドラの公開はルータ側で行います。[ユースケース: Prometheus メトリクス](/ja/use-cases/prometheus) を参照。
 - **監査ログをアプリログとは別の出力先に流したい** → `WithAuditLogger(*slog.Logger)`。[Audit イベントカタログ](/ja/reference/audit-events) を参照。
-- **ブラウザの SPA にログイン画面を任せたい** → `WithUI(op.SPAUI{LoginMount: ...})`。`WithUI(op.DriverUI{Driver: ...})` は、ブラウザ以外のフロントエンドや、HTML 以外を描画する driver 用に取っておきます。`op.SPAUI` の下ではログイン・同意・アカウント選択を SPA が担い、SPA が `<LoginMount>/state` から取得するプロンプトは JSON（`interaction.JSONDriver`）で描画されます。[ユースケース: SPA 向け対話のカスタマイズ](/ja/use-cases/spa-custom-interaction) を参照。
+- **ブラウザの SPA にログイン画面を任せたい** → `WithUI(op.SPAUI{LoginMount: ...})`。`WithUI(op.DriverUI{Driver: ...})` は、ブラウザ以外のフロントエンドや、HTML 以外を描画する driver 用に取っておきます。`op.SPAUI` の下ではログイン・同意・アカウント選択を SPA が担い、SPA が `<LoginMount>/state` から取得するプロンプトは JSON（`interaction.JSONDriver`）で描画されます。[ユースケース: SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) を参照。
 
 ## オプションの合成
 
@@ -261,7 +261,7 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 - `WithLogoutUI`：確認テンプレートは `Fields` を range で出力する必要があり、宣言した CSP は既定のヘッダ全体を置き換え、どの `WithUI` モードでも有効。[ログアウト画面をブランド化する](/ja/concepts/sessions-and-logout#ログアウト画面をブランド化する)を参照
 - `WithCORSOrigins`：redirect URI の origin は API CORS 用には自動導出されるが、interaction と end-session の ceremony check は issuer origin + この明示リストだけを許可
 
-`WithUI` が受け取るモードは 1 つだけなので、モードどうしが衝突することはありません。`SPAUI.LoginMount` だけが SPA route になります。同意画面とアカウント選択は login interaction state surface を使い、logout の確認ページは通常の end-session flow に残り、サーバが描画します。見た目を変えるには `WithLogoutUI` を使います。詳細は [カスタムアカウントチューザ UI](/ja/use-cases/custom-chooser-ui) を参照してください。
+`WithUI` が受け取るモードは 1 つだけなので、モードどうしが衝突することはありません。`SPAUI.LoginMount` だけが SPA route になります。同意画面とアカウント選択は login interaction state surface を使い、logout の確認ページは通常の end-session flow に残り、サーバが描画します。見た目を変えるには `WithLogoutUI` を使います。詳細は [カスタムアカウント選択 UI](/ja/use-cases/custom-chooser-ui) を参照してください。
 
 SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には、既定の `Content-Security-Policy` が付きます。値は `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` です。インライン script、外部 origin、`<base>` 要素を使う bundle は `SPAUI.ContentSecurityPolicy` を指定してください。値は `PageTemplate.ContentSecurityPolicy` と同じ規則で検証され、拒否された値は `op.New` が失敗します。アセットの応答にはポリシーが付きません。詳細は [SPA カスタムインタラクション](/ja/use-cases/spa-custom-interaction#入口の-content-security-policy)を参照してください。
 
@@ -326,9 +326,9 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 - `WithSubjectGenerator`：generator は各 projection で呼ばれ、同じ input に deterministic で surprise I/O を行ってはならない
 - `WithPairwiseSubject`：途中で戦略を切り替えると `op.New` が拒否する
 
-詳細は [ユースケース: pairwise subject](/ja/use-cases/pairwise-subject)。
+詳細は [ユースケース: Pairwise subject](/ja/use-cases/pairwise-subject)。
 
-## grant — Device Code / CIBA / Custom / Token Exchange
+## grant — Device Code / CIBA / カスタム grant / Token Exchange
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
@@ -348,7 +348,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 device-code・CIBA・token exchange の各 grant が発行する credential は、記録された grant の配下に置かれます。そのため grant の失効、ユーザ削除、pairwise `sub` の解決がこれらにも届きます。custom grant は、handler が grant を記録した場合にだけ grant に紐づきます。custom grant 自身の refresh rotation が発行するアクセストークンは常に JWT です。
 
-`DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [ユースケース: device code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[Custom grant](/ja/use-cases/custom-grant)、[Token exchange](/ja/use-cases/token-exchange)。
+`DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [Device Code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[カスタム grant](/ja/use-cases/custom-grant)、[トークン交換](/ja/use-cases/token-exchange)。
 
 ## 認可機能 — RAR / Grant Management / Protected Resource Metadata
 
@@ -364,7 +364,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 
 `op.StepUpChallenge(realm, acrValues, maxAge)` は `op.New` のオプションではなく独立したヘルパで、組み込み側のリソースサーバが返す RFC 9470 の `WWW-Authenticate: Bearer` challenge を組み立てます。OP 自身はこれを発行しません。
 
-詳細は [Rich authorization requests](/ja/use-cases/authorization-details)、[Grant management](/ja/use-cases/grant-management)、[Protected resource metadata](/ja/use-cases/protected-resource-metadata)、[MFA / ステップアップ](/ja/use-cases/mfa-step-up)。
+詳細は [Rich authorization requests](/ja/use-cases/authorization-details)、[Grant management](/ja/use-cases/grant-management)、[Protected resource メタデータ](/ja/use-cases/protected-resource-metadata)、[MFA / ステップアップ](/ja/use-cases/mfa-step-up)。
 
 ## 暗号化（JWE）
 
@@ -473,7 +473,7 @@ target が無効のまま取得や配送が拒否されると、拒否の内容�
 - **PKCE method** — `S256` のみ。`plain` は構造的に拒否されます。
 - **Cookie scheme** — `__Host-` プリフィックス、AES-256-GCM、double-submit CSRF が常に有効です。[必須オプション § WithCookieKeys](/ja/getting-started/required-options#withcookiekeys) を参照。
 - **乱数源** — `crypto/rand` のみ。`math/rand` は lint で禁止しています。
-- **`/metrics` の公開** — ライブラリではなくルータ側の責務です。[ユースケース: Prometheus](/ja/use-cases/prometheus) を参照。
+- **`/metrics` の公開** — ライブラリではなくルータ側の責務です。[ユースケース: Prometheus メトリクス](/ja/use-cases/prometheus) を参照。
 
 ## このリストの裏取り
 

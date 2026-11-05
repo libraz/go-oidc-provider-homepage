@@ -30,7 +30,7 @@ pageClass: pg-concepts-oauth2-oidc-primer
 - **FAPI**(Financial-grade API) — 上記をまとめて固定する OpenID プロファイル。
 - **CIBA** — Client-Initiated Backchannel Authentication。ブラウザを持たないデバイスから、ユーザのスマートフォンなどへ認証要求を送るバックチャネル認証。
 
-**早めに出てくる identity claim**
+**早めに出てくる claim**
 - **`sub`** — Subject。当該 OP におけるユーザの不透明な識別子。
 - **`aud`** — Audience。トークンの宛先。
 - **`iss`** — Issuer。トークンに署名した OP。
@@ -112,7 +112,7 @@ OIDC では **ID トークンは常に JWT** です。本ライブラリのア�
 - **Opaque token**: 受け手にとっては意味のないランダム文字列。何を許可するかを知るには、発行元の introspection エンドポイント（RFC 7662）に問い合わせてトークンを引いてもらいます。
 - **JWT**: 中身がトークンにエンコードされていて、署名を検証するだけで（オフラインで）受け手が中身を信用できます。
 
-判断軸は次のとおりです。opaque token は確認のたびに OP へ問い合わせが必要ですが、すぐに失効させられます。JWT は手元で検証できますが、受け手が失効も確認しない限り、期限が切れるまで有効なままです。本ライブラリがこの両者をどう折衷しているかは [tokens](/ja/concepts/tokens) を参照してください。
+判断軸は次のとおりです。opaque token は確認のたびに OP へ問い合わせが必要ですが、すぐに失効させられます。JWT は手元で検証できますが、受け手が失効も確認しない限り、期限が切れるまで有効なままです。本ライブラリがこの両者をどう折衷しているかは [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) を参照してください。
 :::
 
 ::: details どちらを使えばいい？
@@ -207,16 +207,16 @@ PKCE の部分（`/auth` への redirect に付く `code_challenge` と、`POST 
 
 | 用語 | 意味 |
 |---|---|
-| **[Scope](/ja/concepts/scopes-and-claims)** | 半角スペース区切りの権限リスト（例: `openid profile email`）。ユーザがこれに同意します。 |
-| **[Claim](/ja/concepts/scopes-and-claims)** | トークン内のフィールド（`sub`、`email`、`email_verified` など）。 |
+| **[scope](/ja/concepts/scopes-and-claims)** | 半角スペース区切りの権限リスト（例: `openid profile email`）。ユーザがこれに同意します。 |
+| **[claim](/ja/concepts/scopes-and-claims)** | トークン内のフィールド（`sub`、`email`、`email_verified` など）。 |
 | **[同意](/ja/concepts/consent)** | 「このアプリはあなたのメールアドレスを受け取りたいと言っています」とユーザに確認する画面、またはその結果。OP が記録し、同じ scope の次回ログインでは画面を省略します。 |
-| **Audience（`aud`）** | トークンの宛先。ID トークンは `aud = client_id`、アクセストークンは `aud = resource server` です。 |
-| **[Issuer](/ja/concepts/issuer)（`iss`）** | トークンに署名した OP。RP も RS も、自分が期待する値と一致するか確認します。 |
+| **audience（`aud`）** | トークンの宛先。ID トークンは `aud = client_id`、アクセストークンは `aud = resource server` です。 |
+| **[issuer](/ja/concepts/issuer)（`iss`）** | トークンに署名した OP。RP も RS も、自分が期待する値と一致するか確認します。 |
 | **[JWKS](/ja/concepts/jose-basics)** | JSON Web Key Set。OP の公開鍵集合で、`/jwks` から取得します。RP は ID トークンの検証に使います。 |
 | **[Discovery 文書](/ja/concepts/discovery)** | `/.well-known/openid-configuration`。OP のエンドポイント、scope、アルゴリズム、機能をまとめた JSON のカタログ。 |
 
 ::: details `acr` と `amr` を 1 段落で
-`acr` は認証が **どれだけ強かったか**（`aal2` のような保証水準ラベル）を表し、`amr` は **どの認証要素を使ったか**（`["pwd","otp"]` のような配列）を表します。RP が機微な操作のために高い保証を必要とするときは、`acr_values` で高い `acr` を要求します。OP は step-up 認証を実行し、新しい ID トークンを発行します。RFC 8176(Authentication Method Reference Values)が標準 `amr` 値を規定し、RFC 9470(OAuth 2.0 Step Up Authentication Challenge Protocol)が `WWW-Authenticate: error="insufficient_user_authentication"` 経由の step-up を標準化しています。設定方法は [MFA / step-up](/ja/use-cases/mfa-step-up) を参照してください。
+`acr` は認証が **どれだけ強かったか**（`aal2` のような保証水準ラベル）を表し、`amr` は **どの認証要素を使ったか**（`["pwd","otp"]` のような配列）を表します。RP が機微な操作のために高い保証を必要とするときは、`acr_values` で高い `acr` を要求します。OP は step-up 認証を実行し、新しい ID トークンを発行します。RFC 8176(Authentication Method Reference Values)が標準 `amr` 値を規定し、RFC 9470(OAuth 2.0 Step Up Authentication Challenge Protocol)が `WWW-Authenticate: error="insufficient_user_authentication"` 経由の step-up を標準化しています。設定方法は [MFA / ステップアップ](/ja/use-cases/mfa-step-up) を参照してください。
 :::
 
 ## FAPI 2.0 が追加するもの

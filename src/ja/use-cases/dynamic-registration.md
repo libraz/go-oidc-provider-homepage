@@ -1,6 +1,6 @@
 ---
 title: 動的クライアント登録
-description: RFC 7591 / RFC 7592 に沿ってクライアントを動的に登録・管理・削除する。IAT の scope 上限と削除前の上限付き snapshot も説明します。
+description: RFC 7591 / RFC 7592 に沿ってクライアントを動的に登録・管理・削除する。IAT の scope 上限と削除前の上限付きスナップショットも説明します。
 pageClass: pg-use-cases-dynamic-registration
 ---
 
@@ -268,9 +268,9 @@ curl -X DELETE -H "Authorization: Bearer $RAT" $RCU
 
 OP はクライアントとその RAT を削除し、組み込みの任意拡張 `store.RevokeByClient` があれば、refresh token、grant、保存済みアクセストークンの cascade も実行します。session と interaction は subject をキーにしているため、client をキーにした cascade の対象外です。ライブラリ外のレコードは組み込み側の hook で処理してください。
 
-設定した grant store が `store.GrantSubjectLister` を実装している場合、handler はクライアントの clone と `ListSubjectsByClient` の上限付き 1 ページを、クライアント削除の**前に** snapshot します。grant store が `store.GrantClientLister` も実装していれば、OP は削除前の snapshot から back-channel coordinator を組み立て、Logout Token を送れます。削除後に URI を参照するとクライアントが見つからないため、この順序が必要です。ページには意図的に上限があり、store は全 grant をメモリに展開せず `limit+1` でクエリしなければなりません。
+設定した grant store が `store.GrantSubjectLister` を実装している場合、ハンドラはクライアントの clone と `ListSubjectsByClient` の上限付き 1 ページを、クライアント削除の**前に** スナップショットします。grant store が `store.GrantClientLister` も実装していれば、OP は削除前のスナップショットから back-channel coordinator を組み立て、Logout Token を送れます。削除後に URI を参照するとクライアントが見つからないため、この順序が必要です。ページには意図的に上限があり、store は全 grant をメモリに展開せず `limit+1` でクエリしなければなりません。
 
-自前ストアは、同じ snapshot を `DynamicRegistration.OnClientDeletedSnapshot` で受け取れます。
+自前ストアは、同じスナップショットを `DynamicRegistration.OnClientDeletedSnapshot` で受け取れます。
 
 ```go
 import (
@@ -299,7 +299,7 @@ _ = err
 
 DCR が活きるのは:
 
-- 各テナントが自分の RP を持ち込み、設定変更の段階公開を避けたい multi-tenant SaaS。
+- 各テナントが自分の RP を持ち込み、設定変更の段階公開を避けたいマルチテナントの SaaS。
 - チームが自分でクライアントクレデンシャルを取得できる内部 developer platform。
 
 DCR が過剰で、不要な攻撃面になりやすいのは:

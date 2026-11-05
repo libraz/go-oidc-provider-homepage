@@ -53,7 +53,7 @@ provider, err := op.New(
 
 ルールに置いた `op.PrimaryPasskey` は、前のステップが特定したユーザの credential に対して assertion を検証します。`Primary` または、そこに置いた `StepOneOf` の中では、discoverable credential を使う passwordless の ceremony になります。
 
-1. プロンプトには新しい challenge と、空の `allow_credentials` が入ります。ブラウザは、その relying party の resident credential から選ばせます。
+1. プロンプトには新しい challenge と、空の `allow_credentials` が入ります。ブラウザは、その RP の resident credential から選ばせます。
 2. 選ばれた credential の保存レコードが subject を指します。
 3. assertion の user handle は、その subject と一致しなければなりません。
 
@@ -80,7 +80,7 @@ passkey が単独で置かれると、それがログインの唯一の要素に
 ceremony を実行して認証要素選択プロンプトも表示できるフロントエンドを `op.WithUI(op.SPAUI{...})` で使うか、自前の `interaction.Driver` を `op.DriverUI` で使います。ライブラリ外で作った driver は、対応できるものとみなされます。番号付き example が共有する SPA バンドルは両方のプロンプトを処理するので、example 29 は専用の UI を持ちません。認証要素のラベルは i18n キー `auth.factor.password` と `auth.factor.passkey` から引きます。カタログにない kind は、kind の文字列がそのまま表示されます。プロンプトのプロトコルは[SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction)を参照してください。
 
 ::: warning passkey に必要なのは IP ではなくドメイン
-WebAuthn の Relying Party ID はドメイン名でなければならず、ブラウザは IP リテラルを拒否します。ローカル開発では、issuer を `localhost` にし、[`op.WithAllowLocalhostIssuerForDev()`](/ja/reference/options) を設定します。本番の relying party は https の背後に置いてください。
+WebAuthn の Relying Party ID はドメイン名でなければならず、ブラウザは IP リテラルを拒否します。ローカル開発では、issuer を `localhost` にし、[`op.WithAllowLocalhostIssuerForDev()`](/ja/reference/options) を設定します。本番の RP は https の背後に置いてください。
 :::
 
 ## 登録は組み込み側のページ
@@ -102,7 +102,7 @@ record, err := registrar.Register(ctx, session, user, responseBytes)
 
 - **先にユーザを認証する**: `passkeykit` は、ハンドラが指定した subject をそのまま登録します。セッションなしで到達できる登録エンドポイントがあると、攻撃者が他人のアカウントに authenticator を追加できます。直近のサインインを要求し、その強度は追加する要素以上にしてください。
 - **session を運ぶ**: challenge と完了呼び出しは 2 つのリクエストに分かれて届くため、その間 `Session` の完全性を守る必要があります。example は、ランダムな cookie 値をキーにサーバ側のマップへ保持しています。`Session` は 1 回しか使えません。完了呼び出しの後は、成否にかかわらず破棄します。
-- **relying party の識別を共有する**: `passkeykit.New` は、ログインフローが使う `op.PrimaryPasskey` と同じ値を受け取ります。credential が結び付く RP ID と origin の一覧が、検証側とずれることはありません。`RPID` を変えると、登録済みのすべての credential が無効になります。
+- **RP の識別を共有する**: `passkeykit.New` は、ログインフローが使う `op.PrimaryPasskey` と同じ値を受け取ります。credential が結び付く RP ID と origin の一覧が、検証側とずれることはありません。`RPID` を変えると、登録済みのすべての credential が無効になります。
 - **ストアを永続化する**: 再起動で消える passkey レコードは、ユーザに再登録を強いるデバイスになります。インメモリのストアは example 用です。
 
 初回のログインでは選べる passkey がないため、ユーザはパスワードでサインインし、登録ページでデバイスを登録して、次回から passkey を選びます。

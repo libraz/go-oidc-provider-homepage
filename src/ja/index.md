@@ -76,7 +76,7 @@ pageClass: pg-index
 
 ## 代表的なユースケース
 
-代表的な構成を 5 つ挙げます。いずれも upstream リポジトリに動作する実例があります。
+代表的な構成を 5 つ挙げます。いずれも本ライブラリのリポジトリに動作する実例があります。
 
 ### 1. 最小構成の OP を立ち上げる
 
@@ -166,7 +166,7 @@ handler, _ := op.New(
 )
 ```
 
-> [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) と [ユースケース: client_credentials](/ja/use-cases/client-credentials) を参照。
+> [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) と [ユースケース: サービス間（client_credentials）](/ja/use-cases/client-credentials) を参照。
 
 ### 4. ログインと同意を SPA から扱う
 
@@ -224,7 +224,7 @@ handler, _ := op.New(
 )
 ```
 
-> [`examples/09-redis-volatile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/09-redis-volatile) と [ユースケース: Hot / Cold 分離](/ja/use-cases/hot-cold-redis) を参照。
+> [`examples/09-redis-volatile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/09-redis-volatile) と [ユースケース: Hot/Cold 分離（Redis 揮発）](/ja/use-cases/hot-cold-redis) を参照。
 
 ---
 
@@ -253,7 +253,7 @@ v1.5.0 は安定 API を変更しています。
 - 起動はするものの安全でない構成は `op.New` が拒否します。32 バイト未満の静的クライアントシークレットなどが該当します。
 - ログインと interaction の API（`op.LoginFlow`、`op.WithUI`、`op/interaction`）は、このリリースから互換性の約束の対象になりました。
 
-旧名と新しい名前の対応は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストにまとめています。godoc で `Experimental:` と記された symbol は、マイナーリリースでも変更される可能性があります。
+旧名と新しい名前の対応は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストにまとめています。godoc で `Experimental:` と記されたシンボルは、マイナーリリースでも変更される可能性があります。
 :::
 
 ## ライセンスと関連情報

@@ -6,7 +6,7 @@ pageClass: pg-use-cases-minimal-op
 
 # ユースケース — 最小構成の OP と RP のペア
 
-このページの例は、ライブラリが受け付ける最短のオプション列で [Authorization Code + PKCE](/ja/concepts/authorization-code-pkce) のラウンドトリップを動かします。OP と、それを使ってユーザをサインインさせる RP を同じプロセスで起動するので、ほかに何も用意しなくてもブラウザでフロー全体を試せます。
+このページの例は、ライブラリが受け付ける最短のオプション列で [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) のラウンドトリップを動かします。OP と、それを使ってユーザをサインインさせる RP を同じプロセスで起動するので、ほかに何も用意しなくてもブラウザでフロー全体を試せます。
 
 > **ソース:** [`examples/01-minimal/main.go`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal)
 
@@ -102,12 +102,12 @@ func main() {
 
 既定は `/oidc` 配下にマウント（`op.WithMountPrefix` で上書き可）:
 
-| Path | 目的 |
+| パス | 目的 |
 |---|---|
 | `/.well-known/openid-configuration` | [Discovery](/ja/concepts/discovery)（OIDC Discovery 1.0 §4 によりルート固定） |
 | `/oidc/jwks` | ID トークン / JWT アクセストークン検証用の公開 JWKS |
-| `/oidc/auth` | Authorization endpoint |
-| `/oidc/token` | Token endpoint |
+| `/oidc/auth` | 認可エンドポイント |
+| `/oidc/token` | トークンエンドポイント |
 | `/oidc/userinfo` | UserInfo（RFC 6749 + OIDC Core §5.3） |
 | `/oidc/end_session` | RP-Initiated Logout 1.0 |
 
@@ -121,10 +121,10 @@ func main() {
 | 揮発鍵: 再起動すると既発行の ID トークンを検証できなくなる | vault、KMS、ファイルから鍵を読み込む。 |
 | in-memory ストア: 再起動で状態が消える | `op/storeadapter/sql` または `op/storeadapter/composite` に切り替える（[SQL ストア](/ja/use-cases/sql-store)）。 |
 | 平文 HTTP リスナ（`http://127.0.0.1`） | TLS 終端 ingress の背後に置き、issuer も `https://` に切り替える。 |
-| 単一要素（パスワードのみ） | `RuleAlways(StepTOTP{...})` を追加 — [MFA / step-up](/ja/use-cases/mfa-step-up) を参照。 |
+| 単一要素（パスワードのみ） | `RuleAlways(StepTOTP{...})` を追加 — [MFA / ステップアップ](/ja/use-cases/mfa-step-up) を参照。 |
 | `examples/internal/rpkit` のデモ RP | 本番 RP は `golang.org/x/oauth2` + `github.com/coreos/go-oidc/v3` を直接使う。 |
 
-[`examples/02-bundle`](https://github.com/libraz/go-oidc-provider/tree/main/examples/02-bundle) はこれらの一部を埋めています。[Comprehensive bundle](/ja/use-cases/bundle) を参照してください。
+[`examples/02-bundle`](https://github.com/libraz/go-oidc-provider/tree/main/examples/02-bundle) はこれらの一部を埋めています。[総合バンドル](/ja/use-cases/bundle) を参照してください。
 
 ## 動かす
 

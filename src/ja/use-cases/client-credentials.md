@@ -8,7 +8,7 @@ pageClass: pg-use-cases-client-credentials
 
 ## `client_credentials` グラントとは
 
-多くの OAuth の grant には、アクセスを承認する人（リソースオーナー）が登場します。**`client_credentials`**（RFC 6749 §4.4）は、その人がいない場合のための grant です。Service A が登録済みの `client_id` と認証情報を持ち、`/token` でそれを直接アクセストークンに交換します。トークンが表すのは **サービス自身** で、エンドユーザではありません。そのため `id_token` も `refresh_token` も同意画面もありません（取り直しは安価なので、リフレッシュトークンは不要です）。
+多くの OAuth の grant には、アクセスを承認する人（リソースオーナー）が登場します。**`client_credentials`**（RFC 6749 §4.4）は、その人がいない場合のための grant です。サービス A が登録済みの `client_id` と認証情報を持ち、`/token` でそれを直接アクセストークンに交換します。トークンが表すのは **サービス自身** で、エンドユーザではありません。そのため `id_token` も `refresh_token` も同意画面もありません（取り直しは安価なので、リフレッシュトークンは不要です）。
 
 cron ジョブ、webhook、マイクロサービス間呼び出しなど、ブラウザもエンドユーザもいない場面で使います。
 
@@ -34,20 +34,20 @@ cron ジョブ、webhook、マイクロサービス間呼び出しなど、ブ�
 <figure class="fig">
   <div class="fig-head">サービス間通信、ユーザは登場しない</div>
   <svg class="fig-svg" role="img" aria-labelledby="uc-cc-title" viewBox="0 0 960 392" xmlns="http://www.w3.org/2000/svg">
-    <title id="uc-cc-title">Service A が自分自身として OP に認証してアクセストークンを受け取り、それを付けて Service B を呼び出します。Service B は introspection か公開鍵集合のいずれかでそのトークンを検証します。</title>
+    <title id="uc-cc-title">サービス A が自分自身として OP に認証してアクセストークンを受け取り、それを付けてサービス B を呼び出します。サービス B は introspection か公開鍵集合のいずれかでそのトークンを検証します。</title>
     <!-- lifelines -->
     <line class="fg-life" x1="192" y1="88" x2="192" y2="368"/>
     <line class="fg-life fg-life--accent" x1="512" y1="88" x2="512" y2="368"/>
     <line class="fg-life" x1="824" y1="88" x2="824" y2="368"/>
     <!-- actors -->
     <rect class="fg-box" x="88" y="24" width="208" height="64" rx="8"/>
-    <text class="fg-t" x="192" y="50" text-anchor="middle">Service A</text>
+    <text class="fg-t" x="192" y="50" text-anchor="middle">サービス A</text>
     <text class="fg-xs" x="192" y="72" text-anchor="middle">confidential クライアント</text>
     <rect class="fg-box fg-box--accent" x="408" y="24" width="208" height="64" rx="8"/>
     <text class="fg-t fg-accent" x="512" y="50" text-anchor="middle">OP</text>
     <text class="fg-mxs" x="512" y="72" text-anchor="middle">go-oidc-provider</text>
     <rect class="fg-box" x="720" y="24" width="208" height="64" rx="8"/>
-    <text class="fg-t" x="824" y="50" text-anchor="middle">Service B</text>
+    <text class="fg-t" x="824" y="50" text-anchor="middle">サービス B</text>
     <text class="fg-xs" x="824" y="72" text-anchor="middle">リソースサーバ</text>
     <!-- A authenticates as itself -->
     <path class="fg-edge" d="M192,144 H512" marker-end="url(#fg-a)"/>
@@ -63,7 +63,7 @@ cron ジョブ、webhook、マイクロサービス間呼び出しなど、ブ�
     <path class="fg-edge fg-edge--muted" d="M824,368 H512" marker-end="url(#fg-am)"/>
     <text class="fg-edge-lbl" x="668" y="358" text-anchor="middle">検証: /introspect | /jwks</text>
   </svg>
-  <figcaption class="fig-note">A から B への呼び出しに OP は関与せず、B が A の資格情報を見ることもありません。トークンについて OP に問い合わせるか自分で署名を検証するかは Service B が決めます。その選択がアクセストークン形式のページの主題です。</figcaption>
+  <figcaption class="fig-note">A から B への呼び出しに OP は関与せず、B が A の資格情報を見ることもありません。トークンについて OP に問い合わせるか自分で署名を検証するかはサービス B が決めます。その選択がアクセストークン形式のページの主題です。</figcaption>
 </figure>
 
 この流れは `/auth` を通りません。
@@ -167,7 +167,7 @@ op.WithStaticClients(op.PrivateKeyJWTClient{
 
 `PrivateKeyJWTClient` seed は `token_endpoint_auth_method=private_key_jwt` を自動で設定するので、この型には `AuthMethod` フィールドがありません。クライアントのレコードには、インラインの `jwks` か `jwks_uri` のどちらか一方だけを持たせます。両方は持てません。
 
-Service A は、トークンを要求するたびに、自分の秘密鍵で新しい JWT assertion に署名します。assertion には一意の `jti`（OP は再利用を拒否します）が必要で、有効期間は 5 分以内です。
+サービス A は、トークンを要求するたびに、自分の秘密鍵で新しい JWT assertion に署名します。assertion には一意の `jti`（OP は再利用を拒否します）が必要で、有効期間は 5 分以内です。
 
 ```sh
 curl -s -d 'grant_type=client_credentials' \
@@ -185,8 +185,8 @@ curl -s -d 'grant_type=client_credentials' \
 
 検証の方法は 2 つあります。
 
-1. **JWT の自己検証**（RFC 9068）— JWT アクセストークンを使っている場合。Service B は `/jwks` を取得してキャッシュし、鍵ローテーションで未知の `kid` が現れたらキャッシュを更新してから、ローカルで署名を検証します。
-2. **Introspection**（RFC 7662）— アクセストークンが opaque な場合。Service B が `/introspect` にトークンを POST し、JSON レスポンスから `active`、`scope`、`client_id` 等を読みます。Go のリソースサーバなら、`rs.Config.Introspection` を設定すれば `op/rs` が代行します（[API を守る](/ja/use-cases/resource-server)を参照）。
+1. **JWT の自己検証**（RFC 9068）— JWT アクセストークンを使っている場合。サービス B は `/jwks` を取得してキャッシュし、鍵ローテーションで未知の `kid` が現れたらキャッシュを更新してから、ローカルで署名を検証します。
+2. **Introspection**（RFC 7662）— アクセストークンが opaque な場合。サービス B が `/introspect` にトークンを POST し、JSON レスポンスから `active`、`scope`、`client_id` 等を読みます。Go のリソースサーバなら、`rs.Config.Introspection` を設定すれば `op/rs` が代行します（[API を守る](/ja/use-cases/resource-server)を参照）。
 
 ```sh
 curl -s -u service-b:<secret> \
@@ -195,5 +195,5 @@ curl -s -u service-b:<secret> \
 ```
 
 ::: warning Introspect の呼び出し元には confidential クライアントが必要
-introspection エンドポイントは **呼び出し元**（Service B、リソースサーバ）を認証します。public クライアントと `token_endpoint_auth_method=none` のクライアントは `401 invalid_client` になります。Service B を confidential クライアントとして登録してください。既定では、クライアントは自分が発行を受けたトークンだけを検査できます。`https://api.b.example.com` audience のアクセストークンを Service B に委譲するには、その resource の `ProtectedResource.IntrospectionClients` に Service B を列挙します。この委譲はリフレッシュトークンには適用されません。フル実装は [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) を参照してください。
+introspection エンドポイントは **呼び出し元**（サービス B、リソースサーバ）を認証します。public クライアントと `token_endpoint_auth_method=none` のクライアントは `401 invalid_client` になります。サービス B を confidential クライアントとして登録してください。既定では、クライアントは自分が発行を受けたトークンだけを検査できます。`https://api.b.example.com` audience のアクセストークンをサービス B に委譲するには、その resource の `ProtectedResource.IntrospectionClients` にサービス B を列挙します。この委譲はリフレッシュトークンには適用されません。フル実装は [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) を参照してください。
 :::

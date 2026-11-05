@@ -124,4 +124,4 @@ JSON ドライバ（`op.WithUI(op.DriverUI{Driver: interaction.JSONDriver{}})`�
 
 - [カスタムアカウント選択 UI](/ja/use-cases/custom-chooser-ui) — chooser をサーバ描画のまま保ち、アカウント選択テンプレートだけ差し替える。
 - [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) — アカウント選択を SPA から扱う。
-- [Back-Channel Logout](/ja/use-cases/back-channel-logout) — 全員ログアウト時の一斉通知。
+- [バックチャネルログアウト](/ja/use-cases/back-channel-logout) — 全員ログアウト時の一斉通知。

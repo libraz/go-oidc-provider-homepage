@@ -15,7 +15,7 @@ pageClass: pg-use-cases-cors-spa
 
 origin が違っても、ホストが同じ registrable domain を共有していれば（`app.example.com` と `op.example.com`）、same-site です。OP の ceremony cookie は same-site 限定なので、この違いが重要になります。
 
-このページは CORS のレイヤを扱います。PKCE は [Authorization Code + PKCE](/ja/concepts/authorization-code-pkce) で説明しています。
+このページは CORS のレイヤを扱います。PKCE は [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) で説明しています。
 
 <figure class="fig">
   <div class="fig-head">なぜブラウザが先に尋ねるのか</div>

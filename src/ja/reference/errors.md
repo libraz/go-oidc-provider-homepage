@@ -102,7 +102,7 @@ sentinel 比較は Go の `errors.Is` の既定どおり、ポインタ同一性
 | `op.ErrLoginFlowRequired` | `configuration_error` | `authorization_code` grant が有効なのに `WithLoginFlow` を渡していない |
 | `op.ErrAuthorizationCodeGrantRequired` | `configuration_error` | `WithGrants` が `grant.AuthorizationCode` を含まないまま、`WithLoginFlow`、`WithUI`、`WithInteractions`、`WithFirstPartyClients` のいずれかを明示的に設定した（`WithDefaults` の内側のオプションは数えない） |
 | `op.ErrAuthnLockoutStoreRequired` | `configuration_error` | login flow に失敗を数える step（password、第 2 factor、`CountFailures` 付きの `op.ExternalStep`）があるのに、`WithStore` からも `WithAuthnLockoutStore` からも lockout store が決まらない |
-| `op.ErrSubjectModeMismatch` | `configuration_error` | subject の戦略（public、pairwise、独自 generator）が、データのある grant store に記録済みのマーカーと食い違う。切り替えずに新しい issuer を用意する |
+| `op.ErrSubjectModeMismatch` | `configuration_error` | subject の戦略（public、pairwise、独自 generator）が、データのある grant ストア に記録済みのマーカーと食い違う。切り替えずに新しい issuer を用意する |
 | `op.ErrDynamicRegistrationDisabled` | `configuration_error` | `WithDynamicRegistration` 無しで `Provider.IssueInitialAccessToken` を呼んだ |
 | `op.ErrPairwiseSaltTooShort` | `configuration_error` | `WithPairwiseSubject` の salt が 32 byte 未満 |
 | `op.ErrSubjectGeneratorRequired` | `configuration_error` | `WithSubjectGenerator` に nil を渡した |
@@ -221,7 +221,7 @@ bearer 検証を行います。RFC 6750 §3.1 + RFC 9449。
 | `use_dpop_nonce` | 401 | DPoP §8 のサーバ nonce が必要 |
 | `invalid_request` | 400 | bearer リクエストが不正（トークン多重指定、誤ったチャネルなど）。リクエストボディがサイズ上限を超えた場合は 413 |
 
-grant store が `store.ErrNotFound` 以外のエラーを返した場合、claim を返さず、通常の HTTP 500 で応答します。`ErrNotFound` は grant の系譜がないことを示します。subject projector がなければトークンの scope に基づいて claim を解決します。pairwise subject projection を使う場合は内部の subject を解決できないため、`401 invalid_token` を返します。
+grant ストア が `store.ErrNotFound` 以外のエラーを返した場合、claim を返さず、通常の HTTP 500 で応答します。`ErrNotFound` は grant の系譜がないことを示します。subject projector がなければトークンの scope に基づいて claim を解決します。pairwise subject projection を使う場合は内部の subject を解決できないため、`401 invalid_token` を返します。
 
 ## Introspection / Revocation(`/introspect`、`/revoke`)
 
@@ -263,12 +263,12 @@ RFC 8628 と CIBA Core §13。どちらも RFC 6749 §5.2 の形式で応答し�
 | `unauthorized_client` | 400 | 両方 | クライアントがこの grant を登録していない |
 | `invalid_scope` | 400 | 両方 | scope が拒否された |
 | `invalid_target` | 400 | 両方 | `resource` が拒否された |
-| `unknown_user_id` | 400 | `/bc-authorize` | hint resolver が該当ユーザを見つけられなかった |
+| `unknown_user_id` | 400 | `/bc-authorize` | ヒントリゾルバが該当ユーザを見つけられなかった |
 | `invalid_binding_message` | 400 | `/bc-authorize` | `binding_message` が拒否された |
-| `login_required` | 400 | `/bc-authorize` | hint resolver が失敗した、または空の subject を返した |
+| `login_required` | 400 | `/bc-authorize` | ヒントリゾルバが失敗した、または空の subject を返した |
 | `server_error` | 500 / 503 | 両方 | 内部障害。request object のクライアント JWKS が使えない場合は 503 |
 
-## Dynamic Client Registration(`/register`、`/register/{client_id}`)
+## 動的クライアント登録(`/register`、`/register/{client_id}`)
 
 RFC 7591 / RFC 7592。
 

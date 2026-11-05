@@ -103,7 +103,7 @@ OIDC では **ID トークンは常に JWT** です。本ライブラリのア�
 | `amr` | Authentication Methods References — `pwd`、`otp`、`mfa`、`hwk` 等。 | RFC 8176 |
 | `at_hash` / `c_hash` | 同時に発行したアクセストークンと認可コードのハッシュ。RP が ID トークンをそれらに結び付けて検証できる。 | OIDC Core §3.1.3.6 |
 
-`auth_time`・`acr`・`amr` は、そのトークンを発行した認可の背後にある認証を表します。同じユーザが同じクライアントで後からログインしても、すでに発行されたトークンの値は書き換わりません。リフレッシュでも、chain の元になった認可の値が引き継がれます。
+`auth_time`・`acr`・`amr` は、そのトークンを発行した認可の背後にある認証を表します。同じユーザが同じクライアントで後からログインしても、すでに発行されたトークンの値は書き換わりません。リフレッシュでも、連鎖の元になった認可の値が引き継がれます。
 
 ::: details `acr` とは
 **`acr`**（Authentication Context Class Reference）は認証コンテキストを示す文字列です。語彙は OP 側で決め、`urn:mace:incommon:iap:silver` や `urn:openbanking:psd2:sca` などを使えます。RP が `/auth` で送る `acr_values=...` は優先順位付きの希望値で、OIDC Core では任意の claim 要求です。必須条件にするには `claims.id_token.acr` に `essential: true` と `value` または `values` を指定します。本ライブラリでは、現在のセッションが合わないときにステップアップするか、対話できなければエラーを返します。`amr` は使用した認証手段を列挙します。
@@ -114,7 +114,7 @@ OIDC では **ID トークンは常に JWT** です。本ライブラリのア�
 :::
 
 ::: details `auth_time` とは
-**`auth_time`** は、ユーザが *OP に対して認証した* 時刻の Unix timestamp です。`iat`（*このトークン* が発行された時刻）とは別物です。1 時間前にログインしたユーザがリフレッシュ直後だと、`iat` は新しくても `auth_time` は古いままになります。RP は `max_age` ポリシー（「30 分以上経っていたら再認証」）の判定に使います。RP が `/auth` に `max_age` を載せると、OP 自身もサーバ側で強制します。
+**`auth_time`** は、ユーザが *OP に対して認証した* 時刻の Unix タイムスタンプです。`iat`（*このトークン* が発行された時刻）とは別物です。1 時間前にログインしたユーザがリフレッシュ直後だと、`iat` は新しくても `auth_time` は古いままになります。RP は `max_age` ポリシー（「30 分以上経っていたら再認証」）の判定に使います。RP が `/auth` に `max_age` を載せると、OP 自身もサーバ側で強制します。
 :::
 
 ::: details `azp` とは
@@ -203,8 +203,8 @@ RS は OP に問い合わせず JWT を検証できますが、その経路で�
 | イベント | JWT アクセストークン | opaque アクセストークン | リフレッシュトークン |
 |---|---|---|---|
 | アクセストークン 1 つへの `/revoke` | そのトークン（`jti` で拒否リストに登録） | そのトークン | なし |
-| リフレッシュトークンへの `/revoke` | grant のすべてのアクセストークン | grant のすべてのアクセストークン | そのトークンのローテーション chain。grant の別の chain は有効なまま |
-| リフレッシュトークンのローテーション | なし（`exp` で失効） | 同じ chain のもの | 古いトークンが置き換わる |
+| リフレッシュトークンへの `/revoke` | grant のすべてのアクセストークン | grant のすべてのアクセストークン | そのトークンのローテーション連鎖。grant の別の連鎖は有効なまま |
+| リフレッシュトークンのローテーション | なし（`exp` で失効） | 同じ連鎖のもの | 古いトークンが置き換わる |
 | 認可コード / リフレッシュトークンのリプレイ | grant 全体 | grant 全体 | grant 全体 |
 | `/end_session`、Grant Management の失効、`RevokeSubject` | grant 全体 | grant 全体 | grant 全体 |
 
@@ -231,7 +231,7 @@ active な opaque access token の introspection response には、通常の `ac
 :::
 
 ::: info `aud` についての注意
-アクセストークンの `aud` は **`client_id` ではなく**、リソースサーバの識別子です（クライアント seed の `Resources []string` フィールド、またはランタイムの RFC 8707 `resource` リクエストパラメータで決定）。
+アクセストークンの `aud` は **`client_id` ではなく**、リソースサーバの識別子です（クライアントのシードにある `Resources []string` フィールド、またはランタイムの RFC 8707 `resource` リクエストパラメータで決定）。
 :::
 
 ## RS 側での `/introspect` のキャッシュ戦略
@@ -247,7 +247,7 @@ active な opaque access token の introspection response には、通常の `ac
 ::: tip 推奨する既定
 - **キャッシュキーはアクセストークンのハッシュ**（bearer 文字列の SHA-256）にする。`client_id` 単独はダメ — 同じクライアントの異なるセッションがキャッシュ行を共有してしまう。
 - **セキュリティ重視 API は TTL 60 秒以下** — アカウント変更、決済、管理用エンドポイントなど。30 秒は無難な既定で、ギャップを「ユーザが気付かない程度」に抑えられます。
-- **`audit.TokenRevoked` を購読しているなら、それで invalidate する。** RS が OP の監査ストリームに繋がっていれば、有界ギャップは「監査パイプラインの伝播速度」相当 — 通常は 1 秒以下になります。
+- **`audit.TokenRevoked` を購読しているなら、それでキャッシュを無効化する。** RS が OP の監査ストリームに繋がっていれば、有界ギャップは「監査パイプラインの伝播速度」相当 — 通常は 1 秒以下になります。
 - **破壊的アクションではキャッシュしない。** アカウント削除、送金、ロール付与、巻き戻しできない書き込みは、毎回 OP に再確認を取ってください。レイテンシコストは確かに発生しますが、代替は「ユーザがログアウトボタンを押したのにキャッシュ窓の間に攻撃者が口座を空にした」です。
 :::
 
@@ -295,19 +295,19 @@ UserInfo の claim を使う前に、RP はレスポンスの `sub` が ID ト�
 | `op.WithAccessTokenRevocationStrategy(s)` | OP 側で JWT アクセストークンを失効させる方式（grant tombstone、JTI registry、なし） | grant tombstone |
 | `op.WithClaimsSupported(...)` | OP が返せる claim の列挙。discovery 文書に出る | — |
 | `op.WithClaimsParameterDisabled()` | OIDC §5.5 の正しい `claims` 要求を広告せず投影しない。malformed JSON は引き続き拒否 | on |
-| `op.WithStrictOfflineAccess()` | 発行とリフレッシュ交換を OIDC Core §11 の厳格解釈に切り替え、`offline_access` が granted scope に含まれているときに限りリフレッシュトークンを発行・受理する（下の callout 参照） | off（緩い設定。`openid` + クライアントの `refresh_token` grant で発行）|
+| `op.WithStrictOfflineAccess()` | 発行とリフレッシュ交換を OIDC Core §11 の厳格解釈に切り替え、`offline_access` が付与された scope に含まれているときに限りリフレッシュトークンを発行・受理する（下の補足を参照） | off（緩い設定。`openid` + クライアントの `refresh_token` grant で発行）|
 
 ::: details `offline_access` とは
 **`offline_access`** は OIDC 標準 scope（Core §11）で、「ユーザがその場にいなくてもアプリに動き続けてほしい」を表明する scope です。実運用上は、リフレッシュトークン発行に対するユーザ向け同意条件として働きます。OP は通常より強い同意画面（「あなたが居ないときも、このアプリはあなたの代わりに動けます」）を出し、本ライブラリではここで発行されたリフレッシュトークンを別 TTL バケット（`WithRefreshTokenOfflineTTL`）に振り分けるので、ログイン状態の維持フローを通常の短寿命リフレッシュより長く生かせます。
 :::
 
 ::: details `WithStrictOfflineAccess` を入れる理由
-OIDC Core §11 の既定（緩やかな）解釈では、granted scope に `openid` が含まれ、かつクライアントの `GrantTypes` に `refresh_token` がある場合にリフレッシュトークンが発行されます。このとき `offline_access` は同意画面の内容とどの TTL バケットを使うかを切り替えるだけです。同意画面と実際の発行条件をビット単位で揃えたいときに厳格解釈を選んでください。代償として、ログイン状態を維持したい RP はすべて明示的に `offline_access` を要求する必要があります。
+OIDC Core §11 の既定（緩やかな）解釈では、付与された scope に `openid` が含まれ、かつクライアントの `GrantTypes` に `refresh_token` がある場合にリフレッシュトークンが発行されます。このとき `offline_access` は同意画面の内容とどの TTL バケットを使うかを切り替えるだけです。同意画面と実際の発行条件をビット単位で揃えたいときに厳格解釈を選んでください。代償として、ログイン状態を維持したい RP はすべて明示的に `offline_access` を要求する必要があります。
 :::
 
 ## 次に読む
 
-- [アクセストークンの形式 — JWT と opaque](/ja/concepts/access-token-format) — 既定の JWT と明示時のみの opaque、その設計判断。負荷の形、ヘッダサイズ、失効の到達範囲、混在配備向けの per-audience 選択。
+- [アクセストークンの形式 — JWT と opaque](/ja/concepts/access-token-format) — 既定の JWT と明示時のみの opaque、その設計判断。負荷の形、ヘッダサイズ、失効の到達範囲、混在配備向けの audience ごとの選択。
 - [送信者制約](/ja/concepts/sender-constraint) — DPoP（RFC 9449）/ mTLS（RFC 8705）でアクセストークンをクライアント保有鍵に結び付ける。
-- [ユースケース: client_credentials](/ja/use-cases/client-credentials) — エンドユーザの無いアクセストークン。
-- [Back-Channel Logout](/ja/use-cases/back-channel-logout) — OP がどのように他 RP にログアウトを伝播し、shadow 行の失効をカスケードさせるか。
+- [ユースケース: サービス間（client_credentials）](/ja/use-cases/client-credentials) — エンドユーザの無いアクセストークン。
+- [バックチャネルログアウト](/ja/use-cases/back-channel-logout) — OP がどのように他 RP にログアウトを伝播し、shadow 行の失効をカスケードさせるか。

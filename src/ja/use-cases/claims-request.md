@@ -131,7 +131,7 @@ curl -G --data-urlencode "claims=$CLAIMS" \
 - `value` は候補の claim がその 1 つの値と JSON 的に等しいことを要求します。
 - `values` は候補の claim がリストのいずれか 1 つと JSON 的に等しいことを要求します。範囲指定ではなく membership です。
 - 両方を指定した場合は、両方の制約を満たさなければなりません。
-- 数値は、`json.Number` と user store が返す Go の整数型（`int`、`int64`、`uint64`、その他の sized integer type）の間でも、正確な数値として比較します。2^53 を超える整数値は `float64` へ変換せず整数として比較するため、隣り合う大きな整数が丸めで同じ値になることはありません。store が浮動小数点値を返した場合は、その浮動小数点値そのものを比較します。文字列と boolean は通常の JSON equality で比較します。
+- 数値は、`json.Number` とユーザストアが返す Go の整数型（`int`、`int64`、`uint64`、その他の sized integer type）の間でも、正確な数値として比較します。2^53 を超える整数値は `float64` へ変換せず整数として比較するため、隣り合う大きな整数が丸めで同じ値になることはありません。store が浮動小数点値を返した場合は、その浮動小数点値そのものを比較します。文字列と boolean は通常の JSON equality で比較します。
 
 候補が制約を満たさなければ、通常の best-effort 投影ルールに従って、その claim を省略します。
 

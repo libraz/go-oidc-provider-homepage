@@ -123,14 +123,14 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 本ライブラリは次の 2 点で RP を助けます。同じ設定である限り discovery 文書の内容は変わらないので、RP は長めにキャッシュできます。鍵ローテーション中は、組み込み側が `op.WithJWKSRotationActive(predicate)` で知らせると、JWKS エンドポイントが `max-age=3600` から `max-age=300, must-revalidate` に切り替わり、再取得した RP が新しい鍵をすぐ見つけられます。
 
 ::: tip 文書は一度だけ組み立てられる
-OP は provider の作成時に文書を組み立てて marshal し、以後は同じ JSON body を返し続けます。同じ設定のインスタンスはすべて同一の byte 列を返すので、古さの問題は RP 側のキャッシュに限られます。RP がキャッシュ済みの JWKS をどのくらい使い続けてよいかは [鍵ローテーション](/ja/operations/key-rotation) を参照してください。
+OP は provider の作成時に文書を組み立てて JSON にシリアライズし、以後は同じ JSON のボディを返し続けます。同じ設定のインスタンスはすべて同一の byte 列を返すので、古さの問題は RP 側のキャッシュに限られます。RP がキャッシュ済みの JWKS をどのくらい使い続けてよいかは [鍵ローテーション](/ja/operations/key-rotation) を参照してください。
 :::
 
 ## 本ライブラリでの構築方法
 
 discovery は `op.New` の時点で、組み込まれた機能集合から一度だけ構築されるので、実行時に内容がずれることはありません。組み込み側が PAR を組み込んでいなければ `pushed_authorization_request_endpoint` は出力されず、`require_pushed_authorization_requests` も登場しません。組み込み側が `op.WithProfile(profile.FAPI2Baseline)` を組み込んでいれば FAPI の絞り込みが適用されます — `token_endpoint_auth_methods_supported` は FAPI が許可する集合に絞り込まれ、`require_pushed_authorization_requests=true` が出現し、introspection / revocation の auth method リストは `none` を除いた絞り込み後の同じリストからコピーされます。認可エンドポイントとブラウザ専用の metadata は、ブラウザ認可を必要とする grant が設定されている場合だけ出力されます。そのため `client_credentials` だけの OP では `authorization_endpoint`、`end_session_endpoint`、`backchannel_logout_supported` が省略され、`response_types_supported: []` は残ります。
 
-`WithDiscoveryMetadata(DiscoveryMetadata{UILocalesSupported: ...})` で locale を明示的に広告する場合も、構築時の契約が適用されます。広告する locale が登録済み resolver から提供されていなければ `op.New` が失敗し、UI が提供できない locale を discovery に出すことを防ぎます。
+`WithDiscoveryMetadata(DiscoveryMetadata{UILocalesSupported: ...})` でロケールを明示的に広告する場合も、構築時の契約が適用されます。広告するロケールが登録済みのリゾルバから提供されていなければ `op.New` が失敗し、UI が提供できないロケールを discovery に出すことを防ぎます。
 
 プロファイルごとの文書の形は golden test で固定しているので、discovery の内容とハンドラの実際の挙動が気付かれずに乖離することはありません。背景は [設計判断 #12](/ja/security/design-judgments#dj-12) を参照してください。
 
@@ -140,10 +140,10 @@ discovery は `op.New` の時点で、組み込まれた機能集合から一度
 
 本ライブラリは、意図的に discovery 文書を絞り込んでいます。
 
-- **`none` alg は出さない。** `id_token_signing_alg_values_supported` と `request_object_signing_alg_values_supported` に `none` は含まれません。これは `/token` に列挙される `none` client-authentication method とは別の話で、`none` は署名アルゴリズムとしては使いません（[JOSE 基礎](/ja/concepts/jose-basics) と [設計判断 #11](/ja/security/design-judgments#dj-11) を参照）。
+- **`none` alg は出さない。** `id_token_signing_alg_values_supported` と `request_object_signing_alg_values_supported` に `none` は含まれません。これは `/token` に列挙される クライアント認証方式の `none` とは別の話で、`none` は署名アルゴリズムとしては使いません（[JOSE 基礎](/ja/concepts/jose-basics) と [設計判断 #11](/ja/security/design-judgments#dj-11) を参照）。
 - **ID トークンに HMAC 系 alg を出さない。** `HS256` / `HS384` / `HS512` は広告しません。alg-confusion 攻撃はこれらに到達できることが前提なので、本ライブラリは到達できる経路をそもそも作りません。
 - **JAR を組み込まない限り、request object への対応を示さない。** JAR がなければ `request_parameter_supported` と `request_uri_parameter_supported` は `false` で、request object のアルゴリズム一覧も出力されません。`pushed_authorization_request_endpoint` は PAR を組み込んだときだけ登場します。
-- **`claims_parameter_supported` の既定は `true` だが、無効化できる。** `op.WithClaimsParameterDisabled()` を渡すと、discovery 文書は OIDC §5.5 対応を広告せず、authorize / PAR は malformed JSON の拒否後に `claims` payload を無視します。
+- **`claims_parameter_supported` の既定は `true` だが、無効化できる。** `op.WithClaimsParameterDisabled()` を渡すと、discovery 文書は OIDC §5.5 対応を広告せず、authorize / PAR は不正な JSON の拒否後に `claims` payload を無視します。
 - **`frontchannel_logout_supported` も `check_session_iframe` も出さない。** Front-Channel Logout 1.0 / Session Management 1.0 は実装していないため、discovery 文書はそれらについて沈黙します。組み込み側は代わりに Back-Channel Logout 1.0 を使います — [設計判断 #5](/ja/security/design-judgments#dj-5) を参照。
 
 ::: warning Discovery は契約面

@@ -100,13 +100,13 @@ DB 標準のバックアップツールがそのまま使えます。選択肢�
 
 ### 既存 SQL スキーマで開始する前に
 
-アダプタをアップグレードする前に DB をバックアップし、新しい形のバイナリを起動する前に追加型のスキーマ変更を適用します。`Store.Migrations()` の migration ファイルを migration ツールで適用するか、deploy job から `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は未適用のファイルだけを順に適用し、バージョンを `oidc_schema_migrations` に記録します。プロトコルテーブルを drop / 再作成して済ませないでください。作業の順序、カラムとインデックスの全一覧、MySQL / MariaDB の照合順序の変更は [ストレージの保守](/ja/operations/storage-maintenance#作業の順序) にあります。ファイルの説明は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。この migration の記録をバックアップ / 復旧 runbook と一緒に保管してください。
+アダプタをアップグレードする前に DB をバックアップし、新しい形のバイナリを起動する前に追加型のスキーマ変更を適用します。`Store.Migrations()` の migration ファイルを migration ツールで適用するか、デプロイジョブから `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は未適用のファイルだけを順に適用し、バージョンを `oidc_schema_migrations` に記録します。プロトコルテーブルを drop / 再作成して済ませないでください。作業の順序、カラムとインデックスの全一覧、MySQL / MariaDB の照合順序の変更は [ストレージの保守](/ja/operations/storage-maintenance#作業の順序) にあります。ファイルの説明は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。この migration の記録をバックアップ / 復旧 runbook と一緒に保管してください。
 
 ### SQL の retention GC をスケジュールする
 
 SQL アダプタはバックグラウンドの GC goroutine を起動しません。バックアップの健全性を記録する保守基盤から、`(*oidcsql.Store).GC(ctx, cutoff)` とサブストアごとの sweep をスケジュールします。コードと各 sweep の対象は [ストレージの保守](/ja/operations/storage-maintenance#retention-gc-をスケジュールする) にあります。過去の cutoff は猶予期間を残すので、ここでは役に立ちます。障害の直前に期限切れになった row が、調査用に読める状態で残ります。
 
-### DynamoDB adapter (`storeadapter/dynamodb`)
+### DynamoDB アダプタ (`storeadapter/dynamodb`)
 
 DynamoDB の永続テーブルは、アカウントの point-in-time recovery または on-demand backup 方針でバックアップし、プロビジョニングに使ったテーブル定義と TTL 設定も記録します。refresh token のテーブル定義には `by_handle` global secondary index がありません。index の reconcile 処理は追加だけを行うため、既存テーブルには古い `by_handle` が残ることがあります。通常の DynamoDB インフラ手順（たとえば `UpdateTable`）で削除できます。書き込みにこの index は不要なので、復元や再プロビジョニングで復活させないでください。
 
@@ -134,7 +134,7 @@ DynamoDB の永続テーブルは、アカウントの point-in-time recovery �
 
 ## 復旧手順
 
-### durable backend の全損
+### 永続バックエンドの全損
 
 1. バックアップから durable backend を復元します。
 2. 復元したストアに対して OP を起動します。

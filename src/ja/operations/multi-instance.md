@@ -75,7 +75,7 @@ OP はリクエストをまたいでステートレスで、すべてのレプ�
 
 ただし本番の複数レプリカでは、レプリカ間の可視性が必要なデータを共有ストレージへ配置してください。インメモリストア（`inmem`）はプロセス単位なので、レプリカが複数なら `Sessions` と `Interactions` は SQL、DynamoDB、Redis のいずれかの共有バックエンドに置きます。
 
-Redis アダプタが実装するサブストアは `Sessions`、`Interactions`、`ConsumedJTIs`(JAR / DPoP / private_key_jwt の replay set)に加えて、`Metadata` と Shared Signals の 2 つのサブストア（[Shared Signals](/ja/operations/shared-signals) を参照）です。[hot/cold split](/ja/use-cases/hot-cold-redis) を参照してください。`Sessions` と `Interactions` は追い出されても構いません。`ConsumedJTIs`、Shared Signals のキュー、`Metadata` は別です。`ConsumedJTIs` は有効なマーカーが追い出されると塞いでいた replay の窓が再び開き、キューでは追い出された event が届かない SET になります。`noeviction` の Redis か永続バックエンドで動かしてください。DPoP server-nonce ストアはサブストアではなく、`op.WithDPoPNonceSource` 経由で差し込む別の seam です。同じ Redis store が `DPoPNonceSource` としてその実装を提供します（[DPoP server-nonce ストア](#dpop-server-nonce-ストア) を参照）。
+Redis アダプタが実装するサブストアは `Sessions`、`Interactions`、`ConsumedJTIs`(JAR / DPoP / private_key_jwt の replay set)に加えて、`Metadata` と Shared Signals の 2 つのサブストア（[Shared Signals](/ja/operations/shared-signals) を参照）です。[Hot/Cold 分離](/ja/use-cases/hot-cold-redis) を参照してください。`Sessions` と `Interactions` は追い出されても構いません。`ConsumedJTIs`、Shared Signals のキュー、`Metadata` は別です。`ConsumedJTIs` は有効なマーカーが追い出されると塞いでいた replay の窓が再び開き、キューでは追い出された event が届かない SET になります。`noeviction` の Redis か永続バックエンドで動かしてください。DPoP server-nonce ストアはサブストアではなく、`op.WithDPoPNonceSource` 経由で差し込む別の seam です。同じ Redis store が `DPoPNonceSource` としてその実装を提供します（[DPoP server-nonce ストア](#dpop-server-nonce-ストア) を参照）。
 
 authn-factor 用のロックアウトカウンタも `store.Store` のサブストアには含まれませんが、`WithStore` の値が `AuthnLockouts()` メソッドを持っていれば、`op.New` がそこから取得します。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は `AuthnLockouts` の Kind に振り分けたバックエンドのものを転送します（振り分けがなければ `WithDefault`、次に `Clients` のバックエンドに従います）。この Kind を耐久性のあるバックエンドに振り分ければ、hot/cold 構成でも追加の設定は要りません。自動で選ばれたものは `op.WithAuthnLockoutStore` で上書きできます。`WithStore` の値が持たない場合（Redis adapter は実装していません）も、このオプションで渡します。
 
@@ -124,19 +124,19 @@ session は永続（SQL）にも揮発（永続化無しの Redis）にも置け
 
 | 配置 | 利点 | 欠点 |
 |---|---|---|
-| 永続（SQL） | 再起動 / failover 後も browser logout trigger が subject と session snapshot を解決できる。RP の対象は session 一覧ではなく grant から導出する | login のたびに DB 書き込みが発生する |
-| 揮発（Redis） | 書き込みレイテンシが低く、DB のホットな行が無い | 再起動や `maxmemory` の追い出しで snapshot 前に browser logout trigger を失うことがある。snapshot 後の RP 対象も `SessionStore` の行ではなく grant から導出する |
+| 永続（SQL） | 再起動 / failover 後も、ブラウザからのログアウト要求が subject と セッションのスナップショットを解決できる。RP の対象は session 一覧ではなく grant から導出する | login のたびに DB 書き込みが発生する |
+| 揮発（Redis） | 書き込みレイテンシが低く、DB のホットな行が無い | 再起動や `maxmemory` の追い出しでスナップショットを取る前にブラウザからのログアウト要求を失うことがある。スナップショット後の RP 対象も `SessionStore` の行ではなく grant から導出する |
 
-`WithSessionDurabilityPosture(...)` で配置を宣言します（既定は揮発）。この値は `bcl.no_sessions_for_subject` に記録され、このイベントは session を伴うログアウトで grant 由来の RP 対象が 0 件だったことを表します。ライブラリは配置自体を制約しません。永続配置は、再起動や failover をまたいで browser logout trigger と fan-out 前の snapshot を保護します。揮発な配置では、fan-out が始まる前に追い出しで trigger を失うことがあります。snapshot 後の対象解決は `SessionStore` の行を辿らず grant から行うため、方針注釈は trigger loss と対象 0 件を SOC ダッシュボードで解釈するための文脈になります。
+`WithSessionDurabilityPosture(...)` で配置を宣言します（既定は揮発）。この値は `bcl.no_sessions_for_subject` に記録され、このイベントは session を伴うログアウトで grant 由来の RP 対象が 0 件だったことを表します。ライブラリは配置自体を制約しません。永続配置は、再起動や failover をまたいで、ブラウザからのログアウト要求と fan-out 前のスナップショットを保護します。揮発な配置では、fan-out が始まる前に追い出しでログアウト要求を失うことがあります。スナップショット後の対象解決は `SessionStore` の行を辿らず grant から行うため、方針注釈は要求の喪失と対象 0 件を SOC ダッシュボードで解釈するための文脈になります。
 
 ## Interaction 状態
 
 進行中のログイン（`/interaction/{uid}`）の状態は `store.InteractionStore` に置かれ、ブラウザは封緘された `__Host-oidc_interaction` cookie で `uid` を運びます。インメモリストアでは、この状態はプロセス単位になります。レプリカが N 個なら 2 通りです。
 
 1. **LB で sticky ルーティング。** 同じ `uid`（パスに含まれます）のリクエストを常に同じレプリカへ転送します。簡単ですが、ログイン途中でレプリカが落ちるとユーザに汎用エラーが見えます。
-2. **共有 interaction store。** SQL アダプタを使うか、Redis アダプタを [composite store](/ja/use-cases/hot-cold-redis) の揮発スライスに置きます。任意のレプリカが任意のログインを再開できます。本番の既定推奨です。
+2. **共有 interaction store。** SQL アダプタを使うか、Redis アダプタを [composite ストア](/ja/use-cases/hot-cold-redis) の揮発スライスに置きます。任意のレプリカが任意のログインを再開できます。本番の既定推奨です。
 
-## graceful shutdown と detached logout
+## 正常停止と切り離されたログアウト配送
 
 RP-Initiated Logout は、ブラウザへの応答後も Back-Channel Logout 配送を実行していることがあります。HTTP サーバを先に止め、その後 provider を drain します。
 
@@ -145,7 +145,7 @@ srv.Shutdown(ctx)      // 受付を停止
 provider.Shutdown(ctx) // detached fan-out を drain
 ```
 
-`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限し、`BackchannelLogout.Timeout` は各 RP リクエストを別々に制限します（既定 5 秒）。どちらも `WithBackchannelLogout` に渡す値のフィールドです。`Provider.Shutdown(ctx)` は実行中の fan-out が完了するまで待ちますが、provider がリクエストを受け付けるのを止めるわけではありません。HTTP サーバを先に止めるのはそのためです。drain 中も全レプリカで共有セッション／grant store を使って対象解決を一貫させてください。
+`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限し、`BackchannelLogout.Timeout` は各 RP リクエストを別々に制限します（既定 5 秒）。どちらも `WithBackchannelLogout` に渡す値のフィールドです。`Provider.Shutdown(ctx)` は実行中の fan-out が完了するまで待ちますが、provider がリクエストを受け付けるのを止めるわけではありません。HTTP サーバを先に止めるのはそのためです。drain 中も全レプリカで共有セッション／grant ストアを使って対象解決を一貫させてください。
 
 ## Cookie 鍵の一貫性
 
@@ -226,4 +226,4 @@ func ready(store *MyComposite) http.HandlerFunc {
 ## マルチインスタンスでも**できないこと**
 
 - **同じトランザクショナルストアに対して、設定の異なる OP を 2 つ稼働させる。** discovery 文書、scope カタログ、alg リスト、grant set はレプリカ間で一致が必須です。差があると、RP から見て drift になります（あるレプリカが発行したトークンを別のレプリカが拒否する、など）。
-- **`composite.TxClusterKinds` を 2 つのバックエンドに分割する。** composite アダプタは、cluster の分割、比較不能な cluster バックエンド、`store.Transactional` を実装しないアンカーを拒否します。cluster 外の永続 `Kind` は、それぞれの整合性・可用性要件を満たす限り別のバックエンドへ配置できます。[hot/cold split](/ja/use-cases/hot-cold-redis) を参照してください。
+- **`composite.TxClusterKinds` を 2 つのバックエンドに分割する。** composite アダプタは、cluster の分割、比較不能な cluster バックエンド、`store.Transactional` を実装しないアンカーを拒否します。cluster 外の永続 `Kind` は、それぞれの整合性・可用性要件を満たす限り別のバックエンドへ配置できます。[Hot/Cold 分離](/ja/use-cases/hot-cold-redis) を参照してください。

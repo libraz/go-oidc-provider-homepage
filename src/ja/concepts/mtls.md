@@ -43,7 +43,7 @@ OP は mTLS 認証されたクライアントにトークンを発行する際�
 
 `/userinfo` では、証明書に結び付いたトークンに対して証明書がない、または別のものだった場合、`401` と `invalid_token` で拒否します。応答からは理由を区別できません。OP の introspection 応答は結び付きを `cnf` で報告し、`token_type` は `Bearer` のままです。
 
-`cnf` 自体は DPoP と共通の仕組み（RFC 7800）ですが、**メンバ名** が異なります — DPoP は `jkt`、mTLS は `x5t#S256`。1 つのトークンに両方のメンバを持たせることもできます。両方の結び付きがある場合、利用側 endpoint は conjunction（AND）として検証します。つまり DPoP proof は `jkt` に、提示証明書は `x5t#S256` に一致しなければなりません。本ライブラリは `/userinfo` でこの conjunction を適用し、device-code と CIBA の grant binding でも記録されたすべての方式を要求します。
+`cnf` 自体は DPoP と共通の仕組み（RFC 7800）ですが、**メンバ名** が異なります — DPoP は `jkt`、mTLS は `x5t#S256`。1 つのトークンに両方のメンバを持たせることもできます。両方の結び付きがある場合、利用側 endpoint は AND 条件として検証します。つまり DPoP proof は `jkt` に、提示証明書は `x5t#S256` に一致しなければなりません。本ライブラリは `/userinfo` でこの AND 条件を適用し、device-code と CIBA の grant への結び付けでも記録されたすべての方式を要求します。
 
 ::: details なぜ証明書全体ではなく thumbprint なのか
 DPoP の JWK thumbprint と同じ理由です。固定長のハッシュ値は再エンコードを跨いでも安定し、比較も安価で、JWT 内に十分収まる短さです。SHA-256 は RFC 8705 §3 が固定で指定しており、交渉の余地はありません。
@@ -70,7 +70,7 @@ DPoP の JWK thumbprint と同じ理由です。固定長のハッシュ値は�
     <text class="fg-s" x="492" y="277">転送されたリクエスト</text>
     <!-- trust boundary -->
     <rect class="fg-frame" x="32" y="296" width="896" height="304" rx="8"/>
-    <text class="fg-lbl fg-accent" x="56" y="324">op trust zone</text>
+    <text class="fg-lbl fg-accent" x="56" y="324">OP の信頼ゾーン</text>
     <rect class="fg-box fg-box--accent" x="312" y="344" width="336" height="72" rx="8"/>
     <text class="fg-t2 fg-accent" x="328" y="372">trusted-CIDR ゲート</text>
     <text class="fg-mxs" x="328" y="396">RemoteAddr ∈ trustedCIDRs?</text>
@@ -111,17 +111,17 @@ op.WithMTLSProxy(op.MTLSProxy{
 
 `WithMTLSProxy` と `WithMTLSRootCAs` が効くのは `feature.MTLS` と併用したときだけです。feature なしでどちらかを設定すると、プロファイルに関係なく `op.New` がエラーを返します。どこからも読まれない設定は、無視してよいものではなく設定ミスとして扱います。
 
-ヘッダには、`CERTIFICATE` の PEM ブロックをちょうど 1 つ載せた単一のフィールドが必要です。フィールドの重複、証明書チェーン、末尾の余分なデータは不正な証明書（`invalid_request`）として拒否します。複数の hop が別々の leaf を選ぶことを防ぐためです。信頼済みプロキシからのリクエストにヘッダがなければ、プロキシ自身の transport 証明書が接続上にあっても、証明書の提示なしとして扱います。
+ヘッダには、`CERTIFICATE` の PEM ブロックをちょうど 1 つ載せた単一のフィールドが必要です。フィールドの重複、証明書チェーン、末尾の余分なデータは不正な証明書（`invalid_request`）として拒否します。複数のホップが別々のリーフ証明書を選ぶことを防ぐためです。信頼済みプロキシからのリクエストにヘッダがなければ、プロキシ自身の通信用証明書が接続上にあっても、証明書の提示なしとして扱います。
 
-直接経路では `http.Request.TLS.PeerCertificates` を読みます。証明書が届くには、Go の HTTP サーバでクライアント証明書を要求する設定（`tls.Config.ClientAuth`）が必要です。プロキシ経路はリクエストの `RemoteAddr` が設定済み trusted CIDR 内にある場合だけ参照され、範囲外からのヘッダは無視されて fail closed になります。信頼済みプロキシから来たリクエストでは、前送りされた証明書が正本であり、プロキシから OP までの TLS hop にある証明書より優先されます。プロキシの transport 証明書は OAuth クライアント証明書として扱いません。
+直接経路では `http.Request.TLS.PeerCertificates` を読みます。証明書が届くには、Go の HTTP サーバでクライアント証明書を要求する設定（`tls.Config.ClientAuth`）が必要です。プロキシ経路はリクエストの `RemoteAddr` が設定済みの信頼済み CIDR 内にある場合だけ参照され、範囲外からのヘッダは無視されて fail closed になります。信頼済みプロキシから来たリクエストでは、前送りされた証明書が正本であり、プロキシから OP までの TLS ホップにある証明書より優先されます。プロキシの通信用証明書は OAuth クライアント証明書として扱いません。
 
-`(*op.Provider).MTLSProxy()` は記録済みの `op.MTLSProxy` を返し、option が無ければ zero value を返します。返される `TrustedProxies` は、`op.WithTrustedProxies` へのフォールバック後の実効値で、CIDR 文字列の新しい slice です。組み込み側の edge code はこの公開 projection を使ってヘッダ除去ポリシーを OP と揃えられ、internal verifier の import は必要ありません。
+`(*op.Provider).MTLSProxy()` は記録済みの `op.MTLSProxy` を返し、オプションが無ければゼロ値を返します。返される `TrustedProxies` は、`op.WithTrustedProxies` へのフォールバック後の実効値で、CIDR 文字列の新しいスライスです。組み込み側のエッジ側コードはこの公開された値を使ってヘッダ除去ポリシーを OP と揃えられ、内部の verifier パッケージを import する必要はありません。
 
 ## 証明書によるクライアント認証
 
 RFC 8705 §2 の 2 方式のどちらかで登録したクライアントは、クライアントを認証するすべてのエンドポイント（token、PAR、introspection、revocation、CIBA backchannel authentication、device authorization）で認証できます。`feature.MTLS` を有効にすると、discovery はこれらのエンドポイントの対応認証方式に 2 方式を追加します。feature がなければ広告しません。
 
-| 方式 | seed 型 | OP が検証する内容 |
+| 方式 | シード型 | OP が検証する内容 |
 |---|---|---|
 | `tls_client_auth`（RFC 8705 §2.1） | `op.TLSClientAuthClient` | 証明書のチェーンが検証でき、登録された識別子のいずれか 1 つに証明書が一致する |
 | `self_signed_tls_client_auth`（RFC 8705 §2.2） | `op.SelfSignedTLSClientAuthClient` | 証明書の公開鍵が、クライアントの `JWKS` または `JWKSURI` の文書にある鍵と一致する。チェーンは辿らない |
@@ -155,13 +155,13 @@ op.New(
 
 OP が自前で TLS を終端する環境（テスト、シングルテナント on-prem 等）では、`WithMTLSProxy` 行は省略可能です — ライブラリは `http.Request.TLS.PeerCertificates` から直接証明書を読みます。OP 自身にもチェーン再検証をさせる場合は、CA を追加した pool を `WithMTLSRootCAs` に渡してください。
 
-`op.WithProfile(profile.FAPI2Baseline)` は `[DPoP, MTLS]` に対する `RequiredAnyOf` を課します。どちらも明示しなければ、プロファイルは DPoP を既定メンバーとして選びます。mTLS を使う構成では `feature.MTLS` を明示してください。その場合は mTLS が制約を満たすため DPoP 既定は追加されません。同じ feature で `tls_client_auth` と `self_signed_tls_client_auth` も使えるようになるので、FAPI のクライアントは証明書でも `private_key_jwt` でも認証できます。seed 型の一覧は [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#クライアント認証) にあります。
+`op.WithProfile(profile.FAPI2Baseline)` は `[DPoP, MTLS]` に対する `RequiredAnyOf` を課します。どちらも明示しなければ、プロファイルは DPoP を既定メンバーとして選びます。mTLS を使う構成では `feature.MTLS` を明示してください。その場合は mTLS が制約を満たすため DPoP 既定は追加されません。同じ feature で `tls_client_auth` と `self_signed_tls_client_auth` も使えるようになるので、FAPI のクライアントは証明書でも `private_key_jwt` でも認証できます。シード型の一覧は [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline#クライアント認証) にあります。
 
 ## 落とし穴
 
 - **TLS 終端が証明書を正しく前送りすること。** プロキシごとにヘッダ名とエンコードが違います。OP が受け付けるのは、生のまま、またはパーセントエンコードした単一の PEM 証明書（nginx の `$ssl_client_escaped_cert` など）です。DER や、Envoy の `x-forwarded-client-cert` のような複数フィールドの構造化された値は受け付けません。`op.MTLSProxy` のヘッダ名を固定し、プロキシ側で外部から届いた同名ヘッダを取り除いてください。
 - **証明書の更新で binding が変わる。** トークンは発行時の leaf 証明書に結び付き、リフレッシュトークンの連鎖も同じです。クライアントの証明書がローテーションすると、古いアクセストークンはリソースサーバで通らなくなり、新しい証明書でのリフレッシュも `invalid_grant` で失敗します。クライアントは認可からやり直す必要があるので、証明書の有効期間はリフレッシュトークンの寿命と合わせて決めてください。
-- **`feature.MTLS` なしで証明書クライアントを登録しない。** discovery が 2 つの方式を広告するのは feature が有効なときだけです。`op.TLSClientAuthClient` や `op.SelfSignedTLSClientAuthClient` で seed するクライアントがあるなら、feature を有効にしてください。
+- **`feature.MTLS` なしで証明書クライアントを登録しない。** discovery が 2 つの方式を広告するのは feature が有効なときだけです。`op.TLSClientAuthClient` や `op.SelfSignedTLSClientAuthClient` でシード登録するクライアントがあるなら、feature を有効にしてください。
 - **多段プロキシでの `RemoteAddr` の意味。** OP の前にプロキシが 2 段ある場合、`RemoteAddr` に乗るのは **直前の** プロキシの IP のみです。その IP が `trustedCIDRs` に入っている必要があります。さらに外側のプロキシはヘッダ許可リストの対象外です（OP が直接見ないため）。
 
 ## mTLS が向いているケース
@@ -182,5 +182,5 @@ OP が自前で TLS を終端する環境（テスト、シングルテナント
 
 - [DPoP (RFC 9449)](/ja/concepts/dpop) — もう一方の送信者制約方式。クライアント保有鍵に結び付けます。
 - [送信者制約 — 選定ガイド](/ja/concepts/sender-constraint) — 比較表と使い分けの指針。
-- [ユースケース: FAPI 2.0 Security Profile](/ja/use-cases/fapi2-baseline) — `private_key_jwt` または証明書によるクライアント認証と、送信者制約を含む完全な組み込み例。
+- [ユースケース: FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) — `private_key_jwt` または証明書によるクライアント認証と、送信者制約を含む完全な組み込み例。
 - [設計判断](/ja/security/design-judgments) — 仕様間トレードオフの整理。

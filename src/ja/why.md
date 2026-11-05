@@ -68,7 +68,7 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
 | FAPI 2.0 の設定が複数箇所でずれる | `op.WithProfile(profile.FAPI2Baseline)` | [スイッチひとつ](#fapi) |
 | ユーザテーブルを動かせない | 既存テーブルを 3 メソッドで投影するだけ | [ユーザテーブル](#users-table) |
 | cookie と CSRF の細部 | 32 バイト鍵 1 つで決まる固定の方式 | [cookie](#cookies) |
-| SPA でのログイン UI | `op.WithUI(op.SPAUI{...})` または JSON driver | [SPA](#spa) |
+| SPA でのログイン UI | `op.WithUI(op.SPAUI{...})` または JSON ドライバ | [SPA](#spa) |
 | 「RFC に従っています」は証拠にならない | リリースごとの適合性テストの実行 | [適合性](#conformance) |
 | リフレッシュトークンの盗難と再試行の集中 | 猶予期間付きのローテーションと再利用検知 | [ローテーション](#rotation) |
 | 頼んでいない `/metrics` ルート | ルートは作らず、利用者のレジストリにカウンタを登録 | [メトリクス](#metrics) |
@@ -94,14 +94,14 @@ op.New(
 ```
 
 ::: tip 衝突は起動時に検出
-コンストラクタは、起動時に検出できるオプションの矛盾や必要な依存設定の不足を拒否します。ただし、現行の FAPI 2.0 Final 仕様の全要件への適合を保証するものではありません。[RFC 対応表](/ja/compliance/rfc-matrix) を確認してください。
+コンストラクタは、起動時に検出できるオプションの矛盾や必要な依存設定の不足を拒否します。ただし、現行の FAPI 2.0 Final 仕様の全要件への適合を保証するものではありません。[RFC 対応一覧](/ja/compliance/rfc-matrix) を確認してください。
 :::
 
 ### 「ユーザテーブルを奪われたくない」 {#users-table}
 
 既製の IdP では、ユーザの保存までプロダクト境界に含まれがちです。ユーザを取り込む、同期する、相手のプロフィール定義に合わせる、ログイン画面も相手の流儀に寄せる。既に Go サービス側にアカウントモデルがある場合、この形は扱いづらくなります。
 
-`op.WithStore(s store.Store)` は `store.AuthorizationCodeStore` / `store.SessionStore` / `store.ClientStore` などの小さな保存先インターフェースに接続するだけです。ライブラリは `users` テーブルを直接読み書きしません。代わりに、そのテーブルを読む 3 つのメソッド（`FindBySubject`、`FindByUsername`、`ReadPasswordHash`）を投影として書き、パスワードのステップに渡します。user store は `store.Store` には含まれません。OP はその行に対してログインを検証し、ID トークンと `/userinfo` の claim も同じ行から読みます。プロトコル状態は adapter に置いたままです。
+`op.WithStore(s store.Store)` は `store.AuthorizationCodeStore` / `store.SessionStore` / `store.ClientStore` などの小さな保存先インタフェースに接続するだけです。ライブラリは `users` テーブルを直接読み書きしません。代わりに、そのテーブルを読む 3 つのメソッド（`FindBySubject`、`FindByUsername`、`ReadPasswordHash`）を投影として書き、パスワードのステップに渡します。ユーザストアは `store.Store` には含まれません。OP はその行に対してログインを検証し、ID トークンと `/userinfo` の claim も同じ行から読みます。プロトコル状態はアダプタに置いたままです。
 
 ```go
 op.New(
@@ -116,11 +116,11 @@ op.New(
 
 投影の書き方と、テーブルに足すことがある 1 列については [既存ユーザストアの投影](/ja/use-cases/byo-userstore) を参照してください。
 
-参照アダプタは `inmem`、`sql`（SQLite / MySQL / Postgres）、`redis`（揮発サブストア）、`dynamodb`（サブストアごとに 1 テーブル）、`composite`（hot / cold スプリッタ）です。DynamoDB のプロビジョニング方式は [DynamoDB ストア](/ja/use-cases/dynamodb-store) を参照してください。
+参照アダプタは `inmem`、`sql`（SQLite / MySQL / Postgres）、`redis`（揮発サブストア）、`dynamodb`（サブストアごとに 1 テーブル）、`composite`（Hot / Cold の振り分け）です。DynamoDB のプロビジョニング方式は [DynamoDB ストア](/ja/use-cases/dynamodb-store) を参照してください。
 
 ### 「同意 POST の Cookie / CSRF が地雷原」 {#cookies}
 
-難しいのは cookie ライブラリを選ぶことではありません。OAuth の session cookie を盗まれにくく、再利用されにくくするためのブラウザ規則を押さえ、ログイン・同意・ログアウトのすべてで同じ規則を適用しきることです。
+難しいのは cookie ライブラリを選ぶことではありません。OAuth のセッション cookie を盗まれにくく、再利用されにくくするためのブラウザ規則を押さえ、ログイン・同意・ログアウトのすべてで同じ規則を適用しきることです。
 
 ::: warning ひとつ取りこぼすだけで CVE リスクに直結
 `__Host-` prefix、Domain なし、Path=`/`、Secure、AES-256-GCM、double-submit CSRF、Origin / Referer チェック、適切な `SameSite` — どれかひとつ取りこぼすと、それだけで CVE 級の脆弱性に直結します。
@@ -169,7 +169,7 @@ op.New(
 `op.WithUI` は 3 つのモードのうち 1 つを受け取り、どれもそのまま動かせる接続点です。OP 側で SPA の入口を公開するなら `op.SPAUI`、サーバ描画の独自テンプレート（ログイン・同意・アカウント選択）なら `op.HTMLUI` の `Login` / `Consent` / `Chooser` を使います。より細かく制御したい場合は `op.DriverUI` に `interaction.JSONDriver` を渡し、SPA の配信を自前のルータで行えます。実例は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) を参照してください。
 :::
 
-::: info SPA-safe なエラー描画
+::: info SPA 向けのエラー描画
 エラーページは CSP `default-src 'none'; style-src 'unsafe-inline'` の下で `<div id="op-error" data-code="..." data-description="...">` を出力します。SPA 側は HTML を解析せず、`document.querySelector('#op-error')` で機械可読な値を拾えます。
 :::
 
@@ -177,10 +177,10 @@ op.New(
 
 セキュリティレビューが止まる理由は、RFC 名を挙げられないことではありません。任意仕様のどの分岐を実装し、どれを拒否したのか、そして適合性テストが実際にどの経路を検証したのかを示せないことです。
 
-各リリースは OpenID Foundation の Conformance Suite に対して回帰検査されます。最新リリース run の raw 内訳、レビュー理由、blocker 判定は [OFCS 適合状況](/ja/compliance/ofcs) にまとめています。
+各リリースは OpenID Foundation の Conformance Suite に対して回帰検査されます。最新リリースの実行結果の生の内訳、レビュー理由、リリースを止める判定は [OFCS 適合状況](/ja/compliance/ofcs) にまとめています。
 
 ::: tip REVIEW / SKIPPED の読み方
-`REVIEW` は OFCS の「人間レビューが必要」判定で、エラーページで止まる挙動はそれが正しい姿です（[詳細](/ja/compliance/ofcs)）。`SKIPPED` は OP が設計上拒否しているケースです（例: `alg=none` の request object）。raw の `FAILED` と未判定を黙って受け入れることはなく、release verifier を通すにはレビュー済みかつ期限内の exclusion と一致しなければなりません。
+`REVIEW` は OFCS の「人間レビューが必要」判定で、エラーページで止まる挙動はそれが正しい姿です（[詳細](/ja/compliance/ofcs)）。`SKIPPED` は OP が設計上拒否しているケースです（例: `alg=none` の request object）。生の `FAILED` と未判定を黙って受け入れることはなく、リリース時の検証を通すにはレビュー済みかつ期限内の除外設定と一致しなければなりません。
 :::
 
 ### 「リフレッシュトークンのローテーションを観測可能にしたい」 {#rotation}
@@ -229,14 +229,14 @@ router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 
 ## このライブラリではないもの
 
-::: warning 意図的にスコープ外
+::: warning 意図的に対象外
 - **IdP ではありません。** ユーザを保存することも、メールを送信することもありません。ユーザモデルは組み込み側の責務で、ユーザの記録と保存済みのパスワードハッシュを返す store を用意すると、パスワードのステップがそれを検証します。パスワード、パスキー、TOTP、メール OTP、リカバリーコードのステップは同梱しています。同梱していない要素は `op.ExternalStep` として差し込みます。
 - **汎用 OAuth 2.0 フレームワークではありません。** OpenID Connect Core 1.0 と FAPI 2.0 系列を主な対象にしています。OAuth 2.0 単体の構成は `op.WithOpenIDScopeOptional` で表現できますが、設計は OIDC 寄りに寄せています。
-- **UI キットではありません。** 標準の HTML driver は無設定でも OP を起動できるよう同梱しているだけで、本番運用する組み込み側は独自テンプレートか SPA を持ち込む前提です。
+- **UI キットではありません。** 標準の HTML ドライバは無設定でも OP を起動できるよう同梱しているだけで、本番運用する組み込み側は独自テンプレートか SPA を持ち込む前提です。
 :::
 
 ## 次に読むもの
 
 - [OAuth 2.0 / OIDC 入門](/ja/concepts/oauth2-oidc-primer) — 「client_credentials」や「authorization_code + PKCE」が初耳なら、まずここから。
 - [クイックスタート](/ja/getting-started/install) — 30 行で最小 OP を立ち上げます。
-- [ユースケース](/ja/use-cases/) — `examples/` の build tag 付きファイルにリンクした、本番に近い構成例です。
+- [ユースケース](/ja/use-cases/) — `examples/` のビルドタグ付きファイルにリンクした、本番に近い構成例です。

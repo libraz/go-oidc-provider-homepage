@@ -29,7 +29,7 @@ description: op.HTMLUI、ロケール bundle、JSON ドライバで、provider �
 - **Content Security Policy（CSP）**: ページが読み込んでよいリソースの種類をブラウザに伝えるレスポンスヘッダ（`Content-Security-Policy: default-src 'none'; ...`）です。OP は同梱の同意画面を、script、inline のイベントハンドラ、外部アセットを禁じる厳格な既定のポリシーで配信するので、悪意ある RP の `client_name` が XSS に化けることはありません。
 :::
 
-## 経路 1 — ロケール bundle の上書き（文言と翻訳の調整）
+## 経路 1 — ロケールバンドルの上書き（文言と翻訳の調整）
 
 文言だけを変えたい場合（ブランドの言い回し、翻訳、部分的な訳文）は、`op.WithLocaleBundle` で seed の `en` / `ja` bundle にキー単位で重ねるのが最短です。同梱の同意画面は、重ねた bundle をそのまま使います。同意画面が読むのは、`consent.title` と `consent.subtitle`（どちらも `{client_name}` プレースホルダを使えます）、`consent.button.allow`、`consent.scope_required` です。
 
@@ -120,11 +120,11 @@ op.New(
 
 | 関心事 | OP が持つ |
 |---|---|
-| CSRF トークンの生成と検証 | yes |
-| POST の Origin / Referer チェック | yes |
-| Cookie の scope（`__Host-`、`Secure`、`SameSite`） | yes |
-| セッションの参照と同意の永続化 | yes |
-| 承認後の RP へのリダイレクト | yes |
+| CSRF トークンの生成と検証 | はい |
+| POST の Origin / Referer チェック | はい |
+| Cookie の scope（`__Host-`、`Secure`、`SameSite`） | はい |
+| セッションの参照と同意の永続化 | はい |
+| 承認後の RP へのリダイレクト | はい |
 
 経路 1 は、同梱の CSP と HTML をそのまま使います。経路 2 では、`Consent.ContentSecurityPolicy` にアセットの origin を宣言します。RP へのリダイレクトのために `form-action` を足してはいけません。経路 3 では、自前のページが必要な CSP を自分で設定します。
 
@@ -133,5 +133,5 @@ OP は、POST の `Origin` / `Referer` を、issuer の origin と `op.WithCORSO
 ## 続きはこちら
 
 - [SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) — JSON ドライバ上のフル SPA 構成。
-- [i18n / ロケール解決](/ja/use-cases/i18n) — ロケール bundle の上書き経路。
+- [i18n / ロケール解決](/ja/use-cases/i18n) — ロケールバンドルの上書き経路。
 - [SPA 向け CORS](/ja/use-cases/cors-spa) — フロントエンドが別 origin のとき。

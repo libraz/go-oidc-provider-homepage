@@ -14,7 +14,7 @@ pageClass: pg-use-cases-mfa-step-up
 
 `Primary` が成功すると、OP はルールを順に調べ、条件に合ったルールのステップをすべて実行します。「パスワードと TOTP を常に要求」も 1 つのフローで、「パスワードは常に、3 回失敗したら captcha、リスクが高ければ TOTP」も別の 1 つのフローです。
 
-このページは、ログインの判定が「パスワードが通ったか」だけでは終わらない場合に使います。たとえば、必須の MFA、不審な試行への captcha、リスクに応じた追加の認証要素、RP が要求するより強い `acr` です。ユーザ名とパスワードだけでよいなら、既定のパスワード用 primary ステップと user store のページで足ります。必要になる前にルールを増やしても、テストと復旧の範囲が広がるだけです。
+このページは、ログインの判定が「パスワードが通ったか」だけでは終わらない場合に使います。たとえば、必須の MFA、不審な試行への captcha、リスクに応じた追加の認証要素、RP が要求するより強い `acr` です。ユーザ名とパスワードだけでよいなら、既定のパスワード用 primary ステップとユーザストアのページで足ります。必要になる前にルールを増やしても、テストと復旧の範囲が広がるだけです。
 
 ::: details このページで触れる仕様
 - [RFC 6238](https://datatracker.ietf.org/doc/html/rfc6238) — TOTP（時刻ベースワンタイムパスワード）
@@ -271,13 +271,13 @@ recovery code の prompt の `AttemptsRemaining` は、失敗した提出をあ�
 
 `audit.MFARequired`、`audit.StepUpRequired`、`audit.StepUpSuccess` は予約されたカタログ名で、OP は発行しません。`mfa.*` イベントは、再試行を二重に数えることなく同じ情報を伝えます。
 
-各イベントは解決した `factor`（`password`、`totp`、`passkey` など）を `extras` に載せ、`op.WithAuditLogger`（`*slog.Logger`）経由で流れます。発行は request goroutine 上で同期的に行われるため、handler はブロックせず、並行呼び出しに安全にしてください。
+各イベントは解決した `factor`（`password`、`totp`、`passkey` など）を `extras` に載せ、`op.WithAuditLogger`（`*slog.Logger`）経由で流れます。発行は request goroutine 上で同期的に行われるため、ハンドラはブロックせず、並行呼び出しに安全にしてください。
 
 ## 同梱のステップ
 
 ライブラリは一般的な認証要素向けに、すぐ使えるステップを同梱しています。
 
-| Step | 検証対象 | ストア型（`Store` フィールド） |
+| ステップ | 検証対象 | ストア型（`Store` フィールド） |
 |---|---|---|
 | `op.PrimaryPassword` | ユーザ名 / email + パスワード | `store.UserPasswordStore` |
 | `op.PrimaryPasskey` | WebAuthn / パスキーを primary の認証要素として | `store.PasskeyStore` |

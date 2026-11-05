@@ -31,8 +31,8 @@ OAuth と OIDC が初めての方は、ステップ 1 から順に読んでく�
 
 - [issuer / 発行者](/ja/concepts/issuer) — OP の識別 URL、`iss` claim、そしてなぜ正規形がただひとつでなければならないか。
 - [redirect URI](/ja/concepts/redirect-uri) — RP が登録する値、なぜ完全一致が現代の標準なのか、本ライブラリがどう検証するか。
-- [クライアントの種類](/ja/concepts/client-types) — `confidential` と `public`、それぞれが対応するクライアント認証方式。
-- [scope と claim](/ja/concepts/scopes-and-claims) — scope が何を許可し、claim が何を運ぶか、`openid`/`profile`/`email` が user-info 応答にどう対応するか。
+- [クライアント種別](/ja/concepts/client-types) — `confidential` と `public`、それぞれが対応するクライアント認証方式。
+- [scope と claim](/ja/concepts/scopes-and-claims) — scope が何を許可し、claim が何を運ぶか、`openid`/`profile`/`email` が userinfo 応答にどう対応するか。
 - [discovery](/ja/concepts/discovery) — `/.well-known/openid-configuration`、RP がそこから何を読むか、OP が安定させるべき項目は何か。
 - [JOSE 入門（JWS / JWE / JWK / JWKS / kid）](/ja/concepts/jose-basics) — JWS、JWE、JWK、JWKS、`kid`、そしてどのページにも繰り返し現れるアルゴリズム名。
 
@@ -41,28 +41,28 @@ OAuth と OIDC が初めての方は、ステップ 1 から順に読んでく�
 多くの構成で使う 3 つの grant です。記載順に読んでください。リフレッシュトークンは認可コードを前提にしますし、client credentials は認可コードと比較するのが一番分かりやすいです。
 
 - [認可コードフロー + PKCE](/ja/concepts/authorization-code-pkce) — ユーザ向けの既定フロー。`OIDCCore` プロファイルを宣言しない限り、PKCE は全クライアントで必須。
-- [リフレッシュトークン](/ja/concepts/refresh-tokens) — 長寿命セッションの仕組み、ローテーション、RFC 9700 の reuse-detection ルール。
+- [リフレッシュトークン](/ja/concepts/refresh-tokens) — 長寿命セッションの仕組み、ローテーション、RFC 9700 の再利用検知のルール。
 - [Client Credentials](/ja/concepts/client-credentials) — サービス間通信。ユーザなし、リフレッシュトークンなし、クライアントが自身を認証するだけ。
 
 ## ステップ 4: トークン
 
 OP が実際に発行するもの、そしてなぜ「JWT か opaque か」が仕様の選択ではなく運用の選択なのか。
 
-- [ID トークン / アクセストークン](/ja/concepts/tokens) — 2 つのトークン、2 つの audience、2 つの目的。よくある混同源。
+- [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) — 2 つのトークン、2 つの audience、2 つの目的。よくある混同源。
 - [アクセストークンの形式（JWT と opaque）](/ja/concepts/access-token-format) — JWT アクセストークン（RFC 9068） を選ぶべき場面、opaque を維持すべき場面、introspection のコスト。
 
 ## ステップ 5: セッションと同意
 
-トークンが発行された後、ユーザは OP に session を持ち、何に同意したかの記録が残ります。この 2 つのページは、ほとんどの処理が残す OP 側の状態を扱います。
+トークンが発行された後、ユーザは OP にセッションを持ち、何に同意したかの記録が残ります。この 2 つのページは、ほとんどの処理が残す OP 側の状態を扱います。
 
-- [session と logout](/ja/concepts/sessions-and-logout) — OP の session と RP の session、RP-Initiated Logout、Back-Channel Logout。
+- [セッションとログアウト](/ja/concepts/sessions-and-logout) — OP のセッションと RP のセッション、RP-Initiated Logout、Back-Channel Logout。
 - [同意](/ja/concepts/consent) — 同意画面が記録するもの、スキップできる条件、本ライブラリでのファーストパーティクライアントのモデル化。
 
 ## ステップ 6: 送信者制約トークン
 
 bearer トークンは「持っている人なら誰でも使える」トークンです。送信者制約付きトークンは、クライアントが保持を証明できる鍵にトークンを結び付けます。まず選び方ガイドを読んでください。DPoP や mTLS がそもそも必要かどうかを、そこで判断できます。
 
-- [送信者制約（DPoP / mTLS） — 選び方](/ja/concepts/sender-constraint) — 必要になる場面、2 つの方式の選び方。
+- [送信者制約 — DPoP と mTLS の選び方](/ja/concepts/sender-constraint) — 必要になる場面、2 つの方式の選び方。
 - [DPoP](/ja/concepts/dpop) — リクエストごとに署名された JWT による所持証明。Web に馴染む選択肢。
 - [mTLS](/ja/concepts/mtls) — クライアントの TLS 証明書による所持証明。インフラ側の負担が大きく、一部の FAPI 配備では必須。
 

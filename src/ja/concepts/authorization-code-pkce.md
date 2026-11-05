@@ -147,9 +147,9 @@ PKCE（Proof Key for Code Exchange、RFC 7636）は、その `code` をフロー
 |---|---|---|
 | `response_type=code` | `/auth` | 認可コード grant を要求。 |
 | `client_id` | `/auth`、`/token` | 登録済み RP を識別。 |
-| `redirect_uri` | `/auth`（`/token` でも echo） | OP がユーザを戻す先。登録リストとの **完全一致**。 |
+| `redirect_uri` | `/auth`（`/token` でもそのまま返す） | OP がユーザを戻す先。登録リストとの **完全一致**。 |
 | `scope` | `/auth` | 要求権限。OIDC では `openid` を含むこと。 |
-| `state` | `/auth` | RP がコールバックで echo する不透明値。redirect の CSRF 防御。 |
+| `state` | `/auth` | RP がコールバックでそのまま返す不透明値。redirect の CSRF 防御。 |
 | `nonce` | `/auth` | ID トークンの `nonce` claim にバインドされるランダム値。replay 防御。 |
 | `code_challenge` | `/auth` | `BASE64URL(SHA256(code_verifier))`。 |
 | `code_challenge_method` | `/auth` | `S256`（本ライブラリが受理する唯一の値）。 |
@@ -199,7 +199,7 @@ RP が ID トークンを検証するなら、両方使ってください。OIDC
 PKCE が無いと、同一デバイスで `myapp://` の URI ハンドラを乗っ取った悪意あるアプリが認可コードのリダイレクトを傍受できます:
 
 1. ユーザが正規 RP でログイン。OP が `myapp://callback` に `code=abc` を発行。
-2. 悪意アプリがリダイレクトを傍受し（race condition または universal-link なりすまし）、`code=abc` を読む。
+2. 悪意アプリがリダイレクトを傍受し（競合状態、または universal link のなりすまし）、`code=abc` を読む。
 3. 悪意アプリが `code=abc` を `/token` に投げ、トークンを得る。
 
 PKCE はコードを **正規 RP のみが知る秘密** にバインドします:

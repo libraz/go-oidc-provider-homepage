@@ -14,9 +14,9 @@ pageClass: pg-concepts-no-browser-flows
 
 ## 1 段落ずつでまとめる
 
-**Device Code（RFC 8628）.** ブラウザを持たないデバイスが OP に「使い切りのコードをくれ」と頼み、自分の画面に表示し、ユーザに「この URL をスマホで開いて、このコードを入力して」と告げます。ユーザは手元のブラウザで認証して承認します。その間デバイスは `/token` を poll し続け、承認が降りるのを待ちます。ユーザの識別は **フローの途中で発覚** します — TV の前に誰がやって来るかは OP もデバイスも事前には知りません。
+**Device Code（RFC 8628）.** ブラウザを持たないデバイスが OP に「使い切りのコードをくれ」と頼み、自分の画面に表示し、ユーザに「この URL をスマホで開いて、このコードを入力して」と告げます。ユーザは手元のブラウザで認証して承認します。その間デバイスは `/token` をポーリングし続け、承認が降りるのを待ちます。ユーザの識別は **フローの途中で発覚** します — TV の前に誰がやって来るかは OP もデバイスも事前には知りません。
 
-**CIBA（Core 1.0）.** RP はすでにユーザが誰かを知っています — `login_hint`（`alice@example.com`、口座番号など）、`id_token_hint`（過去に発行された ID トークン）、`login_hint_token`（上流のシステムが発行した署名付き JWT）のいずれかで。RP は OP に「このユーザを別経路で認証してくれ」と頼みます。組み込み側の通知・認証デバイスサービスがユーザへ通知し、OP はリクエストを保持して RP の poll に応答します。本ライブラリは poll 方式だけを実装し、ping / push 配信方式は提供しません。ユーザの識別は **RP が事前に与えるもの** なので、配備側は承認先の認証デバイスを決められます。
+**CIBA（Core 1.0）.** RP はすでにユーザが誰かを知っています — `login_hint`（`alice@example.com`、口座番号など）、`id_token_hint`（過去に発行された ID トークン）、`login_hint_token`（上流のシステムが発行した署名付き JWT）のいずれかで。RP は OP に「このユーザを別経路で認証してくれ」と頼みます。組み込み側の通知・認証デバイスサービスがユーザへ通知し、OP はリクエストを保持して RP のポーリングに応答します。本ライブラリは poll 方式だけを実装し、ping / push 配信方式は提供しません。ユーザの識別は **RP が事前に与えるもの** なので、配備側は承認先の認証デバイスを決められます。
 
 ## 比較
 
@@ -25,14 +25,14 @@ pageClass: pg-concepts-no-browser-flows
 | 発端 | ブラウザを持たないデバイス（入力デバイス → OP） | RP / API クライアント（RP → OP） |
 | ユーザの識別 | ユーザが別のブラウザに `user_code` を入力 | RP が `login_hint` / `id_token_hint` / `login_hint_token` を事前に渡す |
 | ユーザ側の端末 | ユーザが手元に持っている任意のブラウザ | 配備側が事前登録した別経路承認用デバイス |
-| フィッシング対策の主軸 | デバイスが表示する `user_code` + ユーザが verification URI のホストを目視 | ユーザの認証デバイスに表示する `binding_message` |
+| フィッシング対策の主軸 | デバイスが表示する `user_code` + ユーザが検証 URI（verification URI）のホストを目視 | ユーザの認証デバイスに表示する `binding_message` |
 | ブラウザの関与 | あり（ユーザのスマホ側） | 任意 / 不要（組み込み側の認証デバイスが確認する） |
 | ポーリング主体 | ブラウザを持たないデバイス | RP |
 | 仕様上のエンドポイント | `/device_authorization` | `/bc-authorize` |
 | token grant_type | `urn:ietf:params:oauth:grant-type:device_code` | `urn:openid:params:grant-type:ciba` |
 | 主な用途 | TV アプリ、CLI ツール、kiosk、音声アシスタント、入力手段が乏しい IoT | 強力な顧客認証（PSD2 風）、金融 / ヘルスケアでの別経路承認、画面共有なしでアクセスをリセットするカスタマーサポートのフロー |
 | 本ライブラリでの対応 | RFC 8628 — `op.WithDeviceCodeGrant` で有効化 | OIDC CIBA Core 1.0 — poll モードのみ。Discovery も `poll` だけを広告し、ping / push は実装しない |
-| ブルートフォース対策 | `op/devicecodekit` の opaque attempt-key limiter + レコード単位ロックアウト（`MaxUserCodeStrikes`、5 回）、さらに `slow_down` 違反 5 回で poll-abuse ロックアウト | poll-abuse ロックアウト — `auth_req_id` ごとに `slow_down` 違反 5 回（`CIBAGrant.MaxPollViolations`）、閾値超過で `audit.CIBAPollAbuseLockout`。ユーザが打つコードがないので推測の対象もない |
+| ブルートフォース対策 | `op/devicecodekit` の opaque な attempt-key リミッタ + レコード単位ロックアウト（`MaxUserCodeStrikes`、5 回）、さらに `slow_down` 違反 5 回で poll-abuse ロックアウト | poll-abuse ロックアウト — `auth_req_id` ごとに `slow_down` 違反 5 回（`CIBAGrant.MaxPollViolations`）、閾値超過で `audit.CIBAPollAbuseLockout`。ユーザが打つコードがないので推測の対象もない |
 | FAPI プロファイルとの関係 | Device Code は FAPI 2.0 Security Profile で分析済みの認可フローには含まれません | FAPI-CIBA は FAPI 2.0 Security Profile / Message Signing とは別のプロファイルです。本ライブラリの CIBA 設定は JAR、DPoP または mTLS、アクセストークンの有効期間と `auth_req_id` の有効期間の上限 10 分を要求します |
 
 ::: tip 2 つの grant、同じ症状
@@ -94,14 +94,14 @@ pageClass: pg-concepts-no-browser-flows
     <!-- default -->
     <rect class="fg-box" x="32" y="472" width="896" height="72" rx="8"/>
     <text class="fg-t2" x="48" y="500">既定は Device Code</text>
-    <text class="fg-s" x="48" y="524">要求するものが少ない。hint resolver も通知チャネルの運用も要らない</text>
+    <text class="fg-s" x="48" y="524">要求するものが少ない。hint のリゾルバも通知チャネルの運用も要らない</text>
   </svg>
   <figcaption class="fig-note">分かれ目は、どちらから話しかけるかです。Device Code はユーザ側に OP を探してもらう方式で、CIBA は事前に伝えられた端末へ OP から働きかける方式です。後者はその通知チャネルを自分で運用している場合にだけ成立します。</figcaption>
 </figure>
 
 **1. RP はフロー開始 *前* にユーザが誰かを知っているか?**
 
-- **はい** → CIBA。RP はすでに `login_hint`（または ID トークン、hint token）を持っており、`/bc-authorize` に乗せて送れます。ユーザは自分を識別するための入力をしません。
+- **はい** → CIBA。RP はすでに `login_hint`（または ID トークン、hint 用トークン）を持っており、`/bc-authorize` に乗せて送れます。ユーザは自分を識別するための入力をしません。
 - **いいえ** → Device Code。ユーザは verification ページでサインインすることでフローの中で自分を識別し、OP はそこでユーザが誰かを知ります。
 
 **2. token を欲しがるデバイスに画面はあるか?**
@@ -128,7 +128,7 @@ pageClass: pg-concepts-no-browser-flows
 <figure class="fig">
   <div class="fig-head">Device Code: コードは人間が画面の間で運ぶ</div>
   <svg class="fig-svg" role="img" aria-labelledby="nbf-devicecode-title" viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg">
-    <title id="nbf-devicecode-title">デバイス認可グラント。ブラウザを持たないデバイスが device_code と短い user_code を要求し、コードと URL を画面に表示し、ユーザが別のブラウザで承認する間トークンエンドポイントを poll します。</title>
+    <title id="nbf-devicecode-title">デバイス認可グラント。ブラウザを持たないデバイスが device_code と短い user_code を要求し、コードと URL を画面に表示し、ユーザが別のブラウザで承認する間トークンエンドポイントをポーリングします。</title>
     <!-- lifelines -->
     <line class="fg-life" x1="192" y1="88" x2="192" y2="576"/>
     <line class="fg-life fg-life--accent" x1="512" y1="88" x2="512" y2="576"/>
@@ -151,13 +151,13 @@ pageClass: pg-concepts-no-browser-flows
     <text class="fg-s" x="248" y="238">URL とコードを画面に表示</text>
     <text class="fg-mxs fg-accent" x="248" y="260">user_code=ABCD-EFGH</text>
     <path class="fg-edge" d="M192,328 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-edge-lbl" x="352" y="318" text-anchor="middle">POST /token · poll</text>
+    <text class="fg-edge-lbl" x="352" y="318" text-anchor="middle">POST /token · ポーリング</text>
     <path class="fg-edge fg-edge--muted" d="M512,384 H192" marker-end="url(#fg-am)"/>
     <text class="fg-edge-lbl" x="352" y="374" text-anchor="middle">400 · authorization_pending</text>
     <path class="fg-edge" d="M824,440 H512" marker-end="url(#fg-a)"/>
     <text class="fg-s" x="668" y="430" text-anchor="middle">コードを入力して承認</text>
     <path class="fg-edge" d="M192,496 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-edge-lbl" x="352" y="486" text-anchor="middle">POST /token · 次の poll</text>
+    <text class="fg-edge-lbl" x="352" y="486" text-anchor="middle">POST /token · 次のポーリング</text>
     <path class="fg-edge fg-edge--accent" d="M512,552 H192" marker-end="url(#fg-ac)"/>
     <text class="fg-edge-lbl" x="352" y="542" text-anchor="middle">200 · access_token, id_token?</text>
   </svg>
@@ -169,7 +169,7 @@ pageClass: pg-concepts-no-browser-flows
 <figure class="fig">
   <div class="fig-head">CIBA: OP が登録済みデバイスへ働きかける</div>
   <svg class="fig-svg" role="img" aria-labelledby="nbf-ciba-title" viewBox="0 0 960 624" xmlns="http://www.w3.org/2000/svg">
-    <title id="nbf-ciba-title">CIBA の poll モード。RP が backchannel authentication エンドポイントで login hint を渡し、OP がそれを subject に解決し、組み込み側の通知サービスがユーザの事前登録デバイスへ届け、RP は承認が届くまで poll します。</title>
+    <title id="nbf-ciba-title">CIBA の poll モード。RP が backchannel authentication エンドポイントで login hint を渡し、OP がそれを subject に解決し、組み込み側の通知サービスがユーザの事前登録デバイスへ届け、RP は承認が届くまでポーリングします。</title>
     <!-- lifelines -->
     <line class="fg-life" x1="192" y1="88" x2="192" y2="600"/>
     <line class="fg-life fg-life--accent" x1="512" y1="88" x2="512" y2="600"/>
@@ -193,17 +193,17 @@ pageClass: pg-concepts-no-browser-flows
     <path class="fg-edge fg-edge--accent" d="M512,296 H192" marker-end="url(#fg-ac)"/>
     <text class="fg-edge-lbl" x="352" y="286" text-anchor="middle">200 · auth_req_id</text>
     <path class="fg-edge" d="M192,352 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-edge-lbl" x="352" y="342" text-anchor="middle">POST /token · poll</text>
+    <text class="fg-edge-lbl" x="352" y="342" text-anchor="middle">POST /token · ポーリング</text>
     <path class="fg-edge fg-edge--muted" d="M512,408 H192" marker-end="url(#fg-am)"/>
     <text class="fg-edge-lbl" x="352" y="398" text-anchor="middle">400 · authorization_pending</text>
     <path class="fg-edge" d="M824,464 H512" marker-end="url(#fg-a)"/>
     <text class="fg-s" x="668" y="454" text-anchor="middle">ユーザがスマホ上で承認</text>
     <path class="fg-edge" d="M192,520 H512" marker-end="url(#fg-a)"/>
-    <text class="fg-edge-lbl" x="352" y="510" text-anchor="middle">POST /token · 次の poll</text>
+    <text class="fg-edge-lbl" x="352" y="510" text-anchor="middle">POST /token · 次のポーリング</text>
     <path class="fg-edge fg-edge--accent" d="M512,576 H192" marker-end="url(#fg-ac)"/>
     <text class="fg-edge-lbl" x="352" y="566" text-anchor="middle">200 · access_token, id_token</text>
   </svg>
-  <figcaption class="fig-note">Device Code の図との違いは、ここでは OP からユーザに働きかける点です。そのため、解決できる hint と送信できるチャネルの両方が必要になります。その後の poll ループはどちらの方式でも同じです。</figcaption>
+  <figcaption class="fig-note">Device Code の図との違いは、ここでは OP からユーザに働きかける点です。そのため、解決できる hint と送信できるチャネルの両方が必要になります。その後のポーリングのループはどちらの方式でも同じです。</figcaption>
 </figure>
 
 形は頭の中でマッピングできる程度には似ています。決定的な違いは斜めに伸びる矢印です。Device Code ではユーザが **コードを手に OP まで歩いてくる** のに対し、CIBA では OP が **ユーザがすでに信頼しているデバイスに手を伸ばす**。
@@ -217,17 +217,17 @@ pageClass: pg-concepts-no-browser-flows
 
 **`user_code` への replay / brute-force.**
 
-- Device Code: `user_code` はユーザが手で入力できるよう短く（`BDWP-HQPK` 等）作られています。原理的には総当たり可能です。本ライブラリは [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) を同梱しており、最初の手入力は raw `user_code` ではない opaque なサーバ側 ceremony key と `VerifyUserCodeByAttemptKey` で検証し、その後 `ApproveUserCode` または `DenyUserCode` を呼びます。レコード単位の helper は `MaxUserCodeStrikes`（既定 5）も適用します。組み込み側が用意する verification ページは **必ず** このヘルパを経由してください。
+- Device Code: `user_code` はユーザが手で入力できるよう短く（`BDWP-HQPK` 等）作られています。原理的には総当たり可能です。本ライブラリは [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) を同梱しており、最初の手入力は生の `user_code` ではない opaque なサーバ側 ceremony key と `VerifyUserCodeByAttemptKey` で検証し、その後 `ApproveUserCode` または `DenyUserCode` を呼びます。レコード単位のヘルパは `MaxUserCodeStrikes`（既定 5）も適用します。組み込み側が用意する verification ページは **必ず** このヘルパを経由してください。
 - CIBA: ユーザが手で打つコードはありません。`auth_req_id` は不透明値で OP が発行します。
 
 **`/token` ポーリングへの replay / abuse.**
 
-- 両フローとも、ユーザが判断中は `authorization_pending` を、`interval` より速く poll してきたら `slow_down` を返します。RFC 8628 §3.5 は新しい `interval` の遵守を必須としており、OP は `LastPolledAt` と原子的に値を永続化するため、複数レプリカ構成で値をリセットされる経路はありません。
-- 両フローとも、`slow_down` 違反が 5 回に達するとレコードをロックします。リクエストは `reason="poll_abuse"` で拒否され、次の poll は `access_denied` になります。CIBA では加えて `audit.CIBAPollAbuseLockout` が記録され、CIBA の閾値は `CIBAGrant.MaxPollViolations` で調整できます。
+- 両フローとも、ユーザが判断中は `authorization_pending` を、`interval` より速くポーリングしてきたら `slow_down` を返します。RFC 8628 §3.5 は新しい `interval` の遵守を必須としており、OP は `LastPolledAt` と原子的に値を永続化するため、複数レプリカ構成で値をリセットされる経路はありません。
+- 両フローとも、`slow_down` 違反が 5 回に達するとレコードをロックします。リクエストは `reason="poll_abuse"` で拒否され、次のポーリングは `access_denied` になります。CIBA では加えて `audit.CIBAPollAbuseLockout` が記録され、CIBA の閾値は `CIBAGrant.MaxPollViolations` で調整できます。
 
 ## 本ライブラリの現状の対応
 
-**Device Code（RFC 8628）.** フル対応で、`op.WithDeviceCodeGrant` で有効化します（この option が grant を有効な集合に加えるので、`op.WithGrants` に `grant.DeviceCode` を併記しても何も変わりません）。verification ページ（ユーザが `user_code` を入力する画面）は **組み込み側がホスト** します。最初の手入力は raw `user_code` ではない opaque なサーバ側 ceremony key と `devicecodekit.VerifyUserCodeByAttemptKey` で検証し、その後 `ApproveUserCode` / `DenyUserCode` を呼びます。`devicecodekit.Deps` は pointer のまま保持・受け渡しし、既定 limiter はプロセス内限定です。複数インスタンスでは共有 atomic `AttemptLimiter` を注入します。Audit は `Deps.AuditLogger` 経由です。Audit catalogue:
+**Device Code（RFC 8628）.** フル対応で、`op.WithDeviceCodeGrant` で有効化します（このオプションが grant を有効な集合に加えるので、`op.WithGrants` に `grant.DeviceCode` を併記しても何も変わりません）。verification ページ（ユーザが `user_code` を入力する画面）は **組み込み側がホスト** します。最初の手入力は生の `user_code` ではない opaque なサーバ側 ceremony key と `devicecodekit.VerifyUserCodeByAttemptKey` で検証し、その後 `ApproveUserCode` / `DenyUserCode` を呼びます。`devicecodekit.Deps` はポインタのまま保持・受け渡しし、既定のリミッタはプロセス内限定です。複数インスタンスでは共有のアトミックな `AttemptLimiter` を注入します。監査は `Deps.AuditLogger` 経由です。監査イベントのカタログ:
 
 - `audit.DeviceAuthorizationIssued`、`audit.DeviceAuthorizationRejected`、`audit.DeviceAuthorizationUnboundRejected`
 - `audit.DeviceCodeVerificationApproved`、`audit.DeviceCodeVerificationDenied`、`audit.DeviceCodeUserCodeBruteForce`
@@ -235,19 +235,19 @@ pageClass: pg-concepts-no-browser-flows
 - `audit.DeviceCodePollObservationFailed`（token endpoint がきれいに反映できない状態遷移を観測したとき）
 - `audit.DeviceCodeRevoked`（公開 `Revoke` ヘルパから発火）
 
-**CIBA（Core 1.0）.** poll モードのみで、Discovery も `poll` だけを広告します。ping / push 配信方式は提供しません。`op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})` で有効化します。リゾルバは必須です。`HintResolver` は組み込み側のフックで、受信した hint（`login_hint`、`id_token_hint`、`login_hint_token`）を subject に解決します。`id_token_hint` は OP が署名・issuer・認証済みクライアント audience を検証し、検証済み `sub` だけを resolver に渡します。`exp` は意図的に検証せず、`typ` が `JWT` でないトークンは拒否し、pairwise client は resolver 前に拒否します。Audit catalogue:
+**CIBA（Core 1.0）.** poll モードのみで、Discovery も `poll` だけを広告します。ping / push 配信方式は提供しません。`op.WithCIBAGrant(op.CIBAGrant{HintResolver: ...})` で有効化します。リゾルバは必須です。`HintResolver` は組み込み側のフックで、受信した hint（`login_hint`、`id_token_hint`、`login_hint_token`）を subject に解決します。`id_token_hint` は OP が署名・issuer・認証済みクライアント audience を検証し、検証済み `sub` だけをリゾルバに渡します。`exp` は意図的に検証せず、`typ` が `JWT` でないトークンは拒否し、pairwise クライアントはリゾルバの前に拒否します。監査イベントのカタログ:
 
 - `audit.CIBAAuthorizationIssued`、`audit.CIBAAuthorizationRejected`、`audit.CIBAAuthorizationUnboundRejected`
 - `audit.CIBAPollAbuseLockout`
 - `audit.CIBATokenIssued`、`audit.CIBATokenRejected`、`audit.CIBATokenSlowDown`
 - `audit.CIBAPollObservationFailed`（token endpoint がきれいに反映できない状態遷移を観測したとき）
 
-認証デバイスの callback は組み込み側が CIBA substore を直接呼ぶ経路です。その呼び出しに対して本ライブラリは `audit.CIBAAuthDeviceApproved` / `audit.CIBAAuthDeviceDenied` を発火しません。これらの名前は配備側 telemetry 用のカタログです。
+認証デバイスの callback は組み込み側が CIBA サブストアを直接呼ぶ経路です。その呼び出しに対して本ライブラリは `audit.CIBAAuthDeviceApproved` / `audit.CIBAAuthDeviceDenied` を発火しません。これらの名前は配備側のテレメトリ用のカタログです。
 
 ## 続きはこちら
 
-- [Device Code 入門](/ja/concepts/device-code) — RFC 8628 の動き方、polling 応答、`user_code` brute-force の防御。
+- [Device Code 入門](/ja/concepts/device-code) — RFC 8628 の動き方、ポーリング応答、`user_code` に対する総当たりの防御。
 - [CIBA 入門](/ja/concepts/ciba) — CIBA Core 1.0 の動き方、hint の種類、`binding_message`、FAPI-CIBA プロファイル。
-- [ユースケース: device-code の組み込み](/ja/use-cases/device-code) — `op.WithDeviceCodeGrant`、verification ページの契約、cascade revocation。
+- [ユースケース: Device Code の組み込み](/ja/use-cases/device-code) — `op.WithDeviceCodeGrant`、verification ページの契約、連鎖失効。
 - [ユースケース: CIBA の組み込み](/ja/use-cases/ciba) — `op.WithCIBAGrant`、`HintResolver` の契約、FAPI-CIBA の制約。
-- [Audit イベント](/ja/reference/audit-events) — 中身の形式付きの全カタログ。
+- [監査イベントカタログ](/ja/reference/audit-events) — 中身の形式付きの全カタログ。

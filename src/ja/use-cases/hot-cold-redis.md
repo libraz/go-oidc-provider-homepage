@@ -21,7 +21,7 @@ OP が抱える状態は、性質が大きく異なる 2 種類に分かれま�
 - [RFC 9126](https://datatracker.ietf.org/doc/html/rfc9126) — Pushed Authorization Requests（PAR — `request_uri` は短寿命だがトランザクションクラスタ内で消費される）
 - [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519) — JWT、`jti` を含む（再利用防止セット）
 - [OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html) — セッション状態
-- [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) — ログアウト時の 一斉通知
+- [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) — ログアウト時の一斉通知
 :::
 
 ::: details 用語の補足
@@ -124,9 +124,9 @@ provider, err := op.New(
 )
 ```
 
-## 構築時の検証と期限切れ write
+## 構築時の検証と期限切れの書き込み
 
-`composite.New` は route を構築する前に閉じた `Kind` の集合を検証します。`With` に未知の integer を渡すと `New` は `composite.ErrInvalidKind` を返し、その値を `WithDefault` に黙って流しません。有効なすべての `Kind` は override または default に解決できなければならず、解決できない場合は `composite.ErrKindNotRouted` を返します。例外は Shared Signals 系の kind と `composite.AuthnLockouts` で、振り分けがなく `WithDefault` もない場合は `Clients` の backend に解決されます。ロックアウトのカウンタは subject をキーにするため、`AuthnLockouts` は永続的な backend に振り分けてください。composite に `Users` kind はありません。user store は前述のとおり `op.WithUserStore` か `op.PrimaryPassword` に渡します。`composite.TxClusterKinds` の全メンバーは同じ backend に解決し、その動的型は comparable でなければなりません。map、slice、function を含む value store は `composite.ErrBackendNotComparable` で拒否されるため、そのような store は pointer 経由で route してください。共有する transaction anchor は `store.Transactional` を実装する必要があり、そうでなければ `composite.ErrTxAnchorNotTx` を返します。
+`composite.New` は route を構築する前に閉じた `Kind` の集合を検証します。`With` に未知の integer を渡すと `New` は `composite.ErrInvalidKind` を返し、その値を `WithDefault` に黙って流しません。有効なすべての `Kind` は override または default に解決できなければならず、解決できない場合は `composite.ErrKindNotRouted` を返します。例外は Shared Signals 系の kind と `composite.AuthnLockouts` で、振り分けがなく `WithDefault` もない場合は `Clients` の backend に解決されます。ロックアウトのカウンタは subject をキーにするため、`AuthnLockouts` は永続的な backend に振り分けてください。composite に `Users` kind はありません。ユーザストアは前述のとおり `op.WithUserStore` か `op.PrimaryPassword` に渡します。`composite.TxClusterKinds` の全メンバーは同じ backend に解決し、その動的型は comparable でなければなりません。map、slice、function を含む value store は `composite.ErrBackendNotComparable` で拒否されるため、そのような store は pointer 経由で route してください。共有する transaction anchor は `store.Transactional` を実装する必要があり、そうでなければ `composite.ErrTxAnchorNotTx` を返します。
 
 `store.SessionStore.Save` と `store.InteractionStore.Save` は、有効な record がない場合はすでに期限切れの record を保存しないこともできます。ただし有効な record がある場合、過去の時刻を持つ replacement も反映しなければなりません。Save 成功後の `Find` が以前の有効な record を返してはいけません。Redis adapter はすでに期限切れの input なら古い key を削除し、期限切れ row を残す adapter も read 時に除外します。期限切れの replacement を黙って no-op にすると、古い session や interaction が有効なまま残ります。
 
@@ -177,14 +177,14 @@ Redis アダプタには Redis 7.0 以降が必要です（セッションの ch
 | `MetadataStore` | 既定は永続（SQL）。Redis に置く場合は TTL なしで保持される |
 | `DeviceCodeStore`、`CIBARequestStore`、登録トークン系のストア | 永続（SQL — Redis アダプタは実装していない） |
 | `InteractionStore` | 揮発（Redis） |
-| `SessionStore` | `composite.With(composite.Sessions, ...)` でどちらの保存先にもルートできる。`WithSessionDurabilityPosture`(既定 `SessionDurabilityVolatile`) では logout の起点と session snapshot の耐久性を宣言し、BCL の target 自体は grant 由来で解決する |
+| `SessionStore` | `composite.With(composite.Sessions, ...)` でどちらの保存先にもルートできる。`WithSessionDurabilityPosture`(既定 `SessionDurabilityVolatile`) では logout の起点とセッションのスナップショットの耐久性を宣言し、BCL の target 自体は grant 由来で解決する |
 
 ::: info 短寿命でも永続側に残るサブストアがある理由
-`PushedAuthRequestStore`、`OpaqueAccessTokenStore`、`GrantRevocationStore` はトランザクションクラスタ（`composite.TxClusterKinds`。ほかに認可コード、grant、リフレッシュトークン、アクセストークン registry を含む）の一部で、起点となる書き込みと同じ整合性ドメインでコミット / CAS 更新が行われます。PAR は直感に反する例です。保持する `request_uri` は短寿命で入れ替わりが激しく、一見すると揮発状態に見えますが、OP はこれを認可コード発行の経路の中で消費するため、別バックエンドに分けるとその整合性ドメインが割れてしまいます。Redis アダプタはこれらのアクセサすべてから `nil` を返すので、composite は Redis にルートできません。PAR を有効にしたプロファイルでルート先の `PushedAuthRequests()` が `nil` なら、`op.New` は起動を拒否します。既定の失効戦略（`RevocationStrategyGrantTombstone`）も `GrantRevocations()` が nil 以外であることを要求します。`op.WithAccessTokenRevocationStrategy(op.RevocationStrategyNone)` を明示すれば後者の要件は外せますが、FAPI プロファイルは `None` を拒否するため、非 FAPI に限られます。
+`PushedAuthRequestStore`、`OpaqueAccessTokenStore`、`GrantRevocationStore` はトランザクションクラスタ（`composite.TxClusterKinds`。ほかに認可コード、grant、リフレッシュトークン、アクセストークンのレジストリを含む）の一部で、起点となる書き込みと同じ整合性ドメインでコミット / CAS 更新が行われます。PAR は直感に反する例です。保持する `request_uri` は短寿命で入れ替わりが激しく、一見すると揮発状態に見えますが、OP はこれを認可コード発行の経路の中で消費するため、別バックエンドに分けるとその整合性ドメインが割れてしまいます。Redis アダプタはこれらのアクセサすべてから `nil` を返すので、composite は Redis にルートできません。PAR を有効にしたプロファイルでルート先の `PushedAuthRequests()` が `nil` なら、`op.New` は起動を拒否します。既定の失効戦略（`RevocationStrategyGrantTombstone`）も `GrantRevocations()` が nil 以外であることを要求します。`op.WithAccessTokenRevocationStrategy(op.RevocationStrategyNone)` を明示すれば後者の要件は外せますが、FAPI プロファイルは `None` を拒否するため、非 FAPI に限られます。
 :::
 
 ::: details SessionStore がどちらにもなる理由
-揮発セッションストア（メモリ圧で追い出される、複製保証無し）は、多くの構成で許容範囲です — 最悪ケースでもユーザの再認証で済みます。一方、ブラウザのログイン状態と logout の起点 / session snapshot を再起動後も保持したい組み込み側は、より強い耐久性を求めます。ルーティング自体は組み込み側の選択で、`composite.With(composite.Sessions, durableOrVolatileStore)` で行います。`op.WithSessionDurabilityPosture(SessionDurabilityVolatile | SessionDurabilityDurable)` はライブラリ側で強制しない *宣言* で、logout の起点 / session snapshot の耐久性を示すものであり、BCL の audience を示すものではありません。`/end_session` は通知前に session を snapshot し、eligible な RP target は `GrantStore.ListClientIDsBySubject` から独立して grant 由来で解決します。`bcl.no_sessions_for_subject` は session を伴う logout 通知で grant 由来の RP target が 0 件だったことを示します。snapshot 前に eviction が起きた場合は back-channel 通知も監査イベントも発生しません。SOC dashboard では、起点 / snapshot の耐久性に関する欠落と grant 由来 zero-target event を別の概念として扱ってください。
+揮発セッションストア（メモリ圧で追い出される、複製保証無し）は、多くの構成で許容範囲です — 最悪ケースでもユーザの再認証で済みます。一方、ブラウザのログイン状態と logout の起点 / セッションのスナップショットを再起動後も保持したい組み込み側は、より強い耐久性を求めます。ルーティング自体は組み込み側の選択で、`composite.With(composite.Sessions, durableOrVolatileStore)` で行います。`op.WithSessionDurabilityPosture(SessionDurabilityVolatile | SessionDurabilityDurable)` はライブラリ側で強制しない *宣言* で、logout の起点 / セッションのスナップショットの耐久性を示すものであり、BCL の audience を示すものではありません。`/end_session` は通知前に session をスナップショットし、eligible な RP target は `GrantStore.ListClientIDsBySubject` から独立して grant 由来で解決します。`bcl.no_sessions_for_subject` は session を伴う logout 通知で grant 由来の RP target が 0 件だったことを示します。スナップショット前に eviction が起きた場合は back-channel 通知も監査イベントも発生しません。SOC ダッシュボードでは、起点 / スナップショットの耐久性に関する欠落と grant 由来 zero-target event を別の概念として扱ってください。
 :::
 
 Redis のセッションストアは subject ごとにセッション ID の集合を持ち、`ForgetSubject` はこの集合をたどって subject のセッションをすべて削除します。以前のリリースが書いたセッションは、次の `Touch` でこの集合（DynamoDB ではインデックス）に加わります。その後 `Touch` されないセッションは `ForgetSubject` の対象外のまま、通常の期限で失効します。そのため、アップグレード後の subject 消去が完全になるのは、そうしたセッションが `Touch` されるか失効したあとです。

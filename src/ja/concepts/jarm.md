@@ -6,7 +6,7 @@ pageClass: pg-concepts-jarm
 
 # JARM — JWT Authorization Response Mode
 
-OP は既定では認可応答（`code`、`state`、`iss` など）を URL クエリにそのまま載せて返します。JARM ではない配送方式として `form_post` も選べます。リダイレクトを書き換えられる立場の攻撃者 — 悪意のあるブラウザ拡張、改ざんされた中継、別の OP との mix-up — は、RP が応答を受け取る前にフィールドを差し替えることができます。**JARM**（OpenID Foundation FAPI WG 仕様 "JWT Secured Authorization Response Mode for OAuth 2.0"、RFC 9101 §10.2 が情報参照しています）は、この応答全体をひとつの署名付き JWT にまとめ、`response` 1 個のパラメータとして配送する方式です。応答そのものに改ざん検知性が乗り、OP が発行したことが暗号学的に立証できるようになります。
+OP は既定では認可応答（`code`、`state`、`iss` など）を URL クエリにそのまま載せて返します。JARM ではない配送方式として `form_post` も選べます。リダイレクトを書き換えられる立場の攻撃者 — 悪意のあるブラウザ拡張、改ざんされた中継、別の OP との混同（mix-up）— は、RP が応答を受け取る前にフィールドを差し替えることができます。**JARM**（OpenID Foundation FAPI WG 仕様 "JWT Secured Authorization Response Mode for OAuth 2.0"、RFC 9101 §10.2 が情報参照しています）は、この応答全体をひとつの署名付き JWT にまとめ、`response` 1 個のパラメータとして配送する方式です。応答そのものに改ざん検知性が乗り、OP が発行したことが暗号学的に立証できるようになります。
 
 <figure class="fig">
   <div class="fig-head">JARM は 3 つのパラメータを 1 つの署名に置き換える</div>
@@ -60,12 +60,12 @@ JARM は FAPI 2.0 Message Signing が定義する署名付き認可レスポン�
 
 通常のリダイレクトでは `code` と `state` がクエリパラメータとして平文で運ばれます。この通信路上の形式を狙う攻撃が 2 種類あります:
 
-- **mix-up。** ユーザが 2 つの OP に同時にログインしている状況で、攻撃者が片方の OP を支配していると、自分の `code` を正規 OP の `code` と差し替えることができます。RP は攻撃者の code を正規 OP の `/token` で交換してしまい、ユーザのセッションに攻撃者のアイデンティティがバインドされる結果になります。
+- **混同（mix-up）。** ユーザが 2 つの OP に同時にログインしている状況で、攻撃者が片方の OP を支配していると、自分の `code` を正規 OP の `code` と差し替えることができます。RP は攻撃者の code を正規 OP の `/token` で交換してしまい、ユーザのセッションに攻撃者のアイデンティティがバインドされる結果になります。
 - **通信路上での書き換え。** ユーザエージェントと RP の間に挟まる任意のもの — ブラウザ拡張、社内プロキシ、改ざんされた CDN エッジ — が、RP に届く前に応答を書き換えられます。PKCE は code を RP が選んだ verifier にバインドするため書き換え側は差し替えた code を直接交換できませんが、それは「結局 RP が交換した code を **どの OP** が発行したか」を証明するものではありません。
 
 > **OAuth 2.0 JARM §1（訳）** 認可応答は暗号学的に保護され、応答の発行者と応答が運ぶ値のいずれも、OP が署名した時点以降に改ざんできないことが保証されます。
 
-[RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)（認可応答の `iss` パラメータ）は軽量な防御です — OP は自身の issuer URL をリダイレクトに付け、RP は送り出した OP と一致しない `iss` のリダイレクトをすべて拒否します。これだけで mix-up クラスは止まり、FAPI 2.0 Security Profile はこれを必須にしています。JARM は重量級の選択肢で、応答そのものに持ち運び可能な署名が必要な場面 — 監査証跡、ブローカ経由の out-of-band 転送、Message Signing の署名付き認可レスポンス方式 — で使います。
+[RFC 9207](https://datatracker.ietf.org/doc/html/rfc9207)（認可応答の `iss` パラメータ）は軽量な防御です — OP は自身の issuer URL をリダイレクトに付け、RP は送り出した OP と一致しない `iss` のリダイレクトをすべて拒否します。これだけで mix-up 攻撃は止まり、FAPI 2.0 Security Profile はこれを必須にしています。JARM は重量級の選択肢で、応答そのものに持ち運び可能な署名が必要な場面 — 監査証跡、ブローカ経由の out-of-band 転送、Message Signing の署名付き認可レスポンス方式 — で使います。
 
 ## 通信路上の形式
 
@@ -85,7 +85,7 @@ OP が返すパラメータは `response` 1 個だけで、その値が JWT で�
 | `iss` | OP の issuer URL（discovery の `issuer` と一致） |
 | `aud` | 要求元クライアントの `client_id` |
 | `exp` | 短い有効期限。本ライブラリの既定は 60 秒（`jarm.DefaultExpiry`） |
-| `iat`、`nbf` | issued-at と not-before。両者を同値に設定し、厳格な検証側でも nbf-or-fail を一様に適用できるようにしています |
+| `iat`、`nbf` | 発行時刻と有効開始時刻。両者を同値に設定し、厳格な検証側でも `nbf` の検証を一様に適用できるようにしています |
 | `code` | 成功時 — 認可コード |
 | `state` | 成功時・エラー時とも、リクエストが指定していれば付与 |
 | `error`、`error_description`、`error_uri` | エラー時 — 非 JARM のエラー応答と同じ 3 点セット |
@@ -113,12 +113,12 @@ OP は JARM の署名に、ID トークンと JWT 形式アクセストークン
 
 `op.WithSigningAlgorithm(op.AlgRS256)` を指定した OP では `["RS256"]` になります。`RS256` は `profile.FAPI2MessageSigning` と併用できないため、そのプロファイルを使う OP の JARM は常に `ES256` で署名されます。
 
-`alg=none` と `HS*` ファミリは型レベルで存在しません — 本ライブラリのあらゆる JOSE 接面に共通する閉じた enum 方針については [設計判断 #11](/ja/security/design-judgments#dj-11) を参照してください。
+`alg=none` と `HS*` ファミリは型レベルで存在しません — 本ライブラリのあらゆる JOSE の入出力に共通する閉じた列挙型の方針については [設計判断 #11](/ja/security/design-judgments#dj-11) を参照してください。
 
 `ES256` と `RS256` に絞るのはライブラリの実装方針です。Final の FAPI 2.0 Security Profile と Message Signing は、JWT 署名を使う各オブジェクトについて FAPI の JWT アルゴリズム集合（`PS256`、`ES256`、`EdDSA`）を許可しており、ES256 だけを要求しているわけではありません。
 
 ::: details なぜ alg を 1 つに絞り、交渉可能なリストにしないのか
-JOSE alg 交渉は、歴史的に `alg=none` と HMAC 鍵を公開鍵と取り違える（"alg confusion"）バグを生んできた経路です。本ライブラリは交渉を行わず、通信路上の許可リストと型レベルの enum を一致させ、リスト外の alg を名乗る入力は検証器に到達する前に拒否します。OP ごとに 1 つのアルゴリズムを使うのは実装上の判断であり、FAPI 仕様の要件ではありません。
+JOSE alg 交渉は、歴史的に `alg=none` と HMAC 鍵を公開鍵と取り違える（"alg confusion"）バグを生んできた経路です。本ライブラリは交渉を行わず、通信路上の許可リストと型レベルの列挙型を一致させ、リスト外の alg を名乗る入力は検証器に到達する前に拒否します。OP ごとに 1 つのアルゴリズムを使うのは実装上の判断であり、FAPI 仕様の要件ではありません。
 :::
 
 ## 暗号化
@@ -189,7 +189,7 @@ op.New(
 )
 ```
 
-JARM signer は `op.New` の段階で OP の現用署名鍵を使って 1 度だけ構築されます（`op/op_builders.go` — `buildJARMSigner`）。専用の鍵集合もリクエスト毎の鍵検索もありません。
+JARM の署名器は `op.New` の段階で OP の現用署名鍵を使って 1 度だけ構築されます（`op/op_builders.go` — `buildJARMSigner`）。専用の鍵集合もリクエスト毎の鍵検索もありません。
 
 **クライアント単位のメタデータ。** `feature.JARM` が有効なとき、クライアントメタデータは次の 2 フィールドを受理します（`op/registration.go`）:
 
@@ -210,6 +210,6 @@ JARM は認可レスポンスに署名し、[DPoP](/ja/concepts/dpop) と [mTLS]
 
 - [FAPI 2.0](/ja/concepts/fapi) — JARM が FAPI 2.0 Security Profile / Message Signing の対比のどこに位置づくか。
 - [送信者制約 — 選定ガイド](/ja/concepts/sender-constraint) — JARM と並走するトークン結び付け層、DPoP と mTLS の選び方。
-- [FAPI 2.0 Security Profile](/ja/use-cases/fapi2-baseline) — JARM を載せる前段の Security Profile の実装一式。
+- [FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) — JARM を載せる前段の Security Profile の実装一式。
 - [JWE 暗号化](/ja/use-cases/jwe-encryption) — 暗号化 JARM、暗号化 ID トークン、暗号化 userinfo、暗号化 introspection（鍵集合 1 個で 4 接面分）。
-- [設計判断](/ja/security/design-judgments) — 閉じた alg enum（#11）など、JARM が継承する仕様上の判断材料。
+- [設計判断](/ja/security/design-judgments) — 閉じた alg の列挙型（#11）など、JARM が継承する仕様上の判断材料。
