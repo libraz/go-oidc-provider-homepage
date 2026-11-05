@@ -36,7 +36,7 @@ SQL、Redis、DynamoDB adapter は Go サブモジュールとして公開して
 
 ## 安定性
 
-`op.New` と同梱のストレージアダプタだけで構成している場合は、通常そのまま更新できます。独自のストアやその他の拡張を組み込んでいる場合は、更新前に [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の移行案内を確認してください。
+v1.5.0 は既定値を変え、同じ役割を複数の名前で持っていたオプションを 1 つにまとめています。どの構成でも、更新前に [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストを確認してください。旧名と新しい名前の対応と、`op.New` が拒否するようになった構成がまとめてあります。
 
 SQL アダプタを使っている場合は、新しいリリースを動かす前に、`Store.Migrations()` の migration ファイル（説明は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)）を適用してください。適用は migration ツールで行うか、deploy job から `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は同じファイルを順に適用し、golang-migrate 互換のバージョンテーブルに進捗を記録します。`Store.Schema()` は現行の完全なスキーマを返す参照用です。設定が使うテーブルに必要な列がなければ `op.New` が起動を拒否します。
 

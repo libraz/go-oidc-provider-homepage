@@ -38,7 +38,7 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
     <rect class="fg-box" x="32" y="56" width="272" height="96" rx="8"/>
     <text class="fg-t" x="48" y="84">組み込み側のアプリ</text>
     <text class="fg-s" x="48" y="108">ユーザ · 画面 · 保存先</text>
-    <text class="fg-mxs" x="48" y="132">Authenticator · Store</text>
+    <text class="fg-mxs" x="48" y="132">LoginFlow · Store</text>
     <path class="fg-edge" d="M304,104 H344" marker-end="url(#fg-a)"/>
     <!-- the library -->
     <rect class="fg-box fg-box--accent" x="344" y="56" width="272" height="96" rx="8"/>
@@ -223,14 +223,14 @@ provider, _ := op.New(
   op.WithPrometheus(reg),
 )
 
-router.Handle("/oidc/", provider)
+router.Handle("/", provider)
 router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 ```
 
 ## このライブラリではないもの
 
 ::: warning 意図的にスコープ外
-- **IdP ではありません。** ユーザを保存することも、メールを送信することもありません。ユーザモデルは組み込み側の責務で、ユーザの記録と保存済みのパスワードハッシュを返す store を用意すると、パスワードのステップがそれを検証します。ライブラリが同梱しない要素は `op.Authenticator` として差し込みます。TOTP 用のステップは同梱しています。
+- **IdP ではありません。** ユーザを保存することも、メールを送信することもありません。ユーザモデルは組み込み側の責務で、ユーザの記録と保存済みのパスワードハッシュを返す store を用意すると、パスワードのステップがそれを検証します。パスワード、パスキー、TOTP、メール OTP、リカバリーコードのステップは同梱しています。同梱していない要素は `op.ExternalStep` として差し込みます。
 - **汎用 OAuth 2.0 フレームワークではありません。** OpenID Connect Core 1.0 と FAPI 2.0 系列を主な対象にしています。OAuth 2.0 単体の構成は `op.WithOpenIDScopeOptional` で表現できますが、設計は OIDC 寄りに寄せています。
 - **UI キットではありません。** 標準の HTML driver は無設定でも OP を起動できるよう同梱しているだけで、本番運用する組み込み側は独自テンプレートか SPA を持ち込む前提です。
 :::

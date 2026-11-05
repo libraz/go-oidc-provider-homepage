@@ -36,7 +36,7 @@ The SQL, Redis, and DynamoDB adapters are published as Go sub-modules. You only 
 
 ## Stability
 
-Configurations built with `op.New` and the bundled storage adapters generally upgrade unchanged. Embedders with BYO stores or other extensions should review the migration guidance in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before upgrading.
+v1.5.0 changes defaults and folds options that did the same job under several names, so every deployment works through the checklist at the top of its entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before upgrading. The checklist maps each old name to its replacement and lists the configurations `op.New` now refuses.
 
 A deployment on the SQL adapter applies the migration files from `Store.Migrations()` (explained in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)) before it runs a new release. Either apply them with your migration tool, or call `Store.Migrate(ctx)` once from a deploy job: it applies the same files in order and records its progress in a golang-migrate-compatible version table. `Store.Schema()` returns the complete current schema for reference. Also, `op.New` refuses to start when a table the configuration uses lacks a column the adapter needs.
 

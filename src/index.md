@@ -2,7 +2,7 @@
 layout: home
 title: go-oidc-provider — OpenID Connect Provider library for Go
 titleTemplate: false
-description: Mount an OIDC Provider (Authorization Server) on any Go http.Handler. Supports the library's FAPI 2.0 Baseline and Message Signing profiles.
+description: "Mount an OpenID Connect Provider on any Go http.Handler: PKCE by default, PAR, DPoP, mTLS, FAPI 2.0 Final profiles, and op.New refusing unsafe configuration."
 pageClass: pg-index
 ---
 
@@ -43,16 +43,17 @@ pageClass: pg-index
     <text class="fg-m" x="592" y="228">/end_session</text>
     <text class="fg-m" x="448" y="252">/userinfo</text>
     <text class="fg-m" x="448" y="276">/.well-known/openid-configuration</text>
-    <path class="fg-rule" d="M776,160 V320"/>
+    <path class="fg-rule" d="M776,160 V328"/>
     <text class="fg-lbl" x="800" y="176">when enabled</text>
     <text class="fg-m fg-dim" x="800" y="204">/par</text>
     <text class="fg-m fg-dim" x="800" y="228">/introspect</text>
     <text class="fg-m fg-dim" x="800" y="252">/revoke</text>
     <text class="fg-m fg-dim" x="800" y="276">/register</text>
     <text class="fg-m fg-dim" x="800" y="300">/device_authorization</text>
-    <path class="fg-rule" d="M448,336 H992"/>
-    <text class="fg-lbl" x="448" y="368">built in</text>
-    <text class="fg-m" x="448" y="396">PKCE · PAR · JAR · JARM · DPoP · mTLS · FAPI 2.0 profile</text>
+    <text class="fg-m fg-dim" x="800" y="324">/bc-authorize</text>
+    <path class="fg-rule" d="M448,344 H992"/>
+    <text class="fg-lbl" x="448" y="372">built in</text>
+    <text class="fg-m" x="448" y="400">PKCE · PAR · JAR · JARM · DPoP · mTLS · FAPI 2.0 profile</text>
     <!-- supplied through options -->
     <path class="fg-edge" d="M1008,120 H1070" marker-end="url(#fg-a)"/>
     <rect class="fg-box" x="1072" y="72" width="312" height="96" rx="8"/>
@@ -167,7 +168,7 @@ handler, _ := op.New(
 
 > See [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) and [Use case: client_credentials](/use-cases/client-credentials).
 
-### 4. Drive login / consent / logout from an SPA
+### 4. Drive login and consent from an SPA
 
 ```go
 st := inmem.New()
@@ -249,6 +250,8 @@ v1.5.0 changes the stable surface.
 - The user store is passed through the login flow or `op.WithUserStore`.
 - The interaction UI is chosen through one `op.WithUI`.
 - Options that did the same job under several names are folded into one.
+- `op.New` refuses configurations that would start but not be safe, such as a static client secret shorter than 32 bytes.
+- The login and interaction surface (`op.LoginFlow`, `op.WithUI`, `op/interaction`) is covered by the compatibility promise from this release on.
 
 The checklist at the top of the v1.5.0 entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) maps each old name to its replacement. Symbols marked `Experimental:` in godoc may change in any minor release.
 :::

@@ -16,12 +16,12 @@ const copy = computed(() =>
           { text: 'http.Handler', mono: true },
           { text: ' に組み込める OpenID Connect Provider。' }
         ] as Part[],
-        sub: 'net/http、chi、gin など任意のルーターで動作。PAR · JAR · DPoP · mTLS · PKCE を内蔵。FAPI 2.0 Baseline / Message Signing に対応。',
+        sub: 'net/http、chi、gin など任意のルーターで動作。PAR · JAR · DPoP · mTLS を内蔵し、PKCE は既定で必須。安全でない構成は op.New の時点で止まります。FAPI 2.0 Final の Baseline / Message Signing に対応。',
         primary: { text: 'クイックスタート', link: '/ja/getting-started/install' },
         secondaryGh: { text: 'GitHub で見る', link: 'https://github.com/libraz/go-oidc-provider' },
         secondaryWhy: { text: 'go-oidc-provider とは', link: '/ja/why' },
         trust: [
-          'FAPI 2.0 BASELINE',
+          'FAPI 2.0 FINAL',
           'OFCS 201 PASSED / 全 259 モジュール · 9 プラン',
           'APACHE-2.0',
           'GO ≥ 1.26'
@@ -36,12 +36,12 @@ const copy = computed(() =>
           { text: 'http.Handler', mono: true },
           { text: '.' }
         ] as Part[],
-        sub: 'Works with net/http, chi, gin, or any router. PAR · JAR · DPoP · mTLS · PKCE built in. Targets FAPI 2.0 Baseline & Message Signing.',
+        sub: 'Works with net/http, chi, gin, or any router. PAR · JAR · DPoP · mTLS built in, PKCE required by default, and unsafe configurations fail at op.New. Targets FAPI 2.0 Final Baseline & Message Signing.',
         primary: { text: 'Quick Start', link: '/getting-started/install' },
         secondaryGh: { text: 'View on GitHub', link: 'https://github.com/libraz/go-oidc-provider' },
         secondaryWhy: { text: 'Why this library', link: '/why' },
         trust: [
-          'FAPI 2.0 BASELINE',
+          'FAPI 2.0 FINAL',
           'OFCS 201 PASSED / 259 MODULES · 9 PLANS',
           'APACHE-2.0',
           'GO ≥ 1.26'

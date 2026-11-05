@@ -29,12 +29,49 @@ const rows = computed<Row[]>(() =>
           link: '/ja/getting-started/mount'
         },
         {
+          key: 'SAFETY',
+          parts: [
+            { text: 'op.New', mono: true },
+            {
+              text: ' が安全でない構成・矛盾した構成を拒否 — 短いクライアントシークレット、欠けたテーブル、重複したオプション'
+            }
+          ],
+          link: '/ja/security/posture'
+        },
+        {
           key: 'PROFILE',
           parts: [
             { text: 'op.WithProfile(profile.FAPI2Baseline)', mono: true },
             { text: ' — PAR · PKCE · DPoP を一括で適用' }
           ],
           link: '/ja/use-cases/fapi2-baseline'
+        },
+        {
+          key: 'LOGIN',
+          parts: [
+            { text: 'op.WithLoginFlow', mono: true },
+            {
+              text: ' — パスワード、パスキー、TOTP、メール OTP、リカバリーコード、ステップアップの規則を 1 つの構造体で'
+            }
+          ],
+          link: '/ja/use-cases/mfa-step-up'
+        },
+        {
+          key: 'UI',
+          parts: [
+            { text: 'op.WithUI(HTMLUI | SPAUI | DriverUI)', mono: true },
+            { text: ' — 組み込みページ、自前の SPA、独自の driver から選ぶ' }
+          ],
+          link: '/ja/use-cases/custom-login-ui'
+        },
+        {
+          key: 'GRANTS',
+          parts: [
+            { text: 'Device code · CIBA · Token Exchange · JWT bearer — それぞれ ' },
+            { text: 'op.With<Name>Grant(…)', mono: true },
+            { text: ' 1 つで有効化' }
+          ],
+          link: '/ja/use-cases/'
         },
         {
           key: 'STORAGE',
@@ -46,7 +83,7 @@ const rows = computed<Row[]>(() =>
         {
           key: 'TOKENS',
           parts: [
-            { text: '自動ローテーション、再利用検知、' },
+            { text: 'リフレッシュトークンのローテーションと再利用検知（FAPI 2.0 以外）、' },
             { text: 'offline_access', mono: true },
             { text: ' の TTL 分離' }
           ],
@@ -58,11 +95,6 @@ const rows = computed<Row[]>(() =>
             { text: 'OFCS 201 PASSED / 全 259 モジュール · 9 プラン · strict release blocker 0' }
           ],
           link: '/ja/compliance/ofcs'
-        },
-        {
-          key: 'SPA',
-          parts: [{ text: 'op.WithUI(op.SPAUI{…}) — React の SPA でサインイン画面を組む' }],
-          link: '/ja/use-cases/spa-custom-interaction'
         }
       ]
     : [
@@ -82,12 +114,48 @@ const rows = computed<Row[]>(() =>
           link: '/getting-started/mount'
         },
         {
+          key: 'SAFETY',
+          parts: [
+            { text: 'op.New', mono: true },
+            {
+              text: ' refuses unsafe or conflicting configuration — short client secrets, missing tables, repeated options'
+            }
+          ],
+          link: '/security/posture'
+        },
+        {
           key: 'PROFILE',
           parts: [
             { text: 'op.WithProfile(profile.FAPI2Baseline)', mono: true },
             { text: ' — PAR · PKCE · DPoP at one switch' }
           ],
           link: '/use-cases/fapi2-baseline'
+        },
+        {
+          key: 'LOGIN',
+          parts: [
+            { text: 'op.WithLoginFlow', mono: true },
+            {
+              text: ' — password, passkey, TOTP, email OTP, recovery codes and step-up rules in one struct'
+            }
+          ],
+          link: '/use-cases/mfa-step-up'
+        },
+        {
+          key: 'UI',
+          parts: [
+            { text: 'op.WithUI(HTMLUI | SPAUI | DriverUI)', mono: true },
+            { text: ' — the built-in pages, your SPA, or your own driver' }
+          ],
+          link: '/use-cases/custom-login-ui'
+        },
+        {
+          key: 'GRANTS',
+          parts: [
+            { text: 'Device code · CIBA · token exchange · JWT bearer — each one ' },
+            { text: 'op.With<Name>Grant(…)', mono: true }
+          ],
+          link: '/use-cases/'
         },
         {
           key: 'STORAGE',
@@ -101,7 +169,7 @@ const rows = computed<Row[]>(() =>
         {
           key: 'TOKENS',
           parts: [
-            { text: 'Refresh rotation, reuse detection, ' },
+            { text: 'Refresh rotation and reuse detection outside FAPI 2.0, ' },
             { text: 'offline_access', mono: true },
             { text: ' TTL bucket' }
           ],
@@ -111,11 +179,6 @@ const rows = computed<Row[]>(() =>
           key: 'CONFORMANCE',
           parts: [{ text: 'OFCS 201 PASSED / 259 MODULES · 9 plans · 0 strict release blockers' }],
           link: '/compliance/ofcs'
-        },
-        {
-          key: 'SPA',
-          parts: [{ text: 'op.WithUI(op.SPAUI{…}) — build the sign-in screens as a React SPA' }],
-          link: '/use-cases/spa-custom-interaction'
         }
       ]
 )

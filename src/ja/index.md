@@ -2,7 +2,7 @@
 layout: home
 title: go-oidc-provider — Go 用 OpenID Connect Provider ライブラリ
 titleTemplate: false
-description: 既存の Go アプリに http.Handler として組み込める OpenID Connect Provider（認可サーバ）ライブラリ。FAPI 2.0 Baseline / Message Signing プロファイルに対応します。
+description: "Go アプリに http.Handler として組み込める OpenID Connect Provider ライブラリ。PKCE は既定で必須、FAPI 2.0 Final に対応し、安全でない構成は op.New が拒否します。"
 pageClass: pg-index
 ---
 
@@ -43,16 +43,17 @@ pageClass: pg-index
     <text class="fg-m" x="592" y="228">/end_session</text>
     <text class="fg-m" x="448" y="252">/userinfo</text>
     <text class="fg-m" x="448" y="276">/.well-known/openid-configuration</text>
-    <path class="fg-rule" d="M776,160 V320"/>
+    <path class="fg-rule" d="M776,160 V328"/>
     <text class="fg-lbl" x="800" y="176">有効化したとき</text>
     <text class="fg-m fg-dim" x="800" y="204">/par</text>
     <text class="fg-m fg-dim" x="800" y="228">/introspect</text>
     <text class="fg-m fg-dim" x="800" y="252">/revoke</text>
     <text class="fg-m fg-dim" x="800" y="276">/register</text>
     <text class="fg-m fg-dim" x="800" y="300">/device_authorization</text>
-    <path class="fg-rule" d="M448,336 H992"/>
-    <text class="fg-lbl" x="448" y="368">組み込み</text>
-    <text class="fg-m" x="448" y="396">PKCE · PAR · JAR · JARM · DPoP · mTLS · FAPI 2.0 プロファイル</text>
+    <text class="fg-m fg-dim" x="800" y="324">/bc-authorize</text>
+    <path class="fg-rule" d="M448,344 H992"/>
+    <text class="fg-lbl" x="448" y="372">組み込み</text>
+    <text class="fg-m" x="448" y="400">PKCE · PAR · JAR · JARM · DPoP · mTLS · FAPI 2.0 プロファイル</text>
     <!-- supplied through options -->
     <path class="fg-edge" d="M1008,120 H1070" marker-end="url(#fg-a)"/>
     <rect class="fg-box" x="1072" y="72" width="312" height="96" rx="8"/>
@@ -167,7 +168,7 @@ handler, _ := op.New(
 
 > [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) と [ユースケース: client_credentials](/ja/use-cases/client-credentials) を参照。
 
-### 4. ログイン・同意・ログアウトを SPA から扱う
+### 4. ログインと同意を SPA から扱う
 
 ```go
 st := inmem.New()
@@ -187,7 +188,7 @@ handler, _ := op.New(
 ```
 
 ::: info UI オプション
-`op.WithUI` は 3 つのモードのうち 1 つを受け取ります。OP 側で SPA の入口を公開する `op.SPAUI`、組み込みページにログイン・同意・アカウント選択の独自テンプレートを差し込む `op.HTMLUI`、自前の `interaction.Driver` を使う `op.DriverUI` です。SPA の配信を自前のルータで行いたい場合は `interaction.JSONDriver` も使えます。詳細は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) と [ユースケース: SPA](/ja/use-cases/spa-custom-interaction) を参照してください。
+`op.WithUI` は 3 つのモードのうち 1 つを受け取ります。OP 側で SPA の入口を公開する `op.SPAUI`、組み込みページにログイン・同意・アカウント選択の独自テンプレートを差し込む `op.HTMLUI`、自前の `interaction.Driver` を使う `op.DriverUI` です。SPA の配信を自前のルータで行いたい場合は `interaction.JSONDriver` も使えます。詳細は [`examples/10-react-login`](https://github.com/libraz/go-oidc-provider/tree/main/examples/10-react-login) と [ユースケース: SPA](/ja/use-cases/spa-custom-interaction)、[カスタム同意 UI](/ja/use-cases/custom-consent-ui) を参照してください。
 :::
 
 ### 5. 永続ストアと揮発ストアを分離する
@@ -249,6 +250,8 @@ v1.5.0 は安定 API を変更しています。
 - ユーザストアはログインフローか `op.WithUserStore` で渡します。
 - interaction の UI は `op.WithUI` 1 つで選びます。
 - 同じ役割を複数の名前で持っていたオプションは 1 つにまとめました。
+- 起動はするものの安全でない構成は `op.New` が拒否します。32 バイト未満の静的クライアントシークレットなどが該当します。
+- ログインと interaction の API（`op.LoginFlow`、`op.WithUI`、`op/interaction`）は、このリリースから互換性の約束の対象になりました。
 
 旧名と新しい名前の対応は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストにまとめています。godoc で `Experimental:` と記された symbol は、マイナーリリースでも変更される可能性があります。
 :::

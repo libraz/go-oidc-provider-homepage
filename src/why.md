@@ -38,7 +38,7 @@ The rest of this page walks through what hurts when you pick option 1 or 2, and 
     <rect class="fg-box" x="32" y="56" width="272" height="96" rx="8"/>
     <text class="fg-t" x="48" y="84">Your application</text>
     <text class="fg-s" x="48" y="108">users · screens · storage</text>
-    <text class="fg-mxs" x="48" y="132">Authenticator · Store</text>
+    <text class="fg-mxs" x="48" y="132">LoginFlow · Store</text>
     <path class="fg-edge" d="M304,104 H344" marker-end="url(#fg-a)"/>
     <!-- the library -->
     <rect class="fg-box fg-box--accent" x="344" y="56" width="272" height="96" rx="8"/>
@@ -223,14 +223,14 @@ provider, _ := op.New(
   op.WithPrometheus(reg),
 )
 
-router.Handle("/oidc/", provider)
+router.Handle("/", provider)
 router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 ```
 
 ## What this library is not
 
 ::: warning Out of scope on purpose
-- **Not an IdP.** It does not store users or send email. You bring the user model: a store that returns the user record and its stored password hash, which the password step verifies. Factors the library does not ship plug in as an `op.Authenticator`; a TOTP step is included.
+- **Not an IdP.** It does not store users or send email. You bring the user model: a store that returns the user record and its stored password hash, which the password step verifies. Password, passkey, TOTP, email OTP and recovery-code steps are included; a factor the library does not ship plugs in as an `op.ExternalStep`.
 - **Not a generic OAuth2 framework.** It targets OpenID Connect Core 1.0 and the FAPI 2.0 family. Pure-OAuth2 builds are supported via `op.WithOpenIDScopeOptional`, but the library is opinionated toward OIDC.
 - **Not a UI kit.** The default HTML driver exists so the OP boots without configuration; production embedders ship their own templates or a SPA.
 :::

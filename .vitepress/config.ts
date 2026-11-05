@@ -23,8 +23,8 @@ const softwareApplicationJsonLd = (lang: Locale) => ({
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
   description:
     lang === 'ja'
-      ? 'Go 向けの OpenID Connect Provider（認可サーバ）ライブラリ。http.Handler として組み込め、FAPI 用のプロファイル設定を備えています。'
-      : 'OpenID Connect Provider (Authorization Server) library for Go. Mounts as an http.Handler and includes FAPI profile options.',
+      ? 'Go 向けの OpenID Connect Provider（認可サーバ）ライブラリ。http.Handler として組み込め、PKCE を既定で必須とし、FAPI 2.0 Final のプロファイルを備えています。'
+      : 'OpenID Connect Provider (Authorization Server) library for Go. Mounts as an http.Handler, requires PKCE by default and includes FAPI 2.0 Final profiles.',
   url: lang === 'ja' ? `${siteUrl}/ja/` : siteUrl,
   downloadUrl: githubUrl,
   softwareVersion: docsVersion,
@@ -40,16 +40,16 @@ const SEO: Record<Locale, { title: string; description: string; keywords: string
   en: {
     title: 'go-oidc-provider — OpenID Connect Provider library for Go',
     description:
-      'OIDC Provider library that mounts as a Go http.Handler, with PAR, JAR, DPoP, and FAPI profile options.',
+      'OIDC Provider library that mounts as a Go http.Handler: PKCE by default, PAR, JAR, DPoP, mTLS, FAPI 2.0 Final, device code, CIBA and token exchange.',
     keywords:
-      'OpenID Connect, OIDC, OAuth2, FAPI 2.0, PAR, JAR, JARM, DPoP, mTLS, PKCE, refresh token rotation, Go, Authorization Server, http.Handler'
+      'OpenID Connect, OIDC, OAuth2, FAPI 2.0, PAR, JAR, JARM, DPoP, mTLS, PKCE, CIBA, device authorization, token exchange, refresh token rotation, Go, Authorization Server, http.Handler'
   },
   ja: {
     title: 'go-oidc-provider — Go 向け OpenID Connect Provider ライブラリ',
     description:
-      'Go の http.Handler として組み込める OIDC Provider ライブラリ。PAR、JAR、DPoP と FAPI 用のプロファイル設定を備えています。',
+      'Go の http.Handler として組み込める OIDC Provider ライブラリ。PKCE は既定で必須、PAR・JAR・DPoP・mTLS と FAPI 2.0 Final のプロファイル、Device code・CIBA・Token Exchange に対応します。',
     keywords:
-      'OpenID Connect, OIDC, OAuth2, FAPI 2.0, PAR, JAR, JARM, DPoP, mTLS, PKCE, リフレッシュトークン ローテーション, Go, 認可サーバ, http.Handler'
+      'OpenID Connect, OIDC, OAuth2, FAPI 2.0, PAR, JAR, JARM, DPoP, mTLS, PKCE, CIBA, デバイス認可, トークン交換, リフレッシュトークン ローテーション, Go, 認可サーバ, http.Handler'
   }
 }
 
