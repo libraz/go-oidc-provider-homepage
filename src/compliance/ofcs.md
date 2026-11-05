@@ -6,7 +6,7 @@ pageClass: pg-compliance-ofcs
 
 # OFCS conformance status
 
-`go-oidc-provider` is regressed against the [OpenID Foundation Conformance Suite (OFCS)][ofcs]. The harness lives in [`conformance/`][harness] in the source repo and scaffolds nine OFCS plans; the baseline below is the run captured on 2026-11-04 against the library at commit [`9fd0129a`](https://github.com/libraz/go-oidc-provider/commit/9fd0129a), executed end-to-end against a `cmd/op-demo` instance.
+`go-oidc-provider` is regressed against the [OpenID Foundation Conformance Suite (OFCS)][ofcs]. The harness lives in [`conformance/`][harness] in the source repo and scaffolds nine OFCS plans; the baseline below is the run captured on 2026-11-04 against the library at commit [`9e8d5153`](https://github.com/libraz/go-oidc-provider/commit/9e8d5153), executed end-to-end against a `cmd/op-demo` instance.
 
 [ofcs]: https://gitlab.com/openid/conformance-suite
 [harness]: https://github.com/libraz/go-oidc-provider/tree/main/conformance
@@ -108,14 +108,14 @@ The `fapi2-security-profile-final` and `fapi2-message-signing-final` plans are t
   </ul>
   <p class="ofcs-note">Every FAILED and no-verdict module is a reviewed release exclusion — <a href="#why-four-modules-failed">five causes, each recorded with a rationale and an expiry</a>.</p>
   <div class="ofcs-meta">
-    <span><i>Captured</i>2026-11-04T12:09:27Z</span>
-    <span><i>Repository SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9fd0129a">9fd0129a</a></span>
-    <span><i>OFCS release</i>release-v5.3.3</span>
+    <span><i>Captured</i>2026-11-04T19:51:48Z</span>
+    <span><i>Repository SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9e8d5153">9e8d5153</a></span>
+    <span><i>OFCS release</i>release-v5.3.4</span>
   </div>
 </div>
 
 ::: info Snapshot status
-The bars are the raw outcome of all nine plans, run against OFCS `release-v5.3.3`. The JSON artifact is a local gitignored file under `conformance/baselines/`. `make conformance-release-verify` accepted the run with zero blockers: every raw failure has a reviewed, expiry-bound entry in `conformance/release-exclusions.json`, every no-verdict module has an entry with evidence, and every REVIEW or SKIPPED module falls under a reviewed rule. That gate result is not an OIDC certification.
+The bars are the raw outcome of all nine plans, run against OFCS `release-v5.3.4`. The JSON artifact is a local gitignored file under `conformance/baselines/`. `make conformance-release-verify` accepted the run with zero blockers: every raw failure has a reviewed, expiry-bound entry in `conformance/release-exclusions.json`, every no-verdict module has an entry with evidence, and every REVIEW or SKIPPED module falls under a reviewed rule. That gate result is not an OIDC certification.
 :::
 
 ### Why four modules FAILED
@@ -511,7 +511,7 @@ If you set options that conflict with the profile after `WithProfile`, `op.New(.
 |---|---|
 | `conformance/README.md` | Operator runbook |
 | `conformance/plans/*.json` | Plan templates (server / client / resource blocks) |
-| `conformance/docker-compose.yml` | Current OFCS image pin (`release-v5.3.3`) + JKS truststore wiring |
+| `conformance/docker-compose.yml` | Current OFCS image pin (`release-v5.3.4`) + JKS truststore wiring |
 | `conformance/release-exclusions.json` | Reviewed, expiry-bound exceptions the release gate accepts |
 | `scripts/conformance.sh` | `certs` / `ofcs-up` / `op-up` / `seed-plans` / `drive` / `batch` / `baseline` / `baseline-diff` / `release-verify` |
 | `tools/conformance/` | REST client, headless drive script, baseline and release-verify logic (Python) |
@@ -519,7 +519,7 @@ If you set options that conflict with the profile after `WithProfile`, `op.New(.
 
 ## Caveats worth naming
 
-- **Plan suite version.** The run behind this page used OFCS `release-v5.3.3`, which is also the current default pin in `docker-compose.yml`.
+- **Plan suite version.** The run behind this page used OFCS `release-v5.3.4`, which is also the current default pin in `docker-compose.yml`.
 - **Headless drive.** The drive script reverse-engineers the OFCS REST surface; OFCS does not document it.
 - **No real RP cert.** The mTLS plan slots use generated self-signed certs at `conformance/certs/` so the plan can be instantiated. No real CA chain is exercised.
 - **Single OP instance.** Cross-instance behaviour (e.g. token introspection across two OPs sharing a store) is exercised by `test/scenarios`, not OFCS.

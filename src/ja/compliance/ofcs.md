@@ -6,7 +6,7 @@ pageClass: pg-compliance-ofcs
 
 # OFCS 適合状況
 
-`go-oidc-provider` は [OpenID Foundation Conformance Suite (OFCS)][ofcs] に対して回帰検査されています。ハーネスはソースリポジトリの [`conformance/`][harness] に置かれており、9 つの OFCS プランを準備します。本ページのベースラインは、2026-11-04 にライブラリのコミット [`9fd0129a`](https://github.com/libraz/go-oidc-provider/commit/9fd0129a) で取得した run で、`cmd/op-demo` インスタンスに対して end-to-end で実行しました。
+`go-oidc-provider` は [OpenID Foundation Conformance Suite (OFCS)][ofcs] に対して回帰検査されています。ハーネスはソースリポジトリの [`conformance/`][harness] に置かれており、9 つの OFCS プランを準備します。本ページのベースラインは、2026-11-04 にライブラリのコミット [`9e8d5153`](https://github.com/libraz/go-oidc-provider/commit/9e8d5153) で取得した run で、`cmd/op-demo` インスタンスに対して end-to-end で実行しました。
 
 [ofcs]: https://gitlab.com/openid/conformance-suite
 [harness]: https://github.com/libraz/go-oidc-provider/tree/main/conformance
@@ -108,14 +108,14 @@ pageClass: pg-compliance-ofcs
   </ul>
   <p class="ofcs-note">FAILED と未判定の module はすべてレビュー済みの release exclusion です — <a href="#failed-4-件の理由">原因は 5 つで、いずれも理由と期限を記録しています</a>。</p>
   <div class="ofcs-meta">
-    <span><i>取得日時</i>2026-11-04T12:09:27Z</span>
-    <span><i>リポジトリ SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9fd0129a">9fd0129a</a></span>
-    <span><i>OFCS リリース</i>release-v5.3.3</span>
+    <span><i>取得日時</i>2026-11-04T19:51:48Z</span>
+    <span><i>リポジトリ SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9e8d5153">9e8d5153</a></span>
+    <span><i>OFCS リリース</i>release-v5.3.4</span>
   </div>
 </div>
 
 ::: info スナップショットの状態
-上のバーは 9 plan 全体の raw 結果で、OFCS `release-v5.3.3` に対して実行したものです。JSON artifact は `conformance/baselines/` 配下のローカル・gitignore 対象ファイルです。`make conformance-release-verify` はこの run を blocker 0 と判定しました。raw failure はすべて `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと、未判定の module は証跡付きのエントリと、REVIEW と SKIPPED の module はレビュー済みのルールと照合されています。この判定は OIDC 認証ではありません。
+上のバーは 9 plan 全体の raw 結果で、OFCS `release-v5.3.4` に対して実行したものです。JSON artifact は `conformance/baselines/` 配下のローカル・gitignore 対象ファイルです。`make conformance-release-verify` はこの run を blocker 0 と判定しました。raw failure はすべて `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと、未判定の module は証跡付きのエントリと、REVIEW と SKIPPED の module はレビュー済みのルールと照合されています。この判定は OIDC 認証ではありません。
 :::
 
 ### FAILED 4 件の理由
@@ -511,7 +511,7 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 |---|---|
 | `conformance/README.md` | 運用 runbook |
 | `conformance/plans/*.json` | プランテンプレート（server / client / resource ブロック） |
-| `conformance/docker-compose.yml` | 現在の OFCS イメージ pin（`release-v5.3.3`）と JKS truststore の設定 |
+| `conformance/docker-compose.yml` | 現在の OFCS イメージ pin（`release-v5.3.4`）と JKS truststore の設定 |
 | `conformance/release-exclusions.json` | リリースゲートが受け入れる、レビュー済み・期限付きの例外 |
 | `scripts/conformance.sh` | `certs` / `ofcs-up` / `op-up` / `seed-plans` / `drive` / `batch` / `baseline` / `baseline-diff` / `release-verify` |
 | `tools/conformance/` | REST クライアント、ヘッドレス実行スクリプト、baseline と release-verify のロジック（Python） |
@@ -519,7 +519,7 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 
 ## 明示しておく制限事項
 
-- **プランスイートのバージョン。** 本ページの run は OFCS `release-v5.3.3` で実行しており、これは `docker-compose.yml` の現在の既定 pin でもあります。
+- **プランスイートのバージョン。** 本ページの run は OFCS `release-v5.3.4` で実行しており、これは `docker-compose.yml` の現在の既定 pin でもあります。
 - **ヘッドレス実行。** 実行スクリプトは OFCS の REST API をリバースエンジニアリングしたもので、OFCS 側にドキュメントはありません。
 - **本物の RP 証明書なし。** mTLS プラン枠は `conformance/certs/` の生成済み自己署名証明書を使っており、プランをインスタンス化できる程度に整えてあるだけです。本物の CA チェーン検証はしていません。
 - **OP インスタンス 1 個。** インスタンス間の挙動（例: ストアを共有する 2 つの OP をまたぐトークン introspection）は OFCS ではなく `test/scenarios` で検査します。

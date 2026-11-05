@@ -8,7 +8,7 @@ pageClass: pg-compliance-ofcs-reproduce
 
 This page is the runbook for running the OpenID Foundation Conformance Suite (OFCS) against the library yourself. [OFCS conformance status](/compliance/ofcs) records *what* the suite saw on the latest run; this page covers *how* to reproduce it and *which library options* each plan exercises.
 
-The status page summarizes the run captured at `2026-11-04T12:09:27Z` on core commit [`9fd0129a`](https://github.com/libraz/go-oidc-provider/commit/9fd0129a) against OFCS `release-v5.3.3`. Its JSON snapshot is a local, gitignored artifact and does not record the image tag or digest; the pin you reproduce with is the `conformance/docker-compose.yml` default, `release-v5.3.3`.
+The status page summarizes the run captured at `2026-11-04T19:51:48Z` on core commit [`9e8d5153`](https://github.com/libraz/go-oidc-provider/commit/9e8d5153) against OFCS `release-v5.3.4`. Its JSON snapshot is a local, gitignored artifact and does not record the image tag or digest; the pin you reproduce with is the `conformance/docker-compose.yml` default, `release-v5.3.4`.
 
 Start at [OFCS conformance status](/compliance/ofcs) for the PASS / REVIEW / SKIPPED / WARNING counts. Read on for the `op.With...` options your own OP needs for the same plans to pass.
 
@@ -66,7 +66,7 @@ The numbers on this site are reproducible snapshots — this page tells you how 
 - **Go 1.26 or later**; `go.mod` pins the `go1.27.3` toolchain.
 - `curl` and `python3` for the seed-plans / drive scripts.
 
-The OFCS image is pulled from the OpenID Foundation registry at the default tag `release-v5.3.3` in [`conformance/docker-compose.yml`](https://github.com/libraz/go-oidc-provider/blob/main/conformance/docker-compose.yml). You do not need a separate OFCS checkout or `mvn install` step.
+The OFCS image is pulled from the OpenID Foundation registry at the default tag `release-v5.3.4` in [`conformance/docker-compose.yml`](https://github.com/libraz/go-oidc-provider/blob/main/conformance/docker-compose.yml). You do not need a separate OFCS checkout or `mvn install` step.
 
 ## One-command quick start
 
@@ -281,7 +281,7 @@ A production embedder will replace the `cmd/op-demo` ephemera (in-memory store, 
 
 ## Caveats worth naming
 
-- **Plan suite version.** The default pin is `release-v5.3.3`. The retained snapshot carries the `ofcs-v5.3.3` label but not the image tag or digest.
+- **Plan suite version.** The default pin is `release-v5.3.4`. The retained snapshot is labelled `v1.5.0` and records neither the image tag nor the digest.
 - **Headless drive.** The drive script reverse-engineers the OFCS REST surface; OFCS does not document it.
 - **No real RP cert.** The mTLS plan slots use generated self-signed certs at `conformance/certs/` so the plan can be instantiated. No real CA chain is exercised.
 - **Single OP instance.** Cross-instance behaviour (e.g. token introspection across two OPs sharing a store) is exercised by the in-process Spec Scenario Suite under `test/scenarios/`, not OFCS.
