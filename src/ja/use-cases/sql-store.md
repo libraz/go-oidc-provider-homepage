@@ -71,6 +71,7 @@ Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュー�
 - 既定の構成で必要なのは 13 個です。そのうち 9 個は、失効処理やトークン検査が構成にかかわらず参照するため、どの構成でも確認され、空のままのこともあります。
 - `oidc_users` を要求するのは、アダプタ自身の `Users()`（または `UserPasswords()`）を `PrimaryPassword.Store`、`StepEmailOTP.Users`、`op.WithUserStore` のいずれかに渡したときだけです。`op.WithAuthnLockoutStore` で別のストアを指定していれば、`oidc_authn_lockouts` も要求しません。
 - デプロイ時のゲートである `Store.ValidateSchema` はすべてのテーブルを検証し、リリースごとの migration は任意のテーブルにも `ALTER` を行います。
+- 欠けているテーブルとカラムは 1 つのエラーに 1 行ずつすべて並び、欠けたカラムの行には、それを追加する migration ファイル名が付きます。
 - `schema/<dialect>/v1.sql` は同じ現行の完全なスキーマを 1 ファイルにしたもので、参照とレビュー用です。
 :::
 
@@ -179,7 +180,7 @@ go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema expo
 
 PostgreSQL で `public` 以外のスキーマを使う場合、アダプタは接続の `search_path` でテーブルを解決し、スキーマ確認もクエリと同じ `search_path` をたどります。DSN か接続の `search_path` に OP のスキーマを含めてください（例: `search_path=oidc`）。`WithTablePrefix` や `WithNaming` に渡す名前は単なる識別子で、スキーマ修飾はしません。インデックス名にはテーブル名が含まれるため、長い接頭辞や名前でインデックス名が識別子の長さの上限を超えると、構築時に失敗します。
 
-カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。migration `000006_v1.5.0` は sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
+カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。migration `000006_v1.5.0` は、clients テーブルに `previous_secret_hash`、`previous_secret_expires_at` と 5 つの `tls_client_auth_*` カラムを追加し、`ssf_streams` と `ssf_events` のテーブルを作成し、sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
 
 既存 DB の更新を `v1.sql` の実行に任せないでください。更新するのは `Migrate` か migration ファイルです。
 
@@ -201,7 +202,7 @@ storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithTablePrefix("aut
 // oidc_clients は auth_clients に、oidc_refresh_tokens は auth_refresh_tokens になります
 ```
 
-個別のテーブルだけを差し替えるには `WithNaming` を渡します。列挙した種別については、接頭辞付きの既定名より `WithNaming` の指定が優先されます。
+個別のテーブルだけを差し替えるには `WithNaming` を渡します。列挙した種別については、接頭辞付きの既定名より `WithNaming` の指定が優先されます。論理テーブル 2 つが同じ物理名になる指定は構築時に拒否され、比較では大文字小文字を区別しないため、`Auth_Clients` と `auth_clients` も衝突します。
 
 ```go
 storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithNaming(map[string]string{

@@ -19,7 +19,7 @@ provider, err := op.New(
 
 `profile.OIDCCore` adds no requirement of its own: PKCE stays optional for confidential clients. It is for legacy relying parties and the OpenID Connect Basic certification plan. It cannot be combined with any other profile, and `op.New` fails if you try.
 
-At successful construction the OP emits `startup.profile` to its audit logger. The event records the declared profiles, features, and grants, and the resolved policy: `pkce_required`, `par_required`, `sender_constrained`, `client_auth_methods`, the token lifetimes and more. Use it to confirm the deployed posture before the first request.
+At successful construction the OP emits `startup.profile` to its audit logger. The event records the declared profiles, features, and grants, and the resolved policy: `signing_alg`, `pkce_required`, `par_required`, `sender_constrained`, `client_auth_methods`, the token lifetimes and more. Use it to confirm the deployed posture before the first request. Each profile appears under its identifier: `oauth21`, `oidc-core`, `fapi2-baseline`, `fapi2-message-signing` or `fapi-ciba`; match on these strings in dashboards and alerts.
 
 > **Source:** [`examples/00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) runs a `profile.OIDCCore` OP and a `profile.OAuth21` OP side by side, then sends both the same confidential-client request without a `code_challenge`.
 

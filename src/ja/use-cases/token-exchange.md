@@ -168,7 +168,7 @@ func (p *myPolicy) Allow(ctx context.Context, req op.TokenExchangeRequest) (*op.
 | `GrantedTTL` | 正のとき、プロバイダが計算した上限よりさらに短くアクセストークンの寿命を絞ります。上限を超える値は上限まで切り詰められ、`token_exchange.ttl_capped` として記録されます。0 以下なら計算済みの寿命のままです |
 | `IssueIDToken` | `*bool` で上書き。既定は `subject_token` が id_token なら true、それ以外は false。明示的な false は、許可 scope に `openid` が残っていても ID Token を抑止します |
 | `IssueRefreshToken` | `*bool` で上書き。既定（nil）ではリフレッシュトークンを発行しません。有効にするには `op.PtrBool(true)` を返します。ポインタ形なのは、「未設定」と「false」を区別するためです |
-| `ExtraClaims` | アクセストークンに、また id_token を発行する場合はそちらにもマージされます。予約名（`iss / sub / aud / iat / exp / auth_time / nonce / acr / amr / azp / at_hash / c_hash / sid / act / cnf`）は黙って破棄されるので、ポリシーが `act` チェーンを書き換えたり、`sub` を乗っ取ったり、`cnf` を偽造したりすることはできません。OP がアクセストークンで管理している名前（`client_id`、`scope`、`jti` など）を使うと、交換は `server_error` で失敗します |
+| `ExtraClaims` | アクセストークンに、また id_token を発行する場合はそちらにもマージされます。予約名（`iss / sub / aud / iat / exp / auth_time / nonce / acr / amr / azp / at_hash / c_hash / sid / client_id / jti / scope / gid / authorization_details / userinfo_claims / act / cnf`）は、交換を失敗させることなく黙って破棄されるので、ポリシーが `act` チェーンを書き換えたり、`sub` を乗っ取ったり、`cnf` を偽造したりすることはできません。 |
 
 OP は、決定を適用した後に部分集合の規則をもう一度検証します。ポリシーが広い scope や audience を返した場合、広がったトークンは発行されず、`invalid_scope` / `invalid_target` と監査イベントで拒否されます。許可される scope が空の場合も `invalid_scope` です。
 

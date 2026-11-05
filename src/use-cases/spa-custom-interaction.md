@@ -421,7 +421,7 @@ Every method of the state route answers with one of these. Branch on the status 
 | `204` | `DELETE` cancelled the interaction and there is no `redirect_uri` to notify | Show a "cancelled" screen |
 | `400` | The body could not be parsed, or the factor cannot continue: the attempt that locked it, an exhausted captcha, a locked factor | Stop. Show a generic failure and restart from the application |
 | `403` | Origin not allowed, CSRF token missing or wrong, or `state_ref` rejected | `GET` the prompt again for a fresh `csrf_token` and `state_ref`, then resubmit once. If it persists, check [CORS and cookies](#cors-and-cookies) and the `Referrer-Policy` note below |
-| `404` | The interaction cookie is missing or does not match the `uid`, or the interaction expired | Restart authorization. The OP answers the same for "unknown uid" and "not yours" |
+| `404` | The interaction cookie is missing or does not match the `uid`, the interaction expired, or the stored interaction state cannot be decoded | Restart authorization. The OP answers the same for "unknown uid" and "not yours" |
 | `409` | The interaction changed since the prompt you hold, for example the user acted in another tab | `GET` the prompt again |
 | `410` | The interaction already completed | Restart from the application |
 

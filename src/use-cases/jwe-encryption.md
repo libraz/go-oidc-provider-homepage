@@ -51,7 +51,7 @@ JWE uses two algorithm slots, and the split confuses everyone the first time. **
 :::
 
 ::: details `use=sig` vs `use=enc` — what's that?
-A JWK can advertise its purpose via the `use` member: `sig` for signing / verifying (JWS), `enc` for encrypting / decrypting (JWE). RFC 7517 (JSON Web Key) §4.2 forbids reusing the same key material across roles — a key material's algorithm parameters and threat model differ between signing and encrypting. The OP enforces this structurally: a kid that appears in both `WithKeyset` (signing) and `WithEncryptionKeyset` (encryption) fails at `op.New`.
+A JWK can advertise its purpose via the `use` member: `sig` for signing / verifying (JWS), `enc` for encrypting / decrypting (JWE). RFC 7517 (JSON Web Key) §4.2 forbids reusing the same key material across roles — a key material's algorithm parameters and threat model differ between signing and encrypting. The OP enforces this structurally: a kid that appears in both `WithKeyset` (signing) and `WithEncryptionKeyset` (encryption) fails at `op.New`, and so does an encryption key whose public key is also a signing key under a different kid.
 :::
 
 ## When you want JWE
@@ -128,7 +128,7 @@ provider, err := op.New(
 ```
 
 ::: warning RFC 7517 §4.2 forbids key reuse
-A key registered in `WithKeyset` (signing, `use=sig`) MUST NOT also appear in `WithEncryptionKeyset` (`use=enc`). The OP enforces this structurally — `op.New` fails when the two slices share a `kid`. Generate distinct key material for each role.
+A key registered in `WithKeyset` (signing, `use=sig`) MUST NOT also appear in `WithEncryptionKeyset` (`use=enc`). The OP enforces this structurally — `op.New` fails when the two slices share a `kid`, or when an encryption key's public key is also a signing key under a different `kid`. Generate distinct key material for each role.
 :::
 
 ### EncryptionKey shape

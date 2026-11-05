@@ -87,6 +87,8 @@ Alternatively, do not implement `UserPasswordHashUpdater` until every path accep
 
 **The 72-byte limit.** bcrypt only uses the first 72 bytes of a password. `op.BcryptHashScheme()` reports a mismatch for any password longer than 72 bytes instead of comparing a truncated prefix, so a longer string never matches by accident. A user whose old system truncated a longer password before hashing can no longer sign in, and cannot be converted either. That user needs a password reset.
 
+**Cost cap.** A stored bcrypt hash with a cost above 15 is refused without running bcrypt, and the attempt reads as a password mismatch. That user needs a password reset.
+
 **Timing.** Verifying a legacy hash takes a different time than verifying an argon2id one. The difference disappears for a user once the hash is rewritten.
 
 **Users who never return.** A user who does not sign in keeps a bcrypt hash. Count the rows that still carry one with a query on your own table (a `$2` prefix on the column). When the count is low enough, decide whether to retire those hashes and require a reset for the rest; the library has no opinion on when.

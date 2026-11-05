@@ -170,7 +170,7 @@ op.ConfidentialClient{
 - `PreviousSecret` と `PreviousSecretHash` は排他で、どちらを使う場合も `PreviousSecretExpiresAt` が必須です。期限のない旧シークレットは、受理されません。期限が過去でもエラーにはならず、旧シークレットが無視されるだけです。
 - **期間は週ではなく時間単位に保ってください。** 旧シークレットが有効な間は、誤ったシークレット 1 回につき Argon2id の検証が 1 回ではなく 2 回走ります。そのクライアントへの推測の大量送信が、OP にとって 2 倍のコストになります。期間が短ければ、漏れた旧シークレットが使える時間も短くなります。
 - **high-entropy のシークレット。** `op.WithHighEntropyClientSecrets()` を使う場合は、新しいシークレットを `SecretHash` に、旧を `PreviousSecretHash` に指定します（`op.NewClientSecret` または `op.HashHighEntropyClientSecret` で作ります）。平文の `PreviousSecret` は、`Secret` と同じく Argon2id のハッシュとして保存されてしまうため、`op.New` が拒否します。`op.SyncStaticClients` はこのオプションを見ないので、保存済みの現行ハッシュが high-entropy で、`PreviousSecret` がそれで検証できない場合、同期は一致するハッシュを作れません。エラーを返して何も書き込まず、メッセージで `PreviousSecretHash` を指定するよう案内します。
-- 動的クライアントでは、この方法でローテーションできません。RFC 7592 には 2 つのシークレットを並行して持つ定義がないためです。confidential クライアントの RFC 7592 による更新では、保存済みの旧シークレットが保たれ、confidential と public の間で切り替えると消えます。`store.ClientRegistry` で書き込むレコードでは、この 2 項目は `PreviousSecretHash` と `PreviousSecretExpiresAt` です。
+- 動的クライアントでは、この方法でローテーションできません。RFC 7592 には 2 つのシークレットを並行して持つ定義がないためです。RFC 7592 による更新でシークレットを消すか置き換えると、旧シークレットも破棄されます。シークレットを保つ更新では、旧シークレットも保たれます。`store.ClientRegistry` で書き込むレコードでは、この 2 項目は `PreviousSecretHash` と `PreviousSecretExpiresAt` です。
 
 ### クライアントシークレットを生成する: `op-client-secret`
 

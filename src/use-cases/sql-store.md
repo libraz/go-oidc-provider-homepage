@@ -71,6 +71,7 @@ Each [substore](/concepts/glossary) maps to one table, 25 in all. What you do wi
 - The default configuration needs 13 tables. Nine of them are checked in every configuration and may stay empty, because revocation and token checks reach them whatever you configure.
 - `oidc_users` is required only when the adapter's own `Users()` (or `UserPasswords()`) is passed to `PrimaryPassword.Store`, `StepEmailOTP.Users` or `op.WithUserStore`. `oidc_authn_lockouts` is not required when `op.WithAuthnLockoutStore` names another store.
 - `Store.ValidateSchema`, the deploy gate, checks every table, and the release migrations `ALTER` the optional tables too.
+- One error lists every missing table and column, a line each, and a missing column's line names the migration file that adds it.
 - `schema/<dialect>/v1.sql` is the same complete current schema as a single file, for reference and review.
 :::
 
@@ -135,7 +136,7 @@ Call it once from a deploy job, not from every replica's startup, and pass a con
 - **PostgreSQL** keeps the version table and the lock in the first schema of the connection's `search_path`. Keep the OP's tables in that schema.
 - **`WithTablePrefix("")`** makes `Migrate` refuse, because the version table would be golang-migrate's default `schema_migrations`, which an application's own history usually occupies. Apply `Migrations()` with your tool in that case.
 
-goose, Flyway and Atlas apply `Migrations()` with their own history table, as before; `Migrate` does not read or write those. `Schema()` returns the complete current DDL as a string for review.
+goose, Flyway and Atlas apply `Migrations()` with their own history table, as before; `Migrate` does not read or write those. `Schema()` returns the complete current DDL as a string for review. The schema files are embedded from [`op/storeadapter/sql/schema/`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema).
 
 ## Before the first request on an existing database {#sql-migration-before-first-request}
 
@@ -179,7 +180,7 @@ go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema expo
 
 On PostgreSQL in a schema other than `public`, the adapter resolves tables through the connection's `search_path`, and the schema check follows the same path as the queries. Put the OP's schema in `search_path` on the DSN or connection (for example `search_path=oidc`). Names passed to `WithTablePrefix` and `WithNaming` are plain identifiers, never schema-qualified. Index names embed the table name, so a long prefix or name that pushes an index name past the identifier length limit fails at construction.
 
-The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. Migration `000006_v1.5.0` adds `idx_oidc_sessions_subject` on the sessions table's `subject` column, so deleting a subject's sessions does not scan the table; `op.New` names the index when it is missing. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files, which `Migrate` or your tool applies. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
+The schema check names the file to apply when it finds a column missing, and fails on a table whose reference index is missing, matching by leading column under any index name. Migration `000006_v1.5.0` adds the `previous_secret_hash`, `previous_secret_expires_at` and five `tls_client_auth_*` columns to the clients table, creates the `ssf_streams` and `ssf_events` tables, and adds `idx_oidc_sessions_subject` on the sessions table's `subject` column, so deleting a subject's sessions does not scan the table; `op.New` names the index when it is missing. On MySQL and MariaDB indexes are the part an existing database cannot pick up on its own: they are declared inside `CREATE TABLE`, so an existing table gains them only from the migration files, which `Migrate` or your tool applies. The same files carry the `MODIFY ... COLLATE utf8mb4_bin` statements that identifier columns need on MySQL and MariaDB. MySQL's default collation ignores case and accents, so without them `PutUserWithPassword("Alice", ...)` overwrites the row `alice` already owns and `GetClient("MYAPP")` resolves `myapp`. The check fails when an identifier column's collation is not `utf8mb4_bin` or `utf8mb4_0900_bin`, naming the column and the file. A `MODIFY` fails when two existing values collide under the binary collation, and the error names the rows to reconcile first. PostgreSQL and SQLite compare bytes already.
 
 Do not rely on running `v1.sql` to upgrade an existing database; `Migrate` or the migration files do that.
 
@@ -201,7 +202,7 @@ storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithTablePrefix("aut
 // oidc_clients becomes auth_clients, oidc_refresh_tokens becomes auth_refresh_tokens, ...
 ```
 
-To rename individual tables, pass `WithNaming`, which overrides the prefixed default for the kinds it lists:
+To rename individual tables, pass `WithNaming`, which overrides the prefixed default for the kinds it lists. Two logical tables resolving to the same physical name are refused at construction, and the comparison ignores case, so `Auth_Clients` and `auth_clients` collide:
 
 ```go
 storage, err := oidcsql.New(db, oidcsql.Postgres(), oidcsql.WithNaming(map[string]string{

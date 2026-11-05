@@ -206,7 +206,7 @@ How much each event retires depends on the event:
 | Code or refresh-token replay | The whole grant | The whole grant | The whole grant |
 | `/end_session`, Grant Management revoke, `RevokeSubject` | The whole grant | The whole grant | The whole grant |
 
-The JWT column assumes the default grant-tombstone strategy; under `RevocationStrategyNone` the OP records nothing for JWTs. "Whole grant" covers the user's other sessions at the same client. That is why a replay or a logout reaches everywhere, while a rotation or a single-token `/revoke` stays narrow.
+The JWT column assumes the default grant-tombstone strategy; under `RevocationStrategyNone` the OP records nothing for JWTs. "Whole grant" covers the user's other sessions at the same client. That is why a replay or a logout reaches everywhere, while a rotation or a single-token `/revoke` stays narrow. `RevokeSubject` retires grants and tokens only; to erase everything the OP holds about a subject, see [Erasing a user](/use-cases/byo-userstore#erasing-a-user) (`Provider.ForgetSubject`).
 
 ### Introspection is for confidential callers
 

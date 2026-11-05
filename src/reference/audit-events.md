@@ -111,8 +111,8 @@ The catalog is regrouped by feature area. Each group opens with a short note on 
 
 `startup.profile` is the audit-stream anchor for an OP instance. It fires once after `op.New` has validated the configuration and before the provider is returned. Its extras cover two groups:
 
-- **Declared** — `profiles`, `features`, `grants`.
-- **Resolved policy** — PKCE, PAR, nonce, sender-constraint, client-authentication, token-TTL, token-format, JAR, JARM, introspection.
+- **Declared** — `profiles`, `features`, `grants`. `profiles` holds lowercase identifiers in declaration order: `oauth21`, `oidc-core`, `fapi2-baseline`, `fapi2-message-signing`, `fapi-ciba`. Without `op.WithProfile` it is `["oauth21"]`.
+- **Resolved policy** — `signing_alg` (`ES256` or `RS256`), PKCE, PAR, nonce and state-or-nonce, sender-constraint, client-authentication, token-TTL, token-format, refresh grace and rotation, DPoP nonce, JAR, signed backchannel request, JARM, signed introspection, and the two `insecure_*_for_dev` flags.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|

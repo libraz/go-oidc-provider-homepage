@@ -98,6 +98,12 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `grant_management_endpoint` | grant management エンドポイントの URL。`op.WithGrantManagement(...)` を組み込んだときのみ出現。 |
 | `grant_management_actions_supported` | OP が受理する grant management アクション（`create` / `replace` / `merge` / `query` / `revoke`）。`grant_management_endpoint` と一緒に出現。 |
 | `grant_management_action_required` | `WithGrantManagement(op.GrantManagement{..., ActionRequired: true})` のときのみ `true` として出力。認可リクエストは `grant_management_action` を必ず含める必要がある。 |
+| `introspection_endpoint_auth_signing_alg_values_supported` | `/introspect` の `client_assertion` で受け付ける JWS アルゴリズム。introspection 機能を組み込み、そのエンドポイントの認証方式に assertion 系の方式（`private_key_jwt`）が含まれる場合のみ出力。 |
+| `revocation_endpoint_auth_signing_alg_values_supported` | `/revoke` の `client_assertion` で受け付ける JWS アルゴリズム。revocation 機能を組み込み、そのエンドポイントの認証方式に assertion 系の方式（`private_key_jwt`）が含まれる場合のみ出力。 |
+| `prompt_values_supported` | 認可エンドポイントが受け付ける `prompt` の値: `none`、`login`、`consent`、`select_account`。`create` は `LoginFlow.Registration` を設定した場合のみ加わります。 |
+| `authorization_grant_profiles_supported` | `urn:ietf:params:oauth:grant-profile:id-jag`。experimental: 信頼する ID-JAG issuer が 1 つ以上ある場合のみ出力（[ID-JAG](/ja/use-cases/id-jag)）。issuer 自体は公開されません。 |
+| `identity_chaining_requested_token_types_supported` | `urn:ietf:params:oauth:token-type:id-jag`。experimental: `op.WithIDJAGIssuance(...)` を組み込んだ場合のみ出力（[ID-JAG](/ja/use-cases/id-jag)）。 |
+| `client_id_metadata_document_supported` | `op.WithClientIDMetadataDocuments(...)` を組み込むと `true`。HTTPS の `client_id` をそのメタデータドキュメントとして解決します。experimental。無効なら出力されません（[MCP 認可サーバ](/ja/use-cases/mcp-authorization-server)）。 |
 
 `op.WithProtectedResources(...)` を組み込むと、OP はさらに RFC 9728 protected-resource metadata を `/.well-known/oauth-protected-resource` で配信します。登録リソースごとに 1 つの文書があり、`openid-configuration` のフィールドではなく独立した well-known 文書です。
 

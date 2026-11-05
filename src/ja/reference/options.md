@@ -280,7 +280,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 | `WithSigningAlgorithm` | `op.SigningAlgorithm`（`op.AlgES256` / `op.AlgRS256`） | OP がすべての JWS の発行に使う単一のアルゴリズム | `ES256` |
 | `WithRefreshTokenTTL` | `time.Duration` | 通常のリフレッシュトークンの寿命 | 30 日 |
 | `WithRefreshTokenOfflineTTL` | `time.Duration` | `offline_access` が付与されたときのリフレッシュトークンの寿命 | 通常のリフレッシュトークンの寿命を継承 |
-| `WithRefreshGracePeriod` | `time.Duration` (0 で無効化、負値は拒否。本ライブラリの FAPI 2.0 profile では 0〜60 秒) | ローテーション後の猶予期間 | 60 秒 |
+| `WithRefreshGracePeriod` | `time.Duration` (0 で無効化、負値は拒否。リフレッシュトークンをローテーションしない FAPI 2.0 profile では `op.New` がエラーを返す) | ローテーション後の猶予期間 | 60 秒 |
 | `WithDPoPNonceSource` | `op.DPoPNonceSource` (interface) | サーバ供給の DPoP nonce ストア | なし |
 | `WithIDTokenScopeClaims` | `...string`（scope 名） | 指定した scope が `/userinfo` で開放する claim を ID Token にも書き込む | 無効 |
 

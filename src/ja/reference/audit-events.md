@@ -111,8 +111,8 @@ for _, def := range audit.Catalog() {
 
 `startup.profile` は OP instance の監査ストリームの起点です。`op.New` が設定を検証し、provider を返す前に 1 回だけ発火します。extras は次の 2 群で構成されます。
 
-- **宣言値** — `profiles` / `features` / `grants`。
-- **解決後のポリシー** — PKCE、PAR、nonce、送信者制約、client authentication、token TTL、token format、JAR、JARM、introspection。
+- **宣言値** — `profiles` / `features` / `grants`。`profiles` は宣言順の小文字の識別子（`oauth21`、`oidc-core`、`fapi2-baseline`、`fapi2-message-signing`、`fapi-ciba`）です。`op.WithProfile` を指定しない場合は `["oauth21"]` になります。
+- **解決後のポリシー** — `signing_alg`（`ES256` または `RS256`）、PKCE、PAR、nonce と state-or-nonce、送信者制約、client authentication、token TTL、token format、リフレッシュの猶予期間とローテーション、DPoP nonce、JAR、署名付き backchannel request、JARM、署名付き introspection、および 2 つの `insecure_*_for_dev` フラグ。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|

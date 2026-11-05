@@ -98,6 +98,12 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `grant_management_endpoint` | The grant management endpoint URL. Present only when `op.WithGrantManagement(...)` is wired. |
 | `grant_management_actions_supported` | The grant management actions the OP accepts (`create` / `replace` / `merge` / `query` / `revoke`). Present with `grant_management_endpoint`. |
 | `grant_management_action_required` | Emitted as `true` only when `WithGrantManagement(op.GrantManagement{..., ActionRequired: true})` — an authorization request must then carry `grant_management_action`. |
+| `introspection_endpoint_auth_signing_alg_values_supported` | JWS algorithms accepted on a `client_assertion` at `/introspect`. Present when the introspection feature is wired and the endpoint's auth-method list contains an assertion-based method (`private_key_jwt`). |
+| `revocation_endpoint_auth_signing_alg_values_supported` | JWS algorithms accepted on a `client_assertion` at `/revoke`. Present when the revocation feature is wired and the endpoint's auth-method list contains an assertion-based method (`private_key_jwt`). |
+| `prompt_values_supported` | The `prompt` values the authorization endpoint accepts: `none`, `login`, `consent`, `select_account`. `create` is added only when `LoginFlow.Registration` is set. |
+| `authorization_grant_profiles_supported` | `urn:ietf:params:oauth:grant-profile:id-jag`. Experimental: present only when at least one ID-JAG issuer is trusted ([ID-JAG](/use-cases/id-jag)). The issuers themselves are never published. |
+| `identity_chaining_requested_token_types_supported` | `urn:ietf:params:oauth:token-type:id-jag`. Experimental: present only when `op.WithIDJAGIssuance(...)` is wired ([ID-JAG](/use-cases/id-jag)). |
+| `client_id_metadata_document_supported` | `true` when `op.WithClientIDMetadataDocuments(...)` is wired, so an HTTPS `client_id` resolves to its metadata document. Experimental; omitted otherwise ([MCP authorization server](/use-cases/mcp-authorization-server)). |
 
 When `op.WithProtectedResources(...)` is wired, the OP additionally serves RFC 9728 protected-resource metadata at `/.well-known/oauth-protected-resource` (one document per registered resource) — a separate well-known document, not a field on `openid-configuration`.
 

@@ -278,7 +278,7 @@ Ceremony origins must be same-site with the issuer. An issuer sibling such as `l
 | `WithSigningAlgorithm` | `op.SigningAlgorithm` (`op.AlgES256` / `op.AlgRS256`) | the one algorithm the OP issues every JWS with | `ES256` |
 | `WithRefreshTokenTTL` | `time.Duration` | refresh token lifetime (non-offline) | 30 days |
 | `WithRefreshTokenOfflineTTL` | `time.Duration` | refresh token lifetime when `offline_access` granted | inherits the refresh token TTL |
-| `WithRefreshGracePeriod` | `time.Duration` (zero disables; negative rejected; this library's FAPI 2.0 profiles accept 0–60 s) | rotation grace window | 60 s |
+| `WithRefreshGracePeriod` | `time.Duration` (zero disables; negative rejected; an `op.New` error under the FAPI 2.0 profiles, which do not rotate refresh tokens) | rotation grace window | 60 s |
 | `WithDPoPNonceSource` | `op.DPoPNonceSource` (interface) | server-supplied DPoP nonce store | none |
 | `WithIDTokenScopeClaims` | `...string` (scope names) | also writes the claims those scopes release at `/userinfo` into the ID Token | off |
 

@@ -208,7 +208,7 @@ RS は OP に問い合わせず JWT を検証できますが、その経路で�
 | 認可コード / リフレッシュトークンのリプレイ | grant 全体 | grant 全体 | grant 全体 |
 | `/end_session`、Grant Management の失効、`RevokeSubject` | grant 全体 | grant 全体 | grant 全体 |
 
-JWT の列は既定の grant-tombstone 戦略を前提にしています。`RevocationStrategyNone` では、OP は JWT について何も記録しません。「grant 全体」には、同じクライアントでのそのユーザの他のセッションも含まれます。リプレイやログアウトがあらゆる場所に届くのに対し、ローテーションや単一トークンの `/revoke` が狭い範囲に留まるのはこのためです。
+JWT の列は既定の grant-tombstone 戦略を前提にしています。`RevocationStrategyNone` では、OP は JWT について何も記録しません。「grant 全体」には、同じクライアントでのそのユーザの他のセッションも含まれます。リプレイやログアウトがあらゆる場所に届くのに対し、ローテーションや単一トークンの `/revoke` が狭い範囲に留まるのはこのためです。`RevokeSubject` が失効させるのは grant とトークンだけです。OP が subject について保持するものをすべて消すには、[ユーザの消去](/ja/use-cases/byo-userstore#erasing-a-user)（`Provider.ForgetSubject`）を参照してください。
 
 ### introspection を呼べるのは confidential client だけ
 

@@ -421,7 +421,7 @@ OP は `HttpOnly` の `__Host-oidc_csrf` cookie を設定し、同じ値を各 p
 | `204` | `DELETE` で interaction がキャンセルされ、通知すべき `redirect_uri` がない | 「キャンセルしました」の画面を出す |
 | `400` | 本文を parse できない、または factor が続行できない（ロックを引き起こした試行、使い切った captcha、ロック中の factor） | 止める。汎用の失敗画面を出し、アプリケーションからやり直す |
 | `403` | origin が許可されない、CSRF token が無いか誤り、または `state_ref` が拒否された | `GET` で prompt を取り直して新しい `csrf_token` と `state_ref` を得て、1 回だけ再送する。続くなら [CORS と cookie](#cors-と-cookie) と、下の `Referrer-Policy` の注意を確認する |
-| `404` | interaction の cookie が無いか `uid` と一致しない、または interaction の期限切れ | 認可をやり直す。OP は「uid が存在しない」場合と「自分のものではない」場合を同じ応答にする |
+| `404` | interaction の cookie が無いか `uid` と一致しない、または interaction の期限切れ、または保存済みの interaction の状態を復号できない | 認可をやり直す。OP は「uid が存在しない」場合と「自分のものではない」場合を同じ応答にする |
 | `409` | 手元の prompt のあとで interaction が変化した（別のタブで操作したなど） | `GET` で prompt を取り直す |
 | `410` | interaction がすでに完了している | アプリケーションからやり直す |
 

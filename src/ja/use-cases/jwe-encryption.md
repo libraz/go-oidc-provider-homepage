@@ -51,7 +51,7 @@ JWE はアルゴリズム指定を 2 つ持つため、初見では混乱しや�
 :::
 
 ::: details `use=sig` と `use=enc` とは
-JWK は `use` メンバで用途を広告できます — `sig` は署名 / 検証（JWS）、`enc` は暗号化 / 復号（JWE）です。RFC 7517（JSON Web Key）§4.2 は同じ鍵素材を両用途で使い回すことを禁じています。署名と暗号化ではアルゴリズムパラメータも脅威モデルも違うからです。OP は構造的に強制します — `WithKeyset`（署名）と `WithEncryptionKeyset`（暗号化）の両方に同じ kid が現れた場合、`op.New` が失敗します。
+JWK は `use` メンバで用途を広告できます — `sig` は署名 / 検証（JWS）、`enc` は暗号化 / 復号（JWE）です。RFC 7517（JSON Web Key）§4.2 は同じ鍵素材を両用途で使い回すことを禁じています。署名と暗号化ではアルゴリズムパラメータも脅威モデルも違うからです。OP は構造的に強制します — `WithKeyset`（署名）と `WithEncryptionKeyset`（暗号化）の両方に同じ kid が現れた場合に加え、暗号化鍵の公開鍵が別の kid で署名鍵としても登録されている場合も、`op.New` が失敗します。
 :::
 
 ## JWE が欲しい場面
@@ -127,7 +127,7 @@ provider, err := op.New(
 ```
 
 ::: warning RFC 7517 §4.2 は鍵の再利用を禁止
-`WithKeyset`（署名、`use=sig`）に登録した鍵は `WithEncryptionKeyset`（`use=enc`）にも登場してはなりません。OP は構造的に強制します — 2 つのスライスが同じ `kid` を共有すると `op.New` が失敗します。各役割で別の鍵素材を生成してください。
+`WithKeyset`（署名、`use=sig`）に登録した鍵は `WithEncryptionKeyset`（`use=enc`）にも登場してはなりません。OP は構造的に強制します — 2 つのスライスが同じ `kid` を共有する場合や、暗号化鍵の公開鍵が別の `kid` で署名鍵としても登録されている場合に、`op.New` が失敗します。各役割で別の鍵素材を生成してください。
 :::
 
 ### EncryptionKey の形

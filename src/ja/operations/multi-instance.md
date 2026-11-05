@@ -70,13 +70,14 @@ OP はリクエストをまたいでステートレスで、すべてのレプ�
 - CIBA requests
 - interactions
 - consumed JTIs
+- metadata
 - Shared Signals の stream と event（同一バックエンドに置く）
 
 ただし本番の複数レプリカでは、レプリカ間の可視性が必要なデータを共有ストレージへ配置してください。インメモリストア（`inmem`）はプロセス単位なので、レプリカが複数なら `Sessions` と `Interactions` は SQL、DynamoDB、Redis のいずれかの共有バックエンドに置きます。
 
 Redis アダプタが実装するサブストアは `Sessions`、`Interactions`、`ConsumedJTIs`(JAR / DPoP / private_key_jwt の replay set)に加えて、`Metadata` と Shared Signals の 2 つのサブストア（[Shared Signals](/ja/operations/shared-signals) を参照）です。[hot/cold split](/ja/use-cases/hot-cold-redis) を参照してください。`Sessions` と `Interactions` は追い出されても構いません。`ConsumedJTIs`、Shared Signals のキュー、`Metadata` は別です。`ConsumedJTIs` は有効なマーカーが追い出されると塞いでいた replay の窓が再び開き、キューでは追い出された event が届かない SET になります。`noeviction` の Redis か永続バックエンドで動かしてください。DPoP server-nonce ストアはサブストアではなく、`op.WithDPoPNonceSource` 経由で差し込む別の seam です。同じ Redis store が `DPoPNonceSource` としてその実装を提供します（[DPoP server-nonce ストア](#dpop-server-nonce-ストア) を参照）。
 
-authn-factor 用のロックアウトカウンタも `store.Store` のサブストアには含まれませんが、`WithStore` の値が `AuthnLockouts()` メソッドを持っていれば、`op.New` がそこから取得します。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は Users 側のバックエンドのものを転送するため、hot/cold 構成でも追加の設定なしに Users 側の耐久カウンタが使われます。自動で選ばれたものは `op.WithAuthnLockoutStore` で上書きできます。`WithStore` の値が持たない場合（Redis adapter は実装していません）も、このオプションで渡します。
+authn-factor 用のロックアウトカウンタも `store.Store` のサブストアには含まれませんが、`WithStore` の値が `AuthnLockouts()` メソッドを持っていれば、`op.New` がそこから取得します。in-memory、SQL、DynamoDB の adapter は持っており、`composite.Store` は `AuthnLockouts` の Kind に振り分けたバックエンドのものを転送します（振り分けがなければ `WithDefault`、次に `Clients` のバックエンドに従います）。この Kind を耐久性のあるバックエンドに振り分ければ、hot/cold 構成でも追加の設定は要りません。自動で選ばれたものは `op.WithAuthnLockoutStore` で上書きできます。`WithStore` の値が持たない場合（Redis adapter は実装していません）も、このオプションで渡します。
 
 ```go
 op.WithAuthnLockoutStore(storage.AuthnLockouts())

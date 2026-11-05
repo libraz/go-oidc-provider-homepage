@@ -115,7 +115,7 @@ DynamoDB には対話的なトランザクションがありません。`BeginTx
 
 DynamoDB の TTL による削除は非同期です。adapter は TTL 属性をストレージ回収にだけ使い、すべての read で自身の clock に対して失効を確認します。そのため、DynamoDB が item をまだ削除していなくても、失効した認可コードは拒否されます。
 
-セキュリティ判断に使う read は strongly consistent `GetItem` を使います。global secondary index は強整合で読めないため、リフレッシュトークンの失効カスケードは index だけに頼りません。各リフレッシュトークンは、カスケードが辿るリンクと一緒に書き込まれます（ローテーションは親の子集合に加わり、chain の根はリフレッシュテーブル内の `grant-roots#<grant id>` item に加わります）。カスケードは、そのリンクを強整合 read で辿ります。transactional adapter は write をバッファし、`TransactWriteItems` で commit します。これにより認可コード発行、PAR 消費、関連するプロトコルレコードを原子的に扱えます。
+セキュリティ判断に使う read は strongly consistent `GetItem` を使います。global secondary index は強整合で読めないため、リフレッシュトークンの失効カスケードは index だけに頼りません。各リフレッシュトークンは、カスケードが辿るリンクと一緒に書き込まれます（ローテーションは親の子集合に加わり、chain の根はリフレッシュテーブル内の `grant-roots#<grant id>` item に加わります）。カスケードは、そのリンクを強整合 read で辿ります。アクセストークン、opaque トークン、grant の失効カスケードも、別テーブル `cascade_links` を通じて同じ規則に従います。トークンと grant は親属性（grant、client、subject）ごとに 1 件のリンクと一緒に書き込まれ、カスケードはそのリンクを強整合クエリで列挙します。各カスケードは secondary index のクエリとの和集合も取るため、リンクが存在する前に書かれた行も引き続き見つかります。transactional adapter は write をバッファし、`TransactWriteItems` で commit します。これにより認可コード発行、PAR 消費、関連するプロトコルレコードを原子的に扱えます。
 
 ## 認証 factor store
 
