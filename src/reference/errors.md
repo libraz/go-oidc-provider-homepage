@@ -288,7 +288,6 @@ OIDC RP-Initiated Logout 1.0. Browser-facing; reaches the user via `post_logout_
 | Code | Trigger |
 |---|---|
 | `invalid_request` | malformed `id_token_hint`, an `id_token_hint` whose `typ` header is anything other than absent or `JWT` (a logout token or an access token is refused), mismatched `client_id`, or invalid `logout_scope` (empty, unknown, repeated, or not exactly `current`) |
-| `invalid_request_uri` | `request_uri` (when JAR-style logout requests are used) expired |
 
 If the session store cannot be reached while `/end_session` resolves or destroys the session, the endpoint returns a static HTTP 503 error page. It does not redirect to `post_logout_redirect_uri`, and it preserves the browser cookie and session row so a transient store fault cannot turn into a partial logout. A missing or already-expired session is handled separately and is not the transport-failure case.
 

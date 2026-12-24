@@ -288,7 +288,6 @@ OIDC RP-Initiated Logout 1.0。ブラウザ向けです。`post_logout_redirect_
 | コード | 発生条件 |
 |---|---|
 | `invalid_request` | `id_token_hint` の不正（`typ` ヘッダが存在しない、または `JWT` 以外のものを含む。logout token やアクセストークンは拒否される）、`client_id` 不一致、`logout_scope` が不正（空、未知、重複、または `current` 以外） |
-| `invalid_request_uri` | (JAR 形式の logout request 利用時)`request_uri` の期限切れ |
 
 `/end_session` がセッションの解決または破棄中にセッションストアへ接続できない場合は、静的な HTTP 503 エラーページを返します。`post_logout_redirect_uri` へはリダイレクトせず、ブラウザ cookie とセッション行を保持します。一時的なストア障害で部分的なログアウトにならないためです。存在しない、または期限切れのセッションは別の扱いであり、transport 障害とは異なります。
 
