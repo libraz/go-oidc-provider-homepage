@@ -326,7 +326,7 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### CLI の `127.0.0.1:54312/cb` 形式の redirect_uri が拒否された
 
-本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（Web クライアントは `op.WithAllowLocalhostRedirectURIs()`、ネイティブクライアントは `application_type=native`）が前提です。IP リテラルのみの厳格な構えを保ちたいデプロイは、両方のオプトインを外したままにしておけば従来どおりの挙動になります。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
+本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（`op.WithAllowLocalhostRedirectURIs()`。Web クライアントもネイティブクライアントも同じ）が前提です。IP リテラルだけを許す厳格な方針を保ちたい場合は、このオプションを設定しないでください。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
 
 <div id="observability" class="faq-anchor"></div>
 

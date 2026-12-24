@@ -168,7 +168,7 @@ op.WithDynamicRegistration(op.DynamicRegistration{
 ::: warning Loopback の `redirect_uris` と DNS rebinding
 `application_type` の既定は `web` です。Web クライアントが `http` の `redirect_uri` を登録できるのは host が **IP リテラル** `127.0.0.1` または `[::1]` のときだけで、文字列 `localhost` は既定で拒否します — RFC 8252 §8.3 の DNS-rebinding 窓を閉じるためです。`localhost` を正当に使う Web クライアントは `op.WithAllowLocalhostRedirectURIs()` を明示します。安全側の既定からの逸脱が設定箇所に見える設計です。
 
-ネイティブクライアント（`application_type=native`）は OIDC Registration §2 に従い、3 種類の loopback host（`127.0.0.1` / `[::1]` / `localhost`）すべてを `http` で無条件に受け付けます。さらに claimed `https`、および RFC 8252 §7.1 の reverse-DNS custom URI scheme（例: `com.example.app:/callback`）も登録できます。`.` を含まない custom scheme はアプリ間で衝突しやすいため拒否します。
+ネイティブクライアント（`application_type=native`）も Web クライアントと同じく、`http` では `127.0.0.1` と `[::1]` を受け付け、文字列 `localhost` は `op.WithAllowLocalhostRedirectURIs()` を設定した場合だけ受け付けます。さらに claimed `https`、および RFC 8252 §7.1 の reverse-DNS custom URI scheme（例: `com.example.app:/callback`）も登録できます。`.` を含まない custom scheme はアプリ間で衝突しやすいため拒否します。
 
 ```jsonc
 // NG: web client の http://localhost は既定で拒否
@@ -183,7 +183,7 @@ op.WithDynamicRegistration(op.DynamicRegistration{
   "redirect_uris": ["http://127.0.0.1:5173/callback"]
 }
 
-// OK: native client では localhost loopback も許容される
+// op.WithAllowLocalhostRedirectURIs() を設定した場合だけ OK。それ以外は http://127.0.0.1:49152/callback を使う
 {
   "application_type": "native",
   "redirect_uris": ["http://localhost:49152/callback"]

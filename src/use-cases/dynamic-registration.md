@@ -168,7 +168,7 @@ RFC violations of `require_auth_time` are rare in practice — the OP records `a
 ::: warning Loopback `redirect_uris` and DNS rebinding
 The default `application_type` is `web`. Web clients may register an `http` `redirect_uri` only when the host is the **IP literal** `127.0.0.1` or `[::1]`; the textual `localhost` is rejected by default to close the RFC 8252 §8.3 DNS-rebinding window. Web clients that legitimately bind to `localhost` opt in via `op.WithAllowLocalhostRedirectURIs()` so the deviation from the safe default is visible in the configuration site.
 
-Native clients (`application_type=native`) follow OIDC Registration §2 and additionally accept all three loopback hosts (`127.0.0.1` / `[::1]` / `localhost`) over `http` without an opt-in, plus `https` (claimed) and reverse-DNS custom URI schemes (e.g. `com.example.app:/callback`) per RFC 8252 §7.1. Custom schemes that lack a `.` are rejected because non-reverse-DNS schemes collide across applications.
+Native clients (`application_type=native`) accept `127.0.0.1` and `[::1]` over `http`, and the textual `localhost` only with `op.WithAllowLocalhostRedirectURIs()`, as web clients do. They also accept `https` (claimed) and reverse-DNS custom URI schemes (e.g. `com.example.app:/callback`) per RFC 8252 §7.1. Custom schemes that lack a `.` are rejected because non-reverse-DNS schemes collide across applications.
 
 ```jsonc
 // NG: http://localhost on a web client is rejected by default
@@ -183,7 +183,7 @@ Native clients (`application_type=native`) follow OIDC Registration §2 and addi
   "redirect_uris": ["http://127.0.0.1:5173/callback"]
 }
 
-// OK: native clients may use the localhost loopback
+// OK only with op.WithAllowLocalhostRedirectURIs(); use http://127.0.0.1:49152/callback otherwise
 {
   "application_type": "native",
   "redirect_uris": ["http://localhost:49152/callback"]

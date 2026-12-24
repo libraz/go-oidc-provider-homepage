@@ -221,7 +221,7 @@ The OP then ignores a port mismatch only when all four conditions hold:
 
 The textual `localhost` is admitted to keep the authorize-side rule aligned with OIDC Registration's native-client loopback carve-out. Without it, a native app that registered `http://localhost/cb` would pass registration but fail at `/auth` once the OS handed it an ephemeral port.
 
-The `localhost` admission still depends on the embedder having opted in at registration: `op.WithAllowLocalhostRedirectURIs()` for web clients, or `application_type=native` for native clients. DNS-rebinding-sensitive deployments keep the strict literal-IP-only posture by leaving both opt-ins off.
+The `localhost` admission still depends on the embedder having opted in at registration: `op.WithAllowLocalhostRedirectURIs()`, for web and native clients alike. DNS-rebinding-sensitive deployments keep the strict literal-IP-only posture by leaving it off.
 
 HTTPS loopback is not relaxed (no ACME on `127.0.0.1`).
 :::
@@ -702,7 +702,7 @@ Failure or containment mismatch produces `400 invalid_client_metadata`. The caus
 For loopback hosts, the registration layer splits on `application_type`:
 
 - **Web clients** (the default) accept `127.0.0.1` and `[::1]` over `http`. The textual `localhost` is rejected unless the embedder explicitly opts in via `op.WithAllowLocalhostRedirectURIs()`.
-- **Native clients** (`application_type=native`) accept all three loopback hosts unconditionally per OIDC Registration §2, plus claimed `https` redirects and reverse-DNS custom URI schemes (`com.example.app:/cb`) per RFC 8252 §7.1. Custom schemes that lack a `.` are rejected because non-reverse-DNS schemes collide across applications.
+- **Native clients** (`application_type=native`) accept `127.0.0.1` and `[::1]` over `http`, the textual `localhost` with the same option, plus claimed `https` redirects and reverse-DNS custom URI schemes (`com.example.app:/cb`) per RFC 8252 §7.1. Custom schemes that lack a `.` are rejected because non-reverse-DNS schemes collide across applications.
 
 The authorize-time port wildcard for loopback URIs is governed by a separate per-client opt-in ([#4](#dj-4)) and composes with this rule without overlap.
 :::

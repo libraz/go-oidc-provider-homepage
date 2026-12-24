@@ -221,7 +221,7 @@ OIDC Core §11 を厳格に読みたい組み込み側は、`op.WithStrictOfflin
 
 文字列の `localhost` は、authorize 側の判定を OIDC Registration の native client 向け loopback の例外規定と揃えるために受理します。これがないと、`http://localhost/cb` で登録した native アプリは、登録は通るのに、OS から動的ポートを受け取った時点で `/auth` で弾かれます。
 
-この `localhost` の受理は、組み込み側が登録時にオプトインしている場合にだけ意味を持ちます。web クライアントは `op.WithAllowLocalhostRedirectURIs()`、native クライアントは `application_type=native` です。DNS rebinding を懸念するデプロイは、両方のオプトインを外しておけば、literal IP のみの厳格な方針を保てます。
+この `localhost` の受理は、組み込み側が登録時にオプトインしている場合にだけ意味を持ちます。オプトインの方法は、web クライアントでも native クライアントでも `op.WithAllowLocalhostRedirectURIs()` です。DNS rebinding を懸念するデプロイは、これを設定しないでおけば、literal IP のみの厳格な方針を保てます。
 
 HTTPS ループバックは緩和の対象外です（`127.0.0.1` 向けの ACME 証明書を発行する経路がないため）。
 :::
@@ -702,7 +702,7 @@ timeout もボディサイズの上限も、仕様は定めていません。OID
 loopback host については、登録層が `application_type` で分岐します。
 
 - **web クライアント**（既定）は、`127.0.0.1` と `[::1]` を `http` で受理します。文字列の `localhost` は、組み込み側が `op.WithAllowLocalhostRedirectURIs()` で明示的にオプトインしない限り拒否します。
-- **native クライアント**（`application_type=native`）は、OIDC Registration §2 に従い 3 種すべての loopback host を無条件で受理します。加えて、claimed `https` の redirect と、RFC 8252 §7.1 の reverse-DNS 形式の custom URI scheme（`com.example.app:/cb` など）も受け付けます。`.` を含まない custom scheme は、アプリ間で衝突するため拒否します。
+- **native クライアント**（`application_type=native`）も、`127.0.0.1` と `[::1]` を `http` で受理し、文字列の `localhost` は同じオプションを設定した場合だけ受理します。加えて、claimed `https` の redirect と、RFC 8252 §7.1 の reverse-DNS 形式の custom URI scheme（`com.example.app:/cb` など）も受け付けます。`.` を含まない custom scheme は、アプリ間で衝突するため拒否します。
 
 authorize 時の loopback ポートワイルドカードは、別のクライアント単位のオプトイン（[#4](#dj-4)）で制御します。本ルールとは役割が分かれており、重なりません。
 :::
