@@ -62,7 +62,7 @@ provider, err := op.New(
 - opt-in したクライアントには、grant を記録するすべての grant type（認可コード、device code、CIBA、token exchange）で、ID Token、`/userinfo`、introspection のいずれにも pairwise の `sub` が出る。内部のユーザ ID は露出しない。custom grant の場合、`/userinfo` で pairwise の `sub` が出るのは、ハンドラが grant を記録したときだけ
 
 ::: warning Salt の要件
-salt は 32 byte / 256 bit 以上必須です。組み込み側は KMS / Vault / Secrets Manager から引き出すべきです。ソースツリーや `.env` に焼き込まれた salt は low-trust 扱いです。deployment 間で同じ salt を使うのは意図的です。同じ salt を共有するプロセス間で pairwise sub を決定的に再計算できるためです。ただし **salt を変えると、すべての `sub` が変わります**。本ライブラリは起動時に salt の変更を検出しません（構築時の gate が守るのは後述の subject *mode* です）。issuer が存続する間、salt は変更しない前提で扱ってください。
+salt は 32 byte / 256 bit 以上必須です。組み込み側は KMS / Vault / Secrets Manager から引き出すべきです。ソースツリーや `.env` に焼き込まれた salt は low-trust 扱いです。deployment 間で同じ salt を使うのは意図的です。同じ salt を共有するプロセス間で pairwise sub を決定的に再計算できるためです。ただし **salt を変えると、pairwise を使うすべてのクライアントで、全ユーザの `sub` が変わります**。本ライブラリは起動時に salt の変更を検出しません（構築時の gate が守るのは後述の subject *mode* です）。issuer が存続する間、salt は変更しない前提で扱ってください。
 :::
 
 ## sub の導出

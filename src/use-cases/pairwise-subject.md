@@ -62,7 +62,7 @@ Activating the option:
 - Gives every client that opts in a pairwise `sub` in the ID Token, at `/userinfo` and in introspection, for every grant type that records a grant (authorization code, device code, CIBA, token exchange). The internal user id is never exposed. A custom grant gets the pairwise `sub` at `/userinfo` only if its handler records the grant.
 
 ::: warning Salt requirements
-The salt MUST be at least 32 bytes / 256 bits. Embedders SHOULD pull it from a KMS / Vault / Secrets Manager. A salt baked into the source tree or a `.env` file is treated as low-trust. Re-using the salt across deployments is intentional, since pairwise sub values are deterministic across processes that share the salt. **Rotating the salt changes every `sub`.** The library does not detect a changed salt at start-up (the construction-time gate guards the subject *mode*, see below), so treat the salt as immutable for the life of the issuer.
+The salt MUST be at least 32 bytes / 256 bits. Embedders SHOULD pull it from a KMS / Vault / Secrets Manager. A salt baked into the source tree or a `.env` file is treated as low-trust. Re-using the salt across deployments is intentional, since pairwise sub values are deterministic across processes that share the salt. **Rotating the salt changes the `sub` of every user at every pairwise client.** The library does not detect a changed salt at start-up (the construction-time gate guards the subject *mode*, see below), so treat the salt as immutable for the life of the issuer.
 :::
 
 ## How sub is derived
