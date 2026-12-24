@@ -16,7 +16,7 @@ OP が保持する行のうち、OAuth / OIDC 仕様が **再起動越しに保�
 - **同意グラント**（OIDC Core 1.0 §3.1.2.4）— 失えば再起動のたびに全ユーザに再同意を強いることになる。
 - **監査 / introspection / revocation の shadow 行** — [トークン](/ja/concepts/tokens) で説明したアクセストークンのレジストリ。
 
-既定の `inmem` ストアは再起動で全てを失う点で、テスト・デモには十分ですが本番には不向きです。ライブラリは [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql) を同梱しており、`database/sql` アダプタで **SQLite / MySQL 8.0+ / PostgreSQL 14+** を対象にします。CI のテストは MySQL 8.4 と PostgreSQL 16 に対して実行しています。MariaDB 10.5 以降は MySQL dialect で動作する見込みですが、CI のテストの対象外です。
+既定の `inmem` ストアは再起動で全てを失う点で、テスト・デモには十分ですが本番には不向きです。ライブラリは [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql) を同梱しており、`database/sql` アダプタで **SQLite / MySQL 8.0.20+ / PostgreSQL 14+** を対象にします。CI のテストは MySQL 8.4 と PostgreSQL 16 に対して実行しています。MariaDB には対応していません。MySQL dialect が発行する upsert 文を MariaDB が解釈できないためです。
 
 > **ソース:**
 > - [`examples/06-sql-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/06-sql-store) — SQLite クイックスタート（CGO 不要）。
@@ -180,7 +180,7 @@ go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema expo
 
 PostgreSQL で `public` 以外のスキーマを使う場合、アダプタは接続の `search_path` でテーブルを解決し、スキーマ確認もクエリと同じ `search_path` をたどります。DSN か接続の `search_path` に OP のスキーマを含めてください（例: `search_path=oidc`）。`WithTablePrefix` や `WithNaming` に渡す名前は単なる識別子で、スキーマ修飾はしません。インデックス名にはテーブル名が含まれるため、長い接頭辞や名前でインデックス名が識別子の長さの上限を超えると、構築時に失敗します。
 
-カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。migration `000006_v1.5.0` は、clients テーブルに `previous_secret_hash`、`previous_secret_expires_at` と 5 つの `tls_client_auth_*` カラムを追加し、`ssf_streams` と `ssf_events` のテーブルを作成し、sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。既存の MySQL / MariaDB が自力では取り込めないのは、このインデックスです。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL / MariaDB の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
+カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。migration `000006_v1.5.0` は、clients テーブルに `previous_secret_hash`、`previous_secret_expires_at` と 5 つの `tls_client_auth_*` カラムを追加し、`ssf_streams` と `ssf_events` のテーブルを作成し、sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。MySQL では、既存の DB にインデックスが自動で加わることはありません。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
 
 既存 DB の更新を `v1.sql` の実行に任せないでください。更新するのは `Migrate` か migration ファイルです。
 
@@ -256,7 +256,7 @@ db.SetConnMaxIdleTime(5 * time.Minute)
 
 `charset=utf8mb4` は維持してください。4 バイト UTF-8（絵文字、CJK 拡張）を claim 値で切り詰めずに往復させるためです。
 
-DSN の connection collation は、カラムに明示された `utf8mb4_bin` の定義を置き換えません。既存の MySQL / MariaDB では、[上の migration の節](#sql-migration-before-first-request)の `MODIFY` 文を別途適用してください。
+DSN の connection collation は、カラムに明示された `utf8mb4_bin` の定義を置き換えません。既存の MySQL では、[上の migration の節](#sql-migration-before-first-request)の `MODIFY` 文を別途適用してください。
 
 ## ユーザ名 + パスワードによる認証情報
 
