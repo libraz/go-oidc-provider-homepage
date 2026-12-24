@@ -385,7 +385,7 @@ The dispatcher emits `custom_grant.requested` at dispatch entry for every attemp
 |---|---|---|---|
 | `audit.CustomGrantRequested` (`custom_grant.requested`) | every dispatch attempt that reaches a registered custom handler, including pre-handler gate failures | info | [Use case: custom grant](/use-cases/custom-grant) |
 | `audit.CustomGrantFailed` (`custom_grant.failed`) | custom grant dispatch or handler failed; emitted once per failed attempt, including a recovered panic | warn | [Use case: custom grant](/use-cases/custom-grant) |
-| `audit.CustomGrantRefreshDropped` (`custom_grant.refresh_dropped`) | handler asked for a refresh token with `IssueRefreshToken`, but the client is not registered for `refresh_token`; the access-token response still succeeds | info | [Use case: custom grant](/use-cases/custom-grant) |
+| `audit.CustomGrantRefreshDropped` (`custom_grant.refresh_dropped`) | handler asked for a refresh token with `IssueRefreshToken`, but a condition for one is not met; `reason` names it (`provider_grant_disabled`, `client_not_registered`, `empty_subject`, `empty_scope`, `multiple_resource_audience`); the access-token response still succeeds | info | [Use case: custom grant](/use-cases/custom-grant) |
 
 ### Grant management
 

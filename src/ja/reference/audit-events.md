@@ -385,7 +385,7 @@ dispatcher は登録済みの custom handler に到達したすべての dispatc
 |---|---|---|---|
 | `audit.CustomGrantRequested` (`custom_grant.requested`) | 登録済み custom handler に到達したすべての dispatch 試行（handler 前の gate 失敗も含む） | info | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
 | `audit.CustomGrantFailed` (`custom_grant.failed`) | custom grant の dispatch または handler が失敗した。panic を recover した場合も、試行ごとに 1 回だけ発火します | warn | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
-| `audit.CustomGrantRefreshDropped` (`custom_grant.refresh_dropped`) | ハンドラが `IssueRefreshToken` でリフレッシュトークン発行を求めたが、クライアントが `refresh_token` grant に登録されていない。アクセストークン応答自体は成功する | info | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
+| `audit.CustomGrantRefreshDropped` (`custom_grant.refresh_dropped`) | ハンドラが `IssueRefreshToken` でリフレッシュトークン発行を求めたが、発行の条件を満たしていない。満たさなかった条件は `reason` に入る（`provider_grant_disabled`、`client_not_registered`、`empty_subject`、`empty_scope`、`multiple_resource_audience`）。アクセストークン応答自体は成功する | info | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
 
 ### Grant management
 
