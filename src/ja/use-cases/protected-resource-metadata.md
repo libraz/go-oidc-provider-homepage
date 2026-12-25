@@ -78,7 +78,7 @@ op.New(
 | `ResourceDocumentation` | `resource_documentation` — ドキュメントの URL |
 | `IntrospectionClients` | RFC 9728 フィールドではない。audience 単位の `/introspect` 委譲を設定 |
 
-`Resource` は `op.New` で RFC 8707 の `resource` パラメータと同じように検証され、不正な識別子は起動を拒否します。リソースは最低 1 つ必要で、同じ識別子に正規化される 2 つのリソース — あるいはパスが同じ well-known マウントに衝突するもの — は拒否されます。
+`Resource` は `op.New` で RFC 8707 の `resource` パラメータと同じように検証され、不正な識別子は起動を拒否します。文書には、トークンの `aud` に入るのと同じ正規形（scheme と host は小文字、既定の port と末尾のスラッシュなし）で載ります。`JWKSURI` は `https` の絶対 URL、`ResourceDocumentation` は `http` か `https` の絶対 URL です。リソースは最低 1 つ必要で、同じ識別子に正規化される 2 つのリソース — あるいはパスが同じ well-known マウントに衝突するもの — は拒否されます。
 
 ## 配信される内容
 

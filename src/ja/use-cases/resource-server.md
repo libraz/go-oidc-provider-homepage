@@ -38,12 +38,12 @@ verifier, err := rs.New(rs.Config{
 | フィールド | 意味 |
 |---|---|
 | `Issuer` | 受け付けるすべてのトークンの `iss` が、バイト単位で一致する必要があります。`Issuer + "/.well-known/openid-configuration"` の discovery も、同じ issuer を示していなければなりません。 |
-| `Audience` | この API の識別子です。トークンの `aud`（文字列または配列）に含まれているときだけ受け付けます。Bearer チャレンジの realm にもなります。 |
+| `Audience` | この API の識別子です。トークンの `aud`（文字列または配列）に含まれているときだけ受け付けます。URI は OP が発行するときの正規形で比較するので、末尾のスラッシュや host の大文字は影響しません。fragment と userinfo は含められません。Bearer チャレンジの realm にもなります。 |
 | `JWKSURI` | JWK Set の URL です。空なら discovery の `jwks_uri` を使います。 |
 | `Introspection` | opaque トークンを有効にします。下記を参照してください。 |
 | `DPoP` | `rs.DPoPAllowed`（零値）または `rs.DPoPRequired`。 |
 | `DPoPReplay` | 使用済みの DPoP proof を記録する `store.ConsumedJTIStore`。nil ならプロセス内に保持します。 |
-| `MTLSProxy` | 信頼する proxy と証明書ヘッダを示す `*op.MTLSProxy`。`op.WithMTLSProxy` が記録し、`(*op.Provider).MTLSProxy()` が読み出す値です。 |
+| `MTLSProxy` | 信頼する proxy と証明書ヘッダを示す `*op.MTLSProxy`。`op.WithMTLSProxy` が記録し、`(*op.Provider).MTLSProxy()` が読み出す値です。proxy の一覧にある `0.0.0.0/0` と `::/0`、IPv6 zone 付きのアドレス、`HeaderName` の欠落や不正な値は、`rs.New` が拒否します。 |
 | `HTTPClient`、`Logger`、`Clock` | 外向き取得のトランスポートとタイムアウト、その失敗を出力する logger、時刻の供給元。 |
 
 外向きの取得（discovery、JWK Set、introspection）はすべて、ライブラリの SSRF 対策済みクライアントを通ります。https が必須で、リダイレクトは辿らず、応答にはサイズ上限があり、プライベートアドレスは拒否されます。`AllowPrivateNetwork` は、ローカル開発専用に、プライベートアドレスと loopback の IP リテラルへの http を許可します。example 36 の issuer は `http://127.0.0.1:8080` なので、これを設定しています。

@@ -78,7 +78,7 @@ op.New(
 | `ResourceDocumentation` | `resource_documentation` — a documentation URL |
 | `IntrospectionClients` | not an RFC 9728 field; configures audience-scoped `/introspect` delegation |
 
-`Resource` is validated at `op.New` like an RFC 8707 `resource` parameter; an invalid identifier refuses to start. At least one resource is required, and two resources that canonicalise to the same identifier — or whose paths collide on the same well-known mount — are rejected.
+`Resource` is validated at `op.New` like an RFC 8707 `resource` parameter; an invalid identifier refuses to start. The document publishes it in the canonical form that tokens carry in `aud` (lowercase scheme and host, no default port, no trailing slash). `JWKSURI` is an absolute `https` URL and `ResourceDocumentation` an absolute `http` or `https` URL. At least one resource is required, and two resources that canonicalise to the same identifier — or whose paths collide on the same well-known mount — are rejected.
 
 ## What is served
 

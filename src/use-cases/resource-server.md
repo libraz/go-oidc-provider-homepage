@@ -38,12 +38,12 @@ verifier, err := rs.New(rs.Config{
 | Field | Meaning |
 |---|---|
 | `Issuer` | The `iss` of every accepted token must equal it byte for byte. Discovery at `Issuer + "/.well-known/openid-configuration"` must name the same issuer. |
-| `Audience` | This API's identifier. A token is accepted only when its `aud` (a string or an array) contains it. It is also the realm of the Bearer challenge. |
+| `Audience` | This API's identifier. A token is accepted only when its `aud` (a string or an array) contains it. A URI is compared in the canonical form the OP issues, so a trailing slash or an upper-case host does not matter; it has no fragment or userinfo. It is also the realm of the Bearer challenge. |
 | `JWKSURI` | The JWK Set URL. Empty takes `jwks_uri` from discovery. |
 | `Introspection` | Enables opaque tokens; see below. |
 | `DPoP` | `rs.DPoPAllowed` (zero value) or `rs.DPoPRequired`. |
 | `DPoPReplay` | A `store.ConsumedJTIStore` for used DPoP proofs. Nil keeps them in process. |
-| `MTLSProxy` | The `*op.MTLSProxy` naming a trusted proxy and its certificate header, the value `op.WithMTLSProxy` records and `(*op.Provider).MTLSProxy()` reads back. |
+| `MTLSProxy` | The `*op.MTLSProxy` naming a trusted proxy and its certificate header, the value `op.WithMTLSProxy` records and `(*op.Provider).MTLSProxy()` reads back. `rs.New` refuses `0.0.0.0/0` and `::/0` in its proxy list, an address with an IPv6 zone, and a missing or invalid `HeaderName`. |
 | `HTTPClient`, `Logger`, `Clock` | Transport and timeout for outbound fetches, a logger for their failures, and a time source. |
 
 Every outbound fetch (discovery, JWK Set, introspection) goes through the library's SSRF-hardened client: https is required, redirects are never followed, responses are size-capped, and private addresses are refused. `AllowPrivateNetwork` admits private addresses, and plain http to a loopback IP literal, for local development only. Example 36 sets it because its issuer is `http://127.0.0.1:8080`.
