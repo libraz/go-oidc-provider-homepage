@@ -6,12 +6,14 @@ pageClass: pg-use-cases-jwe-encryption
 
 # Use case — JWE encryption (RFC 7516)
 
-The OP can:
+A partner requires the ID Token to stay confidential until it reaches their application. A signature lets the partner detect changes, but anyone with a copy of a signed JWT can read the claims. Register the partner’s public encryption key and request an encrypted ID Token. The partner decrypts it with the matching private key and verifies the OP’s signature. Keep TLS enabled on every connection.
+
+Which key to register depends on who receives the message.
 
 - **Decrypt** JWE-shaped request objects (JAR / PAR §6.1) addressed to the OP's `use=enc` keyset.
 - **Encrypt** outbound `id_token`, JWT-shape `userinfo`, JARM authorization responses, and RFC 9701 JWT introspection responses to the client's registered `use=enc` JWK.
 
-Both directions use a closed algorithm allow-list.
+The OP accepts only the algorithms listed below.
 
 <figure class="fig">
   <div class="fig-head">The JWE encloses the JWS</div>
@@ -51,7 +53,7 @@ JWE uses two algorithm slots, and the split confuses everyone the first time. **
 :::
 
 ::: details `use=sig` vs `use=enc` — what's that?
-A JWK can advertise its purpose via the `use` member: `sig` for signing / verifying (JWS), `enc` for encrypting / decrypting (JWE). RFC 7517 (JSON Web Key) §4.2 forbids reusing the same key material across roles — a key material's algorithm parameters and threat model differ between signing and encrypting. The OP enforces this structurally: a kid that appears in both `WithKeyset` (signing) and `WithEncryptionKeyset` (encryption) fails at `op.New`, and so does an encryption key whose public key is also a signing key under a different kid.
+The optional `use` member of a JWK describes its purpose ([RFC 7517 §4.2](https://www.rfc-editor.org/rfc/rfc7517.html#section-4.2)). Use `sig` for signing and verification and `enc` for encryption and decryption. This library requires separate keys for the two roles on the OP.
 :::
 
 ## When you want JWE
@@ -127,8 +129,8 @@ provider, err := op.New(
 )
 ```
 
-::: warning RFC 7517 §4.2 forbids key reuse
-A key registered in `WithKeyset` (signing, `use=sig`) MUST NOT also appear in `WithEncryptionKeyset` (`use=enc`). The OP enforces this structurally — `op.New` fails when the two slices share a `kid`, or when an encryption key's public key is also a signing key under a different `kid`. Generate distinct key material for each role.
+::: warning Use separate signing and encryption keys
+`op.New` rejects a `kid` shared by `WithKeyset` and `WithEncryptionKeyset`. Changing the `kid` alone still fails if the public keys match. Generate a different key for each role.
 :::
 
 ### EncryptionKey shape
@@ -168,8 +170,15 @@ RFC 9701 ("OAuth 2.0 JWT Response for Introspection"). The classic `/introspect`
 
 Registration checks these values against the same allow-list the runtime uses, so what `/register` admits is what the OP can later encrypt with. A member for a response that discovery does not advertise is refused with `invalid_client_metadata`.
 
-::: warning Half-pair registrations are rejected
-DCR rejects asymmetric submissions like `id_token_encrypted_response_alg=RSA-OAEP-256` without `id_token_encrypted_response_enc` with `invalid_client_metadata` at registration. Both empty is admit (the client opts out of encryption for that response type); both populated is admit; only one populated is reject. This stops the failure mode where registration succeeds but the first encrypted response fails at runtime.
+::: warning Register both encryption parameters together
+For an RP that needs encrypted ID Tokens, include both fields below in the client metadata. The first selects the key management algorithm and the second selects the content encryption algorithm. Omitting just one causes `invalid_client_metadata`. Omit both to leave ID Tokens unencrypted.
+
+```json
+{
+  "id_token_encrypted_response_alg": "RSA-OAEP-256",
+  "id_token_encrypted_response_enc": "A256GCM"
+}
+```
 :::
 
 The client also publishes a `jwks` (or `jwks_uri`) with `use=enc` keys; the OP fetches and resolves the right key per RP-side rotation. A client record must carry exactly one of the two: one with both is refused when the OP goes to encrypt.
@@ -192,13 +201,15 @@ The signed JWT always carries the OP's `iss` and the client's `aud`, and a claim
 
 ## See it run
 
-[`examples/35-encrypted-id-token`](https://github.com/libraz/go-oidc-provider/tree/main/examples/35-encrypted-id-token):
+If you do not have the library checkout yet, follow [the clone and first-run instructions](/getting-started/start-here#first-login). From the repository root, run [`examples/35-encrypted-id-token`](https://github.com/libraz/go-oidc-provider/tree/main/examples/35-encrypted-id-token) and leave it running:
 
 ```sh
 (cd examples/35-encrypted-id-token && GOWORK=off go run -tags example .)
 ```
 
-A paired OP+RP demo of RSA-OAEP-256 / A256GCM id_token encryption: the OP publishes its `use=enc` JWKS, the RP registers with `id_token_encrypted_response_alg=RSA-OAEP-256` + `_enc=A256GCM`, the OP wraps the id_token in JWE, and the RP-side decrypt pulls the inner JWS for verification. Files: `op.go` (OP wiring with `WithEncryptionKeyset`), `rp.go` (RP-side decrypt + signature verify), `jose.go` (key generation + JWKS marshalling).
+Open `http://127.0.0.1:9090/` in a browser and select **Log in via the OP**. Sign in with username `demo` and password `demo`. After the OP returns the encrypted ID Token, the RP decrypts it, verifies the inner signature, and redirects to `/me`, where the verified claims appear as JSON. Press Ctrl-C in the terminal to stop both servers.
+
+This paired OP+RP demo uses RSA-OAEP-256 / A256GCM ID Token encryption: the OP publishes its `use=enc` JWKS, the RP registers with `id_token_encrypted_response_alg=RSA-OAEP-256` and `_enc=A256GCM`, and the RP decrypts the JWE before verifying the inner JWS. Files: `op.go` (OP wiring with `WithEncryptionKeyset`), `rp.go` (RP-side decryption and signature verification), and `jose.go` (key generation and JWKS marshalling).
 
 ## Read next
 

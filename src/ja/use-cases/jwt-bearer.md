@@ -92,11 +92,11 @@ provider, err := op.New(
 
 ## 引き換えの例
 
-クライアントは自分自身として認証し、assertion を POST します。
+`ASSERTION` には、上で設定した信頼 issuer が署名した JWT を設定してください。audience にはこの OP の issuer またはトークンエンドポイントが含まれ、有効期限内である必要があります。この例は対話型のターミナルで実行してください。クライアント ID だけを指定しているため、`curl` が `partner-sync` の client secret を入力するよう求めます。
 
 ```sh
 curl -s \
-  -u partner-sync:<secret> \
+  -u partner-sync \
   -d 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer' \
   -d "assertion=$ASSERTION" \
   -d 'scope=records:read' \

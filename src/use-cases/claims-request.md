@@ -12,11 +12,12 @@ By default, the RP picks claims via **scopes**: `scope=openid profile email` ask
 
 OIDC Core 1.0 §5.5 adds a finer mechanism: the RP sends a `claims=...` JSON object listing **individual claims** (e.g. just `email_verified` and `phone_number`) and where they should appear (in the `id_token`, in `/userinfo`, or both), with optional `essential` markers and value constraints.
 
-This is most useful for two cases:
-1. **Step-up authentication** — RP asks for an essential `acr` value that the current session does not satisfy, prompting re-authentication.
-2. **Privacy-minimising RPs** — RP asks for only the claims it needs, not the full scope bundle.
+This is useful for three cases:
+1. **Step-up authentication** — the RP asks for an essential `acr` value that the current session does not satisfy, prompting re-authentication.
+2. **Privacy-minimising sign-in** — the RP asks for only the claims it needs, not the full scope bundle.
+3. **Known-account sign-in** — an application that has already selected an account names its `sub`, so the OP cannot issue a code for a different signed-in user.
 
-The two mechanisms differ in where their output lands. In the authorization code flow, the standard `profile`, `email`, `address`, and `phone` scopes request claims from `/userinfo`; a `claims` member requests only the claims it names, at the destination it specifies. In an ID Token-only response with no access token, scope-derived claims instead appear in the ID Token.
+The two mechanisms differ in how finely they select claims and where those claims appear. In the authorization code flow, the standard `profile`, `email`, `address`, and `phone` scopes request claims from `/userinfo`; a `claims` member requests only the claims it names, at the destination it specifies. In an ID Token-only response with no access token, scope-derived claims instead appear in the ID Token.
 
 <figure class="fig">
   <div class="fig-head">Each request lands in one place</div>
@@ -53,7 +54,7 @@ The two mechanisms differ in where their output lands. In the authorization code
   <figcaption class="fig-note">This diagram shows the authorization code flow. A claim requested only under <code>claims["userinfo"]</code> is not requested for the ID Token; the two members are separate requests.</figcaption>
 </figure>
 
-`essential` does not change that routing. For ordinary claims it signals importance to the OP's authorization experience but does not require an error when the claim is unavailable. An essential `acr` request with a required value has special matching rules and can trigger re-authentication.
+`essential` does not change that routing. For ordinary claims other than the special `sub` constraint, it signals importance to the OP but does not require an error when the claim is unavailable. An essential `acr` request with a required value has special matching rules and can trigger re-authentication.
 
 ::: details Specs referenced on this page
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — §5.4 (scope-to-claim mapping), §5.5 (claims request)
@@ -64,7 +65,7 @@ The two mechanisms differ in where their output lands. In the authorization code
 ::: details Quick refresher
 - **Scope** — a coarse permission bundle (`profile`, `email`, …). One scope maps to a fixed set of claims.
 - **Claim request** — a fine-grained, per-claim ask. The RP specifies exactly which claims it wants and where they should appear (`id_token` vs `userinfo`), with optional `essential` markers.
-- **Essential vs voluntary** — for an ordinary claim, `essential` marks its importance but does not make absence an error. The OP may omit an unavailable claim; `acr` with `essential: true` and a required value has special matching rules (see [MFA / step-up](/use-cases/mfa-step-up)).
+- **Essential vs voluntary** — for an ordinary claim, `essential` marks its importance but does not make absence an error. `claims.id_token.sub` with `value` or `values` is a separate subject constraint. `acr` with `essential: true` and a required value has special matching rules (see [MFA / step-up](/use-cases/mfa-step-up)).
 :::
 
 > **Source:** [`examples/61-claims-request`](https://github.com/libraz/go-oidc-provider/tree/main/examples/61-claims-request)
@@ -119,12 +120,14 @@ After the flow:
 
 ## Essential vs voluntary
 
-For ordinary claims (anything other than `acr`), `essential` communicates importance to the authorization experience. OIDC Core 1.0 §5.5.1 says the OP must not generate an error merely because an essential claim cannot be returned, unless a claim-specific rule says otherwise. This library omits an unavailable ordinary claim.
+For ordinary claims (anything other than `acr` or the `sub` subject constraint), `essential` communicates importance to the authorization experience. OIDC Core 1.0 §5.5.1 says the OP must not generate an error merely because an essential claim cannot be returned, unless a claim-specific rule says otherwise. This library omits an unavailable ordinary claim.
 
 - `{"essential": true}` — the OP includes the claim if the user consented to it and the value exists and meets any `value` or `values` the request sets; otherwise it silently omits it, exactly as it would for a voluntary request. At `/userinfo`, a claim that a granted scope releases is returned whatever `value` or `values` say. There is no error code and no re-prompt tied to a missing ordinary claim.
 - `{"essential": false}` or `null` — the same rules apply; the claim is only marked as less important.
 
-The one claim where `essential` has real teeth is `acr`. An essential `acr` request (`{"id_token":{"acr":{"essential":true,"values":[...]}}}`) that the current session's authentication context doesn't satisfy forces re-authentication — `interaction_required` under `prompt=none`, or an interactive login redirect otherwise — via the RFC 9470 step-up path. See [MFA / step-up](/use-cases/mfa-step-up) for that mechanism.
+`sub` has a separate rule: a `value` or `values` under `claims.id_token.sub` names which user may sign in. The OP compares it with the subject value this client would receive, including a pairwise subject if configured. A different signed-in user cannot receive a code for this request. A conflicting `id_token_hint` or combining a named subject with `prompt=create` makes the request invalid. With `prompt=none`, the OP returns `login_required` if the named user is not signed in.
+
+The claim where `essential` can trigger a new authentication step is `acr`. An essential `acr` request (`{"id_token":{"acr":{"essential":true,"values":[...]}}}`) that the current session's authentication context doesn't satisfy forces re-authentication — `interaction_required` under `prompt=none`, or an interactive login redirect otherwise — via the RFC 9470 step-up path. See [MFA / step-up](/use-cases/mfa-step-up) for that mechanism.
 
 ## Exact value constraints
 

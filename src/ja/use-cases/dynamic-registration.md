@@ -254,7 +254,7 @@ URI 系メタデータの典型的な境界は次の形です。
 
 `full` を名乗らない残差は、設計判断であって積み残しではありません。判断の根拠は [設計判断](/ja/security/design-judgments) ページに別エントリとして残しています — `client_secret` の非開示（[#dj-20](/ja/security/design-judgments#dj-20)）、PUT 省略のセマンティクス（[#dj-21](/ja/security/design-judgments#dj-21)）、`sector_identifier_uri` の fetch と native loopback ルール（[#dj-22](/ja/security/design-judgments#dj-22)）。
 
-- **`GET /register/{id}` では `client_secret` を再掲しない。** ストアは hash しか保持せず、平文は最初の `POST /register` と、後述する 2 つの PUT ケースだけで応答に乗ります。RFC 7591 §3.2.1 は読み取り応答での `client_secret` を OPTIONAL としているため、省略しても仕様に適合します。
+- **`GET /register/{id}` では `client_secret` を再掲しない。** ストアは hash しか保持せず、平文が応答に含まれるのは最初の `POST /register` と、PUT で public client を confidential client に変更したときだけです。RFC 7591 §3.2.1 は読み取り応答での `client_secret` を OPTIONAL としているため、省略しても仕様に適合します。
 - **PUT の省略は、一部のフィールドを OP の既定値に戻し、残りは消去します。** `grant_types`、`response_types`、`token_endpoint_auth_method`、`application_type`、`id_token_signed_response_alg` を省略すると、そのフィールドは OP の既定値に戻ります。pairwise のクライアントで `subject_type` を省略した更新は拒否します。新規登録時とは異なり、`scope` の省略はクライアントの scope を空にします。任意メタデータ（`client_uri`、`logo_uri`、`policy_uri`、`tos_uri`、…）も空値になります。
 - **PUT が `client_secret` を返すのは public client を confidential に変更するときだけです。** confidential client の通常のメタデータ編集では保存済み hash を維持し、secret は返しません。リクエストに `client_secret` を含めた場合は認証済みクライアントの値と照合され、置換値としては扱われません。
 - **PUT の body には `client_id` が必須です**（RFC 7592 §2.2）。pairwise のクライアントは `subject_type` も送ります。省略するとクライアントが `public` になってユーザの `sub` が変わってしまうため、その更新は拒否します。保存後に厳しくなった規則に反する値でも、`jwks`、`scope`、`grant_types` などはそのまま送り直せます。`response_types` や `token_endpoint_auth_method` などは、あらためて検証します。
@@ -265,18 +265,45 @@ URI 系メタデータの典型的な境界は次の形です。
 
 ## 読み取り / 更新 / 削除
 
-201 レスポンスは `registration_access_token` と `registration_client_uri` を含みます。RP はこれらを使って RFC 7592 の操作を呼びます:
+`POST /register` の成功レスポンスには `client_id`、`registration_access_token`、`registration_client_uri` が含まれます。以下の例を使う前に、それぞれの値をシェル変数 `CLIENT_ID`、`RAT`、`RCU` に設定してください。例では `jq` も使います。RAT は秘密として扱ってください。成功した GET では RAT はローテーションしません。成功した PUT は新しい RAT を返し、更新に使った RAT は無効になります。次の管理リクエストの前に、PUT の応答から `RAT` を更新してください。
 
 ```sh
-# read
-curl -H "Authorization: Bearer $RAT" $RCU
+# メタデータを読む。GET 後も現在の RAT を使えます。
+curl -fsS \
+  -H "Authorization: Bearer ${RAT}" \
+  "$RCU"
 
-# update
-curl -X PUT -H "Authorization: Bearer $RAT" -H "Content-Type: application/json" \
-  -d '{"client_id":"...", "client_name":"New Name", ...}' $RCU
+# PUT はメタデータを置き換えます。残したいフィールドをすべて含めてください。
+PUT_BODY=$(jq -n --arg client_id "$CLIENT_ID" \
+  '{client_id:$client_id,client_name:"Updated App",redirect_uris:["https://app.example.com/callback"]}')
+NEW_CLIENT_SECRET=''
+if PUT_RESPONSE=$(curl -fsS -X PUT \
+  -H "Authorization: Bearer ${RAT}" \
+  -H "Content-Type: application/json" \
+  --data "$PUT_BODY" \
+  "$RCU"); then
+  if NEW_RAT=$(printf '%s' "$PUT_RESPONSE" | jq -er '.registration_access_token'); then
+    NEW_CLIENT_SECRET=$(printf '%s' "$PUT_RESPONSE" | jq -r '.client_secret // empty')
+    RAT=$NEW_RAT
+    unset PUT_RESPONSE
+  else
+    printf '%s\n' 'PUT は成功しましたが、新しい RAT が応答にありません。続行する前に PUT_RESPONSE を確認してください。' >&2
+  fi
+else
+  printf '%s\n' 'PUT に失敗しました。再試行する前に curl のエラーを確認してください。' >&2
+  unset PUT_RESPONSE
+fi
+unset PUT_BODY NEW_RAT
+```
 
-# delete
-curl -X DELETE -H "Authorization: Bearer $RAT" $RCU
+上の更新リクエストは、この 3 つのメタデータフィールドだけを保持するクライアントの例です。登録にほかのメタデータがある場合は、それらも含めてください。この例では、PUT が成功し、応答に新しい RAT が含まれる場合だけ `RAT` を置き換えます。public client を confidential client に変更するには、`client_secret_basic` のような confidential 用の `token_endpoint_auth_method` も含めます。その場合、応答の新しい `client_secret` が `NEW_CLIENT_SECRET` に入ります。シェルを終了する前に、その値を安全に保存してください。それ以外の更新では、この変数は空です。
+
+登録を削除するときだけ実行してください。先に PUT の例を実行した場合は、更新後の `RAT` を使います。
+
+```sh
+curl -fsS -X DELETE \
+  -H "Authorization: Bearer ${RAT}" \
+  "$RCU"
 ```
 
 ストアが `store.ClientRegistryCAS` を実装していれば、同じ registration access token で 2 つの更新を送ったとき、片方だけが成功し、もう片方は 401 になります。

@@ -127,15 +127,21 @@ The DynamoDB adapter also exposes `TOTPs()`, `Passkeys()`, `RecoveryCodes()`, `E
 
 ## Run the example locally
 
-The example starts DynamoDB Local, an OP on port 8080, and an RP on port 9090. The emulator remains on the Compose network.
+If you do not have the library checkout yet, follow [the clone and first-run instructions](/getting-started/start-here#first-login). From the repository root, start the example with Docker Compose v2 and a running Docker daemon:
 
 ```sh
 docker compose -f examples/18-dynamodb-store/compose.yaml up -d --build
-open http://127.0.0.1:9090/
-docker compose -f examples/18-dynamodb-store/compose.yaml down -v
 ```
 
-For AWS, do not copy the example's endpoint-override credentials. Let `LoadDefaultConfig` use the deployment's normal region and credential chain.
+The example starts DynamoDB Local, an OP on port 8080, and an RP on port 9090. The emulator stays on the Compose network. Open `http://127.0.0.1:9090/` in a browser, sign in with username `demo` and password `demo`, and approve consent. The RP then shows the signed-in user's verified claims.
+
+When you are finished, stop the stack from the repository root:
+
+```sh
+docker compose -f examples/18-dynamodb-store/compose.yaml down
+```
+
+The emulator uses `-inMemory`, so its tables disappear when the stack stops. For AWS, do not copy the example's endpoint-override credentials. Let `LoadDefaultConfig` use the deployment's normal region and credential chain.
 
 ## Read next
 

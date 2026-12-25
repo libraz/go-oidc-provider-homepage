@@ -209,13 +209,13 @@ The next `/token` poll from the consumption device succeeds, or returns `access_
 
 ## binding_message
 
-The consumption device sends `binding_message` on every `/bc-authorize` request. The OP stores it on the request record (`CIBARequest.BindingMessage`), so your notification service can show the authentication device the same string the cashier sees:
+The consumption device sends `binding_message` on every `/bc-authorize` request. The OP stores it on the request record (`CIBARequest.BindingMessage`), so your notification service can show the authentication device the same string the cashier sees. Run this in an interactive terminal. `curl` prompts for the `pos-terminal` client secret because the command supplies only the client ID. `--data-urlencode` safely encodes the spaces and punctuation in the message:
 
 ```sh
-curl -s -u pos-terminal:<secret> \
+curl -s -u pos-terminal \
   -d 'scope=openid profile' \
   -d 'login_hint=alice' \
-  -d 'binding_message=Approve $80.00 at Acme Coffee, terminal #14' \
+  --data-urlencode 'binding_message=Approve $80.00 at Acme Coffee, terminal #14' \
   https://op.example.com/oidc/bc-authorize
 ```
 

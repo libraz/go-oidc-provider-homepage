@@ -127,6 +127,15 @@ The deliverer **refuses** to POST to a `backchannel_logout_uri` whose host resol
 
 The dial-time deny-list is layered on a URL-shape gate at registration time: `backchannel_logout_uri` MUST be `https`, carry no fragment, no userinfo, and a non-empty host — `https://attacker:internal@rp.example.com/...` and `https://rp.example.com/cb#anchor` both fail with `invalid_client_metadata`. `backchannel_logout_session_required=true` is unsupported and rejected; setting it does not enable `sid` delivery.
 
+For example, an RP that signs users out by subject can register these metadata fields. Requesting a session ID by setting the second field to `true` fails registration.
+
+```json
+{
+  "backchannel_logout_uri": "https://rp.example.com/backchannel-logout",
+  "backchannel_logout_session_required": false
+}
+```
+
 Embedders fronting their RPs with private DNS opt in:
 
 ```go

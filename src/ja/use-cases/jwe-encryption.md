@@ -6,12 +6,14 @@ pageClass: pg-use-cases-jwe-encryption
 
 # ユースケース — JWE 暗号化（RFC 7516）
 
-OP は以下を行えます:
+連携先から「ID トークンの内容を読めるのは受け取り先のアプリだけにしたい」と求められた場合を考えます。署名で改ざんは検出できますが、署名だけの JWT はコピーを入手した人も claim を読めます。連携先の暗号化用公開鍵を登録して ID トークンを暗号化すると、連携先は対応する秘密鍵で復号してから OP の署名を検証できます。通信には引き続き TLS を使います。
+
+どちらの鍵を登録するかは、メッセージの受け取り先で決まります。
 
 - OP の `use=enc` 鍵集合宛の JWE 形式 request object（JAR / PAR §6.1）を **復号**
 - 発行する `id_token`、JWT 形式 `userinfo`、JARM 認可応答、RFC 9701 JWT introspection 応答をクライアント登録の `use=enc` JWK 宛に **暗号化**
 
-両方向とも閉じた許可リストに対して実装しています。
+利用できる暗号アルゴリズムは後述の一覧を参照してください。
 
 <figure class="fig">
   <div class="fig-head">JWE が JWS を包む</div>
@@ -51,7 +53,7 @@ JWE はアルゴリズム指定を 2 つ持つため、初見では混乱しや�
 :::
 
 ::: details `use=sig` と `use=enc` とは
-JWK は `use` メンバで用途を広告できます — `sig` は署名 / 検証（JWS）、`enc` は暗号化 / 復号（JWE）です。RFC 7517（JSON Web Key）§4.2 は同じ鍵素材を両用途で使い回すことを禁じています。署名と暗号化ではアルゴリズムパラメータも脅威モデルも違うからです。OP は構造的に強制します — `WithKeyset`（署名）と `WithEncryptionKeyset`（暗号化）の両方に同じ kid が現れた場合に加え、暗号化鍵の公開鍵が別の kid で署名鍵としても登録されている場合も、`op.New` が失敗します。
+[RFC 7517 §4.2](https://www.rfc-editor.org/rfc/rfc7517.html#section-4.2) の `use` は JWK の用途を示す任意の項目です。`sig` は署名と検証、`enc` は暗号化と復号に使います。このライブラリでは、OP の署名用と暗号化用に別々の鍵を用意します。
 :::
 
 ## JWE が欲しい場面
@@ -126,8 +128,8 @@ provider, err := op.New(
 )
 ```
 
-::: warning RFC 7517 §4.2 は鍵の再利用を禁止
-`WithKeyset`（署名、`use=sig`）に登録した鍵は `WithEncryptionKeyset`（`use=enc`）にも登場してはなりません。OP は構造的に強制します — 2 つのスライスが同じ `kid` を共有する場合や、暗号化鍵の公開鍵が別の `kid` で署名鍵としても登録されている場合に、`op.New` が失敗します。各役割で別の鍵素材を生成してください。
+::: warning 署名鍵と暗号化鍵を分ける
+`WithKeyset` と `WithEncryptionKeyset` に同じ `kid` があると、`op.New` は起動を拒否します。`kid` を変えても公開鍵が同じなら起動できません。用途ごとに鍵を生成してください。
 :::
 
 ### EncryptionKey の形
@@ -167,24 +169,10 @@ RFC 9701（"OAuth 2.0 JWT Response for Introspection"）。通常の `/introspec
 
 登録時の検証は実行時と同じ許可リストを使います。そのため、`/register` が受け付けた値は、後で OP が実際に暗号化に使える値です。discovery が広告していない応答に対するメンバーは、`invalid_client_metadata` で拒否します。
 
-::: warning 半ペア登録は拒否
-DCR は `id_token_encrypted_response_alg=RSA-OAEP-256` を `id_token_encrypted_response_enc` 無しで提出するような非対称な指定を、登録時点で `invalid_client_metadata` として拒否します。両方空 = OK(このクライアントはその応答型で暗号化を使わない)、両方値あり = OK、片方だけ = 拒否。「登録は通るが最初の暗号化応答が実行時に失敗する」失敗モードを塞ぎます。
+::: warning 暗号化のパラメータは 2 つ一緒に登録する
+ID トークンを暗号化する RP では、クライアントのメタデータに次の 2 項目を加えます。最初の項目で鍵管理の方式を、次の項目で本文の暗号化方式を指定します。片方だけでは `invalid_client_metadata` になります。暗号化しない場合は両方とも省略します。
 
-```jsonc
-// NG: alg だけを指定して enc がない
-{
-  "id_token_encrypted_response_alg": "RSA-OAEP-256"
-}
-
-// NG: enc だけを指定して alg がない
-{
-  "id_token_encrypted_response_enc": "A256GCM"
-}
-
-// OK: 暗号化しない
-{}
-
-// OK: alg と enc をペアで指定する
+```json
 {
   "id_token_encrypted_response_alg": "RSA-OAEP-256",
   "id_token_encrypted_response_enc": "A256GCM"
@@ -212,13 +200,15 @@ discovery は `op.WithSupportedEncryptionAlgs` による narrowing 後の、実�
 
 ## 動かしてみる
 
-[`examples/35-encrypted-id-token`](https://github.com/libraz/go-oidc-provider/tree/main/examples/35-encrypted-id-token):
+本体リポジトリをまだ clone していない場合は、[clone と最初の起動手順](/ja/getting-started/start-here#first-login)を参照してください。リポジトリのルートで [`examples/35-encrypted-id-token`](https://github.com/libraz/go-oidc-provider/tree/main/examples/35-encrypted-id-token) を起動し、そのまま動かしておきます。
 
 ```sh
 (cd examples/35-encrypted-id-token && GOWORK=off go run -tags example .)
 ```
 
-RSA-OAEP-256 / A256GCM id_token 暗号化のペア OP+RP デモ。OP が `use=enc` JWKS を公開、RP が `id_token_encrypted_response_alg=RSA-OAEP-256` + `_enc=A256GCM` で登録、OP が id_token を JWE で包み、RP 側が復号して内側の JWS を検証します。ファイル: `op.go`（`WithEncryptionKeyset` での OP 組み立て）、`rp.go`（RP 側の復号 + 署名検証）、`jose.go`（鍵生成 + JWKS 変換）。
+ブラウザで `http://127.0.0.1:9090/` を開き、**Log in via the OP** を選びます。ユーザ名 `demo`、パスワード `demo` でサインインしてください。OP が暗号化した ID トークンを返すと、RP が復号して内側の署名を検証し、`/me` にリダイレクトします。検証済み claim が JSON で表示されます。ターミナルで Ctrl-C を押すと、両方のサーバが停止します。
+
+この OP+RP のペアのサンプルは、RSA-OAEP-256 / A256GCM で ID トークンを暗号化します。OP は `use=enc` JWKS を公開し、RP は `id_token_encrypted_response_alg=RSA-OAEP-256` と `_enc=A256GCM` を登録します。RP は JWE を復号してから、内側の JWS を検証します。`op.go` は `WithEncryptionKeyset` を使った OP の組み立て、`rp.go` は RP 側の復号と署名検証、`jose.go` は鍵生成と JWKS の変換を示します。
 
 ## 続きはこちら
 

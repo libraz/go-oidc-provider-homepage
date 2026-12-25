@@ -1,20 +1,29 @@
 ---
 title: ユースケース
-description: upstream リポジトリで動作確認済みの本番形シナリオ。
+description: Web ログイン、サービス間通信、ユーザに代わる API 呼び出し、別端末での承認、追加認証の具体例から実装方法を選びます。
 pageClass: pg-use-cases-index
 ---
 
 # ユースケース
 
-以下の各ページは、ソースリポジトリの [`examples/`](https://github.com/libraz/go-oidc-provider/tree/main/examples) にある実行可能な例と対応しています。例は `example` build tag の背後でビルドされるので、`go test ./...` にも自分の `go.sum` にも入りません。
+まず、誰の権限で処理するかを決めます。ユーザの承認が必要な場合は、どの端末で操作できるかも確認してください。
+
+| 作りたいもの | 選ぶ方式 | 確認するポイント |
+|---|---|---|
+| 購入者が注文履歴を見るためにログインする Web サイト | [認可コード + PKCE](/ja/use-cases/minimal-op) | Web アプリは ID トークンを検証し、`iss` と `sub` の組でアカウントを識別します。注文 API にはアクセストークンを送ります。 |
+| 注文を毎晩集計するバッチ | [クライアントクレデンシャル](/ja/use-cases/client-credentials) | バッチ自身の権限で注文 API を呼びます。読み取りだけを許可し、注文の変更は拒否されることを確認します。 |
+| 購入者が注文を開くと、注文サービスが本人に代わって配送状況を取得する画面 | [トークン交換](/ja/use-cases/token-exchange) | 配送 API 宛てのトークンを取得します。対象のユーザは購入者のまま、代理で呼び出すのは注文サービスです。 |
+| 視聴者がまだ分からないテレビのログイン画面 | [デバイス認可](/ja/use-cases/device-code) | 視聴者がテレビに表示されたコードをスマホに入力して承認します。テレビは結果を定期的に問い合わせます。 |
+| 会員番号を読み取ったレジから、本人のスマホに承認を依頼する仕組み | [CIBA](/ja/use-cases/ciba) | アプリが会員の登録端末に承認依頼を送ります。会員はレジでパスワードを入力せずに済みます。 |
+| 登録情報の閲覧は通常のログインで許可し、振込先の変更時だけ追加認証を求める設定画面 | [ステップアップ認証](/ja/use-cases/mfa-step-up) | 変更を保存する前に、新しい ID トークンが同じユーザを示し、必要な認証レベルを満たすことを確認します。 |
+
+まずブラウザでログインを試すなら、[本体リポジトリを取得](/ja/getting-started/start-here#first-login)し、ルートで次のコマンドを実行し、`http://127.0.0.1:9090/` を開きます。ユーザ名とパスワードにそれぞれ `demo` を入力し、同意画面が出たらアクセスを許可します。ログイン後に、`/me` で検証済みの claim を確認できます。
 
 ```sh
 (cd examples/01-minimal && GOWORK=off go run -tags example .)
 ```
 
-多くのページは、その機能が解決する問題から始めます。続けて、複雑さに見合う構成と、標準の仕組みで足りる場合を示します。
-
-初めて読む場合は [最小構成の OP と RP のペア](/ja/use-cases/minimal-op)、次に [総合バンドル](/ja/use-cases/bundle) を確認し、自分の構成にその必要が出てきた段階で下の各ページへ進むのがおすすめです。トピックではなく、作りたいものからページを選ぶ場合は[ここから始める](/ja/getting-started/start-here)を使ってください。
+設定オプションや実行するサンプルを目的別に探すには、[ここから始める](/ja/getting-started/start-here)を参照してください。
 
 <figure class="fig">
   <div class="fig-head">このセクションの読み進め方</div>
@@ -51,7 +60,7 @@ pageClass: pg-use-cases-index
 
 ## リファレンスアプリケーション
 
-番号付きの example は 1 つのオプションを 200 〜 500 行で切り出したものです。[`sample/`](https://github.com/libraz/go-oidc-provider/tree/main/sample) はそれとは別で、example が飛ばしている「アカウントが生まれてから使われるまで」の一連の流れを扱います。`op/storeadapter/composite` で束ねた MySQL + Redis の上で動き、`docker compose up` 一発で次の範囲を通しで試せます。
+アカウントの作成からログインまでを通して試すには、[`sample/`](https://github.com/libraz/go-oidc-provider/tree/main/sample) を使います。`docker compose up` でアプリと MySQL、Redis が起動します。アプリは `op/storeadapter/composite` で 2 つのストアを組み合わせ、次の機能を実装しています。
 
 - アプリケーション側が持つサインアップ: アカウントの作成自体はアプリケーションの責務のままで、ライブラリの[登録用の接続点](/ja/use-cases/custom-authenticator#registration-step)(`LoginFlow.Registration` と `prompt=create`)に組み込みます
 - Argon2id によるパスワード保管

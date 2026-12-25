@@ -92,11 +92,11 @@ An empty `Issuers`, a nil `ResolveSubject`, an issuer equal to the OP's own, a p
 
 ## A worked redemption
 
-The client authenticates as itself and posts the assertion:
+Set `ASSERTION` to a signed JWT from the trusted issuer configured above. Its audience must include this OP's issuer or token endpoint, and it must not be expired. Run this in an interactive terminal. `curl` prompts for the `partner-sync` client secret because the command supplies only the client ID:
 
 ```sh
 curl -s \
-  -u partner-sync:<secret> \
+  -u partner-sync \
   -d 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer' \
   -d "assertion=$ASSERTION" \
   -d 'scope=records:read' \

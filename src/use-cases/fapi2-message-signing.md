@@ -6,6 +6,8 @@ pageClass: pg-use-cases-fapi2-message-signing
 
 # Use case — FAPI 2.0 Message Signing
 
+Use this profile when partner clients and API operators need signed authorization requests and signed authorization responses that can be verified across organizational boundaries. It builds on Baseline and asks the RP to sign the request it pushes to `/par`, then process the JARM response returned through the browser. Choose it when those signed messages are part of your integration or audit requirements; otherwise Baseline is the simpler FAPI profile.
+
 `profile.FAPI2MessageSigning` is [FAPI 2.0 Baseline](/use-cases/fapi2-baseline) with three signed messages added: the authorization request, the authorization response and the introspection response. Everything the Baseline page lists still applies: PAR, PKCE, DPoP or mTLS, `private_key_jwt` or certificate client authentication, an issuer-only `aud` on client assertions, and refresh tokens that are not rotated. This page covers only what changes for you.
 
 ```go
@@ -30,8 +32,8 @@ Message Signing includes everything in the [Baseline table](/use-cases/fapi2-bas
 
 | The profile turns on | You supply |
 |---|---|
-| JAR as mandatory: every request to `/par` and `/auth` carries a signed request object | A key set (`JWKS` or `JWKSURI`) on every client, and clients that sign their requests with `PS256`, `ES256` or `EdDSA` |
-| JARM: `/auth` responses are signed JWTs | Clients that can verify a JARM response against the OP's JWKS |
+| A signed JAR request object is mandatory at `/par`; the browser later sends `client_id` and the returned `request_uri` to `/auth` | A key set (`JWKS` or `JWKSURI`) on every client, and clients that sign requests with `PS256`, `ES256` or `EdDSA` |
+| JARM response (`response_mode=jwt` or another supported JARM mode): `/auth` responses are signed JWTs | Clients that put a supported JARM `response_mode` in the signed PAR request and verify the response against the OP's JWKS |
 | Signed introspection: `/introspect` answers with an RFC 9701 JWT | `feature.Introspect` when resource servers call it, and resource servers that verify the signed response ([Protect an API](/use-cases/resource-server#with-a-fapi-2-0-op)) |
 | A DPoP nonce challenge whenever DPoP is active | A nonce source: `op.NewInMemoryDPoPNonceSource` for a single replica, a shared source such as `Store.DPoPNonceSource` from `op/storeadapter/redis` for several |
 
@@ -41,16 +43,16 @@ Both Baseline's list and this one assume stores shared by every replica and, beh
 
 ### Signed request objects are mandatory
 
-Every request to `/par` and `/auth` must carry a signed JAR request object. Baseline accepts one and also accepts plain parameters; under Message Signing a request without a signed object is refused. `feature.JAR` is enabled by the profile, so the only work is on the client side and in client registration:
+Every authorization request is pushed to `/par` as a signed JAR request object. The browser does not send that object to `/auth`; it sends `client_id` and the `request_uri` returned by `/par`. Baseline allows an unsigned authorization parameter set at `/par`, but Message Signing rejects it. In addition, the signed object must include a supported JARM response mode, such as `response_mode=jwt`. Configure the client and request as follows:
 
 - Register each client with a key set (`JWKS` or `JWKSURI`) that the OP can verify request objects against. A `private_key_jwt` client already has one.
 - The client signs with `PS256`, `ES256` or `EdDSA`; `RS256` is rejected.
-- Every authorization parameter goes inside the signed object, because a request object replaces the unsigned query or form parameters instead of being merged with them.
+- Put every authorization parameter, including a JARM `response_mode` such as `response_mode=jwt`, inside the signed object. At `/par`, the object replaces unsigned form parameters instead of merging with them. The later `/auth` request contains only `client_id` and `request_uri`.
 - The `iat` of the object may be up to 60 minutes old (`profile.MaxRequestObjectAge`), and `exp` lies at most 60 minutes after `nbf`; a longer lifetime is `invalid_request_object`.
 
 ### Authorization responses are JARM
 
-Every response from `/auth` is wrapped in a JARM JWT signed with the OP's active signing key. `feature.JARM` is enabled by the profile and nothing else is configured. The relying party verifies the JWT against the OP's JWKS and then reads `code`, `state` and `iss` from its claims, so a client that cannot process a JARM response cannot use this profile.
+For an authorization request that reaches the response stage with a supported JARM mode, `/auth` wraps the success or redirectable OAuth error response in a JWT signed with the OP's active signing key. The client must select a JARM mode, such as `response_mode=jwt`, in its signed PAR request. `feature.JARM` is enabled by the profile. The relying party verifies the JWT against the OP's JWKS and then reads `code`, `state` and `iss` from its claims. Endpoint-local failures that happen before the OP can validate the client and response mode can still use an ordinary OAuth error response.
 
 ### Introspection responses are signed
 

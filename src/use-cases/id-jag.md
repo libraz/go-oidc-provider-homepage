@@ -13,7 +13,7 @@ ID-JAG tracks an IETF draft (draft-ietf-oauth-identity-assertion-authz-grant-06)
 A user signs in to an application at their company's identity provider (IdP). The application then needs to call a different organisation's API on that user's behalf, without sending the user through a second consent screen. ID-JAG solves that by chaining two grants you may already know: the IdP vouches for the user with a short-lived signed assertion (the **ID-JAG**), and the other organisation's authorization server redeems it for an access token. This library can play either role, or both.
 
 <figure class="fig">
-  <div class="fig-head">The IdP vouches, the resource server redeems</div>
+  <div class="fig-head">The IdP issues the assertion and the partner’s authorization server accepts it</div>
   <svg class="fig-svg" role="img" aria-labelledby="uc-idjag-title" viewBox="0 0 960 472" xmlns="http://www.w3.org/2000/svg">
     <title id="uc-idjag-title">The client holds an ID token from the IdP. It exchanges the ID token at the IdP's token endpoint for an ID-JAG, then presents the ID-JAG to the resource authorization server's token endpoint under the jwt-bearer grant and receives an access token.</title>
     <!-- lifelines -->
@@ -121,9 +121,11 @@ provider, err := op.New(
 
 ### The request and the response
 
+Run the example in an interactive terminal. `curl` prompts for the `agent-portal` client secret because the command supplies only the client ID. Set `ID_TOKEN` to the ID Token issued by this OP before running it.
+
 ```sh
 curl -s \
-  -u agent-portal:<secret> \
+  -u agent-portal \
   -d 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
   -d "subject_token=$ID_TOKEN" \
   -d 'subject_token_type=urn:ietf:params:oauth:token-type:id_token' \
@@ -236,7 +238,7 @@ A failure of any of these is `invalid_grant` with the audit reason `idjag`. The 
 
 **The signing algorithm.** The draft makes RS256 mandatory to implement, while the OP signs with ES256 by default. A resource authorization server that implements only the baseline cannot verify ES256 ID-JAGs, so an IdP serving one needs `op.WithSigningAlgorithm(op.AlgRS256)`. There is no ID-JAG-specific setting; the switch moves every token the OP issues to RS256. [Design judgment 34](/security/design-judgments#dj-34) records why.
 
-**Audit.** The IdP records `audit.TokenExchangeIDJAGIssued`; the resource server records `audit.JWTBearerGranted` with `profile` set to the ID-JAG profile, or `audit.JWTBearerRejected` with a `reason` such as `idjag`. See the [audit event catalog](/reference/audit-events#token-exchange-rfc-8693).
+**Audit.** The IdP records `audit.TokenExchangeIDJAGIssued`; the resource authorization server records `audit.JWTBearerGranted` with `profile` set to the ID-JAG profile, or `audit.JWTBearerRejected` with a `reason` such as `idjag`. See the [audit event catalog](/reference/audit-events#token-exchange-rfc-8693).
 
 ## Read next
 

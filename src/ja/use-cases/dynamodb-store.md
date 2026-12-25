@@ -127,15 +127,21 @@ DynamoDB adapter は `TOTPs()`、`Passkeys()`、`RecoveryCodes()`、`EmailOTPs()
 
 ## ローカルで example を動かす
 
-example は DynamoDB Local、ポート 8080 の OP、ポート 9090 の RP を起動します。emulator は Compose network 内に留まります。
+本体リポジトリをまだ clone していない場合は、[clone と最初の起動手順](/ja/getting-started/start-here#first-login)を参照してください。リポジトリのルートで、Docker Compose v2 と起動中の Docker daemon を使ってサンプルを起動します。
 
 ```sh
 docker compose -f examples/18-dynamodb-store/compose.yaml up -d --build
-open http://127.0.0.1:9090/
-docker compose -f examples/18-dynamodb-store/compose.yaml down -v
 ```
 
-AWS では、example の endpoint override 用認証情報をコピーしないでください。`LoadDefaultConfig` にデプロイ先の通常のリージョンと credential chain を使わせます。
+サンプルは DynamoDB Local、ポート 8080 の OP、ポート 9090 の RP を起動します。エミュレータは Compose のネットワーク内に留まります。ブラウザで `http://127.0.0.1:9090/` を開き、ユーザ名 `demo`、パスワード `demo` でサインインして同意します。RP に、サインインしたユーザの検証済み claim が表示されます。
+
+終わったら、リポジトリのルートでコンテナを停止します。
+
+```sh
+docker compose -f examples/18-dynamodb-store/compose.yaml down
+```
+
+エミュレータは `-inMemory` で起動するため、コンテナを停止するとテーブルも消えます。AWS では、サンプルのエンドポイント上書き用の認証情報をコピーしないでください。`LoadDefaultConfig` にデプロイ先の通常のリージョンと credential chain を使わせます。
 
 ## 次に読む
 

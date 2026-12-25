@@ -127,17 +127,9 @@ op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)
 
 接続先アドレスの拒否リストに加えて、登録時にも URL の形を検査します。`backchannel_logout_uri` は `https` 必須、fragment 不可、userinfo 不可、host 必須です。`https://attacker:internal@rp.example.com/...` も `https://rp.example.com/cb#anchor` も `invalid_client_metadata` で弾かれます。`backchannel_logout_session_required=true` は非対応で拒否されます。これを設定しても `sid` 配送は有効になりません。
 
-```jsonc
-// NG: userinfo と fragment は登録時に拒否。sid も非対応
-{
-  "backchannel_logout_uri": "https://attacker:internal@rp.example.com/logout#sid",
-  "backchannel_logout_session_required": false
-}
+たとえば、ユーザの subject を使ってログアウトする RP では次の項目を登録します。2 つ目の項目を `true` にしてセッション ID の送信を要求すると、登録に失敗します。
 
-// NG: sid 配送を要求する設定は非対応（フィールドを指定しない）
-{}
-
-// OK: public HTTPS の配送先を明示する
+```json
 {
   "backchannel_logout_uri": "https://rp.example.com/backchannel-logout",
   "backchannel_logout_session_required": false

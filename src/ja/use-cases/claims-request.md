@@ -12,11 +12,12 @@ pageClass: pg-use-cases-claims-request
 
 OIDC Core 1.0 §5.5 はもっと細かい仕組みを追加します: RP は `claims=...` JSON オブジェクトで **個別の claim**（例: `email_verified` と `phone_number` だけ）を要求でき、出力先（`id_token` か `/userinfo` か両方）も指定できます。`essential` マーカーや値制約も付けられます。
 
-主な使いどころ:
+役立つ場面は 3 つあります。
 1. **ステップアップ認証** — RP が現在のセッションでは満たせない `acr` 値を essential として要求し、再認証を促す。
-2. **プライバシー最小化志向の RP** — scope 束ではなく、本当に必要な claim だけをピンポイントで要求する。
+2. **必要な情報だけを求めるサインイン** — scope がまとめて要求する claim 群ではなく、必要な claim だけを指定する。
+3. **対象アカウントを限定したサインイン** — アプリがすでに選んだアカウントの `sub` を指定し、別のユーザで認可コードが発行されないようにする。
 
-この 2 つの仕組みは返却先が異なります。認可コードフローでは、標準の `profile`、`email`、`address`、`phone` scope は `/userinfo` で返す claim を要求します。`claims` パラメータでは、個別の claim と返却先を指定します。アクセストークンを発行しない ID トークンのみのレスポンスでは、scope に対応する claim は ID トークンに入ります。
+この 2 つの仕組みは、claim の選び方と返却先が異なります。認可コードフローでは、標準の `profile`、`email`、`address`、`phone` scope は `/userinfo` で返す claim を要求します。`claims` パラメータでは、個別の claim と返却先を指定します。アクセストークンを発行しない ID トークンのみのレスポンスでは、scope に対応する claim は ID トークンに入ります。
 
 <figure class="fig">
   <div class="fig-head">要求はそれぞれ 1 か所に出力される</div>
@@ -53,7 +54,7 @@ OIDC Core 1.0 §5.5 はもっと細かい仕組みを追加します: RP は `cl
   <figcaption class="fig-note">図は認可コードフローの場合です。<code>claims["userinfo"]</code> だけで要求した claim は、ID トークン用には要求されません。2 つのメンバーは別々の要求です。</figcaption>
 </figure>
 
-`essential` を付けても返却先は変わりません。通常の claim では、その値が認可の判断に重要であることを OP に伝えますが、値がない場合のエラーは要求しません。必要な値を指定した essential な `acr` には特別な一致規則があり、再認証につながる場合があります。
+`essential` を付けても返却先は変わりません。`sub` の特別な制約を除く通常の claim では、値が認可の判断に重要であることを OP に伝えますが、値がない場合のエラーは要求しません。必要な値を指定した essential な `acr` には特別な一致規則があり、再認証につながる場合があります。
 
 ::: details このページで触れる仕様
 - [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html) — §5.4（scope と claim のマップ）、§5.5（claims request）
@@ -64,7 +65,7 @@ OIDC Core 1.0 §5.5 はもっと細かい仕組みを追加します: RP は `cl
 ::: details 用語の補足
 - **Scope** — 粗い権限の束（`profile`、`email` など）。1 scope が固定の claim 集合に対応します。
 - **Claims request** — claim 単位のきめ細かい指定。RP が必要な claim と出力先（`id_token` / `userinfo`）を明示し、`essential` マーカーで essential / voluntary を区別できます。
-- **Essential / voluntary** — 通常の claim では、`essential` はその重要性を示しますが、値がない場合のエラーを求めるものではありません。本ライブラリは取得できない claim を省略します。`essential: true` と必要な値を指定した `acr` には特別な一致規則があります（[MFA / ステップアップ](/ja/use-cases/mfa-step-up)）。
+- **Essential / voluntary** — 通常の claim では、`essential` は重要性を示しますが、値がない場合のエラーを要求するものではありません。`claims.id_token.sub` に `value` や `values` を指定する場合は、別の subject 制約になります。`essential: true` と必要な値を指定した `acr` には特別な一致規則があります（[MFA / ステップアップ](/ja/use-cases/mfa-step-up)）。
 :::
 
 > **ソース:** [`examples/61-claims-request`](https://github.com/libraz/go-oidc-provider/tree/main/examples/61-claims-request)
@@ -119,12 +120,14 @@ curl -G --data-urlencode "claims=$CLAIMS" \
 
 ## Essential と voluntary
 
-通常の claim（`acr` 以外）では、`essential` は認可時にその値が重要であることを示します。OIDC Core 1.0 §5.5.1 は、claim 固有の規則がない限り、essential な claim を返せないことだけを理由に OP がエラーを生成してはならないと定めています。本ライブラリは値のない通常の claim を省略します。
+通常の claim（`acr` と `sub` の subject 制約以外）では、`essential` は認可時に値が重要であることを示します。OIDC Core 1.0 §5.5.1 は、claim 固有の規則がない限り、essential な claim を返せないことだけを理由に OP がエラーを生成してはならないと定めています。本ライブラリは値のない通常の claim を省略します。
 
 - `{"essential": true}` — ユーザがその claim に同意していて、値があり、リクエストが指定した `value` や `values` を満たすなら、OP は claim を含めます。そうでなければ、voluntary リクエストと全く同じように黙って省略します。`/userinfo` では、許可済みの scope が開示する claim は、`value` や `values` の指定にかかわらず返します。存在しない通常の claim に紐づくエラーコードや再プロンプトはありません。
 - `{"essential": false}` または `null` — 規則は同じです。重要度が低いと示すだけです。
 
-`essential` が実際に効くのは `acr` だけです。essential な `acr` リクエスト（`{"id_token":{"acr":{"essential":true,"values":[...]}}}`）を現在のセッションの認証コンテキストが満たせない場合、OP は再認証を強制します。`prompt=none` では `interaction_required`、それ以外では対話的なログインへのリダイレクトになり、これは RFC 9470 のステップアップ経路によるものです。詳細は [MFA / ステップアップ](/ja/use-cases/mfa-step-up) を参照してください。
+`sub` には別の規則があります。`claims.id_token.sub` の `value` や `values` を指定すると、サインインできるユーザを指定します。比較するのはクライアントに返す subject の値で、pairwise subject が有効ならその値です。別のユーザがサインインしても、この要求に対する code は発行しません。指定した subject と矛盾する `id_token_hint` や、subject の指定と `prompt=create` の併用は不正な要求です。`prompt=none` で指定したユーザがサインインしていなければ、OP は `login_required` を返します。
+
+`essential` によって追加認証を求める claim は `acr` です。essential な `acr` リクエスト（`{"id_token":{"acr":{"essential":true,"values":[...]}}}`）を現在のセッションの認証コンテキストが満たせない場合、OP は再認証を強制します。`prompt=none` では `interaction_required`、それ以外では対話的なログインへのリダイレクトになり、これは RFC 9470 のステップアップ経路によるものです。詳細は [MFA / ステップアップ](/ja/use-cases/mfa-step-up) を参照してください。
 
 ## 値の正確な制約
 

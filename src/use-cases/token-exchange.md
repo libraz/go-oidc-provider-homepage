@@ -6,14 +6,14 @@ pageClass: pg-use-cases-token-exchange
 
 # Use case — Token Exchange (RFC 8693)
 
-Token exchange (RFC 8693) lets a client trade a token it holds for a new one with a different audience, a narrower scope, or a recorded delegation. The usual case: a front-end service holds Alice's access token and needs a token to call a downstream service on her behalf. For the concepts, including impersonation vs delegation and why `cnf` is rebound, read the [Token Exchange primer](/concepts/token-exchange) first. This page covers the wiring.
+A customer opens an order and wants to see its delivery status. The orders service has a token addressed to the orders API. The delivery API should reject that token because the audience is wrong. With [token exchange](/concepts/token-exchange), the orders service can request a token for the delivery API with just the scope it needs, while keeping the customer as the subject. A nightly job that runs under its own identity can use [client credentials](/use-cases/client-credentials) instead.
 
 ::: details `subject_token` vs `actor_token` — what's the difference?
-**`subject_token`** is the token for the user (or service) the new token is issued **on behalf of**; the issued token's `sub` comes from it. **`actor_token`** is optional and names the party that acts for the subject. In "service-a calls service-b on alice's behalf", alice's access token is the `subject_token`, and service-a's own access token may be the `actor_token`. Without an `actor_token`, the authenticated calling client is the actor. A request whose `actor_token` resolves to the same subject as the `subject_token` is rejected with `400 invalid_request`.
+The `subject_token` identifies the party whose authority is being used. An optional `actor_token` identifies the party acting on their behalf. The OP rejects two tokens with the same subject with `400 invalid_request`. If the caller omits `actor_token`, the OP records the calling client as the actor when it differs from the client that obtained the subject token. A client exchanging its own token keeps the existing delegation history.
 :::
 
 ::: details `act` chain — what's that?
-RFC 8693 §4.1 defines the `act` claim as a record of "who acted on whose behalf". On the issued token, `act.sub` names the actor. If the `subject_token` already carried an `act`, it is nested inside the new entry, which produces a chain (`alice → service-a → service-b`). A resource server walks `act` to check the whole chain: "transfers may be initiated by alice via service-a, but not by bob via service-a". The OP refuses a chain deeper than five levels, before your policy runs.
+For the delivery lookup, `sub` identifies the customer and the outermost `act.sub` identifies the orders service. Under [RFC 8693 §4.1](https://www.rfc-editor.org/rfc/rfc8693.html#section-4.1), the API bases access decisions on the top-level claims and the current actor alone. Nested `act` entries record earlier actors for auditing. The OP rejects a chain deeper than five levels before calling your policy.
 :::
 
 ## The big picture
@@ -187,7 +187,7 @@ The policy can narrow the result but never widen it:
 
 - **Token checks**: `subject_token_type` and `actor_token_type` must be one of `urn:ietf:params:oauth:token-type:access_token`, `:jwt`, or `:id_token`. The tokens must be issued by this OP, unexpired (without clock leeway, so an exchange never extends a token), not ahead of their `nbf` by more than the leeway the other endpoints use, and not revoked. An id_token must have the calling client in its audience, and its scope is read from the stored consent, so withdrawn consent closes the exchange. An id_token issued to a pairwise client cannot be exchanged. `requested_token_type`, when sent, must be `access_token`. The issued token is always a JWT access token.
 - **`act` chain**: the OP builds `act` itself; the caller cannot supply one. The table below shows the three cases.
-- **Resource/audience normalisation**: URI-shaped values must be absolute with a scheme and host. RFC 8707 §2 lowercases the scheme and host, removes the default port (`http:80` / `https:443`), and strips one trailing slash; fragments and userinfo are rejected, while query text is preserved. Opaque labels and URNs are compared verbatim. The `audience` and `resource` parameters are merged; when both are absent, the `subject_token`'s audience is used. For example, `https://api.example.com:443/v1/` becomes `https://api.example.com/v1`. Every requested audience must be in the client's `Resources`, or the exchange is `invalid_target`.
+- **Resource/audience normalisation**: URI-shaped values must be absolute with a scheme and host. This OP lowercases the scheme and host, removes the default port (`http:80` / `https:443`), and strips all trailing slashes from the path; fragments and userinfo are rejected, while query text is preserved. Opaque labels and URNs are compared verbatim. The `audience` and `resource` parameters are merged; when both are absent, the `subject_token`'s audience is used. For example, `https://api.example.com:443/v1/` becomes `https://api.example.com/v1`. Every requested audience must be in the client's `Resources`, or the exchange is `invalid_target`.
 - **Scope**: a requested scope must lie within the client's registered `Scopes` and within the `subject_token`'s scope, or the exchange is `invalid_scope` (`token_exchange.scope_inflation_blocked`); a value is never dropped silently. When `scope` is omitted, the `subject_token`'s scope narrowed to the registered `Scopes` is used. An empty result is `invalid_scope` too.
 - **TTL ceiling**: the minimum of `GrantedTTL`, the `subject_token`'s remaining lifetime, and the OP's global access-token lifetime.
 - **`cnf` rebinding**: the issued token's `cnf` (DPoP `jkt` or mTLS `x5t#S256`) comes from the proof presented on this request.
@@ -217,12 +217,12 @@ When the client that holds the `subject_token` is also the one requesting the ex
 
 ## A worked exchange request
 
-Service A authenticates as itself and presents Alice's access token. With no `actor_token`, the OP records service-a (the calling client) as the actor:
+Service A authenticates as itself and presents Alice's access token. With no `actor_token`, the OP records service-a (the calling client) as the actor. Set `ALICES_ACCESS_TOKEN` to Alice's current access token from this OP, and set `DPOP_PROOF` to a freshly generated proof for this token request. Run this in an interactive terminal. `curl` prompts for the `service-a` client secret:
 
 ```sh
 curl -s \
-  -u service-a:<secret> \
-  -H 'DPoP: <proof signed by service-a's key>' \
+  -u service-a \
+  -H "DPoP: ${DPOP_PROOF}" \
   -d 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
   -d "subject_token=$ALICES_ACCESS_TOKEN" \
   -d 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \

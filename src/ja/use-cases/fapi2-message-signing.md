@@ -6,6 +6,8 @@ pageClass: pg-use-cases-fapi2-message-signing
 
 # ユースケース — FAPI 2.0 Message Signing
 
+組織をまたいで認可リクエストと認可レスポンスを署名検証できる必要がある場合に使います。Baseline の上に成り立ち、RP は `/par` に送るリクエストに署名し、ブラウザ経由で戻る JARM response を処理します。署名付きメッセージが連携要件や監査要件に含まれるときに選んでください。そこまでの要件がなければ Baseline の方がシンプルです。
+
 `profile.FAPI2MessageSigning` は、[FAPI 2.0 Baseline](/ja/use-cases/fapi2-baseline) に 3 つの署名付きメッセージ（認可リクエスト、認可レスポンス、introspection レスポンス）を加えたものです。Baseline のページに挙げた内容はすべてそのまま当てはまります。PAR、PKCE、DPoP または mTLS、`private_key_jwt` または証明書によるクライアント認証、クライアント assertion の `aud` を issuer だけにすること、ローテーションしないリフレッシュトークンです。このページが扱うのは、そこから変わる点だけです。
 
 ```go
@@ -30,8 +32,8 @@ Message Signing は、[Baseline の表](/ja/use-cases/fapi2-baseline#what-the-pr
 
 | プロファイルが入れるもの | 利用者が用意するもの |
 |---|---|
-| 必須の JAR: `/par` と `/auth` へのリクエストはすべて署名付き request object を伴う | すべてのクライアントの鍵セット（`JWKS` または `JWKSURI`）と、`PS256`・`ES256`・`EdDSA` で署名するクライアント |
-| JARM: `/auth` のレスポンスは署名付き JWT | OP の JWKS で JARM レスポンスを検証できるクライアント |
+| `/par` では署名付き JAR request object が必須。ブラウザは後から `client_id` と返された `request_uri` を `/auth` に送る | 各クライアントの鍵セット（`JWKS` または `JWKSURI`）と、`PS256`・`ES256`・`EdDSA` で署名するクライアント |
+| JARM response（`response_mode=jwt` など）: `/auth` のレスポンスは署名付き JWT | 署名付き PAR request に対応する JARM の `response_mode` を含め、OP の JWKS で JARM response を検証できるクライアント |
 | 署名付き introspection: `/introspect` は RFC 9701 の JWT で応答 | リソースサーバが呼ぶ場合は `feature.Introspect`、署名付き応答を検証するリソースサーバ（[API を保護する](/ja/use-cases/resource-server#with-a-fapi-2-0-op)） |
 | DPoP が有効な間は DPoP nonce のチャレンジ | nonce source: レプリカ 1 台なら `op.NewInMemoryDPoPNonceSource`、複数なら `op/storeadapter/redis` の `Store.DPoPNonceSource` など共有できるもの |
 
@@ -41,16 +43,16 @@ Baseline の表もこの表も、すべてのレプリカで共有するスト�
 
 ### 署名付き request object が必須になる
 
-`/par` と `/auth` へのリクエストは、すべて署名付きの JAR request object を伴う必要があります。Baseline は request object を受け付けつつ通常のパラメータも受け付けますが、Message Signing では署名付きオブジェクトのないリクエストを拒否します。プロファイルが `feature.JAR` を有効にするので、必要な作業はクライアント側とクライアント登録だけです。
+認可リクエストは、署名付き JAR request object として `/par` に送ります。ブラウザから `/auth` へ送るのは request object ではなく、`client_id` と `/par` が返した `request_uri` です。Baseline は `/par` で署名のない認可パラメータも受け付けますが、Message Signing は拒否します。JARM response を受け取るには、署名付き object に `response_mode=jwt` など対応する JARM の response mode も含めてください。
 
 - OP が request object を検証できる鍵セット（`JWKS` または `JWKSURI`）を、クライアントに登録します。`private_key_jwt` のクライアントなら、すでに持っています。
 - クライアントの署名は `PS256`、`ES256`、`EdDSA` のいずれかで、`RS256` は拒否されます。
-- request object は署名されていない query / form パラメータとマージされず、置き換えます。認可パラメータはすべて署名付きオブジェクトの中に入れてください。
+- `response_mode=jwt` など、認可パラメータをすべて署名付き object に入れてください。`/par` では署名されていない form パラメータとマージせず、object が置き換えます。その後、`/auth` には `client_id` と `request_uri` だけを送ります。
 - オブジェクトの `iat` は最大 60 分前まで許容されます（`profile.MaxRequestObjectAge`）。`exp` は `nbf` から 60 分以内でなければならず、それより長い有効期間は `invalid_request_object` になります。
 
 ### 認可レスポンスは JARM になる
 
-`/auth` のレスポンスは、すべて OP の有効な署名鍵で署名した JARM の JWT で包まれます。プロファイルが `feature.JARM` を有効にするので、ほかに設定するものはありません。RP は OP の JWKS で JWT を検証し、その claim から `code`、`state`、`iss` を読み取ります。JARM のレスポンスを処理できないクライアントは、このプロファイルを使えません。
+対応する JARM response mode を選び、レスポンス段階まで進んだ認可リクエストでは、`/auth` は成功応答やリダイレクト可能な OAuth エラーを OP の有効な署名鍵で署名した JWT に包みます。クライアントは署名付き PAR request で `response_mode=jwt` などの JARM mode を指定します。プロファイルが `feature.JARM` を有効にします。RP は OP の JWKS で JWT を検証し、その claim から `code`、`state`、`iss` を読み取ります。クライアントや response mode を特定する前に起きた エンドポイント内部の失敗などは、通常の OAuth エラー応答になる場合があります。
 
 ### introspection レスポンスが署名される
 

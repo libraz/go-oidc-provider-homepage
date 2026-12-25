@@ -6,14 +6,14 @@ pageClass: pg-use-cases-token-exchange
 
 # ユースケース — トークン交換（RFC 8693）
 
-トークン交換（RFC 8693）は、クライアントが持っているトークンを、audience の違う、より狭い scope の、あるいは委譲が記録された新しいトークンと引き換える仕組みです。典型的な場面は、フロントのサービスが Alice のアクセストークンを持っていて、Alice の代わりに下流のサービスを呼ぶためのトークンが必要な場合です。なりすましと委譲の違い、なぜ `cnf` を付け替えるのかといった概念は、先に [Token Exchange 入門](/ja/concepts/token-exchange) を読んでください。このページは組み込み手順を扱います。
+購入者が注文履歴を開くと、注文サービスが配送 API に配送状況を問い合わせるとします。注文 API 宛てのアクセストークンをそのまま転送すると、配送 API は宛先が違うため拒否します。[トークン交換](/ja/concepts/token-exchange)を使うと、注文サービスは購入者を subject に保ったまま、配送状況の読み取りに必要な scope だけを持つ配送 API 宛てのトークンを要求できます。夜間集計のようにサービス自身の権限で実行する処理には[クライアントクレデンシャル](/ja/use-cases/client-credentials)が使えます。
 
 ::: details `subject_token` と `actor_token` の違い
-**`subject_token`** は、新しいトークンが **誰の代わりに** 発行されるかを表すトークン（ユーザ、またはサービス）です。発行されるトークンの `sub` はここから決まります。**`actor_token`** は任意で、subject の **代理として** 動く主体を示します。「service-a が alice の代わりに service-b を呼ぶ」場合、alice のアクセストークンが `subject_token` で、service-a 自身のアクセストークンを `actor_token` にできます。`actor_token` がなければ、認証された呼び出し元のクライアントが actor になります。`actor_token` の subject が `subject_token` の subject と同じリクエストは、`400 invalid_request` で拒否されます。
+`subject_token` は誰の権限を使うかを示し、任意の `actor_token` は誰が代理で操作するかを示します。両方の subject が同じ場合は `400 invalid_request` になります。`actor_token` を省略した場合、呼び出し元のクライアントが元のトークンの発行先と異なれば、OP は呼び出し元を代理人として記録します。同じクライアントが自分のトークンを交換する場合、委譲の履歴は変わりません。
 :::
 
 ::: details `act` チェーンとは
-RFC 8693 §4.1 は、`act` claim を「誰が誰の代わりに動作したか」の記録として定義しています。発行されるトークンでは、`act.sub` が actor を示します。`subject_token` がすでに `act` を持っていた場合は、新しいエントリの内側に入れ子で保たれ、チェーン（`alice → service-a → service-b`）になります。リソースサーバは `act` をたどってチェーン全体を確認します（「transfer は alice が service-a 経由なら可、bob が service-a 経由は不可」など）。OP は 5 段を超えるチェーンを、ポリシーが呼ばれる前に拒否します。
+配送状況を照会する例では、`sub` が購入者を、最も外側の `act.sub` が注文サービスを示します。[RFC 8693 §4.1](https://www.rfc-editor.org/rfc/rfc8693.html#section-4.1) に従い、API はトークンの最上位の claim と現在の代理人だけを使ってアクセスを判定します。入れ子の `act` は監査用の履歴です。OP は 5 段を超える委譲をポリシーの呼び出し前に拒否します。
 :::
 
 ## 全体像
@@ -187,7 +187,7 @@ OP は、決定を適用した後に部分集合の規則をもう一度検証�
 
 - **トークンの検査**: `subject_token_type` と `actor_token_type` は `urn:ietf:params:oauth:token-type:access_token`、`:jwt`、`:id_token` のいずれかでなければなりません。トークンはこの OP が発行したもので、有効期限内で、失効していないことが必要です。期限の判定に時計のずれの許容はなく、交換によってトークンが延命されることはありません。`nbf` には、ほかのエンドポイントと同じ許容範囲があります。id_token は audience に呼び出し元のクライアントを含む必要があり、scope は保存済みの同意から読み取るので、同意が撤回されれば交換はできなくなります。pairwise のクライアントに発行された id_token は交換できません。`requested_token_type` を送る場合は `access_token` のみです。発行されるトークンは常に JWT のアクセストークンです。
 - **`act` チェーン**: `act` は OP が自分で組み立て、呼び出し側が指定することはできません。3 つの場合を下の表に示します。
-- **resource / audience の正規化**: URI 形式の値は、scheme と host を持つ絶対 URI でなければなりません。RFC 8707 §2 に従って scheme と host を小文字にし、既定の port（`http:80` / `https:443`）と末尾のスラッシュ 1 つを取り除きます。fragment と userinfo は拒否し、query はそのまま残します。opaque なラベルと URN は入力どおりに比較します。`audience` と `resource` は統合され、どちらもなければ `subject_token` の audience が使われます。たとえば `https://api.example.com:443/v1/` は `https://api.example.com/v1` になります。要求した audience は、すべてクライアントの `Resources` に含まれている必要があり、そうでなければ交換は `invalid_target` です。
+- **resource / audience の正規化**: URI 形式の値は、scheme と host を持つ絶対 URI でなければなりません。この OP は scheme と host を小文字にし、既定の port（`http:80` / `https:443`）とパス末尾のスラッシュをすべて取り除きます。fragment と userinfo は拒否し、query はそのまま残します。opaque なラベルと URN は入力どおりに比較します。`audience` と `resource` は統合され、どちらもなければ `subject_token` の audience が使われます。たとえば `https://api.example.com:443/v1/` は `https://api.example.com/v1` になります。要求した audience は、すべてクライアントの `Resources` に含まれている必要があり、そうでなければ交換は `invalid_target` です。
 - **scope**: 要求された scope は、クライアントの登録済み `Scopes` の範囲内で、かつ `subject_token` の scope の範囲内でなければならず、そうでなければ `invalid_scope` です（`token_exchange.scope_inflation_blocked`）。値が黙って落とされることはありません。`scope` を省略した場合は、`subject_token` の scope を登録済み `Scopes` に絞ったものを使います。結果が空でも `invalid_scope` です。
 - **TTL の上限**: `GrantedTTL`、`subject_token` の残り寿命、OP 全体のアクセストークンの寿命のうち、最小の値です。
 - **`cnf` の付け替え**: 発行されるトークンの `cnf`（DPoP の `jkt` または mTLS の `x5t#S256`）は、このリクエストで提示された証明から決まります。
@@ -217,12 +217,12 @@ OP は、決定を適用した後に部分集合の規則をもう一度検証�
 
 ## 通信路上での交換リクエスト
 
-サービス A は自分自身として認証し、Alice のアクセストークンを提示します。`actor_token` がなければ、OP は呼び出し元のクライアントである service-a を actor として記録します。
+サービス A は自分自身として認証し、Alice のアクセストークンを提示します。`actor_token` がなければ、OP は呼び出し元のクライアントである service-a を actor として記録します。`ALICES_ACCESS_TOKEN` には、この OP が発行した Alice の有効なアクセストークンを設定してください。`DPOP_PROOF` には、このトークンリクエスト用に新しく生成した proof を設定します。この例は対話型のターミナルで実行してください。`curl` が `service-a` の client secret を入力するよう求めます。
 
 ```sh
 curl -s \
-  -u service-a:<secret> \
-  -H 'DPoP: <service-a の鍵で署名した proof>' \
+  -u service-a \
+  -H "DPoP: ${DPOP_PROOF}" \
   -d 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
   -d "subject_token=$ALICES_ACCESS_TOKEN" \
   -d 'subject_token_type=urn:ietf:params:oauth:token-type:access_token' \

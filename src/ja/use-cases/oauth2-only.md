@@ -33,14 +33,14 @@ op.New(
   op.WithStaticClients(
     // OIDC クライアント: "openid" を含むので /token は id_token も返す。
     op.ConfidentialClient{
-      ID: "oidc-rp", Secret: "oidc-rp-secret-at-least-32-bytes-0123", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oidc-rp", Secret: "oauth2-only-demo-secret-rotate-me", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code", "refresh_token"},
       Scopes:       []string{"openid", "profile", "email"},
     },
     // OAuth 専用クライアント: scope に "openid" を含まない。
     op.ConfidentialClient{
-      ID: "oauth-cli", Secret: "oauth-cli-secret-at-least-32-bytes-012", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oauth-cli", Secret: "oauth2-only-demo-secret-rotate-me", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code"},
       Scopes:       []string{"api:read"},
@@ -73,22 +73,37 @@ op.New(
 
 ## 試す
 
-example 冒頭のコメントに、OAuth 専用経路を手で動かす手順があります。PKCE のペアを作り、認可 URL をブラウザで開き、`demo` / `demo` でサインインしてから認可コードを交換します。
+本体リポジトリをまだ clone していない場合は、[clone と最初の起動手順](/ja/getting-started/start-here#first-login)を参照してください。リポジトリのルートで、まず 1 つ目のターミナルからサンプルを起動し、そのまま動かしておきます。
 
 ```sh
 (cd examples/04-oauth2-only && GOWORK=off go run -tags example .)
-
-VERIFIER='oauth2-only-example-verifier-0123456789-ABCDEFGHIJKLMN'
-CHALLENGE="$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-open "http://127.0.0.1:8080/oidc/auth?client_id=oauth-cli&response_type=code&redirect_uri=http://localhost:5173/cb&scope=api:read&state=xyz&code_challenge=${CHALLENGE}&code_challenge_method=S256"
-
-# 同意のあと、リダイレクト先 URL から code を取り出す:
-curl -u oauth-cli:oauth2-only-demo-secret-rotate-me \
-     -d "grant_type=authorization_code&code=<CODE>&redirect_uri=http://localhost:5173/cb&code_verifier=${VERIFIER}" \
-     http://127.0.0.1:8080/oidc/token | jq
 ```
 
-レスポンスには `access_token` が入り、`id_token` は入りません。付与された scope に `openid` がないためです。example は `op.WithAllowLocalhostRedirectURIs()` を呼んで `http://localhost` の redirect URI を許可しています。これを呼ばない場合に受け付けるのは、IP リテラルの `127.0.0.1` と `[::1]` だけです。
+別のアプリがコールバックを受け取らないよう、ポート 5173 を空けてください。2 つ目のターミナルで OpenSSL を使って PKCE の検証用の値とチャレンジを作り、認可 URL を表示します。固定の検証用の値はこのデモ専用です。
+
+```sh
+VERIFIER='oauth2-only-example-verifier-0123456789-ABCDEFGHIJKLMN'
+CHALLENGE="$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+AUTH_URL="http://127.0.0.1:8080/oidc/auth?client_id=oauth-cli&response_type=code&redirect_uri=http://localhost:5173/cb&scope=api:read&state=xyz&code_challenge=${CHALLENGE}&code_challenge_method=S256"
+printf '%s\n' "$AUTH_URL"
+```
+
+表示された URL をブラウザに貼り付け、ユーザ名 `demo`、パスワード `demo` でサインインします。同意画面が出たら許可します。このサンプルではポート 5173 で待ち受けるサーバがないため、リダイレクト後にブラウザは接続エラーを表示します。アドレスバーにはリダイレクト先 URL が残っているので、`code=` の直後から次の `&` の直前までをコピーしてください。
+
+2 つ目のターミナルに戻り、求められたら認可コードを貼り付けます。下のクライアントシークレットはローカルのサンプル専用です。
+
+```sh
+printf '認可コードを貼り付けてください: '
+read -r CODE
+curl -u oauth-cli:oauth2-only-demo-secret-rotate-me \
+     --data-urlencode 'grant_type=authorization_code' \
+     --data-urlencode "code=${CODE}" \
+     --data-urlencode 'redirect_uri=http://localhost:5173/cb' \
+     --data-urlencode "code_verifier=${VERIFIER}" \
+     http://127.0.0.1:8080/oidc/token
+```
+
+JSON レスポンスには `access_token` が入り、`id_token` は入りません。付与された scope に `openid` がないためです。1 つ目のターミナルで Ctrl-C を押してサンプルを停止します。サンプルは `op.WithAllowLocalhostRedirectURIs()` を呼んで `http://localhost` の redirect URI を許可しています。これを呼ばない場合に受け付けるのは、IP リテラルの `127.0.0.1` と `[::1]` だけです。
 
 ## 排他関係
 

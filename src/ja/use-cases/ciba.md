@@ -206,13 +206,13 @@ func handleApproval(w http.ResponseWriter, r *http.Request, st *inmem.Store) {
 
 ## binding_message
 
-利用デバイスは、`/bc-authorize` へのリクエストごとに `binding_message` を送ります。OP はそれをリクエストのレコード（`CIBARequest.BindingMessage`）に保存するので、組み込み側の通知サービスは、レジ係が見ているのと同じ文字列を認証デバイスに表示できます。
+利用デバイスは、`/bc-authorize` へのリクエストごとに `binding_message` を送ります。OP はそれをリクエストのレコード（`CIBARequest.BindingMessage`）に保存するので、組み込み側の通知サービスは、レジ係が見ているのと同じ文字列を認証デバイスに表示できます。この例は対話型のターミナルで実行してください。クライアント ID だけを指定しているため、`curl` が `pos-terminal` の client secret を入力するよう求めます。`--data-urlencode` が、メッセージに含まれる空白や記号を安全にエンコードします。
 
 ```sh
-curl -s -u pos-terminal:<secret> \
+curl -s -u pos-terminal \
   -d 'scope=openid profile' \
   -d 'login_hint=alice' \
-  -d 'binding_message=Acme Coffee 800 円を承認、端末 #14' \
+  --data-urlencode 'binding_message=Acme Coffee 800 円を承認、端末 #14' \
   https://op.example.com/oidc/bc-authorize
 ```
 

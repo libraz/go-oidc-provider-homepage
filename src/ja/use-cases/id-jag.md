@@ -13,7 +13,7 @@ ID-JAG は IETF draft（draft-ietf-oauth-identity-assertion-authz-grant-06）に
 ユーザが自社の IdP でアプリケーションにサインインしたあと、そのアプリケーションが別の組織の API をユーザの代わりに呼びたいことがあります。2 回目の同意画面は出したくありません。ID-JAG は、すでにある 2 つの grant をつなぐことでこれを実現します。IdP が短命の署名付き assertion（**ID-JAG**）でユーザを保証し、相手組織の認可サーバがそれを access token と引き換えます。このライブラリはどちらの役も、両方の役も担えます。
 
 <figure class="fig">
-  <div class="fig-head">IdP が保証し、リソース側が引き換える</div>
+  <div class="fig-head">IdP が発行した assertion を連携先の認可サーバで交換する</div>
   <svg class="fig-svg" role="img" aria-labelledby="uc-idjag-title" viewBox="0 0 960 472" xmlns="http://www.w3.org/2000/svg">
     <title id="uc-idjag-title">クライアントは IdP 発行の ID トークンを持っています。IdP の token endpoint で ID トークンを ID-JAG に交換し、その ID-JAG をリソース認可サーバの token endpoint に jwt-bearer grant で提示して access token を受け取ります。</title>
     <!-- lifelines -->
@@ -62,7 +62,7 @@ ID-JAG は IETF draft（draft-ietf-oauth-identity-assertion-authz-grant-06）に
 
 ## IdP 側
 
-`op.WithIDJAGIssuance` を指定すると、OP は ID-JAG を求める token-exchange リクエストに応答するようになります。呼び出し側はこの OP が発行した ID Token を提示し、assertion を発行するかどうか、何について発行するかを `op.IDJAGIssuancePolicy` が判断します。
+`op.WithIDJAGIssuance` を指定すると、OP は ID-JAG を求める token-exchange リクエストに応答するようになります。呼び出し側はこの OP が発行した ID トークンを提示し、assertion を発行するかどうか、何について発行するかを `op.IDJAGIssuancePolicy` が判断します。
 
 ```go
 import (
@@ -121,9 +121,11 @@ provider, err := op.New(
 
 ### リクエストとレスポンス
 
+この例は対話型のターミナルで実行してください。クライアント ID だけを指定しているため、`curl` が `agent-portal` の client secret を入力するよう求めます。実行前に、この OP が発行した ID トークンを `ID_TOKEN` に設定してください。
+
 ```sh
 curl -s \
-  -u agent-portal:<secret> \
+  -u agent-portal \
   -d 'grant_type=urn:ietf:params:oauth:grant-type:token-exchange' \
   -d "subject_token=$ID_TOKEN" \
   -d 'subject_token_type=urn:ietf:params:oauth:token-type:id_token' \
@@ -236,7 +238,7 @@ provider, err := op.New(
 
 **署名アルゴリズム。** draft は RS256 を必須実装としていますが、OP の既定は ES256 です。基本アルゴリズムしか実装しないリソース認可サーバは ES256 の ID-JAG を検証できないため、そうした相手に発行する IdP は `op.WithSigningAlgorithm(op.AlgRS256)` が必要です。ID-JAG 専用の設定はなく、このスイッチは OP が発行するすべての token を RS256 にします。理由は [設計判断 34](/ja/security/design-judgments#dj-34) にあります。
 
-**監査。** IdP は `audit.TokenExchangeIDJAGIssued` を、リソース側は `profile` に ID-JAG プロファイルを入れた `audit.JWTBearerGranted`、または `idjag` などの `reason` を持つ `audit.JWTBearerRejected` を記録します。[監査イベントカタログ](/ja/reference/audit-events#token-exchange-rfc-8693) を参照してください。
+**監査。** IdP は `audit.TokenExchangeIDJAGIssued` を、リソース認可サーバは `profile` に ID-JAG プロファイルを入れた `audit.JWTBearerGranted`、または `idjag` などの `reason` を持つ `audit.JWTBearerRejected` を記録します。[監査イベントカタログ](/ja/reference/audit-events#token-exchange-rfc-8693) を参照してください。
 
 ## 次に読む
 

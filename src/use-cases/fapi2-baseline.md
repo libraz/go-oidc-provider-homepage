@@ -6,6 +6,8 @@ pageClass: pg-use-cases-fapi2-baseline
 
 # Use case — FAPI 2.0 Baseline
 
+Use this profile when a bank or other API provider needs to expose account or payment APIs to partner apps under the FAPI 2.0 Security Profile. The preset enforces the protocol requirements, while you still choose how partners authenticate and how the API verifies each access token. For an ordinary first-party login with no financial-grade conformance requirement, start with the [security-profile choices](/use-cases/security-profile).
+
 ## What the profile does and what you supply
 
 `op.WithProfile(profile.FAPI2Baseline)` fixes the protocol settings. The rest of a working deployment is yours.
@@ -72,8 +74,8 @@ A primer with each acronym (PAR, JAR, JARM, DPoP, mTLS, ES256) walked through is
 | DPoP `htu` | RFC 9449 §4.3 | Compared with the endpoint URL the OP advertises, or its `mtls_endpoint_aliases` URL. |
 | Short-lived access tokens | Library policy | `op.New` rejects an access token lifetime above 10 minutes (`profile.MaxAccessTokenTTL`). |
 | PAR lifetime | FAPI 2.0 §5.3.2.2 | `op.New` rejects `op.WithPARTTL` at or above 600 seconds. |
-| Signed request objects | RFC 9101 | `feature.JAR` is auto-enabled, so `request` is accepted at `/par` and `/auth` but not mandatory (`profile.FAPI2MessageSigning` makes it so). When a request object is used, it replaces the unsigned query or form parameters instead of being merged with them. `RS256` is rejected for request objects and client assertions. |
-| `redirect_uri` exact match | Library policy | The library requires a pre-registered URI and compares it byte-for-byte, without wildcards. The final FAPI 2.0 Security Profile instead requires `redirect_uri` in the authenticated PAR request; it does not mandate pre-registration. |
+| Signed request objects | RFC 9101 | `feature.JAR` is enabled, but a signed request object is optional under Baseline. PAR is mandatory: push the authorization parameters to `/par`, with or without `request`, then send the returned `request_uri` and `client_id` to `/auth`. A direct `/auth` request is refused, even when it carries `request`. When JAR is used at `/par`, it replaces the unsigned form parameters instead of merging with them. `RS256` is rejected for request objects and client assertions. |
+| `redirect_uri` exact match | Library policy | The library requires a pre-registered URI and compares it byte-for-byte, without wildcards. HTTP loopback redirects have a native-client exception: a client registered as native can use a different loopback port at runtime. The final FAPI 2.0 Security Profile requires `redirect_uri` in the authenticated PAR request, but does not mandate pre-registration. |
 | `redirect_uri` scheme | FAPI 2.0 §5.3.2.2 | No `http`, except for an `application_type` `native` client on a loopback address; a native client may also use a reverse-DNS custom scheme. `op.New` refuses a static web client on `http://127.0.0.1`, also for a local demo; `op.WithAllowLocalhostRedirectURIs()` admits it for development. |
 
 ## Architecture

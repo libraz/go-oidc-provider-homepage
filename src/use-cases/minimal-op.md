@@ -50,25 +50,45 @@ The store is in-memory and the keys are generated at boot. The example seeds one
 
 ## Code (essentials)
 
+This program starts the OP on port 8080. Stop it before following [Run it](#run-it) to start the OP on port 8080 and the RP on port 9090 together.
+
 ```go
 package main
 
 import (
+  "context"
+  "crypto/ecdsa"
+  "crypto/elliptic"
+  "crypto/rand"
   "log"
   "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
+  "github.com/libraz/go-oidc-provider/op/store"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
 func main() {
-  keys := /* devkeys.MustEphemeral("minimal-1") in the example */
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
+  cookieKey := make([]byte, 32)
+  if _, err := rand.Read(cookieKey); err != nil {
+    log.Fatal(err)
+  }
   st := inmem.New()
-  // seedUser hashes "demo"/"demo" with op.HashPassword and stores a
-  // *store.User through st.PutUserWithPassword; see the example for the body.
+  hash, err := op.HashPassword("demo")
+  if err != nil {
+    log.Fatal(err)
+  }
+  st.PutUserWithPassword(context.Background(), &store.User{
+    Subject: "demo-user",
+    Claims: store.StandardClaims{Name: "Demo User"}.Map(),
+  }, "demo", hash)
 
-  // One Primary step and no rules is the whole of a password-only login.
   flow := op.LoginFlow{
     Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   }
@@ -76,8 +96,9 @@ func main() {
   provider, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
     op.WithStore(st),
-    op.WithKeyset(keys.Keyset()),
-    op.WithCookieKeys(keys.CookieKey),
+    op.WithKeyset(op.Keyset{{KeyID: "minimal-1", Signer: priv}}),
+    op.WithCookieKeys(cookieKey),
+    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithLoginFlow(flow),
     op.WithStaticClients(op.PublicClient{
@@ -92,11 +113,11 @@ func main() {
 
   mux := http.NewServeMux()
   mux.Handle("/", provider)
-  log.Fatal(http.ListenAndServe(":8080", mux))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", mux))
 }
 ```
 
-`WithIssuer`, `WithStore`, and `WithKeyset` are enough for `/.well-known/openid-configuration` and `/oidc/jwks` to answer. `WithCookieKeys` and `WithLoginFlow` are required once the authorization-code grant is enabled, which it is by default, so a runnable OP takes five inputs. `WithLogger` is not required, but without it the OP discards request-time logs and audit records and warns about it at start-up. No `op.WithProfile` is declared, so the OP runs `profile.OAuth21` and every authorization-code request needs PKCE; the bundled RP sends it (see [Declaring a security profile](/use-cases/security-profile)). Anything that involves a user (authorize, token, userinfo) also needs at least one client (`WithStaticClients`). [Getting started: minimal OP](/getting-started/minimal) walks through why each required option exists.
+The default authorization code flow needs an issuer, a store, signing keys, cookie keys and a login flow. The example explicitly selects `profile.OAuth21`, the default profile. The RP must send a PKCE challenge and later present the matching verifier. The registered callback sends the browser back to the RP on port 9090. See [Minimal OP](/getting-started/minimal) for the purpose of each option.
 
 ## What the OP exposes
 
@@ -104,7 +125,7 @@ The defaults mount under `/oidc` (override with `op.WithMountPrefix`):
 
 | Path | Purpose |
 |---|---|
-| `/.well-known/openid-configuration` | [Discovery](/concepts/discovery) (always at the root, OIDC Discovery 1.0 §4) |
+| `/.well-known/openid-configuration` | [Discovery](/concepts/discovery) (at the root because this example’s issuer has no path) |
 | `/oidc/jwks` | Public JWKS for ID Token / JWT access token verification |
 | `/oidc/auth` | Authorization endpoint |
 | `/oidc/token` | Token endpoint |
@@ -129,7 +150,7 @@ The optional endpoints (`/par`, `/introspect`, `/revoke`, `/register` and the li
 ## Run it
 
 ```sh
-git clone https://github.com/libraz/go-oidc-provider.git
+git clone --branch v1.6.0 https://github.com/libraz/go-oidc-provider.git
 cd go-oidc-provider
 (cd examples/01-minimal && GOWORK=off go run -tags example .)
 ```
@@ -137,7 +158,7 @@ cd go-oidc-provider
 Then, in a browser:
 
 1. Open `http://127.0.0.1:9090/` (the RP) and choose "Log in via the OP".
-2. Sign in as `demo` / `demo`, then approve the consent prompt.
+2. Sign in as `demo` / `demo`, then approve access if prompted.
 3. The RP lands on `/me` and shows the verified ID Token claims; `iss` is `http://127.0.0.1:8080`.
 
 To see the OP's own metadata, `curl -s http://127.0.0.1:8080/.well-known/openid-configuration | jq`. If the round-trip stalls, restart the process: the keys are ephemeral, so every restart invalidates in-flight sessions.

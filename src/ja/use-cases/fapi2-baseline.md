@@ -6,6 +6,8 @@ pageClass: pg-use-cases-fapi2-baseline
 
 # ユースケース — FAPI 2.0 Baseline
 
+銀行などの API 提供者が、口座情報や決済 API をパートナーアプリに公開し、FAPI 2.0 Security Profile への適合を求められる場合に使います。プリセットが protocol 要件を強制し、パートナーの認証方法と access token の検証は提供者が選びます。金融グレードの適合性要件がない社内ログインであれば、まず[セキュリティプロファイルの選び方](/ja/use-cases/security-profile)を確認してください。
+
 ## プロファイルが入れるもの、利用者が用意するもの {#what-the-profile-does-and-what-you-supply}
 
 `op.WithProfile(profile.FAPI2Baseline)` はプロトコル上の設定を固定します。動く構成にするための残りは、利用者の側で用意します。
@@ -72,8 +74,8 @@ PAR / JAR / JARM / DPoP / mTLS / ES256 など各略号の解説は [FAPI 2.0 入
 | DPoP の `htu` | RFC 9449 §4.3 | OP が広告するエンドポイント URL、または `mtls_endpoint_aliases` の URL と比較する。 |
 | 短命なアクセストークン | ライブラリのポリシー | アクセストークンの有効期間が 10 分を超える設定は `op.New` が拒否する（`profile.MaxAccessTokenTTL`）。 |
 | PAR の有効期間 | FAPI 2.0 §5.3.2.2 | `op.WithPARTTL` が 600 秒以上なら `op.New` が拒否する。 |
-| 署名付き request object | RFC 9101 | `feature.JAR` が自動で有効になり、`/par` と `/auth` は `request` を受け付ける。ただし必須ではない（必須にするのは `profile.FAPI2MessageSigning`）。request object を使う場合は、署名されていない query / form パラメータとマージせず、request object が置き換える。request object とクライアントアサーションの `RS256` は拒否する。 |
-| `redirect_uri` 完全一致 | ライブラリのポリシー | 本ライブラリは事前登録済み URI とのバイト単位の一致を求め、ワイルドカードを認めません。現行の FAPI 2.0 Security Profile は、認証済み PAR リクエストに `redirect_uri` を含めることを求めますが、事前登録は必須としていません。 |
+| 署名付き request object | RFC 9101 | `feature.JAR` は有効ですが、Baseline では署名付き request object は任意です。PAR は必須です。request object の有無にかかわらず、認可パラメータを `/par` に送り、返された `request_uri` と `client_id` を `/auth` に渡します。`request` を付けても、PAR を経由しない `/auth` は拒否されます。`/par` で JAR を使う場合、request object が署名されていない form パラメータを置き換えます。request object とクライアント assertion の `RS256` は拒否されます。 |
+| `redirect_uri` 完全一致 | ライブラリのポリシー | 本ライブラリは事前登録済み URI とバイト単位で照合し、ワイルドカードを認めません。native として登録したクライアントには HTTP loopback の例外があり、起動時にポートを変えられます。最終版 FAPI 2.0 Security Profile は、認証済み PAR リクエストに `redirect_uri` を含めることを求めますが、事前登録は必須としていません。 |
 | `redirect_uri` の scheme | FAPI 2.0 §5.3.2.2 | `http` は不可。例外は、loopback アドレスを使う `application_type` が `native` のクライアントです。native クライアントは reverse-DNS 形式の custom scheme も使えます。`http://127.0.0.1` を使う静的な web クライアントは、ローカルのデモでも `op.New` が拒否します。開発時は `op.WithAllowLocalhostRedirectURIs()` で許可できます。 |
 
 ## アーキテクチャ

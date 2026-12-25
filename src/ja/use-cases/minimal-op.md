@@ -50,25 +50,45 @@ pageClass: pg-use-cases-minimal-op
 
 ## コード（要点）
 
+次のコードで起動するのはポート 8080 の OP です。ログインまで試す場合はこの OP を停止してから、[動かす](#動かす)の手順で OP と RP（ポート 9090）を一緒に起動してください。
+
 ```go
 package main
 
 import (
+  "context"
+  "crypto/ecdsa"
+  "crypto/elliptic"
+  "crypto/rand"
   "log"
   "log/slog"
   "net/http"
 
   "github.com/libraz/go-oidc-provider/op"
+  "github.com/libraz/go-oidc-provider/op/profile"
+  "github.com/libraz/go-oidc-provider/op/store"
   "github.com/libraz/go-oidc-provider/op/storeadapter/inmem"
 )
 
 func main() {
-  keys := /* 例では devkeys.MustEphemeral("minimal-1") */
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
+  cookieKey := make([]byte, 32)
+  if _, err := rand.Read(cookieKey); err != nil {
+    log.Fatal(err)
+  }
   st := inmem.New()
-  // seedUser は op.HashPassword で "demo"/"demo" をハッシュし、
-  // st.PutUserWithPassword で *store.User を登録する（実装は example を参照）。
+  hash, err := op.HashPassword("demo")
+  if err != nil {
+    log.Fatal(err)
+  }
+  st.PutUserWithPassword(context.Background(), &store.User{
+    Subject: "demo-user",
+    Claims: store.StandardClaims{Name: "Demo User"}.Map(),
+  }, "demo", hash)
 
-  // Primary を 1 つだけ置き、rule を持たない構成が、パスワードのみのログインの全体です。
   flow := op.LoginFlow{
     Primary: op.PrimaryPassword{Store: st.UserPasswords()},
   }
@@ -76,8 +96,9 @@ func main() {
   provider, err := op.New(
     op.WithIssuer("http://127.0.0.1:8080"),
     op.WithStore(st),
-    op.WithKeyset(keys.Keyset()),
-    op.WithCookieKeys(keys.CookieKey),
+    op.WithKeyset(op.Keyset{{KeyID: "minimal-1", Signer: priv}}),
+    op.WithCookieKeys(cookieKey),
+    op.WithProfile(profile.OAuth21),
     op.WithLogger(slog.Default()),
     op.WithLoginFlow(flow),
     op.WithStaticClients(op.PublicClient{
@@ -92,11 +113,11 @@ func main() {
 
   mux := http.NewServeMux()
   mux.Handle("/", provider)
-  log.Fatal(http.ListenAndServe(":8080", mux))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", mux))
 }
 ```
 
-`WithIssuer`、`WithStore`、`WithKeyset` があれば、`/.well-known/openid-configuration` と `/oidc/jwks` は応答します。`WithCookieKeys` と `WithLoginFlow` は authorization-code grant を有効にすると必須になり、この grant は既定で有効なので、実際に動く OP の入力は 5 つです。`WithLogger` は必須ではありませんが、指定しないと OP は request 時のログと audit record を破棄し、起動時にその旨を警告します。`op.WithProfile` を宣言していないため、OP は `profile.OAuth21` として動作し、すべての authorization-code リクエストに PKCE が必要です。同梱の RP は PKCE を送ります（[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照）。ユーザが関わるエンドポイント（authorize / token / userinfo）には、さらに 1 件以上のクライアント（`WithStaticClients`）が必要です。各必須オプションが要る理由は [はじめに: 最小構成の OP](/ja/getting-started/minimal) にまとめています。
+既定の認可コードフローには、issuer、ストア、署名鍵、cookie 鍵、ログインフローが必要です。この例では既定のプロファイル `profile.OAuth21` を明示しています。RP は認可リクエストで PKCE の challenge を送り、コード交換時に対応する verifier を送ります。登録したコールバック URL により、ブラウザはポート 9090 の RP に戻ります。各設定の役割は[最小構成の OP](/ja/getting-started/minimal)で説明しています。
 
 ## OP が公開するもの
 
@@ -104,7 +125,7 @@ func main() {
 
 | パス | 目的 |
 |---|---|
-| `/.well-known/openid-configuration` | [Discovery](/ja/concepts/discovery)（OIDC Discovery 1.0 §4 によりルート固定） |
+| `/.well-known/openid-configuration` | [Discovery](/ja/concepts/discovery)（この例では発行元 URL にパスがないためルートに配置） |
 | `/oidc/jwks` | ID トークン / JWT アクセストークン検証用の公開 JWKS |
 | `/oidc/auth` | 認可エンドポイント |
 | `/oidc/token` | トークンエンドポイント |
@@ -129,7 +150,7 @@ func main() {
 ## 動かす
 
 ```sh
-git clone https://github.com/libraz/go-oidc-provider.git
+git clone --branch v1.6.0 https://github.com/libraz/go-oidc-provider.git
 cd go-oidc-provider
 (cd examples/01-minimal && GOWORK=off go run -tags example .)
 ```
@@ -137,7 +158,7 @@ cd go-oidc-provider
 そのあとブラウザで次の順に試します。
 
 1. `http://127.0.0.1:9090/`（RP）を開き、「Log in via the OP」を選びます。
-2. `demo` / `demo` でサインインし、同意画面を承認します。
+2. `demo` / `demo` でサインインし、同意画面が出たらアクセスを許可します。
 3. RP が `/me` に遷移し、検証済みの ID トークンの claim を表示します。`iss` は `http://127.0.0.1:8080` です。
 
 OP のメタデータを見るには `curl -s http://127.0.0.1:8080/.well-known/openid-configuration | jq` を実行します。ラウンドトリップが止まったらプロセスを再起動してください。鍵は揮発なので、再起動すると途中のセッションはすべて無効になります。

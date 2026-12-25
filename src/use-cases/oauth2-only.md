@@ -33,14 +33,14 @@ op.New(
   op.WithStaticClients(
     // OIDC client: lists "openid", so /token still returns an id_token.
     op.ConfidentialClient{
-      ID: "oidc-rp", Secret: "oidc-rp-secret-at-least-32-bytes-0123", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oidc-rp", Secret: "oauth2-only-demo-secret-rotate-me", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code", "refresh_token"},
       Scopes:       []string{"openid", "profile", "email"},
     },
     // OAuth-only client: no "openid" in its scopes.
     op.ConfidentialClient{
-      ID: "oauth-cli", Secret: "oauth-cli-secret-at-least-32-bytes-012", AuthMethod: op.AuthClientSecretBasic,
+      ID: "oauth-cli", Secret: "oauth2-only-demo-secret-rotate-me", AuthMethod: op.AuthClientSecretBasic,
       RedirectURIs: []string{"http://localhost:5173/cb"},
       GrantTypes:   []string{"authorization_code"},
       Scopes:       []string{"api:read"},
@@ -73,22 +73,37 @@ A `client_credentials` token names no end user, so `/userinfo` rejects it with `
 
 ## Try it
 
-The example's header comment drives the OAuth-only path by hand. Derive a PKCE pair, open the authorization URL in a browser, sign in as `demo` / `demo`, then exchange the code:
+If you do not have the library checkout yet, follow [the clone and first-run instructions](/getting-started/start-here#first-login). From the repository root, start the example in one terminal and leave it running:
 
 ```sh
 (cd examples/04-oauth2-only && GOWORK=off go run -tags example .)
-
-VERIFIER='oauth2-only-example-verifier-0123456789-ABCDEFGHIJKLMN'
-CHALLENGE="$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-open "http://127.0.0.1:8080/oidc/auth?client_id=oauth-cli&response_type=code&redirect_uri=http://localhost:5173/cb&scope=api:read&state=xyz&code_challenge=${CHALLENGE}&code_challenge_method=S256"
-
-# after consent, take the code from the redirect URL:
-curl -u oauth-cli:oauth2-only-demo-secret-rotate-me \
-     -d "grant_type=authorization_code&code=<CODE>&redirect_uri=http://localhost:5173/cb&code_verifier=${VERIFIER}" \
-     http://127.0.0.1:8080/oidc/token | jq
 ```
 
-The response carries `access_token` and no `id_token`, because the granted scope has no `openid`. The example calls `op.WithAllowLocalhostRedirectURIs()` so that the `http://localhost` redirect URI is accepted; without it only the IP literals `127.0.0.1` and `[::1]` are.
+Keep port 5173 free so another app cannot receive the callback. In a second terminal, use OpenSSL to create a PKCE pair and print the authorization URL. Use the fixed verifier only for this local demo.
+
+```sh
+VERIFIER='oauth2-only-example-verifier-0123456789-ABCDEFGHIJKLMN'
+CHALLENGE="$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+AUTH_URL="http://127.0.0.1:8080/oidc/auth?client_id=oauth-cli&response_type=code&redirect_uri=http://localhost:5173/cb&scope=api:read&state=xyz&code_challenge=${CHALLENGE}&code_challenge_method=S256"
+printf '%s\n' "$AUTH_URL"
+```
+
+Copy the printed URL into a browser, sign in with username `demo` and password `demo`, and approve access if prompted. The example does not start a callback server on port 5173, so the browser will show a connection error after redirecting. The address bar still contains the redirect URL; copy the value after `code=` and stop at the next `&`.
+
+Back in the second terminal, paste that code when prompted. The client secret below is only for this local example:
+
+```sh
+printf 'Paste the authorization code: '
+read -r CODE
+curl -u oauth-cli:oauth2-only-demo-secret-rotate-me \
+     --data-urlencode 'grant_type=authorization_code' \
+     --data-urlencode "code=${CODE}" \
+     --data-urlencode 'redirect_uri=http://localhost:5173/cb' \
+     --data-urlencode "code_verifier=${VERIFIER}" \
+     http://127.0.0.1:8080/oidc/token
+```
+
+The JSON response contains `access_token` and no `id_token`, because the granted scope has no `openid`. Press Ctrl-C in the first terminal to stop the example. The example calls `op.WithAllowLocalhostRedirectURIs()` so that the `http://localhost` redirect URI is accepted; without it only the IP literals `127.0.0.1` and `[::1]` are.
 
 ## Mutual exclusion
 

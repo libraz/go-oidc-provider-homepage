@@ -6,15 +6,15 @@ pageClass: pg-use-cases-mfa-step-up
 
 # Use case — MFA / step-up
 
-The login layer is built from three primitives that compose:
+A customer signs in with a password to view their profile. When they change the account that receives payouts, the app starts a new authorization request with `acr_values` set to the stronger authentication level. A rule at the OP asks for a TOTP code. Before saving the change, the app verifies the new ID Token, matches `iss` and `sub` to the signed-in account and checks `acr`. If the level is missing or insufficient, leave the payout account unchanged.
+
+Use an unconditional rule if every sign-in requires a second factor. For step-up, decide when to ask for the extra factor with these three components.
 
 - **`Step`**: verifies one factor (password, TOTP, passkey, email OTP, or your own through [`op.ExternalStep`](/use-cases/custom-authenticator)).
 - **`Rule`**: decides whether a step is required for this attempt.
 - **`LoginFlow`**: one `Primary` step plus an ordered list of `Rules`.
 
 Once the primary step succeeds, the OP walks the rules and runs the step of every rule that matches. "Password always, TOTP always" is one flow; "password always, captcha after 3 failures, TOTP when the risk score is high" is another.
-
-Use this page when the login decision depends on more than "password accepted": mandatory MFA, a captcha for suspicious attempts, risk-based extra factors, or an RP that asks for a stronger `acr`. If you only need username and password, the default password primary step and the user-store pages are enough; adding rules before you need them mainly adds test and recovery surface.
 
 ::: details Specs referenced on this page
 - [RFC 6238](https://datatracker.ietf.org/doc/html/rfc6238) — TOTP (Time-Based One-Time Password)

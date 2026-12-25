@@ -8,9 +8,9 @@ pageClass: pg-use-cases-client-credentials
 
 ## What is the `client_credentials` grant?
 
-Most OAuth grants involve a resource owner, a person who approves access. **`client_credentials`** (RFC 6749 §4.4) is the grant for the case with no person: service A holds a registered `client_id` plus a credential and exchanges them directly at `/token` for an access token. The token represents **the service itself**, not an end user, so there is no `id_token`, no `refresh_token` (asking again is cheap), and no consent prompt.
+A nightly reconciliation job reads orders from another service. The job authenticates to `/token` as `service-a` and asks for `read:things` at `https://api.b.example.com`. The API sees `service-a` as the subject. No user signs in, and this OP issues neither an ID Token nor a refresh token. When the access token expires, the job authenticates again.
 
-Use it for cron jobs, webhooks, microservice-to-microservice calls, and anything else with no browser and no end user.
+If the API needs to know which customer opened the order, use [token exchange](/use-cases/token-exchange) to preserve that identity across services.
 
 ::: details Specs referenced on this page
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework, §4.4 (`client_credentials`)
@@ -86,6 +86,8 @@ provider, err := op.New(
   // end user is resolved, so no user store is needed either.
   op.WithGrants(grant.ClientCredentials),
   op.WithFeature(feature.Introspect),
+  op.WithScope(op.PublicScope("read:things", "Read orders")),
+  op.WithScope(op.PublicScope("write:things", "Update orders")),
 
   op.WithStaticClients(
     op.ConfidentialClient{
@@ -93,7 +95,7 @@ provider, err := op.New(
       Secret:     serviceASecret, // seed hashes it before storage
       AuthMethod: op.AuthClientSecretBasic,
       GrantTypes: []string{"client_credentials"},
-      Scopes:     []string{"read:things", "write:things"},
+      Scopes:     []string{"read:things"},
       Resources:  []string{"https://api.b.example.com"}, // RFC 8707 audience pin
     },
     op.ConfidentialClient{
@@ -114,9 +116,14 @@ provider, err := op.New(
 
 ## Calling the token endpoint
 
+Let curl prompt for the secret of `service-a`. The `resource` parameter targets Service B. Without it, the audience defaults to the issuer.
+
+Try changing the request to `scope=write:things`. The OP returns `400 invalid_scope` because the job is registered for `read:things` only, even though the OP knows both scopes.
+
 ```sh
-curl -s -u service-a:<secret> \
+curl -s -u service-a \
   -d 'grant_type=client_credentials&scope=read:things' \
+  --data-urlencode "resource=https://api.b.example.com" \
   https://op.example.com/oidc/token
 # {
 #   "access_token": "...",
@@ -139,7 +146,7 @@ The default verification of a `client_secret` is Argon2id, about 90 ms and 64 Mi
 | Aspect | Behaviour |
 |---|---|
 | `sub` | The `client_id`. There is no end user, and pairwise subject projection does not apply. |
-| `scope` | The requested scopes, which must all be in the client's registered `Scopes`. Omitting `scope` yields the full registered set minus `openid`. |
+| `scope` | The requested scopes, which must all be in the client's registered `Scopes`. Omitting `scope` yields the grantable registered scopes except `openid` and `offline_access`. |
 | `aud` | The `resource` value when the request carries one (it must be in the client's `Resources`, and only one value is allowed). Otherwise the issuer URL. |
 | Response | `access_token`, `token_type`, `expires_in`, `scope`. Never `id_token` or `refresh_token`. |
 | `cnf` | Present when the request carried a verified DPoP proof or mTLS certificate. |
@@ -162,6 +169,8 @@ op.WithStaticClients(op.PrivateKeyJWTClient{
   ID:         "service-a",
   JWKS:       serviceAPublicJWKs, // public JWK Set as JSON bytes
   GrantTypes: []string{"client_credentials"},
+  Scopes:     []string{"read:things"},
+  Resources:  []string{"https://api.b.example.com"},
 })
 ```
 
@@ -171,6 +180,8 @@ Service A signs a fresh JWT assertion with its private key for each token reques
 
 ```sh
 curl -s -d 'grant_type=client_credentials' \
+  -d "client_id=service-a" \
+  --data-urlencode "resource=https://api.b.example.com" \
   -d 'client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer' \
   -d "client_assertion=$JWT_ASSERTION" \
   -d 'scope=read:things' \
@@ -183,17 +194,17 @@ With `op.WithProfile(profile.FAPI2Baseline)`, `client_secret_basic` is filtered 
 
 ## Validating on the resource server
 
-Two paths:
+Service B checks that the audience includes `https://api.b.example.com` and that the scope permits the requested operation. A token with only `read:things` must fail an update. Choose how to validate the token based on its format.
 
-1. **Self-validate JWT** (RFC 9068) if you configured JWT access tokens. Service B fetches `/jwks`, caches it, and refreshes that cache when key rotation produces an unknown `kid`, then verifies signatures locally.
-2. **Introspect** (RFC 7662) if access tokens are opaque. Service B posts the token to `/introspect` and reads `active`, `scope`, `client_id`, etc. from the JSON response. A Go resource server can let `op/rs` do this by setting `rs.Config.Introspection` (see [Protect an API](/use-cases/resource-server)).
+1. **JWT** (RFC 9068). Verify the signature with the issuer’s keys and check the token type, issuer, audience and expiry. Refresh the cached JWKS when a new `kid` appears.
+2. **Opaque token**. Service B authenticates to `/introspect` with its own credentials and requires `active: true` before checking the audience and scope. [Protect an API](/use-cases/resource-server) shows how to use `rs.Config.Introspection`.
 
 ```sh
-curl -s -u service-b:<secret> \
-  -d "token=$ACCESS_TOKEN" \
+curl -s -u service-b \
+  --data-urlencode "token=$ACCESS_TOKEN" \
   https://op.example.com/oidc/introspect
 ```
 
 ::: warning Introspect requires a confidential caller
-The introspection endpoint authenticates the **caller** (Service B, the resource server). Public clients and clients whose `token_endpoint_auth_method` is `none` receive `401 invalid_client`; register Service B as a confidential client. By default a client can introspect only its own tokens. Put Service B in `ProtectedResource.IntrospectionClients` for the `https://api.b.example.com` audience to delegate access-token introspection to that resource server. This delegation never covers refresh tokens. See [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) for the full wiring.
+The introspection endpoint authenticates the **caller** (Service B, the resource server). Public clients and clients whose `token_endpoint_auth_method` is `none` receive `401 invalid_client`; register Service B as a confidential client. By default a client can introspect only its own tokens. Put Service B in `ProtectedResource.IntrospectionClients` for the `https://api.b.example.com` audience to delegate access-token introspection to that resource server. This delegation never covers refresh tokens.
 :::

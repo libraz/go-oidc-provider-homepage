@@ -254,7 +254,7 @@ The typical boundaries for URI-bearing metadata look like this:
 
 The remaining gap to a `full` claim is design choice, not pending work. The reasoning behind each is documented as a separate entry on [design judgments](/security/design-judgments) — `client_secret` non-disclosure ([#dj-20](/security/design-judgments#dj-20)), PUT omission semantics ([#dj-21](/security/design-judgments#dj-21)), and the `sector_identifier_uri` fetch / native loopback rules ([#dj-22](/security/design-judgments#dj-22)).
 
-- **`client_secret` is not re-emitted on `GET /register/{id}`.** The store keeps a hash; the plaintext exists in the response only on the original `POST /register` and on the two PUT cases below. RFC 7591 §3.2.1 makes the field optional in the read response, so omitting it is conformant.
+- **`client_secret` is not re-emitted on `GET /register/{id}`.** The store keeps a hash; the plaintext exists in the response only on the original `POST /register` and when a PUT changes a public client to a confidential client. RFC 7591 §3.2.1 makes the field optional in the read response, so omitting it is conformant.
 - **PUT omission resets selected fields to server defaults and clears the rest.** A `PUT /register/{client_id}` that omits `grant_types`, `response_types`, `token_endpoint_auth_method`, `application_type`, or `id_token_signed_response_alg` reapplies the OP default for that field. Omitting `subject_type` on a pairwise client is refused. Omitted `scope` is the important exception to the fresh-registration path: it clears the client's scopes. Optional metadata (`client_uri`, `logo_uri`, `policy_uri`, `tos_uri`, …) becomes empty.
 - **PUT only re-emits `client_secret` when a public client becomes confidential.** A routine confidential-client metadata edit preserves the stored hash and does not include the secret; a submitted `client_secret` is checked against the authenticated client and never acts as a replacement value.
 - **PUT body MUST include `client_id`** (RFC 7592 §2.2). A pairwise client also sends `subject_type`: without it the client would become `public` and the user's `sub` would change, so the update is refused. Some stored values that newer rules refuse may be sent back unchanged, such as `jwks`, `scope` and `grant_types`; others, such as `response_types` and `token_endpoint_auth_method`, are checked again.
@@ -265,18 +265,45 @@ The remaining gap to a `full` claim is design choice, not pending work. The reas
 
 ## Read / update / delete
 
-The 201 response includes a `registration_access_token` and `registration_client_uri`. RPs call those for RFC 7592 operations:
+The successful `POST /register` response includes `client_id`, `registration_access_token`, and `registration_client_uri`. Put these values in the `CLIENT_ID`, `RAT`, and `RCU` shell variables before using the examples below. They also require `jq`. Keep the RAT private. A successful GET does not rotate it. A successful PUT returns a fresh RAT and invalidates the one used for that update, so replace `RAT` with the value from the PUT response before making another management request.
 
 ```sh
-# read
-curl -H "Authorization: Bearer $RAT" $RCU
+# Read the metadata. GET leaves the current RAT valid.
+curl -fsS \
+  -H "Authorization: Bearer ${RAT}" \
+  "$RCU"
 
-# update
-curl -X PUT -H "Authorization: Bearer $RAT" -H "Content-Type: application/json" \
-  -d '{"client_id":"...", "client_name":"New Name", ...}' $RCU
+# PUT replaces metadata. Include every field you want to retain.
+PUT_BODY=$(jq -n --arg client_id "$CLIENT_ID" \
+  '{client_id:$client_id,client_name:"Updated App",redirect_uris:["https://app.example.com/callback"]}')
+NEW_CLIENT_SECRET=''
+if PUT_RESPONSE=$(curl -fsS -X PUT \
+  -H "Authorization: Bearer ${RAT}" \
+  -H "Content-Type: application/json" \
+  --data "$PUT_BODY" \
+  "$RCU"); then
+  if NEW_RAT=$(printf '%s' "$PUT_RESPONSE" | jq -er '.registration_access_token'); then
+    NEW_CLIENT_SECRET=$(printf '%s' "$PUT_RESPONSE" | jq -r '.client_secret // empty')
+    RAT=$NEW_RAT
+    unset PUT_RESPONSE
+  else
+    printf '%s\n' 'PUT succeeded, but no new RAT was found. Inspect PUT_RESPONSE before continuing.' >&2
+  fi
+else
+  printf '%s\n' 'PUT failed. Check the curl error before retrying.' >&2
+  unset PUT_RESPONSE
+fi
+unset PUT_BODY NEW_RAT
+```
 
-# delete
-curl -X DELETE -H "Authorization: Bearer $RAT" $RCU
+The update body above is an example for a client that keeps only these metadata fields. If your registration has other metadata, include those fields too. The command replaces `RAT` only after the PUT succeeds and its response contains a new token. To change a public client to a confidential client, include a confidential `token_endpoint_auth_method`, such as `client_secret_basic`. That response includes a new `client_secret`, which the command puts in `NEW_CLIENT_SECRET`. Store that value securely before ending the shell session. For other updates, the variable is empty.
+
+Delete only when you intend to remove the registration. If you have already run the PUT example, use the updated `RAT`:
+
+```sh
+curl -fsS -X DELETE \
+  -H "Authorization: Bearer ${RAT}" \
+  "$RCU"
 ```
 
 Of two updates sent with one registration access token, one succeeds and the other gets 401 when the store implements `store.ClientRegistryCAS`.

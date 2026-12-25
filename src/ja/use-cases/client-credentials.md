@@ -8,9 +8,9 @@ pageClass: pg-use-cases-client-credentials
 
 ## `client_credentials` グラントとは
 
-多くの OAuth の grant には、アクセスを承認する人（リソースオーナー）が登場します。**`client_credentials`**（RFC 6749 §4.4）は、その人がいない場合のための grant です。サービス A が登録済みの `client_id` と認証情報を持ち、`/token` でそれを直接アクセストークンに交換します。トークンが表すのは **サービス自身** で、エンドユーザではありません。そのため `id_token` も `refresh_token` も同意画面もありません（取り直しは安価なので、リフレッシュトークンは不要です）。
+夜間の照合バッチが別のサービスから注文データを読み取るとします。バッチは `service-a` として `/token` で認証し、`https://api.b.example.com` の読み取り権限 `read:things` を要求します。API から見た subject は `service-a` です。ユーザのログインは不要で、この OP は ID トークンもリフレッシュトークンも発行しません。期限が切れたらバッチが再度認証してアクセストークンを取得します。
 
-cron ジョブ、webhook、マイクロサービス間呼び出しなど、ブラウザもエンドユーザもいない場面で使います。
+どの購入者が注文を開いたかを呼び出し先にも伝える必要がある場合は、[トークン交換](/ja/use-cases/token-exchange)を使ってユーザの識別情報を引き継ぎます。
 
 ::: details このページで触れる仕様
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework, §4.4（`client_credentials`）
@@ -86,6 +86,8 @@ provider, err := op.New(
   // エンドユーザも解決しないため user store も不要です。
   op.WithGrants(grant.ClientCredentials),
   op.WithFeature(feature.Introspect),
+  op.WithScope(op.PublicScope("read:things", "Read orders")),
+  op.WithScope(op.PublicScope("write:things", "Update orders")),
 
   op.WithStaticClients(
     op.ConfidentialClient{
@@ -93,7 +95,7 @@ provider, err := op.New(
       Secret:     serviceASecret, // seed が保存前に hash
       AuthMethod: op.AuthClientSecretBasic,
       GrantTypes: []string{"client_credentials"},
-      Scopes:     []string{"read:things", "write:things"},
+      Scopes:     []string{"read:things"},
       Resources:  []string{"https://api.b.example.com"}, // RFC 8707 で audience を固定
     },
     op.ConfidentialClient{
@@ -114,9 +116,14 @@ provider, err := op.New(
 
 ## トークンエンドポイントを呼び出す
 
+curl にパスワードを求められたら `service-a` のシークレットを入力します。`resource` でサービス B を宛先に指定します。省略すると宛先は issuer になります。
+
+試しに `scope=write:things` に変えると、OP は `400 invalid_scope` を返します。OP に登録した scope のうち、このバッチに許可したのは `read:things` だけです。
+
 ```sh
-curl -s -u service-a:<secret> \
+curl -s -u service-a \
   -d 'grant_type=client_credentials&scope=read:things' \
+  --data-urlencode "resource=https://api.b.example.com" \
   https://op.example.com/oidc/token
 # {
 #   "access_token": "...",
@@ -139,7 +146,7 @@ curl -s -u service-a:<secret> \
 | 項目 | 挙動 |
 |---|---|
 | `sub` | `client_id`。エンドユーザがいないため、pairwise subject への変換は行いません。 |
-| `scope` | 要求したスコープ。すべてクライアントの登録済み `Scopes` に含まれている必要があります。`scope` を省略すると、登録済みの全スコープから `openid` を除いたものになります。 |
+| `scope` | 要求したスコープ。すべてクライアントの登録済み `Scopes` に含まれている必要があります。`scope` を省略すると、登録済みで付与可能なスコープから `openid` と `offline_access` を除いたものになります。 |
 | `aud` | 要求に `resource` があればその値（クライアントの `Resources` に含まれている必要があり、指定できるのは 1 つだけ）。なければ issuer の URL。 |
 | 応答 | `access_token`、`token_type`、`expires_in`、`scope`。`id_token` と `refresh_token` は含まれません。 |
 | `cnf` | 要求に検証済みの DPoP proof か mTLS 証明書があれば付きます。 |
@@ -162,6 +169,8 @@ op.WithStaticClients(op.PrivateKeyJWTClient{
   ID:         "service-a",
   JWKS:       serviceAPublicJWKs, // 公開 JWK Set を JSON バイト列で
   GrantTypes: []string{"client_credentials"},
+  Scopes:     []string{"read:things"},
+  Resources:  []string{"https://api.b.example.com"},
 })
 ```
 
@@ -171,6 +180,8 @@ op.WithStaticClients(op.PrivateKeyJWTClient{
 
 ```sh
 curl -s -d 'grant_type=client_credentials' \
+  -d "client_id=service-a" \
+  --data-urlencode "resource=https://api.b.example.com" \
   -d 'client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer' \
   -d "client_assertion=$JWT_ASSERTION" \
   -d 'scope=read:things' \
@@ -183,17 +194,17 @@ curl -s -d 'grant_type=client_credentials' \
 
 ## リソースサーバ側の検証
 
-検証の方法は 2 つあります。
+サービス B は、宛先に `https://api.b.example.com` が含まれ、要求された操作を scope が許可しているか確認します。`read:things` しか持たないトークンで注文の変更を求められたら拒否します。トークンの形式に応じて検証方法を選んでください。
 
-1. **JWT の自己検証**（RFC 9068）— JWT アクセストークンを使っている場合。サービス B は `/jwks` を取得してキャッシュし、鍵ローテーションで未知の `kid` が現れたらキャッシュを更新してから、ローカルで署名を検証します。
-2. **Introspection**（RFC 7662）— アクセストークンが opaque な場合。サービス B が `/introspect` にトークンを POST し、JSON レスポンスから `active`、`scope`、`client_id` 等を読みます。Go のリソースサーバなら、`rs.Config.Introspection` を設定すれば `op/rs` が代行します（[API を守る](/ja/use-cases/resource-server)を参照）。
+1. **JWT**（RFC 9068）。issuer の公開鍵で署名を検証し、トークン種別、発行者、宛先、有効期限を確認します。未知の `kid` が現れたらキャッシュした JWKS を更新します。
+2. **不透明なトークン**。サービス B 自身の認証情報で `/introspect` を呼び出し、`active: true` を確認した上で宛先と scope を検証します。`rs.Config.Introspection` の使い方は [API を守る](/ja/use-cases/resource-server)を参照してください。
 
 ```sh
-curl -s -u service-b:<secret> \
-  -d "token=$ACCESS_TOKEN" \
+curl -s -u service-b \
+  --data-urlencode "token=$ACCESS_TOKEN" \
   https://op.example.com/oidc/introspect
 ```
 
 ::: warning Introspect の呼び出し元には confidential クライアントが必要
-introspection エンドポイントは **呼び出し元**（サービス B、リソースサーバ）を認証します。public クライアントと `token_endpoint_auth_method=none` のクライアントは `401 invalid_client` になります。サービス B を confidential クライアントとして登録してください。既定では、クライアントは自分が発行を受けたトークンだけを検査できます。`https://api.b.example.com` audience のアクセストークンをサービス B に委譲するには、その resource の `ProtectedResource.IntrospectionClients` にサービス B を列挙します。この委譲はリフレッシュトークンには適用されません。フル実装は [`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) を参照してください。
+introspection エンドポイントは **呼び出し元**（サービス B、リソースサーバ）を認証します。public クライアントと `token_endpoint_auth_method=none` のクライアントは `401 invalid_client` になります。サービス B を confidential クライアントとして登録してください。既定では、クライアントは自分が発行を受けたトークンだけを検査できます。`https://api.b.example.com` audience のアクセストークンをサービス B に委譲するには、その resource の `ProtectedResource.IntrospectionClients` にサービス B を列挙します。この委譲はリフレッシュトークンには適用されません。
 :::

@@ -1,20 +1,29 @@
 ---
 title: Use cases
-description: Production-shaped scenarios with verified examples in the upstream repo.
+description: Choose a flow for web sign-in, service calls, delegated API access, device approval or step-up authentication.
 pageClass: pg-use-cases-index
 ---
 
 # Use cases
 
-Each page below pairs with a runnable example under [`examples/`](https://github.com/libraz/go-oidc-provider/tree/main/examples) in the source repo. Examples build behind the `example` build tag, so they stay out of `go test ./...` and out of your `go.sum`:
+Start with two questions. Whose permissions does the application need? If a person must approve access, which device can they use?
+
+| What you are building | Which flow fits | What to check |
+|---|---|---|
+| A customer signs in to an order history page. | [Authorization code with PKCE](/use-cases/minimal-op) | The web app verifies the ID Token and identifies the account by `iss` and `sub`. It uses an access token to call the orders API. |
+| A nightly job reads orders for reconciliation. | [Client credentials](/use-cases/client-credentials) | The job acts under its own identity. Give it read access to the orders API and check that it cannot modify orders. |
+| A customer opens an order and the orders service needs to look up delivery details on their behalf. | [Token exchange](/use-cases/token-exchange) | The delivery API gets a token addressed to it. The customer remains the subject and the orders service is the current actor. |
+| A TV displays a sign-in code before it knows who is watching. | [Device authorization](/use-cases/device-code) | The viewer enters the code on a phone and approves access. The TV polls for the result. |
+| A checkout terminal already knows which member to contact. | [CIBA](/use-cases/ciba) | Your application sends the request to the member’s registered device. The cashier never needs the member’s password. |
+| Customers can view a profile after signing in, but changing a payout account requires a second factor. | [Step-up authentication](/use-cases/mfa-step-up) | Before saving the change, verify that the new ID Token identifies the same user and meets the required authentication level. |
+
+To try a browser sign-in, run this command from the [library checkout](/getting-started/start-here#first-login) and open `http://127.0.0.1:9090/`. Sign in with `demo` as both username and password, approve access if prompted and inspect the verified claims on `/me`.
 
 ```sh
 (cd examples/01-minimal && GOWORK=off go run -tags example .)
 ```
 
-Most pages open with the problem the feature solves, then say when it earns its complexity and when a simpler built-in path is enough.
-
-If you are new to the library, start with [Minimal OP and RP pair](/use-cases/minimal-op), then [Comprehensive bundle](/use-cases/bundle), and only jump to the pages below when your deployment has that specific need. To pick a page by what you want to build rather than by topic, use [Start here](/getting-started/start-here).
+[Start here](/getting-started/start-here) maps common tasks to configuration options and runnable examples.
 
 <figure class="fig">
   <div class="fig-head">A reading order for these pages</div>
@@ -51,7 +60,7 @@ If you are new to the library, start with [Minimal OP and RP pair](/use-cases/mi
 
 ## The reference application
 
-Each numbered example isolates one option in 200–500 lines. [`sample/`](https://github.com/libraz/go-oidc-provider/tree/main/sample) is the other thing: the arc those examples skip, where an account has to come into existence before it can be used. It runs on MySQL plus Redis joined by `op/storeadapter/composite`, under one `docker compose up`, and covers:
+Use [`sample/`](https://github.com/libraz/go-oidc-provider/tree/main/sample) to try the full account lifecycle, from creating an account to signing in with it. One `docker compose up` starts the application with MySQL and Redis, combined through `op/storeadapter/composite`. You can try the following features.
 
 - signup owned by the application: account creation itself stays with the application, which plugs into the library's [registration seam](/use-cases/custom-authenticator#registration-step) (`LoginFlow.Registration` and `prompt=create`)
 - Argon2id password storage
