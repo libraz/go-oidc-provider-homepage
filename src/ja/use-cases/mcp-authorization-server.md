@@ -56,7 +56,7 @@ MCP クライアントは、MCP サーバのアドレスを RFC 8707 の `resour
 | `client_secret*` メンバー | 拒否 |
 | 未知のメンバー | 無視 |
 
-規則に反する文書は、全体を拒否します。`private_key_jwt` では `jwks` か `jwks_uri` が必須で、`jwks` に秘密鍵の成分を含めることはできません。文書の `scope` は、OP が公開している scope との積を取り、`scope` の無い文書にはその全部が与えられます。
+規則に反する文書は、全体を拒否します。`private_key_jwt` では `jwks` か `jwks_uri` が必須で、`jwks` には使える公開鍵が少なくとも 1 つ必要です。一緒に入っている使えない鍵は無視します。文書の `scope` は、OP が公開している scope との積を取り、`scope` の無い文書にはその全部が与えられます。
 
 同じ ID で登録済みのクライアント（static または動的登録）があれば常にそちらが優先され、取得は行いません。クライアントクレデンシャル、デバイス、CIBA、token exchange を使うクライアントは、URL で識別できません。
 
@@ -76,7 +76,7 @@ URL で識別されるクライアントには first-party の consent 省略が
 | 応答 | `200` のみ、`application/json` または `application/*+json`、リダイレクトなし |
 | 本文 | 5 KiB |
 | タイムアウト | 5 秒 |
-| ネットワーク | private、loopback、link-local、メタデータのアドレスは接続時に拒否 |
+| ネットワーク | private、loopback、link-local、メタデータ、そのほかの特殊用途のアドレスは接続時に拒否 |
 | キャッシュ | `Cache-Control` の max-age を 60 秒から 24 時間に丸める。`no-store` は 60 秒扱い |
 | 失敗 | 使えない文書は 5 秒だけ記憶する。gate が埋まっているときの失敗は記憶しない |
 

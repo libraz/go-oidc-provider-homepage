@@ -56,7 +56,7 @@ An MCP client sends the MCP server's address as the RFC 8707 `resource`. The sup
 | `client_secret*` members | rejected |
 | Unknown members | ignored |
 
-A document that breaks any rule is rejected as a whole. With `private_key_jwt`, the document must carry `jwks` or `jwks_uri`, and `jwks` must hold public keys only. `scope` in the document is intersected with the scopes your OP publishes; a document without `scope` gets all of them.
+A document that breaks any rule is rejected as a whole. With `private_key_jwt`, the document must carry `jwks` or `jwks_uri`, and `jwks` must hold at least one usable public key; an unusable key beside it is skipped. `scope` in the document is intersected with the scopes your OP publishes; a document without `scope` gets all of them.
 
 A client registered under the same ID, by static configuration or dynamic registration, always wins and nothing is fetched. Clients that use client credentials, device, CIBA or token exchange cannot be URL-identified.
 
@@ -76,7 +76,7 @@ These are fixed and not configurable:
 | Response | `200` only, `application/json` or `application/*+json`, no redirects |
 | Body | 5 KiB |
 | Timeout | 5 seconds |
-| Network | private, loopback, link-local and metadata addresses refused when connecting |
+| Network | private, loopback, link-local, metadata and other special-purpose addresses refused when connecting |
 | Cache | `Cache-Control` max-age clamped to 60 seconds to 24 hours; `no-store` counts as 60 seconds |
 | Failures | an unusable document is remembered for 5 seconds; a full fetch gate is not remembered |
 
