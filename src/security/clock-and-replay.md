@@ -6,7 +6,7 @@ pageClass: pg-security-clock-and-replay
 
 # Clock skew and replay windows
 
-OIDC artifacts do not all have the same freshness or replay shape: authorization codes and PAR records are consumed server-side, while JWTs and proofs carry time claims. A server whose clock has drifted can accept stale artifacts, and a server without replay state can accept the same one twice. The OP therefore combines explicit TTLs, bounded clock tolerance, one-time state, and compare-and-set replay stores.
+An authorization code can be used only once, even before it expires. Checking its expiry alone does not stop someone from submitting the same code again. When the OP runs on multiple instances, they must share the record that marks a code as used. JWTs and proofs also rely on accurate clock checks. The OP combines expiration limits, bounded clock tolerance, one-time records, and replay-detection stores.
 
 This page collects the security-relevant defaults that are easy to misread, the constant or option that controls each one, and the page where the surrounding feature is explained. It also records the reauthentication, passkey, and JWKS limits that are not represented by an `iat`/`exp` row.
 
@@ -154,9 +154,9 @@ When the in-flight bound is hit or a fetch fails transiently, the fault is the O
 
 "Replay" is one word in the spec and three different defenses in the code.
 
-**Token replay** — the same bearer-shaped credential is presented twice. Authorization codes are *consumed* on first use (the row is marked spent in `AuthorizationCodeStore`). Refresh tokens *rotate* on every redemption and reuse-detection cascades a revoke when the previous token is presented after the grace window closes. DPoP proofs are *deduped* by `jti`: the nonce gate runs first, then the accepted proof is committed to `ConsumedJTIStore`, so a second proof carrying the same `jti` returns `ErrProofReplayed` once the first proof has passed the gate.
+**Token replay** — the same bearer-shaped credential is presented twice. Authorization codes are *consumed* on first use (the row is marked spent in `AuthorizationCodeStore`). Where the profile enables rotation, refresh tokens *rotate* on redemption. Reuse detection cascades a revoke when the previous token is presented after the grace window closes. `FAPI2Baseline` and `FAPI2MessageSigning` keep the same refresh token instead. DPoP proofs are *deduped* by `jti`: the nonce gate runs first, then the accepted proof is committed to `ConsumedJTIStore`, so a second proof carrying the same `jti` returns `ErrProofReplayed` once the first proof has passed the gate.
 
-**Request replay** — the same authorize request is submitted again with the same parameters. PAR makes this structurally impossible by issuing a one-time `request_uri`: the URN is consumed when `/auth` emits the authorization code, and it is gone from `PushedAuthRequestStore` afterwards. JAR (request objects passed inline as `request=`) defends with `jti` dedup against the same `ConsumedJTIStore` substore, for request objects that carry a `jti`. Markers use `jar:<use>:<clientID>:<jti>` keys and follow the server-bounded expiry calculation: the request's `exp` is subject to the verifier's `max-age` floor and maximum-lifetime ceiling, plus clock skew.
+**Request replay** — the same authorize request is submitted again with the same parameters. PAR limits this replay by issuing a one-time `request_uri`: when `/auth` emits the authorization code, the store atomically marks the PAR record consumed. Later attempts to use it are rejected; the record is not deleted at that moment. JAR (request objects passed inline as `request=`) defends with `jti` dedup against the same `ConsumedJTIStore` substore, for request objects that carry a `jti`. Markers use `jar:<use>:<clientID>:<jti>` keys and follow the server-bounded expiry calculation: the request's `exp` is subject to the verifier's `max-age` floor and maximum-lifetime ceiling, plus clock skew.
 
 **Logout replay** — the same `logout_token` is POSTed to the RP a second time. Back-Channel Logout 1.0 §2.6 places the dedup responsibility on the *RP*, not the OP: the OP signs and delivers once, and each RP is expected to track recently-seen logout-token `jti` values for its own purposes. The OP does not maintain a logout-token replay cache because the relevant boundary is the RP.
 
@@ -165,14 +165,14 @@ The artifact's *use* defines the defense:
 | Artifact | Defense | Where the state lives |
 |---|---|---|
 | Authorization code | spent on first use | `AuthorizationCodeStore` |
-| Refresh token | rotated on every redemption; reuse after the grace window revokes the chain | `RefreshTokenStore` |
-| PAR `request_uri` | consumed when a code is emitted | `PushedAuthRequestStore` |
+| Refresh token | rotated on redemption when the profile permits it; reuse after the grace window revokes the chain | `RefreshTokenStore` |
+| PAR `request_uri` | record marked consumed when a code is emitted; later use is refused | `PushedAuthRequestStore` |
 | DPoP proof, `client_assertion`, JAR request object, JWT bearer assertion | explicit `jti`, deduplicated | `ConsumedJTIStore` |
 | Back-Channel `logout_token` | dedup left to the receiving RP | the RP |
 
 ## Recommended deployment knobs
 
-`ConsumedJTIStore` (declared in `op/store/jti.go`) is the contract every `jti`-based defense routes through. DPoP, JAR, `client_assertion` and the JWT bearer grant all call `Mark(ctx, key, expiresAt)` on the same substore; keys are namespaced as `dpop:<JKT>:<JTI>`, `clientassertion:<clientID>:<jti>`, `jar:<use>:<clientID>:<jti>` and `jwtbearer:<issuer>:<jti>`, with `:` and `%` in the client ID percent-escaped, so proofs, clients, and request uses cannot collide.
+`ConsumedJTIStore` (declared in `op/store/jti.go`) is the contract every `jti`-based defense routes through. DPoP, JAR, `client_assertion` and the JWT bearer grant all call `Mark(ctx, key, expiresAt)` on the same substore; keys are namespaced as `dpop:<JKT>:<JTI>`, `clientassertion:<clientID>:<jti>`, `jar:<use>:<clientID>:<jti>` and `jwtbearer:<issuer>:<jti>`, with `:` and `%` in both client IDs and issuer IDs percent-escaped, so proofs, clients, issuers and request uses cannot collide.
 
 For multi-instance deployments, the substore must be shared across instances or every instance must be sticky-routed for the lifetime of a given `jti`. Backing it with the in-memory implementation across multiple replicas defeats the defense — replica A and replica B will each accept the same proof exactly once. A shared Redis is the typical choice, run with `noeviction` or routed to a durable backend: a cache that evicts live markers under memory pressure reopens the replay window on every eviction cycle, not once. the deployment guidance in [/operations/multi-instance](/operations/multi-instance) discusses the volatile / durable split that this implies.
 

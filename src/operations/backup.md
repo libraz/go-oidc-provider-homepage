@@ -7,7 +7,7 @@ pageClass: pg-operations-backup
 
 # Backup & disaster recovery
 
-The OP itself is stateless. Recovery posture is entirely a property of your `store.Store`: which substores are durable, which are volatile, and how much data you can afford to lose from each. That last quantity is the recovery point objective (RPO), the age of the newest data a restore may be missing.
+The OP process keeps no state across restarts. To recover, restore the stores and signing keys it uses, then start it with the same issuer and compatible configuration. Your `store.Store` layout determines which protocol substores are durable or volatile and how much data loss each can tolerate. That allowed loss is the recovery point objective (RPO), the age of the newest data a restore may be missing.
 
 <figure class="fig">
   <div class="fig-head">What to restore, and what never to</div>
@@ -174,7 +174,7 @@ If the signing key is lost:
 - Losing the private signer does not by itself invalidate existing JWTs: an RP that already cached the corresponding public JWK can verify them until `exp`. The OP cannot recreate the same `op.Keyset` for its own verification paths from a public JWK alone; recover the signer or intentionally replace the key and handle the old tokens.
 - Refresh tokens are opaque and stored, so they survive, but any token response that needs a new signature fails until a signer is configured.
 
-Mitigation: store the private signing key in a service that has its own backup / replication (KMS, Vault), and never hold the only copy in process memory. The library accepts any `crypto.Signer` — see [JWKS endpoint § HSM / KMS integration](/operations/jwks#hsm-kms-integration).
+Keep the private key in a service with backup or replication. When restoring an OP that uses a KMS, confirm that the new instance can read the public key and sign with the active key before directing traffic to it. See [HSM and KMS integration](/operations/jwks#hsm-kms-integration).
 
 ## Rehearsal
 

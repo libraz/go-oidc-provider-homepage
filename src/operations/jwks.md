@@ -69,7 +69,8 @@ The `/jwks` endpoint publishes the public half of the OP's signing keys as a JWK
 ## What's served
 
 ```http
-GET /jwks
+GET /oidc/jwks HTTP/1.1
+Host: op.example.com
 Accept: application/jwk-set+json
 ```
 
@@ -179,7 +180,7 @@ An entry stays in `/jwks` until you rebuild the `Keyset` without it. Setting `Si
 
 ## HSM / KMS integration
 
-`op.SigningKey.Signer` is `crypto.Signer` — anything implementing `Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error)` fits. Common shapes:
+To keep private keys in a KMS or HSM, pass a `crypto.Signer` as `op.SigningKey.Signer`. Its `Public()` method returns the public key. Its `Sign` method signs a digest and must return an ASN.1-encoded signature for ECDSA. The following integrations use this interface.
 
 - AWS KMS: `kms.NewFromConfig(cfg)` + a thin `crypto.Signer` adapter that calls `Sign` against the KMS key.
 - Azure Key Vault: `azkeys.Client` + adapter.
@@ -187,12 +188,12 @@ An entry stays in `/jwks` until you rebuild the `Keyset` without it. Setting `Si
 - Google Cloud KMS: `kms.NewKeyManagementClient` + adapter.
 - PKCS#11 / hardware HSM: `crypto11.Context` returns a `crypto.Signer` directly.
 
-The OP only requires:
+Check the signer before deploying.
 
 - The active signer's public key matches the signing algorithm: `*ecdsa.PublicKey` on `elliptic.P256()` for `ES256` (the default), or an RSA key of 2048 bits or more for `RS256`. A retiring entry may be of the other type if it sets `NotAfter`; any other shape makes `op.New` fail.
 - `Sign` is safe for concurrent use. A thin adapter must guarantee this itself if its client is not.
 
-A KMS-backed signer adds latency to token issuance (typically 10 – 50 ms per signature). Plan capacity accordingly.
+At startup, `op.New` reads the public keys and signs once with the active key. A KMS outage can prevent a new replica from starting. Set a timeout in the signer itself because `crypto.Signer` takes no context. During a refresh the OP holds a database connection while it waits for the signature, so measure signing latency under load.
 
 ## Discovery `jwks_uri`
 
@@ -202,16 +203,21 @@ You can override the path with `WithEndpoints(op.Endpoints{JWKS: "/keys"})` if y
 
 ## Verifying the contract
 
+To try this locally, follow [First login](/getting-started/start-here#first-login) to run `examples/01-minimal`. It listens on port `8080`; `curl` and `jq` are needed for the checks below.
+
 ```sh
+DISCOVERY_URL=http://127.0.0.1:8080/.well-known/openid-configuration
+JWKS_URI=$(curl -fsS "$DISCOVERY_URL" | jq -er '.jwks_uri')
+
 # Headers — confirm Cache-Control and ETag.
-curl -I https://op.example.com/jwks
+curl -I "$JWKS_URI"
 
 # Body shape — confirm one entry per active+retiring kid.
-curl -s https://op.example.com/jwks | jq '.keys[] | {kid, alg, use}'
+curl -fsS "$JWKS_URI" | jq '.keys[] | {kid, alg, use}'
 
 # Revalidation — confirm 304 on matching ETag.
-ETAG=$(curl -sI https://op.example.com/jwks | awk '/[Ee][Tt]ag/ {print $2}' | tr -d '\r')
-curl -I -H "If-None-Match: $ETAG" https://op.example.com/jwks
+ETAG=$(curl -sI "$JWKS_URI" | awk 'tolower($1) == "etag:" {print $2}' | tr -d '\r')
+curl -I -H "If-None-Match: $ETAG" "$JWKS_URI"
 # → HTTP/1.1 304 Not Modified
 ```
 

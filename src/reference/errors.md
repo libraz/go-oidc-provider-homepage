@@ -324,7 +324,7 @@ If the session store cannot be reached while `/end_session` resolves or destroys
 
 Every endpoint and driver that reads a JSON body rejects data after the first JSON value (a stray `}`, for example) with `invalid_request`, instead of ignoring the trailing bytes.
 
-## Verifying this list
+## Finding candidate error strings
 
 ```sh
 git clone https://github.com/libraz/go-oidc-provider.git
@@ -333,4 +333,4 @@ grep -rhE '"[a-z_]+_[a-z_]+"' internal/*/error*.go \
   | grep -oE '"[a-z_]+_[a-z_]+"' | sort -u
 ```
 
-The output is the union of every wire code the endpoints emit; this page groups them by endpoint with the spec citation for each.
+This is a quick search for candidate strings in files named `error*.go` under `internal/*`. It is not a complete list of wire errors. It can find strings that are not sent as HTTP errors, and it misses codes defined elsewhere or assembled at runtime. Check the endpoint implementation and its tests before treating a match as a wire error. This page groups the verified codes by endpoint and includes the relevant specification sections.

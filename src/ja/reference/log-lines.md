@@ -7,7 +7,7 @@ pageClass: pg-reference-log-lines
 
 # 運用ログの一覧
 
-OP は 2 本のストリームを出力します。監査イベント（[カタログ](/ja/reference/audit-events)）は、ユーザ、クライアント、トークンに何が起きたかを記録します。`op.WithLogger` で設定する運用ログは、なぜ失敗したかを記録します。本ページは後者の行の一覧です。
+OP は監査イベント（[カタログ](/ja/reference/audit-events)）と運用ログを出力します。内部障害の原因を含む運用ログを残すには `op.WithLogger(logger)` を渡してください。監査イベントは `op.WithAuditLogger` が設定されていればそのロガーへ、設定されていなければ `op.WithLogger` のロガーへ出力されます。`op.WithLogger` がなければ運用ログは破棄されます。どちらのロガーも設定していない場合は、監査イベントも破棄されます。本ページには運用ログの行を載せています。
 
 エラーの文面は運用ログにしか入りません。監査イベントは失敗した場所（`endpoint`、`failure_stage`）を示し、対になる運用ログの行は同じ名前に `error` を加えて持ちます。
 

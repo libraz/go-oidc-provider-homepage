@@ -85,7 +85,7 @@ Start with the group for the surface you are changing. Each line is the rule in 
   <section class="dj-group" id="map-registration">
     <h3>Registration, issuer, and outbound fetch</h3>
     <div class="dj-items">
-      <a href="#dj-4"><strong>#4</strong><span>Loopback port wildcarding is a narrow native-app opt-in.</span></a>
+      <a href="#dj-4"><strong>#4</strong><span>Loopback port matching is limited to public or native clients.</span></a>
       <a href="#dj-9"><strong>#9</strong><span>Non-canonical issuer identifiers are rejected at construction time.</span></a>
       <a href="#dj-20"><strong>#20</strong><span>DCR client secrets are hash-only at rest and disclosed once.</span></a>
       <a href="#dj-21"><strong>#21</strong><span>RFC 7592 PUT resets defaulted fields and clears optional metadata.</span></a>
@@ -210,10 +210,11 @@ The option is incompatible with `op.WithOpenIDScopeOptional()`, because §11 has
 <span class="dj-k dj-k--conflict">Conflict</span> The two readings disagree by construction. A CLI tool cannot pre-register every ephemeral OS-assigned port; a strict exact-match policy breaks the canonical native-app flow.
 
 ::: tip Decision
-**Default is exact-match (the strict OAuth 2.1 reading). The RFC 8252 §7.3 relaxation is opt-in per client, via a loopback URI in the client's registered `redirect_uris`.**
+**Matching is exact by default. A registered loopback URI may use a different port only for a public client or one with `ApplicationType: native`.**
 
-The OP then ignores a port mismatch only when all four conditions hold:
+The OP ignores a port mismatch only when all five conditions hold:
 
+- the registered client is public (`TokenEndpointAuthMethod: none`) or declares `ApplicationType: native`;
 - the scheme is `http`;
 - the registered hostname is one of the loopback shapes: `127.0.0.1`, `::1`, or the textual `localhost`;
 - the requested host matches the registered host;
@@ -604,7 +605,7 @@ Both the tombstone and the registry strategies provide server-side revocation st
 The opaque AT path (`op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)`) is unaffected by this enum: opaque verification needs the row, so storage is intrinsically per-token.
 :::
 
-**Revocation triggers.** Every trigger routes through one owner (`internal/grants/teardown`), which states the blast radius per trigger. A grant is shared by all of one subject's sessions on one client, so most triggers deliberately stop short of the whole grant:
+**Revocation triggers.** Every trigger routes through one owner (`internal/revocation.Revoker`), which states the blast radius per trigger. A grant is shared by all of one subject's sessions on one client, so most triggers deliberately stop short of the whole grant:
 
 | Trigger | Refresh tokens retired | Access tokens retired | Grant closed to further issuance |
 |---|---|---|---|
@@ -614,7 +615,7 @@ The opaque AT path (`op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)`) is u
 | `/revoke` of a refresh token | that chain; all of the grant's if the chain root cannot be resolved | all of the grant's | no: other chains and unredeemed codes keep redeeming |
 | Refresh rotation | the previous token | the opaque ones minted from the same chain | no |
 
-"Closed" holds under the tombstone strategy: the tombstone also refuses the grant's refresh and code redemption.
+Grant closure is recorded under every access-token revocation strategy. With grant tombstones, the same tombstone also refuses the grant's refresh-token and authorization-code redemption.
 
 The `/revoke` row writes an access-token-only tombstone (`store.GrantTombstone.AccessTokensOnly`), and a store that implements the optional `store.IssuanceRevocationChecker` lets the token endpoint ignore that kind when it decides whether a chain or code may still mint. The chain-wide opaque retirement on rotation needs `store.OpaqueAccessTokenChainRevoker`. A store that implements neither, or drops `ChainID`, falls back to grant-wide behaviour, which over-revokes rather than under-revokes. `/revoke` records `token.revoked` with `surface` `refresh_chain`, or `refresh_grant` when it fell back to the grant's refresh tokens.
 
@@ -622,7 +623,7 @@ A code or refresh token presented by the wrong client, or one failing the `redir
 
 A grant revoked while a code exchange, refresh, token exchange, or device-code or CIBA poll is in flight leaves no live credential. After persisting what it issued, the token endpoint re-checks whether the grant is closed and revokes the credentials it just minted. Grant teardown records that closure under every access-token revocation strategy, not only the tombstone one.
 
-<span class="dj-src">Implemented in</span> `op/access_token_revocation.go`, `internal/tokens` (gid claim), `op/store/grant_revocation.go`, `internal/grants/teardown`, and the backend adapters.
+<span class="dj-src">Implemented in</span> `op/access_token_revocation.go`, `internal/tokens` (gid claim), `op/store/grant_revocation.go`, `internal/revocation`, and the backend adapters.
 
 <a class="faq-anchor" id="dj-20"></a>
 

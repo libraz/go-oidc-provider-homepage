@@ -409,16 +409,16 @@ MFA factor のストア（`EmailOTPStore`、`TOTPStore`、`PasskeyStore`、`Reco
 
 ## Discovery 文書の組み立て
 
-`/.well-known/openid-configuration` は OP の実効設定から discovery 文書を組み立てます。広告されるフィールドはそのまま OP の実挙動を表します。discovery と挙動の間に乖離はありません。理由は以下のとおりです。
+たとえば夜間バッチ専用の構成では、トークンエンドポイントを使い、ブラウザでのログインは行いません。Discovery 文書から、その構成で利用できるエンドポイントとアルゴリズムを確認できます。
 
-- **`response_types_supported`** は `WithGrants` + FAPI プロファイルから計算されます。client-credentials だけの OP では空配列となり、browser authorization / logout の surface と flag は広告されません。
+- `response_types_supported` は認可エンドポイントが有効なら `["code"]` です。`client_credentials` だけを有効にすると `[]` になり、認可、ログアウト、UserInfo の各エンドポイントは掲載されません。
 - **`token_endpoint_auth_methods_supported`** は、`WithProfile(profile.FAPI2Baseline)` または `WithProfile(profile.FAPI2MessageSigning)` が有効なときに本ライブラリの FAPI 許可リストと交差します。
-- **`scopes_supported`** は組み込みの scope と `WithScope` で登録された scope の和集合です。
+- `scopes_supported` に載るのは公開 scope だけです。`op.InternalScope` で登録した scope は載りません。
 - **`ui_locales_supported`** は runtime locale resolver（seed bundle + `WithLocaleBundle` 追加分）から自動導出されます。`WithDiscoveryMetadata(...).UILocalesSupported` に非空の明示リストを渡した場合だけ、それが優先されます。
-- **`code_challenge_methods_supported`** は常に `["S256"]` です。`plain` は構造的に存在しません。
-- **`id_token_signing_alg_values_supported`**、**`userinfo_signing_alg_values_supported`**、**`authorization_signing_alg_values_supported`**、**`introspection_signing_alg_values_supported`** は、いずれも OP が発行に使うアルゴリズムだけを列挙します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256` です。切り替え中は `/jwks` に 2 種類の鍵が載ることがありますが、discovery が示すのは使用中のアルゴリズムだけです。
-- **`request_object_signing_alg_values_supported`** は JOSE の許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）です。
-- **`dpop_signing_alg_values_supported`** はそれより狭い集合（`ES256`、`EdDSA`、`PS256`）です。理由は [FAQ § DPoP discovery](/ja/faq#dpop-sender-constraint) を参照。
+- `code_challenge_methods_supported` は認可エンドポイントが有効な場合に限り、`["S256"]` となります。
+- **`id_token_signing_alg_values_supported`**、**`userinfo_signing_alg_values_supported`**、**`authorization_signing_alg_values_supported`**、**`introspection_signing_alg_values_supported`** は、いずれも OP が発行に使うアルゴリズムだけを列挙します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定すると `RS256` です。切り替え中は `/jwks` に 2 種類の鍵が載ることがありますが、discovery が示すのは使用中のアルゴリズムだけです。UserInfo、JARM、introspection の各項目は、それぞれの機能が利用可能な場合にだけ表示されます。
+- `request_object_signing_alg_values_supported` はリクエストオブジェクトを受け付ける構成で表示されます。`RS256`、`PS256`、`ES256`、`EdDSA` のうち、FAPI では `RS256` を除きます。
+- DPoP が有効なら、どのプロファイルでも `dpop_signing_alg_values_supported` に `ES256`、`EdDSA`、`PS256` が載ります。[DPoP の FAQ](/ja/faq#dpop-sender-constraint) を参照してください。
 
 ## 次に読む
 

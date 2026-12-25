@@ -122,18 +122,18 @@ go-oidc-provider は個人開発者が空き時間で維持している OSS ラ�
 |---|---|---|
 | `__Host-` cookie、AES-256-GCM、double-submit CSRF、Origin/Referer チェック | `internal/cookie`、`internal/csrf` | OWASP ASVS L1 / RFC 6265bis |
 | public / native の authorization-code client、および `OAuth21` と FAPI 2.0 プロファイル下の全 authorization-code client に PKCE 必須 | `internal/authorize`、`internal/pkce` | RFC 7636、RFC 9700 |
-| リフレッシュトークンのローテーション + 再利用検知 | `internal/grants/refresh`、`internal/grants/teardown` | RFC 9700 §4.14.2 |
+| リフレッシュトークンのローテーション + 再利用検知。replay では chain と grant のアクセストークンを失効し、通常のローテーションではその chain の opaque アクセストークンだけを失効します。`/revoke` でリフレッシュトークンを失効すると、別 grant に属する token exchange を除き、その grant のアクセストークンも失効します | `internal/grants/refresh`、`internal/revocation`、`internal/revokeendpoint` | RFC 9700 §4.14.2、RFC 7009 §2.1 |
 | 送信者制約付きトークン（DPoP `cnf.jkt`、mTLS `cnf.x5t#S256`） | `internal/dpop`、`internal/mtls`、`internal/tokens` | RFC 9449、RFC 8705 |
 | 認可応答に `iss` を付与 | `internal/authorize` | RFC 9207 |
 | `redirect_uri` 完全一致（既定で完全一致） | `internal/authorize` | OAuth 2.1、RFC 8252 |
-| ループバック redirect の制約強化 | `internal/registrationendpoint`、`internal/authorize` | RFC 8252 |
+| ループバック redirect の制約強化。可変ポートを受け付けるのは public または native client に限り、差を許すのはポートだけ | `internal/registrationendpoint`、`internal/authorize` | RFC 8252 |
 | 外向き HTTP fetch の制約（許可 scheme、body 上限、Accept、timeout、redirect、cache）を JAR JWKS / client-encryption JWKS / `sector_identifier_uri` / back-channel logout 配送に適用。接続時の拒否リスト（loopback / link-local / RFC 1918 / IPv6 ULA / CGNAT / 6to4 / Teredo / ローカル用 NAT64）を持ち、`BaseTransport` が `*http.Transport` でない場合は URL の検査で代替 | `internal/securefetch`、`internal/netsec` | OWASP SSRF、OIDC Back-Channel Logout 1.0 |
 | OP 側の request_object replay 対策（`jti`） | `internal/jar` | RFC 9101 §10.8 |
 | 各検証経路でのアルゴリズム許可リスト | `internal/jose` | RFC 8725 |
 | Issuer 正規化（末尾スラッシュなどの揺れを防ぐ） | `op/options_validate.go` | RFC 9207 |
 | Resource indicator の正規化（scheme と host を小文字化、default port 除去、末尾スラッシュ揃え、fragment / userinfo 拒否）を `/auth`、`/token`、`/device_authorization`、`/bc-authorize`、`WithAccessTokenFormatPerAudience` の許可リストに適用 | `internal/resourceindicator` | RFC 8707 §2 |
 | `/token`、`/bc-authorize`、`/end_session` で単一値パラメータの重複を拒否（RFC 8707 の `resource=` のみ例外） | `internal/httpx`、`internal/clientauth`、`internal/tokenendpoint`、`internal/cibaendpoint`、`internal/endsession` | RFC 6749 §3.2.1、OIDC RP-Initiated Logout 1.0 §3 |
-| Argon2id パラメータを OWASP Password Storage Cheat Sheet のベースライン（memory ≥ 19 MiB、time ≥ 2）で強制（`client_secret`、エンドユーザパスワード、リカバリコード） | `internal/argon2id`、`internal/authn/password`、`internal/authn/recovery`、`internal/clientauth/secret` | OWASP Password Storage Cheat Sheet |
+| Argon2id パラメータを OWASP Password Storage Cheat Sheet のベースライン（memory ≥ 19 MiB、time ≥ 2）で強制（`client_secret`、エンドユーザパスワード、リカバリコード） | `internal/argon2id`、`internal/authn/password`、`internal/authn/recovery`、`internal/clientauth/secret.go` | OWASP Password Storage Cheat Sheet |
 | 最初の JSON 値の後ろに残ったデータ（余分な `}` など）を、JSON を読むすべての endpoint とドライバで拒否 | `internal/httpx`、`internal/registrationendpoint`、`op/interaction` | RFC 7591 §2 |
 | 有効化した grant / feature が要求するサブストアを、設定済み store が公開しない構成を `op.New` が拒否 | `op/options_validate.go`、`op/storeadapter/redis` | — (defence in depth) |
 | クライアント検証鍵（`client_assertion`、JAR request object）を OP の鍵 shape 最低水準に保持: RSA は 2048 bit 以上、EC 曲線は宣言された `alg` と一致 | `internal/clientauth`、`internal/jar`、`internal/jose`（`AssertAlgKeyShape`） | RFC 7518 §3.3、RFC 8725 §3.2 |

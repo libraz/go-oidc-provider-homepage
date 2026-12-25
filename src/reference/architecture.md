@@ -264,8 +264,6 @@ A JWT access token gets an `AccessTokens` shadow row only when `RevocationStrate
 
 A `Rule` predicate or `Decider` that panics fails closed: a panicking `Rule.When` counts as a match so the step is still demanded, and a panicking `Decider` denies. A `Decider` that returns nil or an unknown shape also denies.
 
-<a class="faq-anchor" id="loginflow-internals"></a>
-
 ## LoginFlow internals
 
 `WithLoginFlow(LoginFlow{...})` is compiled at construction time into an internal pipeline:
@@ -409,16 +407,16 @@ See [Architecture: storage tiering](/use-cases/hot-cold-redis) for production pl
 
 ## Discovery document assembly
 
-The discovery handler at `/.well-known/openid-configuration` builds its document from the OP's effective configuration. Every advertised field is the authoritative answer for what the OP will actually do — there is no drift between discovery and behaviour because:
+For example, a nightly job needs a token endpoint but has no browser login. Inspect the discovery document to see which endpoints and algorithms the configured OP advertises.
 
-- **`response_types_supported`** is computed from `WithGrants` + the FAPI profile; a client-credentials-only OP advertises an empty list and omits browser authorization/logout surfaces.
+- `response_types_supported` is `["code"]` when the authorization endpoint is enabled. A client-credentials-only deployment returns `[]` and omits the authorization, logout and UserInfo endpoints.
 - **`token_endpoint_auth_methods_supported`** is intersected with the library's FAPI allow-list when `WithProfile(profile.FAPI2Baseline)` or `WithProfile(profile.FAPI2MessageSigning)` is active.
-- **`scopes_supported`** is the union of built-in scopes and `WithScope` registrations.
+- `scopes_supported` lists public scopes. Scopes registered with `op.InternalScope` stay private.
 - **`ui_locales_supported`** is auto-derived from the runtime locale resolver (seed bundles plus `WithLocaleBundle` additions) unless `WithDiscoveryMetadata(...).UILocalesSupported` supplies an explicit non-empty override.
-- **`code_challenge_methods_supported`** is always `["S256"]` — `plain` is structurally absent.
-- **`id_token_signing_alg_values_supported`**, **`userinfo_signing_alg_values_supported`**, **`authorization_signing_alg_values_supported`** and **`introspection_signing_alg_values_supported`** each list only the OP's issuing algorithm: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. `/jwks` may carry both key types while an OP is switching between them, but discovery names only the algorithm in use.
-- **`request_object_signing_alg_values_supported`** is the JOSE allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`).
-- **`dpop_signing_alg_values_supported`** is narrower (`ES256`, `EdDSA`, `PS256`) — see [FAQ § DPoP discovery](/faq#dpop-sender-constraint).
+- `code_challenge_methods_supported` appears only with the authorization endpoint and lists `["S256"]`.
+- **`id_token_signing_alg_values_supported`**, **`userinfo_signing_alg_values_supported`**, **`authorization_signing_alg_values_supported`** and **`introspection_signing_alg_values_supported`** each list only the OP's issuing algorithm: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. `/jwks` may carry both key types while an OP is switching between them, but discovery names only the algorithm in use. The UserInfo, JARM and introspection fields appear only when their respective features are available.
+- `request_object_signing_alg_values_supported` appears when the OP accepts request objects. It lists `RS256`, `PS256`, `ES256` and `EdDSA`, with `RS256` excluded under FAPI.
+- With DPoP enabled, `dpop_signing_alg_values_supported` lists `ES256`, `EdDSA` and `PS256` for every profile. See [DPoP discovery](/faq#dpop-sender-constraint).
 
 ## Where to read next
 

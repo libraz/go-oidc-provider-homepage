@@ -7,7 +7,7 @@ pageClass: pg-reference-log-lines
 
 # Operational log lines
 
-The OP writes two streams. Audit events ([catalog](/reference/audit-events)) record what happened to users, clients and tokens. The operational log, configured with `op.WithLogger`, records why something failed. This page lists the lines of the second stream.
+The OP writes audit events ([catalog](/reference/audit-events)) and operational logs. Pass `op.WithLogger(logger)` to keep operational log lines, including the cause of internal failures. Audit events use the logger passed to `op.WithAuditLogger` when one is configured. Otherwise they use the logger from `op.WithLogger`. Without `op.WithLogger`, operational log lines are discarded. Audit events are discarded when neither logger is configured. This page lists the operational log lines.
 
 The text of an error is in this stream only. An audit event names the place of a failure (`endpoint`, `failure_stage`), and the operational line next to it has the same names plus `error`.
 

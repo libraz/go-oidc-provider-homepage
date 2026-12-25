@@ -133,7 +133,7 @@ The library does not mount `/metrics` itself; you choose the route and the acces
 | Counter | Labels | Counts |
 |---|---|---|
 | `oidc_token_issued_total` | `grant_type`, `client_id` | refresh chains started, by the grant that started them (grants that issue no refresh token are not counted) |
-| `oidc_tokens_refreshed_total` | `client_id` | completed refresh-token rotations |
+| `oidc_tokens_refreshed_total` | `client_id` | successful refreshes, including those that keep the same refresh token under a non-rotating profile |
 | `oidc_login_attempts_total` | `factor`, `result` | login and MFA attempts |
 | `oidc_refresh_replay_detected_total`, `oidc_code_replay_detected_total` | none | replayed refresh tokens and authorization codes |
 | `oidc_client_authn_failures_total` | `auth_method`, `reason` | failed client authentication |

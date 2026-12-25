@@ -69,7 +69,8 @@ pageClass: pg-operations-jwks
 ## 何を返すか
 
 ```http
-GET /jwks
+GET /oidc/jwks HTTP/1.1
+Host: op.example.com
 Accept: application/jwk-set+json
 ```
 
@@ -179,7 +180,7 @@ op.WithKeyset(op.Keyset{
 
 ## HSM / KMS 連携
 
-`op.SigningKey.Signer` の型は `crypto.Signer` です。`Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error)` を満たす実装なら何でも入ります。よくあるパターン:
+秘密鍵を KMS や HSM に保管する場合は、`op.SigningKey.Signer` に `crypto.Signer` の実装を渡します。`Public()` は公開鍵を返し、`Sign` はダイジェストに署名します。ECDSA では署名を ASN.1 形式で返してください。次のサービスや機器と連携できます。
 
 - AWS KMS: `kms.NewFromConfig(cfg)` + KMS 鍵に対する `Sign` を呼ぶ `crypto.Signer` アダプタ。
 - Azure Key Vault: `azkeys.Client` + アダプタ。
@@ -187,12 +188,12 @@ op.WithKeyset(op.Keyset{
 - Google Cloud KMS: `kms.NewKeyManagementClient` + アダプタ。
 - PKCS#11 / ハードウェア HSM: `crypto11.Context` がそのまま `crypto.Signer` を返します。
 
-OP が要求するのは:
+デプロイ前に次の点を確認してください。
 
 - active な signer の公開鍵が署名アルゴリズムに合っていること。`ES256`（既定）なら `elliptic.P256()` 上の `*ecdsa.PublicKey`、`RS256` なら 2048 bit 以上の RSA 鍵です。retiring のエントリは `NotAfter` を設定すれば、もう一方の型でも構いません。それ以外の鍵だと `op.New` が失敗します。
 - `Sign` が並行安全であること。薄いアダプタを書くときは、クライアントが並行安全でなければアダプタ側で保証してください。
 
-KMS をバックエンドにした署名器は、トークン発行の待ち時間を増やします（典型的には 1 署名あたり 10 〜 50 ms）。容量見積もりに織り込んでください。
+起動時に `op.New` は各公開鍵を読み、現在の鍵で 1 回署名します。KMS の障害で新しいレプリカを起動できなくなることがあります。`crypto.Signer` には context を渡せないため、署名を行う実装側でタイムアウトを設定します。トークンの更新時は署名を待つ間もデータベース接続を占有するので、負荷をかけて署名にかかる時間を測ってください。
 
 ## Discovery 上の `jwks_uri`
 
@@ -202,16 +203,21 @@ discovery 文書は、設定された JWKS パスを、issuer に mount prefix�
 
 ## 契約の検証
 
+ローカルで確認するには、[最初のログイン](/ja/getting-started/start-here#first-login) に沿って `examples/01-minimal` を起動します。`8080` 番ポートを使います。以下の確認には `curl` と `jq` が必要です。
+
 ```sh
+DISCOVERY_URL=http://127.0.0.1:8080/.well-known/openid-configuration
+JWKS_URI=$(curl -fsS "$DISCOVERY_URL" | jq -er '.jwks_uri')
+
 # ヘッダ — Cache-Control と ETag を確認。
-curl -I https://op.example.com/jwks
+curl -I "$JWKS_URI"
 
 # ボディ — 現行 + 退役の各 kid に 1 エントリずつ並ぶか。
-curl -s https://op.example.com/jwks | jq '.keys[] | {kid, alg, use}'
+curl -fsS "$JWKS_URI" | jq '.keys[] | {kid, alg, use}'
 
 # 再検証 — 一致する ETag で 304。
-ETAG=$(curl -sI https://op.example.com/jwks | awk '/[Ee][Tt]ag/ {print $2}' | tr -d '\r')
-curl -I -H "If-None-Match: $ETAG" https://op.example.com/jwks
+ETAG=$(curl -sI "$JWKS_URI" | awk 'tolower($1) == "etag:" {print $2}' | tr -d '\r')
+curl -I -H "If-None-Match: $ETAG" "$JWKS_URI"
 # → HTTP/1.1 304 Not Modified
 ```
 

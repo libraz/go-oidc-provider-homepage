@@ -85,7 +85,7 @@ OP が触れる仕様には、MUST、SHOULD、MAY が幾重にも層をなして
   <section class="dj-group" id="map-registration">
     <h3>登録、issuer、外向き fetch</h3>
     <div class="dj-items">
-      <a href="#dj-4"><strong>#4</strong><span>loopback のポートワイルドカードは native app 向けの狭い明示許可。</span></a>
+      <a href="#dj-4"><strong>#4</strong><span>loopback port の可変幅は public または native client に限る。</span></a>
       <a href="#dj-9"><strong>#9</strong><span>非正規 issuer は構築時に拒否する。</span></a>
       <a href="#dj-20"><strong>#20</strong><span>DCR client secret は保存時 hash のみ、平文は一度だけ返す。</span></a>
       <a href="#dj-21"><strong>#21</strong><span>RFC 7592 PUT は defaulted field をリセットし、optional metadata をクリアする。</span></a>
@@ -210,10 +210,11 @@ OIDC Core §11 を厳格に読みたい組み込み側は、`op.WithStrictOfflin
 <span class="dj-k dj-k--conflict">衝突</span> 構造的な矛盾です。CLI ツールは OS が割り当てる動的ポートを事前登録できないため、完全一致を厳密に適用するとネイティブアプリの標準的なフローが壊れます。
 
 ::: tip 判断
-**既定は完全一致（OAuth 2.1 を厳格に解釈）です。RFC 8252 §7.3 の緩和はクライアント単位のオプトインとし、登録済みの `redirect_uris` にループバック URI が含まれる場合に限って有効になります。**
+**既定では完全一致です。登録済みの loopback URI についてポートを変えられるのは、public client または `ApplicationType: native` の client に限ります。**
 
-ポート不一致を許容するのは、次の 4 条件がすべて成り立つときだけです。
+ポート不一致を許容するのは、次の 5 条件がすべて成り立つときだけです。
 
+- client が public client（`TokenEndpointAuthMethod: none`）または `ApplicationType: native` である
 - scheme が `http` である
 - 登録済みの host がループバック形（`127.0.0.1`、`::1`、文字列の `localhost`）のいずれかである
 - 要求側の host が登録済みの host と一致する
@@ -604,7 +605,7 @@ tombstone とレジストリのどちらの戦略でも、OP のエンドポイ�
 opaque AT の経路（`op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)`）は、この戦略選択の影響を受けません。opaque の検証にはレコードの参照が必要なので、ストレージは本質的にトークン単位だからです。
 :::
 
-**失効の契機。** すべての契機は 1 つの所有者（`internal/grants/teardown`）を通り、契機ごとの影響範囲がそこで決まります。grant は 1 人の subject が 1 つの client 上に持つすべてのセッションで共有されるため、ほとんどの契機は意図的に grant 全体までは広げません。
+**失効の契機。** すべての契機は `internal/revocation.Revoker` を通り、契機ごとの影響範囲がここで決まります。grant は 1 人の subject が 1 つの client 上に持つすべてのセッションで共有されるため、ほとんどの契機は意図的に grant 全体までは広げません。
 
 | 契機 | 失効させるリフレッシュトークン | 失効させるアクセストークン | grant への以後の発行 |
 |---|---|---|---|
@@ -614,7 +615,7 @@ opaque AT の経路（`op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)`）�
 | リフレッシュトークンの `/revoke` | その chain。chain の根を解決できなければ grant のすべて | grant のすべて | 止めない（他の chain と未使用の認可コードは引き換え可能） |
 | リフレッシュのローテーション | 直前のトークン | 同じ chain から発行された opaque のもの | 止めない |
 
-「止める」は tombstone 戦略での挙動です。tombstone が、その grant のリフレッシュトークンと認可コードの引き換えも拒否します。
+grant の閉鎖は、アクセストークンの失効方式にかかわらず記録されます。tombstone 方式では、同じ tombstone が grant のリフレッシュトークンと認可コードの引き換えも拒否します。
 
 `/revoke` の行は、アクセストークンだけを対象にした tombstone（`store.GrantTombstone.AccessTokensOnly`）を書きます。store が任意のインターフェース `store.IssuanceRevocationChecker` を実装していれば、token endpoint は chain や認可コードがまだ発行できるかの判定でこの種別を無視できます。ローテーション時の chain 単位の opaque 失効には `store.OpaqueAccessTokenChainRevoker` が必要です。どちらも実装しない store や `ChainID` を保持しない store は、grant 全体の挙動に戻ります。これは失効が足りなくなる方向ではなく、多すぎる方向のずれです。`/revoke` は `token.revoked` を記録し、`surface` には `refresh_chain` を、grant のリフレッシュトークンへ切り替えた場合は `refresh_grant` を入れます。
 
@@ -622,7 +623,7 @@ opaque AT の経路（`op.WithAccessTokenFormat(op.AccessTokenFormatOpaque)`）�
 
 code 交換、refresh、token exchange、device code や CIBA の poll の最中に grant が失効しても、有効な資格情報は残りません。token endpoint は発行したものを保存したあとで grant が閉じていないかを再確認し、直前に発行した資格情報を失効させます。grant の teardown は、tombstone 方式に限らず、あらゆるアクセストークンの失効方式でこの閉鎖を記録します。
 
-<span class="dj-src">実装箇所</span> `op/access_token_revocation.go`、`internal/tokens`（gid claim）、`op/store/grant_revocation.go`、`internal/grants/teardown`、各バックエンドアダプタ
+<span class="dj-src">実装箇所</span> `op/access_token_revocation.go`、`internal/tokens`（gid claim）、`op/store/grant_revocation.go`、`internal/revocation`、各バックエンドアダプタ
 
 <a class="faq-anchor" id="dj-20"></a>
 

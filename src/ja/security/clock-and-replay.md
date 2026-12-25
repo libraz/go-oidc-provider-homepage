@@ -6,7 +6,7 @@ pageClass: pg-security-clock-and-replay
 
 # 時刻ずれとリプレイ猶予
 
-OIDC のアーティファクトは、すべてが同じ freshness / replay 形状を持つわけではありません。認可コードや PAR レコードはサーバ側で消費され、JWT や proof は時刻 claim を持ちます。OP の時計がずれると古いアーティファクトを受理でき、replay state がなければ同じものを 2 度受理できます。そのため OP は、明示的な TTL、時計の許容幅、一回限りの state、compare-and-set の重複検出ストアを組み合わせます。
+認可コードは、有効期限内でも一度しか使えません。有効期限を確認するだけでは、同じコードの再利用を防げません。OP を複数台で運用する場合は、使用済みコードの記録を全台で共有します。JWT や proof の検証には、正しい時計も必要です。OP は、有効期限、時計の許容幅、一回限りの記録、リプレイ検出ストアを組み合わせてこれらを確かめます。
 
 本ページは、誤解しやすいセキュリティ上の既定値、対応する定数またはオプション、該当機能を解説しているページをまとめます。`iat` / `exp` だけでは表せない再認証、passkey、JWKS の上限も記載します。
 
@@ -154,9 +154,9 @@ passkey の registration / login は毎回新しい WebAuthn challenge を発行
 
 仕様文では replay は 1 語ですが、コード上の防御は 3 種類に分かれます。
 
-**トークンリプレイ** — 同じ bearer 形式のクレデンシャルを 2 回提示する形です。認可コードは初回使用時に *消費* されます（`AuthorizationCodeStore` の該当行が使用済みに切り替わります）。リフレッシュトークンは引き換えのたびに *ローテーション* し、猶予期間が閉じた後に直前のトークンを提示すると、リユース検出によって失効カスケードが走ります。DPoP proof は `jti` で *重複検出* されます。まず nonce gate を通し、受理した proof を `ConsumedJTIStore` に commit するため、最初の proof が gate を通過した後に同じ `jti` を持つ proof を送ると `ErrProofReplayed` になります。
+**トークンリプレイ** — 同じ bearer 形式のクレデンシャルを 2 回提示する形です。認可コードは初回使用時に *消費* されます（`AuthorizationCodeStore` の該当行が使用済みに切り替わります）。profile でローテーションが有効な場合、リフレッシュトークンは引き換えのたびに *ローテーション* します。猶予期間後に旧トークンを再利用すると、chain の失効カスケードが走ります。`FAPI2Baseline` と `FAPI2MessageSigning` では同じリフレッシュトークンを使い続けます。DPoP proof は `jti` で *重複検出* されます。まず nonce gate を通し、受理した proof を `ConsumedJTIStore` に commit するため、最初の proof が gate を通過した後に同じ `jti` を持つ proof を送ると `ErrProofReplayed` になります。
 
-**リクエストリプレイ** — 同じ `/auth` リクエストを同じパラメータで再送信する形です。PAR は一回限りの `request_uri` を発行するため、構造的にこのリプレイを防ぎます。URN は `/auth` が認可コードを発行した時点で消費され、以後 `PushedAuthRequestStore` には残りません。JAR（`request=` でインライン渡しする request object）は、`jti` を持つ request object について、同じ `ConsumedJTIStore` サブストアに対して重複検出を行います。`jar:<use>:<clientID>:<jti>` 形式のキーは、request object の `exp` を verifier の `max-age` の下限と maximum-lifetime の上限にかけ、clock skew を加えた server-bounded な expiry 計算に従って保持されます。
+**リクエストリプレイ** — 同じ `/auth` リクエストを同じパラメータで再送信する形です。PAR は一回限りの `request_uri` を発行して、このリプレイを防ぎます。`/auth` が認可コードを発行するとき、store は PAR record を原子的に consumed として記録します。その後の利用は拒否されますが、この時点で record 自体が削除されるわけではありません。JAR（`request=` でインライン渡しする request object）は、`jti` を持つ request object について、同じ `ConsumedJTIStore` サブストアに対して重複検出を行います。`jar:<use>:<clientID>:<jti>` 形式のキーは、request object の `exp` を verifier の `max-age` の下限と maximum-lifetime の上限にかけ、clock skew を加えた server-bounded な expiry 計算に従って保持されます。
 
 **ログアウトリプレイ** — 同じ `logout_token` を RP に対して 2 度 POST する形です。Back-Channel Logout 1.0 §2.6 は重複検出の責務を *RP* 側に置きます。OP は 1 度だけ署名して配送し、各 RP は自分が観測した logout-token の `jti` を必要に応じて記録します。OP 側に logout-token のリプレイキャッシュを持たないのは、重複検出すべき境界が RP 側にあるからです。
 
@@ -165,14 +165,14 @@ passkey の registration / login は毎回新しい WebAuthn challenge を発行
 | アーティファクト | 防御 | 状態の置き場所 |
 |---|---|---|
 | 認可コード | 初回使用で消費 | `AuthorizationCodeStore` |
-| リフレッシュトークン | 引き換えのたびにローテーション。猶予期間後の再利用は chain を失効 | `RefreshTokenStore` |
-| PAR `request_uri` | 認可コード発行時に消費 | `PushedAuthRequestStore` |
+| リフレッシュトークン | profile で許可される場合に引き換えごとにローテーション。猶予期間後の再利用は chain を失効 | `RefreshTokenStore` |
+| PAR `request_uri` | 認可コード発行時に record を consumed として記録し、以後の利用を拒否 | `PushedAuthRequestStore` |
 | DPoP proof、`client_assertion`、JAR request object、JWT bearer assertion | 明示的な `jti` を重複検出 | `ConsumedJTIStore` |
 | Back-Channel `logout_token` | 重複検出は受信側の RP に委譲 | RP |
 
 ## 運用上の前提
 
-`ConsumedJTIStore` (`op/store/jti.go` で宣言) は `jti` ベースの防御がすべて経由する契約です。DPoP、JAR、`client_assertion`、JWT bearer grant のいずれも同じサブストアの `Mark(ctx, key, expiresAt)` を呼びます。キーは `dpop:<JKT>:<JTI>`、`clientassertion:<clientID>:<jti>`、`jar:<use>:<clientID>:<jti>`、`jwtbearer:<issuer>:<jti>` と名前空間を分け、client ID に含まれる `:` と `%` はパーセントエンコードするため、proof、client、request の用途の間で衝突しません。
+`ConsumedJTIStore` (`op/store/jti.go` で宣言) は `jti` ベースの防御がすべて経由する契約です。DPoP、JAR、`client_assertion`、JWT bearer grant のいずれも同じサブストアの `Mark(ctx, key, expiresAt)` を呼びます。キーは `dpop:<JKT>:<JTI>`、`clientassertion:<clientID>:<jti>`、`jar:<use>:<clientID>:<jti>`、`jwtbearer:<issuer>:<jti>` と名前空間を分け、client ID と issuer ID に含まれる `:` と `%` はパーセントエンコードするため、proof、client、issuer、request の用途の間で衝突しません。
 
 複数インスタンス構成では、このサブストアを全インスタンスで共有するか、または特定の `jti` の存続期間中はその `jti` を同じインスタンスへルーティングする必要があります。複数レプリカそれぞれに in-memory 実装を持たせると、この防御は無効化されます。レプリカ A とレプリカ B が同じ proof を 1 度ずつ、合計 2 度受理してしまうためです。標準的な選択肢は共有 Redis で、`noeviction` で動かすか、永続バックエンドに振り分けます。メモリ逼迫で有効な marker を追い出すキャッシュは、replay の窓を 1 回ではなく追い出しのたびに開き直してしまいます。これに伴う揮発 / 永続ストアの分離指針は [マルチインスタンス展開](/ja/operations/multi-instance) で扱っています。
 

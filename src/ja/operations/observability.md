@@ -133,7 +133,7 @@ go http.ListenAndServe("127.0.0.1:9090", mux)
 | カウンタ | ラベル | 数えるもの |
 |---|---|---|
 | `oidc_token_issued_total` | `grant_type`、`client_id` | 開始された refresh chain の数（開始した grant 別）。refresh token を発行しない grant は数えません |
-| `oidc_tokens_refreshed_total` | `client_id` | 完了したリフレッシュトークンのローテーション |
+| `oidc_tokens_refreshed_total` | `client_id` | 成功した refresh の数。ローテーションしない profile で同じ refresh token を使う場合も含みます |
 | `oidc_login_attempts_total` | `factor`、`result` | ログインと MFA の試行 |
 | `oidc_refresh_replay_detected_total`、`oidc_code_replay_detected_total` | なし | 再利用されたリフレッシュトークンと認可コード |
 | `oidc_client_authn_failures_total` | `auth_method`、`reason` | クライアント認証の失敗 |
