@@ -465,7 +465,7 @@ await fetch(stateURL, {
 
 SPA の入口を OP と同じ origin から配信する場合（上のコードの構成）は、CORS の設定は不要で、`credentials: "same-origin"` が正しい指定です。
 
-SPA が別の origin にあるときは、その origin を `op.WithCORSOrigins` に追加します。ceremony（状態ルートと `/end_session` の確認）が受け付けるのは、issuer の origin と `op.WithCORSOrigins` に渡した origin だけで、クライアントの `redirect_uri` の origin は数えません。さらに、その origin は issuer と same-site でなければなりません。本当に cross-site の origin は preflight を通過することはありますが、ブラウザが `__Host-` の ceremony cookie を送らないため（`__Host-oidc_interaction` は `SameSite=Lax`、`__Host-oidc_csrf` と `__Host-oidc_logout_csrf` は `SameSite=Strict`）、状態ルートは `404` を返します。ログイン UI は、`op.example.com` と並べた `login.example.com` のような issuer の兄弟ホストに置き、OP を絶対 URL で呼び、`credentials: "include"` を指定してください。API 側の話は [SPA 向け CORS](/ja/use-cases/cors-spa) にあります。
+SPA が `https://login.example.com`、OP が `https://op.example.com` なら、SPA の origin を `op.WithCORSOrigins` に追加します。ログイン状態の取得には OP の絶対 URL を使い、`credentials: "include"` を指定します。ブラウザが interaction cookie を送れるよう、画面と OP は同一サイト内に置いてください。ログアウト時はブラウザで `/end_session` に移動します。[ログインとログアウト](/ja/use-cases/cors-spa#login-and-logout)も参照してください。
 
 ## SPA 全体を作らずに同意画面を変える
 

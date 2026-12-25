@@ -15,6 +15,8 @@ A **Single-Page Application (SPA)** is a JavaScript front end (React, Vue, Svelt
 
 Two origins can still be *same-site* when their hosts share a registrable domain (`app.example.com` and `op.example.com`). That matters here because the OP's ceremony cookies are same-site only.
 
+For example, a customer signs in to a browser app at `https://app.example.com` through an OP at `https://op.example.com`. The app completes the authorization-code + PKCE exchange in JavaScript, then calls `/userinfo` with the access token. Those URLs have different origins, so the browser needs CORS permission before the app can read the token and UserInfo responses. Keeping the app and OP on sibling hosts also lets the browser send the OP's same-site interaction cookies during sign-in.
+
 This page covers the CORS layer. PKCE is covered in [Authorization Code + PKCE](/concepts/authorization-code-pkce).
 
 <figure class="fig">
@@ -95,7 +97,14 @@ The **API allow-list** is the union of:
 2. the origins passed to `op.WithCORSOrigins("https://app.example.com", ...)`;
 3. the origin of every `redirect_uri` of a client registered through `op.WithStaticClients`. Only `WithStaticClients` redirect URIs are derived. Clients created by dynamic registration, or provisioned directly into the client store, contribute nothing, so list their origins with `WithCORSOrigins`.
 
-The **ceremony allow-list** is narrower on purpose: the issuer origin plus `WithCORSOrigins` entries, and nothing derived from `redirect_uri`. A page that is on the API list only because some client registered it as a callback must not be able to read another client's CSRF token, account list, or logout confirmation. Each ceremony origin must also be same-site with the issuer (for example `login.example.com` beside `op.example.com`). A genuinely cross-site origin you list explicitly may pass the preflight and receive CORS headers, but the browser withholds the `__Host-` ceremony cookies: `__Host-oidc_interaction` (`SameSite=Lax`), `__Host-oidc_csrf` and `__Host-oidc_logout_csrf` (`SameSite=Strict`). The interaction and end-session requests then return `404`.
+### Login and logout {#login-and-logout}
+
+The OP allows a page to read login state or a logout confirmation only from the issuer origin or an origin explicitly listed in `WithCORSOrigins`. Registering a callback must not give a client access to another client’s account chooser or CSRF token.
+
+For an OP at `https://op.example.com`, you can host the login UI at `https://login.example.com`. These origins are different but belong to the same site. Allow the login origin explicitly and send requests with `credentials: "include"`.
+
+- **Login.** From a different site, the browser withholds the `SameSite=Lax` interaction cookie. The state endpoint returns `404` even if the CORS preflight succeeded.
+- **Logout.** Navigate the browser to `/end_session`. If a valid cross-site POST arrives without the session cookie, the OP normally responds with a `303` redirect so the browser can send the cookie on a top-level GET. A cross-site GET in an iframe or via `fetch()` without the cookie receives `400`.
 
 ## Code
 
@@ -170,5 +179,5 @@ The OP's session cookie lives on `op.example.com`; the SPA on `app.example.com` 
 
 - **`credentials: 'include'` needs a specific origin, not `*`.** The strict profiles echo the origin, so `/userinfo` and `/token` work with credentials. Discovery and `/jwks` use the public profile (`*`, no credentials). If DevTools reports "credentials flag is true, but Access-Control-Allow-Credentials is not 'true'", you sent credentials to a public-profile endpoint. Drop `credentials: 'include'` for those two.
 - **A forgotten port.** A different port is a different origin. A static client whose `redirect_uri` is `http://localhost:5173/callback` puts `http://localhost:5173` on the API list automatically; a dev server on another port, or a dynamically registered client, needs its own `WithCORSOrigins` entry.
-- **CORS success is not ceremony success.** An explicit cross-site origin can pass the preflight and still fail the ceremony with `404`; host the login UI on an issuer-sibling, same-site host.
+- **CORS success is not ceremony success.** An explicit cross-site origin can pass the preflight and still get `404` when reading interaction state; host the login UI on an issuer-sibling, same-site host.
 - **The OP cookie is not the SPA's session.** CORS lets the SPA read a response; it does not give the SPA access to `op.example.com` cookies.

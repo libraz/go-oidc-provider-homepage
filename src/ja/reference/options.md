@@ -158,7 +158,7 @@ pageClass: pg-reference-options
 | [`WithStore`](/ja/getting-started/required-options#withstore) | `store.Store` | プロトコル状態のすべてのサブストア | — |
 | `WithUserStore` | `store.UserStore` | ID トークンと `/userinfo` の claim を読むエンドユーザ記録の供給元。推論された供給元より優先される | `LoginFlow.Primary` が `op.PrimaryPassword` ならその `Store`（primary の `op.StepOneOf` 内にあれば最初の `op.PrimaryPassword` の `Store`） |
 | [`WithKeyset`](/ja/getting-started/required-options#withkeyset) | `op.Keyset`(既定の ES256 は ECDSA P-256 鍵、`WithSigningAlgorithm(op.AlgRS256)` を指定したときは 2048 ビット以上の RSA 鍵) | JWKS / JWS 署名 | — |
-| [`WithCookieKeys`](/ja/getting-started/required-options#withcookiekeys) | 32 byte の鍵 | session / CSRF cookie の AES-256-GCM | `authorization_code` 有効時に必須 |
+| [`WithCookieKeys`](/ja/getting-started/required-options#withcookiekeys) | 32 byte の鍵 | session / interaction cookie の AES-256-GCM 暗号化、CSRF cookie の HMAC 鍵 | `authorization_code` 有効時に必須 |
 | [`WithLoginFlow`](/ja/getting-started/required-options#withloginflow) | `op.LoginFlow` | ユーザのサインイン方法 | `authorization_code` 有効時に必須 |
 
 - `WithUserStore`：同梱アダプタの具象 `Users()` はそのまま渡せる: `op.WithUserStore(st.Users())`。有効な grant がエンドユーザを解決しうる（`client_credentials` 以外のすべて）のに、このオプションも `op.PrimaryPassword` の store も指定されていないと `op.New` が失敗するため、passkey のみ・device-code・CIBA の構成では必須。既定：`WithStore` のバックエンドが参照されることはない。`client_credentials` だけの OP では不要。
@@ -266,7 +266,7 @@ TOTP と email-OTP の `Version` は store が発行する opaque な equality-o
 
 SPA の入口（`StaticDir` を指定した場合の `LoginMount/{uid}`）には、既定の `Content-Security-Policy` が付きます。値は `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` です。インライン script、外部 origin、`<base>` 要素を使う bundle は `SPAUI.ContentSecurityPolicy` を指定してください。値は `PageTemplate.ContentSecurityPolicy` と同じ規則で検証され、拒否された値は `op.New` が失敗します。アセットの応答にはポリシーが付きません。詳細は [SPA カスタムインタラクション](/ja/use-cases/spa-custom-interaction#入口の-content-security-policy)を参照してください。
 
-ceremony の origin は issuer と same-site でなければなりません。`login.example.com` と `op.example.com` のような issuer の sibling は、ここに列挙すれば利用できますが、完全に別サイトの origin は CORS header を受け取っても interaction / end-session ceremony は動きません。`__Host-` cookie が `SameSite` の制約で送信されず、endpoint が 404 を返すためです。UI は issuer 自身か same-site の sibling host に置いてください。cookie 属性は変更できません。
+ログイン画面は issuer と同じ origin に置くか、同一サイト内の別の origin を `WithCORSOrigins` に指定します。CORS の設定では cookie の `SameSite` 属性は変わりません。ログイン状態の取得で `404`、ログアウト時に `400` になる条件は[ログインとログアウト](/ja/use-cases/cors-spa#login-and-logout)を参照してください。
 
 `WithLocaleBundle` は locale tag を小文字・ハイフン区切りの canonical BCP 47 形式にします。`Provider.SetLocaleCookie(w, locale)` と `Provider.ClearLocaleCookie(w)` が公開 cookie seam です。`SetLocaleCookie` は exact match と language-only fallback を解決し、登録済み locale に一致しなければ `op.ErrLocaleNotRegistered` を返します。cookie は `__Host-oidc_locale`、Secure、HttpOnly、SameSite=Lax で、login session とは独立しています。
 
@@ -295,7 +295,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 `WithInMemoryDPoPNonceLogger` は `op.New` ではなく `op.NewInMemoryDPoPNonceSource` に渡す補助オプションです。同梱の in-memory nonce source を使う場合だけ指定します。
 
-`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` はリフレッシュトークンをローテーションしない（Security Profile §5.3.2.1(9)）ため、設定すべき猶予期間がなく、これらの profile ではこの option を `op.New` が拒否します。これらの profile 以外では、負でない duration を指定できます。
+`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` はリフレッシュトークンをローテーションしない（Security Profile §5.3.2.1(9)）ため、設定すべき猶予期間がなく、これらの profile では `WithRefreshGracePeriod` を `op.New` が拒否します。これらの profile 以外では、負でない duration を指定できます。
 
 `WithAccessTokenFormat` と `WithAccessTokenFormatPerAudience` が制御するのは、組み込み grant path が発行するアクセストークンです。custom grant の `BoundAccessToken` は、どちらの option を指定しても常に RFC 9068 JWT として mint されます。custom grant で opaque 値が必要な場合は、handler 自身で mint して `AccessToken` として返してください。送信者制約付きにしたい場合も、`cnf` は handler 自身が付与します。
 
@@ -487,9 +487,9 @@ target が無効のまま取得や配送が拒否されると、拒否の内容�
 
 意図的にオプションにしていない項目です。理由は各リンク先の設計判断を参照してください。
 
-- **JOSE 検証用の許可リスト** — client assertion、JAR request object、DPoP proof など入力側の署名検証では `RS256` / `PS256` / `ES256` / `EdDSA` の固定集合を使います。本ライブラリが発行する JWT の署名アルゴリズムは OP ごとに 1 つで、既定は `ES256`、`op.WithSigningAlgorithm` で `RS256` を選べます。検証側の集合を広げるフラグも、発行アルゴリズムをクライアントごとに変えるフラグもありません。[セキュリティ方針 §2](/ja/security/posture#jose-alg-list) を参照。
+- **JOSE 検証用の許可リスト** — client assertion と JAR request object は `RS256`、`PS256`、`ES256`、`EdDSA` を受け付け、DPoP proof は `ES256`、`EdDSA`、`PS256` を受け付けます。本ライブラリが発行する JWT の署名アルゴリズムは OP ごとに 1 つで、既定は `ES256`、`op.WithSigningAlgorithm` で `RS256` を選べます。どちらの検証用許可リストも広げられず、発行アルゴリズムをクライアントごとに変えるフラグもありません。[セキュリティ方針 §2](/ja/security/posture#jose-alg-list) を参照。
 - **PKCE method** — `S256` のみ。`plain` は構造的に拒否されます。
-- **Cookie scheme** — `__Host-` プリフィックス、AES-256-GCM、double-submit CSRF が常に有効です。[必須オプション § WithCookieKeys](/ja/getting-started/required-options#withcookiekeys) を参照。
+- **cookie の方式** — `__Host-` prefix、session / interaction cookie の AES-256-GCM 暗号化、HMAC で保護する double-submit CSRF cookie。[必須オプション §WithCookieKeys](/ja/getting-started/required-options#withcookiekeys)を参照。
 - **乱数源** — `crypto/rand` のみ。`math/rand` は lint で禁止しています。
 - **`/metrics` の公開** — ライブラリではなくルータ側の責務です。[ユースケース: Prometheus メトリクス](/ja/use-cases/prometheus) を参照。
 

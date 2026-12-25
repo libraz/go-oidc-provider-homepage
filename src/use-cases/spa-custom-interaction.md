@@ -465,7 +465,7 @@ The page contains no script, style, or image, and every value is HTML-escaped, i
 
 When the SPA shell is served from the OP's origin, as in the snippets above, no CORS setup is needed and `credentials: "same-origin"` is correct.
 
-When the SPA lives on another origin, add that origin with `op.WithCORSOrigins`. The ceremony (state route, `/end_session` confirmation) accepts only the issuer origin and origins you pass to `op.WithCORSOrigins`; a client's `redirect_uri` origin does not count for it. The origin must also be same-site with the issuer. A genuinely cross-site origin may pass the preflight, but the browser withholds the `__Host-` ceremony cookies (`__Host-oidc_interaction` is `SameSite=Lax`; `__Host-oidc_csrf` and `__Host-oidc_logout_csrf` are `SameSite=Strict`), and the state route answers `404`. Put the login UI on an issuer-sibling host such as `login.example.com` beside `op.example.com`, call the OP by its absolute URL, and use `credentials: "include"`. [CORS for SPA](/use-cases/cors-spa) covers the API side.
+For an SPA at `https://login.example.com` and an OP at `https://op.example.com`, add the SPA origin to `op.WithCORSOrigins`. Fetch the interaction state from the OP’s absolute URL with `credentials: "include"`. Keep the UI on the same site so the browser sends the interaction cookie. For logout, navigate to `/end_session`. See [Login and logout](/use-cases/cors-spa#login-and-logout).
 
 ## Custom consent UI without a full SPA
 

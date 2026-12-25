@@ -57,14 +57,12 @@ Every question below came out of building the example suite or running the confo
   <li><a href="#ui-spa"><div class="faq-index-title">UI &amp; SPA</div><div class="faq-index-desc">SPA login flow (React/Vue/Svelte/…), CORS, consent UI customization</div></a></li>
   <li><a href="#auth-mfa"><div class="faq-index-title">Auth &amp; MFA</div><div class="faq-index-desc">Password / TOTP / passkey, step-up, risk-based</div></a></li>
   <li><a href="#logout"><div class="faq-index-title">Logout</div><div class="faq-index-desc">Why no Front-Channel, Back-Channel fan-out gaps</div></a></li>
-  <li><a href="#native-loopback"><div class="faq-index-title">Native apps &amp; loopback</div><div class="faq-index-desc"><code>127.0.0.1</code> redirect_uri opt-in rules</div></a></li>
+  <li><a href="#native-loopback"><div class="faq-index-title">Native apps &amp; loopback</div><div class="faq-index-desc">Loopback ports and textual <code>localhost</code> in redirect URIs</div></a></li>
   <li><a href="#observability"><div class="faq-index-title">Observability</div><div class="faq-index-desc">Why no auto-mounted <code>/metrics</code>, audit event catalog</div></a></li>
   <li><a href="#conformance"><div class="faq-index-title">Conformance &amp; versions</div><div class="faq-index-desc">REVIEW meaning, certification claims, upgrade stability</div></a></li>
   <li><a href="#errors"><div class="faq-index-title">Common errors</div><div class="faq-index-desc"><code>redirect_uri</code> mismatch, <code>alg not allowed</code>, <code>jkt mismatch</code></div></a></li>
   <li><a href="#adoption"><div class="faq-index-title">Adoption</div><div class="faq-index-desc">Production fit, security disclosure path</div></a></li>
 </ul>
-
-<div id="setup-basics" class="faq-anchor"></div>
 
 ## Setup & basics
 
@@ -77,7 +75,7 @@ The core options have no safe default, so `op.New` refuses to start without them
 | `WithIssuer` | The OP has no identity to put in `iss` or in the discovery URL. |
 | `WithStore` | The OP has nowhere to persist clients, codes and tokens. |
 | `WithKeyset` | The OP cannot sign ID tokens. |
-| `WithCookieKeys` | The OP cannot seal the session and CSRF cookies of the browser flow. |
+| `WithCookieKeys` | The OP cannot encrypt the session and interaction cookies or derive the HMAC key for the CSRF cookies. |
 | `WithLoginFlow` | No user can sign in, so the OP refuses instead of failing the first real request. |
 
 The error names every missing option at once, so a typo at boot surfaces at start-up instead of as a runtime mystery. `op.New` also rejects combinations that cannot work, such as a second `WithLoginFlow`, or a statically seeded `client_secret_basic` client whose secret is missing or shorter than 32 bytes (`op.NewClientSecret` mints a suitable one). [Required options](/getting-started/required-options) walks through each.
@@ -228,8 +226,6 @@ A process-local nonce source breaks across replicas. For HA, use the Redis sourc
 
 Correct. The DPoP discovery list is `ES256, EdDSA, PS256` — narrower than the codebase JOSE allow-list, which the OP applies when it *verifies* a client assertion or JAR request object. DPoP proofs are restricted to the FAPI-recommended subset. Note that the OP signs with one algorithm: `ES256` by default, or `RS256` when you set `op.WithSigningAlgorithm(op.AlgRS256)`. `RS256` is refused together with the FAPI profiles.
 
-<div id="storage" class="faq-anchor"></div>
-
 ## Storage
 
 ### Do I need to migrate my users table?
@@ -253,8 +249,6 @@ See [/use-cases/sql-store](/use-cases/sql-store), [/use-cases/dynamodb-store](/u
 ### Why does `composite.New` reject my config at boot?
 
 Because the transactional cluster invariant says the substores that take part in one transaction must share **one** backend: authorization codes, refresh tokens, grants, pushed authorization requests, access tokens, opaque access tokens and grant revocations (`composite.TxClusterKinds`). Sessions and interactions are outside the cluster and may live in Redis. Consumed-JTI markers are not eviction-tolerant, so route them to Redis only on a `noeviction` instance; the default is to keep them with the durable store. `composite.New` checks all of this at construction and refuses a configuration that would split a transaction across two stores.
-
-<div id="ui-spa" class="faq-anchor"></div>
 
 ## UI & SPA
 
@@ -282,7 +276,9 @@ op.WithCORSOrigins("https://app.example.com")
 
 For the API endpoints (`/token`, `/userinfo`, `/introspect`, `/revoke`, `/par`) the allowlist also includes the issuer origin and the redirect-URI origins of clients seeded with `WithStaticClients`. A client that lives only in the client store, or was created by dynamic registration, contributes no origin, so a browser client of that kind needs its origin in `WithCORSOrigins`. See [/use-cases/cors-spa](/use-cases/cors-spa).
 
-Redirect-URI origins never authorize cross-origin interaction or end-session ceremonies. Those accept only the issuer origin and origins explicitly passed to `WithCORSOrigins`, and a ceremony origin must be same-site with the issuer. A genuinely cross-site explicit origin may pass preflight and receive CORS headers, but the browser withholds the `__Host-` ceremony cookies, including `__Host-oidc_interaction` (`SameSite=Lax`), `__Host-oidc_csrf` (`SameSite=Strict`), and `__Host-oidc_logout_csrf` (`SameSite=Strict`), so interaction and end-session requests return `404`. Put ceremony UI on an issuer-sibling host, such as `login.example.com` alongside `op.example.com`.
+For a custom login screen, host the UI on the issuer or a same-site origin such as `https://login.example.com` alongside `https://op.example.com`. Add the UI origin to `WithCORSOrigins`. Registering a redirect URI alone does not authorize the UI to read login state. A cross-site request can pass preflight and still get `404` because the browser withheld the interaction cookie.
+
+For logout, navigate the browser to `/end_session`. A cross-site `fetch()` or iframe can lose the session cookie and receive `400`. See [CORS for SPAs](/use-cases/cors-spa#login-and-logout).
 
 ### Can I customize the consent screen without forking the library?
 
@@ -291,8 +287,6 @@ Yes. There are three supported paths:
 - **Stay on the bundled HTML driver and rebrand via locale bundles.** `op.WithLocaleBundle` overrides any consent string by key — the seed `en` / `ja` bundles cover the rendered surface and you ship overlays for the keys you care about. See [Use case: i18n / locale negotiation](/use-cases/i18n).
 - **Pass `op.HTMLUI{Consent: ...}` to `op.WithUI` and own the template.** `Consent` is an `op.PageTemplate` whose `Template` is your `*html/template.Template`; the OP renders it with `ConsentTemplateData` and still owns state, CSRF, and persistence. See [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui).
 - **Use `op.SPAUI` and own the markup.** The consent prompt arrives as JSON at the state route, and your SPA renders it. See [SPA / custom interaction](/use-cases/spa-custom-interaction).
-
-<div id="auth-mfa" class="faq-anchor"></div>
 
 ## Auth & MFA
 
@@ -307,8 +301,6 @@ Add `op.RuleACR("urn:example:mfa", op.StepTOTP{...})` to `LoginFlow.Rules`. It r
 ### Can I trigger MFA only when the risk score is high?
 
 Set `LoginFlow.Risk` to a `RiskAssessor`, then add a rule such as `op.RuleRisk(op.RiskScoreHigh, op.StepTOTP{...})` to `LoginFlow.Rules`. `RiskOutcome.Score` selects the threshold; the rule's second argument is the step to run. See [`examples/21-risk-based-mfa`](https://github.com/libraz/go-oidc-provider/tree/main/examples/21-risk-based-mfa).
-
-<div id="logout" class="faq-anchor"></div>
 
 ## Logout
 
@@ -326,9 +318,9 @@ The `/end_session` handler snapshots each subject from the OP session before it 
 
 ### My CLI's `127.0.0.1:54312/cb` redirect_uri got rejected.
 
-This library's default redirect-URI matching is byte-exact, and its FAPI profiles keep that policy. Loopback port wildcarding (RFC 8252 §7.3) is **opt-in per client**: the registered `redirect_uris` list must contain a loopback URI, and the OP will then ignore port mismatch when scheme is `http`, the registered hostname is a loopback shape (`127.0.0.1`, `::1`, or — when registration-side opt-in is on — the textual `localhost`), the requested host matches the registered one, and path / query / fragment exact-match. The textual `localhost` is admitted only when the embedder opted in at registration time (`op.WithAllowLocalhostRedirectURIs()`, for web and native clients alike); deployments that need the strict literal-IP-only posture leave it off. See <a class="doc-ref" href="/security/design-judgments">Design judgments §4</a>.
+A CLI often chooses a free port when it starts. This OP allows the port to change on a registered HTTP loopback callback if the client is public or has `application_type=native`. A confidential web client must use the registered port. Keep the host, path and query identical, and send the actual callback URI again when redeeming the code.
 
-<div id="observability" class="faq-anchor"></div>
+Use `127.0.0.1` or `[::1]`. Registering the name `localhost` requires `op.WithAllowLocalhostRedirectURIs()`. FAPI permits HTTP loopback for native clients. The same option allows web clients to use HTTP loopback for development. See [Design decision 4](/security/design-judgments#dj-4).
 
 ## Observability
 
@@ -393,7 +385,7 @@ Yes. Pin production dependencies in `go.mod` and read the [CHANGELOG](https://gi
 
 1. Trailing slash drift (`/cb` vs `/cb/`).
 2. Default port included on one side (`https://rp.example.com:443/cb` vs `https://rp.example.com/cb`).
-3. CLI / native loopback without the RFC 8252 §7.3 opt-in (above).
+3. The client is confidential and web-type, so a different ephemeral loopback port is not allowed; or the requested URI differs from the registered URI in something other than that port.
 
 ### `invalid_request_object: request object alg is not allowed`
 
@@ -414,8 +406,6 @@ The OP could not fetch or use the client's JWKS (`jwks_uri`) because the fetch w
 ### `invalid_request_uri` after a successful `/par`
 
 You re-visited `/oidc/auth?request_uri=…` after the authorization code was already issued. `request_uri` is one-time at code emission (RFC 9126 §2.2; see <a class="doc-ref" href="/security/design-judgments">Design judgments §1</a>). Re-running `/par` mints a fresh URI.
-
-<div id="adoption" class="faq-anchor"></div>
 
 ## Adoption
 

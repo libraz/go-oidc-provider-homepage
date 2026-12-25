@@ -57,7 +57,7 @@ pageClass: pg-faq
   <li><a href="#ui-spa"><div class="faq-index-title">UI と SPA</div><div class="faq-index-desc">SPA 連携（React / Vue / Svelte / …）、CORS、同意画面のカスタム</div></a></li>
   <li><a href="#auth-mfa"><div class="faq-index-title">認証と MFA</div><div class="faq-index-desc">パスワード / TOTP / passkey、step-up、リスクベース</div></a></li>
   <li><a href="#logout"><div class="faq-index-title">ログアウト</div><div class="faq-index-desc">Front-Channel を持たない理由、Back-Channel fan-out のギャップ</div></a></li>
-  <li><a href="#native-loopback"><div class="faq-index-title">ネイティブアプリとループバック</div><div class="faq-index-desc"><code>127.0.0.1</code> redirect_uri のオプトイン</div></a></li>
+  <li><a href="#native-loopback"><div class="faq-index-title">ネイティブアプリとループバック</div><div class="faq-index-desc">redirect URI のポートと <code>localhost</code> の扱い</div></a></li>
   <li><a href="#observability"><div class="faq-index-title">観測性</div><div class="faq-index-desc"><code>/metrics</code> を自動マウントしない理由、監査イベントカタログ</div></a></li>
   <li><a href="#conformance"><div class="faq-index-title">適合性とバージョン</div><div class="faq-index-desc">REVIEW の意味、認証の称し方、更新時の安定性</div></a></li>
   <li><a href="#errors"><div class="faq-index-title">よくあるエラー</div><div class="faq-index-desc"><code>redirect_uri</code> 不一致、許可されない <code>alg</code>、<code>jkt</code> の不一致</div></a></li>
@@ -77,7 +77,7 @@ pageClass: pg-faq
 | `WithIssuer` | `iss` や discovery URL に載せる OP の識別子がない |
 | `WithStore` | クライアント、認可コード、トークンの保存先がない |
 | `WithKeyset` | ID トークンに署名できない |
-| `WithCookieKeys` | ブラウザフローのセッション cookie と CSRF cookie を暗号化できない |
+| `WithCookieKeys` | ブラウザフローの session と interaction cookie を暗号化できず、CSRF cookie の HMAC 鍵も導出できない |
 | `WithLoginFlow` | サインインできるユーザがいないため、最初の本番リクエストで失敗する代わりに起動を拒否する |
 
 エラーには欠けているオプションがすべて列挙されるので、タイポは実行時の謎ではなく起動時の失敗として現れます。`op.New` は、`WithLoginFlow` の 2 回指定や、secret がない、または 32 バイト未満の `client_secret_basic` の静的クライアント（`op.NewClientSecret` で適切な secret を生成できます）など、動作しない組み合わせも拒否します。個別の条件は [必須オプション](/ja/getting-started/required-options) にまとめています。
@@ -282,7 +282,9 @@ op.WithCORSOrigins("https://app.example.com")
 
 API エンドポイント（`/token`、`/userinfo`、`/introspect`、`/revoke`、`/par`）の許可リストには、issuer の origin と、`WithStaticClients` で登録したクライアントの redirect URI の origin も入ります。クライアントストアにだけ存在するクライアントや、動的登録で作られたクライアントは origin を提供しないため、ブラウザから呼ぶそのようなクライアントの origin は `WithCORSOrigins` に渡す必要があります。詳細は <a class="doc-ref" href="/ja/use-cases/cors-spa">SPA 向け CORS</a>。
 
-redirect URI の origin が、cross-origin の interaction や end-session ceremony を許可することはありません。これらが受け付けるのは issuer origin と `WithCORSOrigins` に明示的に渡した origin だけで、ceremony origin は issuer と同じ site でなければなりません。実際には cross-site の origin でも preflight と CORS ヘッダまでは通りますが、ブラウザは `__Host-` ceremony cookie（`__Host-oidc_interaction` は `SameSite=Lax`、`__Host-oidc_csrf` と `__Host-oidc_logout_csrf` は `SameSite=Strict`）を送らないため、interaction と end-session のリクエストは `404` になります。ceremony UI は `op.example.com` に対する `login.example.com` のような issuer と同じ site の sibling host に配置してください。
+ログイン画面は OP と同じ場所か、同一サイト内の別のホストに置きます。たとえば OP が `https://op.example.com`、ログイン画面が `https://login.example.com` なら、後者を `WithCORSOrigins` に追加します。リダイレクト URI を登録しただけではログイン状態を読み取れません。別サイトからのリクエストは、CORS の事前確認に成功してもブラウザが interaction cookie を送らず、`404` になることがあります。
+
+ログアウト時はブラウザで `/end_session` に直接移動します。別サイトから `fetch()` や iframe で開くと、セッション cookie が届かず `400` になることがあります。詳しくは [SPA 向け CORS](/ja/use-cases/cors-spa#login-and-logout) を参照してください。
 
 ### ライブラリをフォークせずに同意画面をカスタマイズできる？
 
@@ -326,7 +328,9 @@ redirect URI の origin が、cross-origin の interaction や end-session cerem
 
 ### CLI の `127.0.0.1:54312/cb` 形式の redirect_uri が拒否された
 
-本ライブラリの既定の redirect-URI マッチはバイト完全一致で、FAPI プロファイルでもこのポリシーを維持します。ループバックのポートワイルドカード（RFC 8252 §7.3）は **クライアント単位でオプトイン** — 登録済みの `redirect_uris` にループバック URI を含めれば、scheme が `http`、登録済 host がループバック形（`127.0.0.1` / `::1`、登録側オプトインがある場合は文字列 `localhost`）、要求側 host が登録 host と一致し、path / query / fragment が完全一致のときに限り、ポート不一致を許容します。文字列 `localhost` の受理は登録時オプトイン（`op.WithAllowLocalhostRedirectURIs()`。Web クライアントもネイティブクライアントも同じ）が前提です。IP リテラルだけを許す厳格な方針を保ちたい場合は、このオプションを設定しないでください。詳細は <a class="doc-ref" href="/ja/security/design-judgments">設計判断 §4</a>。
+CLI は起動時に空きポートを探すことがあります。登録済みの HTTP ループバック URI でポートを変更できるのは、public クライアントか、`application_type=native` のクライアントです。confidential な Web クライアントには登録時と同じポートが必要です。ホスト、パス、クエリは登録時と同じ値を使い、コード交換時には実際に使ったコールバック URI を送ります。
+
+ホストには `127.0.0.1` か `[::1]` を使います。`localhost` という名前を登録するには `op.WithAllowLocalhostRedirectURIs()` が必要です。FAPI でもネイティブアプリの HTTP ループバックは許可されます。このオプションを使うと、開発用に Web クライアントにも HTTP ループバックを許可できます。[設計判断 4](/ja/security/design-judgments#dj-4) も参照してください。
 
 <div id="observability" class="faq-anchor"></div>
 
@@ -395,7 +399,7 @@ OFCS は複数の判定を記録し、素通しで合格といえるのは `PASS
 
 1. 末尾スラッシュのずれ（`/cb` と `/cb/`）。
 2. 既定ポートが片側だけ含まれる（`https://rp.example.com:443/cb` と `https://rp.example.com/cb`）。
-3. CLI / ネイティブアプリのループバックで、RFC 8252 §7.3 のオプトインをしていない（前述）。
+3. client が confidential な Web client のため、ループバックポートの違いが認められない。または、要求した URI が登録 URI とポート以外の点で異なる。
 
 ### `invalid_request_object: request object alg is not allowed`
 

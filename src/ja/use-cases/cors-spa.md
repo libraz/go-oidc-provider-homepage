@@ -15,6 +15,8 @@ pageClass: pg-use-cases-cors-spa
 
 origin が違っても、ホストが同じ registrable domain を共有していれば（`app.example.com` と `op.example.com`）、same-site です。OP の ceremony cookie は same-site 限定なので、この違いが重要になります。
 
+たとえば、`https://app.example.com` の SPA でユーザにサインインしてもらい、`https://op.example.com` の OP で認可コード + PKCE を完了します。その後、SPA は access token を使って `/userinfo` を呼び出します。2 つの URL は origin が異なるため、ブラウザが token と UserInfo の応答を SPA に読ませるには CORS の許可が必要です。アプリと OP を同じ site の sibling host に置くと、サインイン中に OP の interaction cookie も送信できます。
+
 このページは CORS のレイヤを扱います。PKCE は [認可コード + PKCE フロー](/ja/concepts/authorization-code-pkce) で説明しています。
 
 <figure class="fig">
@@ -95,7 +97,14 @@ OP は 3 つの CORS プロファイルを使い、それぞれ別の許可リ�
 2. `op.WithCORSOrigins("https://app.example.com", ...)` に渡した origin。
 3. `op.WithStaticClients` で登録したクライアントの、すべての `redirect_uri` の origin。origin が自動で導かれるのは `WithStaticClients` の redirect URI だけです。動的クライアント登録で作ったクライアントや、クライアントストアへ直接投入したクライアントは何も加えないので、その origin は `WithCORSOrigins` に列挙します。
 
-**ceremony の許可リスト**は、意図的に狭くしてあります。issuer の origin と `WithCORSOrigins` の項目だけで、`redirect_uri` から導いた origin は入りません。あるクライアントがコールバックとして登録したというだけで API の許可リストに入ったページが、別のクライアントの CSRF トークン、アカウント一覧、ログアウトの確認を読めてはいけないためです。ceremony の origin は、issuer と same-site でなければなりません（たとえば `op.example.com` と並べた `login.example.com`）。明示的に列挙した、本当に cross-site な origin は、preflight を通過して CORS ヘッダを受け取ることはありますが、ブラウザが `__Host-` の ceremony cookie を送りません。`__Host-oidc_interaction`（`SameSite=Lax`）、`__Host-oidc_csrf` と `__Host-oidc_logout_csrf`（どちらも `SameSite=Strict`）です。その結果、interaction と end-session のリクエストは `404` になります。
+### ログインとログアウト {#login-and-logout}
+
+ログイン状態やログアウトの確認画面を読み取れるのは、issuer の origin と `WithCORSOrigins` に明示した origin だけです。コールバック URL を登録しただけで、別のクライアントのアカウント一覧や CSRF トークンを読めてしまうのを防ぎます。
+
+たとえば OP が `https://op.example.com` なら、ログイン画面を `https://login.example.com` に置けます。両者は別の origin ですが、同じサイトに属します。ログイン画面の origin を明示的に許可し、`credentials: "include"` を付けてリクエストを送ります。
+
+- **ログイン**。別サイトからの場合、ブラウザは `SameSite=Lax` の interaction cookie を送りません。CORS の事前確認に成功しても、状態を取得するエンドポイントは `404` を返します。
+- **ログアウト**。ブラウザで `/end_session` に直接移動してください。別サイトからの正しい POST にセッション cookie が付いていない場合、通常は OP が `303` を返します。リダイレクト先をブラウザがトップレベルの GET で開くと、cookie を送信できます。別サイトから iframe や `fetch()` で送った GET に cookie がない場合は `400` になります。
 
 ## コード
 
@@ -170,5 +179,5 @@ OP のセッション cookie は `op.example.com` に置かれ、`app.example.co
 
 - **`credentials: 'include'` には `*` ではなく具体的な origin が必要です。** strict のプロファイルは origin をそのまま返すので、`/userinfo` と `/token` は資格情報付きでも動きます。discovery と `/jwks` は public プロファイル（`*`、資格情報なし）です。DevTools に「credentials flag is true, but Access-Control-Allow-Credentials is not 'true'」と出たら、public プロファイルのエンドポイントに資格情報を付けて送っています。この 2 つには `credentials: 'include'` を付けないでください。
 - **ポートの書き忘れ。** ポートが違えば別の origin です。`redirect_uri` が `http://localhost:5173/callback` の静的クライアントは、`http://localhost:5173` を自動で API の許可リストに加えます。別のポートの開発サーバや、動的に登録したクライアントには、`WithCORSOrigins` の項目が別途必要です。
-- **CORS が通っても ceremony が通るとは限りません。** 明示した cross-site の origin が preflight を通過しても、ceremony は `404` で失敗することがあります。ログイン UI は、issuer の兄弟で same-site のホストに置いてください。
+- **CORS が通っても ceremony が通るとは限りません。** 明示した cross-site の origin が preflight を通過しても、ログイン状態の取得は `404` で失敗することがあります。ログイン UI は、issuer の兄弟で same-site のホストに置いてください。
 - **OP の cookie は SPA のセッションではありません。** CORS で SPA が応答を読めるようになるだけで、`op.example.com` の cookie に SPA がアクセスできるようにはなりません。

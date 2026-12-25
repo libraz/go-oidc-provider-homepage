@@ -158,7 +158,7 @@ Two options are repeatable with a narrower rule. `WithEndpoints` may be called m
 | [`WithStore`](/getting-started/required-options#withstore) | `store.Store` | every protocol-state substore | — |
 | `WithUserStore` | `store.UserStore` | the source of end-user records for ID Token and `/userinfo` claims; wins over the inferred source | the `Store` of `LoginFlow.Primary` when it is an `op.PrimaryPassword` (or of the first `op.PrimaryPassword` inside a primary `op.StepOneOf`) |
 | [`WithKeyset`](/getting-started/required-options#withkeyset) | `op.Keyset` (an ECDSA P-256 key for ES256, the default; an RSA key of 2048 bits or more when `WithSigningAlgorithm(op.AlgRS256)` is set) | JWKS, JWS signing | — |
-| [`WithCookieKeys`](/getting-started/required-options#withcookiekeys) | 32-byte key(s) | session / CSRF cookie AES-256-GCM | required when `authorization_code` is enabled |
+| [`WithCookieKeys`](/getting-started/required-options#withcookiekeys) | 32-byte key(s) | session / interaction cookie AES-256-GCM; HMAC key for CSRF cookies | required when `authorization_code` is enabled |
 | [`WithLoginFlow`](/getting-started/required-options#withloginflow) | `op.LoginFlow` | how a user signs in | required when `authorization_code` is enabled |
 
 - `WithUserStore`: A bundled adapter's concrete `Users()` can be passed directly: `op.WithUserStore(st.Users())`. `op.New` fails when an enabled grant resolves an end user (any grant except `client_credentials`) and neither this option nor an `op.PrimaryPassword` store is set, so passkey-only, device-code and CIBA deployments must pass it. Default: The `WithStore` backend is never consulted. A `client_credentials`-only OP needs none.
@@ -264,7 +264,7 @@ Two factor-store contracts matter for durability-sensitive deployments. `store.E
 
 The SPA shell (`LoginMount/{uid}`, when `StaticDir` is set) carries a default `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`. A bundle with inline script, external origins or a `<base>` element must set `SPAUI.ContentSecurityPolicy`; the value is validated like `PageTemplate.ContentSecurityPolicy` and a rejected value fails `op.New`. Asset responses carry no policy. See [SPA custom interaction](/use-cases/spa-custom-interaction#content-security-policy-of-the-shell).
 
-Ceremony origins must be same-site with the issuer. An issuer sibling such as `login.example.com` next to `op.example.com` is supported when it is listed here. A genuinely cross-site origin receives CORS headers without a working interaction or end-session ceremony: the `__Host-` cookies are `SameSite`-protected, so the browser withholds them and the endpoint returns 404. Host the UI on the issuer or a same-site sibling; the cookie attributes are not configurable.
+Host the login UI on the issuer or a same-site origin explicitly listed in `WithCORSOrigins`. CORS cannot change the cookies’ `SameSite` attributes. See [Login and logout](/use-cases/cors-spa#login-and-logout) for the difference between a missing interaction cookie (`404`) and a rejected cross-site logout GET (`400`).
 
 `WithLocaleBundle` canonicalizes locale tags to lowercase, hyphen-separated BCP 47 form. `Provider.SetLocaleCookie(w, locale)` and `Provider.ClearLocaleCookie(w)` are the public cookie seams; `SetLocaleCookie` resolves exact and language-only matches and returns `op.ErrLocaleNotRegistered` when no registered locale matches. The cookie is `__Host-oidc_locale`, secure, HttpOnly, SameSite=Lax, and independent of the login session.
 
@@ -293,7 +293,7 @@ Ceremony origins must be same-site with the issuer. An issuer sibling such as `l
 
 `WithInMemoryDPoPNonceLogger` is a helper option for `op.NewInMemoryDPoPNonceSource`, not an `op.New` option. Use it only when you use the bundled in-memory nonce source.
 
-`profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` do not rotate refresh tokens (Security Profile §5.3.2.1(9)), so they have no window to set and `op.New` rejects this option under them. Without those profiles, the option accepts any non-negative duration.
+`profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` do not rotate refresh tokens (Security Profile §5.3.2.1(9)), so they have no window to set and `op.New` rejects `WithRefreshGracePeriod` under them. Without those profiles, the option accepts any non-negative duration.
 
 `WithAccessTokenFormat` and `WithAccessTokenFormatPerAudience` govern the access tokens issued by the built-in grant paths. A custom grant's `BoundAccessToken` is always minted as an RFC 9068 JWT, regardless of either option; a custom grant that needs an opaque value must mint it itself and return it as `AccessToken`, and must stamp `cnf` itself when it wants a sender-constrained token.
 
@@ -481,9 +481,9 @@ A `WithKeyset` whose active key does not fit the signing algorithm is an error, 
 
 These are deliberate non-options — see the linked design rationale for why each is fixed:
 
-- **JOSE verification allow-list** — incoming client assertions, JAR request objects, and DPoP proofs use the fixed `RS256` / `PS256` / `ES256` / `EdDSA` verification set. This library's OP-issued JWTs are signed with one algorithm per OP, `ES256` by default or `RS256` through `op.WithSigningAlgorithm`. No flag widens the verification surface or makes the issuing algorithm per client. See [Security posture §2](/security/posture#_2-the-jose-alg-list-is-a-closed-type).
+- **JOSE verification allow-lists** — incoming client assertions and JAR request objects accept `RS256`, `PS256`, `ES256` and `EdDSA`; DPoP proofs accept `ES256`, `EdDSA` and `PS256`. This library's OP-issued JWTs are signed with one algorithm per OP, `ES256` by default or `RS256` through `op.WithSigningAlgorithm`. No flag widens either verification list or makes the issuing algorithm per client. See [Security posture §2](/security/posture#_2-the-jose-alg-list-is-a-closed-type).
 - **PKCE method** — `S256` only. `plain` is structurally rejected.
-- **Cookie scheme** — `__Host-` prefix, AES-256-GCM, double-submit CSRF always on. See [Required options §WithCookieKeys](/getting-started/required-options#withcookiekeys).
+- **Cookie scheme** — `__Host-` prefix; AES-256-GCM encryption for session and interaction cookies; HMAC-protected double-submit CSRF cookies. See [Required options §WithCookieKeys](/getting-started/required-options#withcookiekeys).
 - **Random source** — `crypto/rand` only; `math/rand` is forbidden by lint.
 - **`/metrics` mounting** — your router's job, not the library's. See [Use case: Prometheus metrics](/use-cases/prometheus).
 
