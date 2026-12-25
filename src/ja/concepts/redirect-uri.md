@@ -87,6 +87,8 @@ RFC 9700 §4.1 はこれを閉じています。
 | `web`（既定） | host を持ち userinfo を含まない `https`。加えて loopback の IP リテラル `127.0.0.1` と `[::1]` 上の `http`。`http://localhost` は `op.WithAllowLocalhostRedirectURIs()` を設定した場合だけ。custom scheme は拒否。 |
 | `native` | `https`（claimed link）、上記の loopback `http`、`com.example.app:/cb` のような private-use scheme。 |
 
+FAPI プロファイルの下では、`http` を受け付けるのは loopback アドレスを使う native クライアントだけです。登録時、`op.New`、`/auth` のいずれでも同じです。ローカル開発向けに `op.WithAllowLocalhostRedirectURIs()` を設定すると、web クライアントにも広がります。host はブラウザが解釈する形で書きます。国際化ドメイン名は `xn--` 形式、IP アドレスは正規の表記です。
+
 private-use scheme には dot を含める必要があります（reverse-DNS 形式）。RFC 8252 §7.1 が、`myapp:` のような短い名前はアプリ間で衝突しやすいと警告しているためです。`javascript:`、`data:`、`file:`、`ftp:`、`ws:`、`wss:` は一律に拒否します。
 
 authorize 時には、登録リストに対する文字列比較（と後述の loopback ルール）で判定します。どれにも一致しないリクエストには、ブラウザをどこかに redirect する **前** に OP 自身がエラー応答を返します。ユーザが目にするのは攻撃者制御の URL ではなく、サーバ側のエラー画面です。
@@ -154,7 +156,7 @@ redirect URI が OP に届く経路は 2 つあり、どちらも同じ validato
 
 ## よくあるミス
 
-- **開発用に `http://localhost/...` を登録する**。`op.WithAllowLocalhostRedirectURIs()` を設定しない限り登録に失敗します。オプション不要の `http://127.0.0.1:<port>/...` を使ってください。
+- **開発用に `http://localhost/...` を登録する**。`op.WithAllowLocalhostRedirectURIs()` を設定しない限り登録に失敗します。`http://127.0.0.1:<port>/...` を使ってください。FAPI プロファイルの下の web クライアントを除き、オプションは不要です。
 - **末尾スラッシュの揺れ**。`https://app.example.com/cb` と `https://app.example.com/cb/` は別物です。形をひとつ決めて登録し、RP のフレームワークにもそのまま送らせてください。
 - **host の大文字混在**。貼り付けた URL をもとに RP のフレームワークが host を大文字化することがあります。比較は大文字小文字を区別するので、リクエストが一致しなくなります。
 - **path だけの登録**。`/cb` には scheme も host もないため有効な redirect URI ではなく、登録時に拒否されます。

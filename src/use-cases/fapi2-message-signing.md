@@ -46,7 +46,7 @@ Every request to `/par` and `/auth` must carry a signed JAR request object. Base
 - Register each client with a key set (`JWKS` or `JWKSURI`) that the OP can verify request objects against. A `private_key_jwt` client already has one.
 - The client signs with `PS256`, `ES256` or `EdDSA`; `RS256` is rejected.
 - Every authorization parameter goes inside the signed object, because a request object replaces the unsigned query or form parameters instead of being merged with them.
-- The `iat` of the object may be up to 60 minutes old (`profile.MaxRequestObjectAge`), with `nbf` and `exp` still checked.
+- The `iat` of the object may be up to 60 minutes old (`profile.MaxRequestObjectAge`), and `exp` lies at most 60 minutes after `nbf`; a longer lifetime is `invalid_request_object`.
 
 ### Authorization responses are JARM
 

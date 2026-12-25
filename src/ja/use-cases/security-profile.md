@@ -19,7 +19,7 @@ provider, err := op.New(
 
 `profile.OIDCCore` が追加する要件はなく、confidential client では PKCE が任意のままです。旧来の RP と、OpenID Connect Basic の認定プランのためのものです。他のプロファイルとは組み合わせられず、組み合わせようとすると `op.New` が失敗します。
 
-構築に成功すると、OP は audit logger へ `startup.profile` を 1 回出力します。宣言した profile、feature、grant と、解決後のポリシー（署名アルゴリズムの `signing_alg`、`pkce_required`、`par_required`、`sender_constrained`、`client_auth_methods`、トークンの有効期間など）が入ります。最初の request を受ける前に、配備した姿勢を確認できます。profile は `oauth21`、`oidc-core`、`fapi2-baseline`、`fapi2-message-signing`、`fapi-ciba` の識別子で記録されます。ダッシュボードやアラートではこの文字列で照合してください。
+構築に成功すると、OP は audit logger へ `startup.profile` を 1 回出力します。宣言した profile、feature、grant と、解決後のポリシー（署名アルゴリズムの `signing_alg`、`pkce_required`、`par_required`、`sender_constrained`、`client_auth_methods`、`https_redirect_required`、`access_token_revocation`、トークンの有効期間など）が入ります。最初の request を受ける前に、配備した姿勢を確認できます。profile は `oauth21`、`oidc-core`、`fapi2-baseline`、`fapi2-message-signing`、`fapi-ciba` の識別子で記録されます。ダッシュボードやアラートではこの文字列で照合してください。
 
 > **ソース:** [`examples/00-security-profile`](https://github.com/libraz/go-oidc-provider/tree/main/examples/00-security-profile) は、`profile.OIDCCore` の OP と `profile.OAuth21` の OP を並べ、同じ confidential client の PKCE 無し request を送ります。
 

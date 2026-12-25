@@ -87,6 +87,8 @@ Registration (DCR or `op.WithStaticClients`) applies the same validator. `redire
 | `web` (default) | `https` with a host and no userinfo. Also `http` on the loopback IP literals `127.0.0.1` and `[::1]`; `http://localhost` only with `op.WithAllowLocalhostRedirectURIs()`. Custom schemes are refused. |
 | `native` | `https` (claimed links), loopback `http` as above, and private-use schemes such as `com.example.app:/cb`. |
 
+Under a FAPI profile `http` is accepted only for a native client on a loopback address, at registration, at `op.New` and at `/auth`; `op.WithAllowLocalhostRedirectURIs()` extends this to web clients, for local development. A host is written as the browser reads it: an international name in its `xn--` form, an IP address in its canonical form.
+
 Private-use schemes must contain a dot (reverse-DNS form), because RFC 8252 §7.1 warns that short names like `myapp:` collide across applications. `javascript:`, `data:`, `file:`, `ftp:`, `ws:` and `wss:` are refused outright.
 
 At authorize time the registered list is checked by string comparison (plus the loopback rule below). A request that matches nothing gets an error response from the OP itself **before** the browser is redirected anywhere, so the user sees a server-side error page and never an attacker-controlled URL.
@@ -154,7 +156,7 @@ A redirect URI reaches the OP by one of two paths, and both use the same validat
 
 ## Common mistakes
 
-- **Registering `http://localhost/...` for development.** Registration fails unless `op.WithAllowLocalhostRedirectURIs()` is set. Prefer `http://127.0.0.1:<port>/...`, which needs no option.
+- **Registering `http://localhost/...` for development.** Registration fails unless `op.WithAllowLocalhostRedirectURIs()` is set. Prefer `http://127.0.0.1:<port>/...`, which needs no option unless a FAPI profile is on and the client is a web client.
 - **Trailing-slash drift.** `https://app.example.com/cb` and `https://app.example.com/cb/` are different URIs. Register one form and have the RP framework send it verbatim.
 - **Mixed case in the host.** An RP framework fed a pasted URL may upper-case the host. The comparison is case-sensitive, so the request no longer matches.
 - **Path-only registration.** `/cb` has no scheme or host, so it is not a valid redirect URI, and registration rejects it.

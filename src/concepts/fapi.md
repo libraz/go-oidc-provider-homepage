@@ -177,7 +177,7 @@ FAPI is a *profile* — it does not reinvent OAuth or OIDC. It tightens how the 
 |---|---|---|---|
 | **OAuth 2.0 (RFC 6749)** | required | inherited | profile-specific |
 | **OIDC Core 1.0** | conditional: needed when an authenticated user identifier is returned | inherited | profile-specific |
-| **PKCE — `S256` only (RFC 7636)** | required for authorization code | inherited | n/a (CIBA has no front-channel) |
+| **PKCE — `S256` only (RFC 7636)** | required for authorization code | inherited | n/a for CIBA itself; the library requires it for an authorization-code flow served beside CIBA |
 | **PAR (RFC 9126)** | required | inherited | n/a (CIBA posts to `/bc-authorize`) |
 | **JAR (RFC 9101)** — signed request object | optional | optional signed-authorization-request method | profile-specific |
 | **JARM** — signed authorization response | optional | optional signed-authorization-response method | n/a (CIBA has no front-channel) |
@@ -242,6 +242,10 @@ Options that conflict with the profile cause `op.New` to refuse to start; the co
 | Client assertion `aud` | the issuer identifier as a single string under the two FAPI 2.0 profiles; `profile.FAPICIBA` keeps accepting the issuer and the endpoint URLs |
 | Refresh tokens | not rotated under the two FAPI 2.0 profiles, and `op.WithRefreshGracePeriod` is rejected; `profile.FAPICIBA` keeps rotating |
 | DPoP `htu` | compared with the endpoint URL the OP advertises, not with a URL rebuilt from the request |
+| `redirect_uris` | no `http`, except for a native client on a loopback address; `op.WithAllowLocalhostRedirectURIs()` extends this to web clients and to the name `localhost`, for local development. Native clients may also use a reverse-DNS custom scheme |
+| Request object lifetime | `exp` at most 60 minutes after `nbf` |
+| `authorization_details` | every `locations` entry is a registered resource of the client |
+| jwt-bearer assertions | `PS256`, `ES256` or `EdDSA` |
 | `op.WithAccessTokenTTL` | at most 10 minutes |
 | `op.WithPARTTL` | strictly below 600 seconds |
 | Request object at `/par` and `/bc-authorize`, and at `/auth` under a FAPI profile | replaces the unsigned query or form parameters instead of being merged with them, so every authorization parameter must be inside the signed object |

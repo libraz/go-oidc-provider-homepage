@@ -46,7 +46,7 @@ Baseline の表もこの表も、すべてのレプリカで共有するスト�
 - OP が request object を検証できる鍵セット（`JWKS` または `JWKSURI`）を、クライアントに登録します。`private_key_jwt` のクライアントなら、すでに持っています。
 - クライアントの署名は `PS256`、`ES256`、`EdDSA` のいずれかで、`RS256` は拒否されます。
 - request object は署名されていない query / form パラメータとマージされず、置き換えます。認可パラメータはすべて署名付きオブジェクトの中に入れてください。
-- オブジェクトの `iat` は最大 60 分前まで許容されます（`profile.MaxRequestObjectAge`）。`nbf` と `exp` の検証も引き続き行われます。
+- オブジェクトの `iat` は最大 60 分前まで許容されます（`profile.MaxRequestObjectAge`）。`exp` は `nbf` から 60 分以内でなければならず、それより長い有効期間は `invalid_request_object` になります。
 
 ### 認可レスポンスは JARM になる
 

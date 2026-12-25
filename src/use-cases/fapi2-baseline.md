@@ -74,6 +74,7 @@ A primer with each acronym (PAR, JAR, JARM, DPoP, mTLS, ES256) walked through is
 | PAR lifetime | FAPI 2.0 §5.3.2.2 | `op.New` rejects `op.WithPARTTL` at or above 600 seconds. |
 | Signed request objects | RFC 9101 | `feature.JAR` is auto-enabled, so `request` is accepted at `/par` and `/auth` but not mandatory (`profile.FAPI2MessageSigning` makes it so). When a request object is used, it replaces the unsigned query or form parameters instead of being merged with them. `RS256` is rejected for request objects and client assertions. |
 | `redirect_uri` exact match | Library policy | The library requires a pre-registered URI and compares it byte-for-byte, without wildcards. The final FAPI 2.0 Security Profile instead requires `redirect_uri` in the authenticated PAR request; it does not mandate pre-registration. |
+| `redirect_uri` scheme | FAPI 2.0 §5.3.2.2 | No `http`, except for an `application_type` `native` client on a loopback address; a native client may also use a reverse-DNS custom scheme. `op.New` refuses a static web client on `http://127.0.0.1`, also for a local demo; `op.WithAllowLocalhostRedirectURIs()` admits it for development. |
 
 ## Architecture
 

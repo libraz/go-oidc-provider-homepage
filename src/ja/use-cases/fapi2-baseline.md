@@ -74,6 +74,7 @@ PAR / JAR / JARM / DPoP / mTLS / ES256 など各略号の解説は [FAPI 2.0 入
 | PAR の有効期間 | FAPI 2.0 §5.3.2.2 | `op.WithPARTTL` が 600 秒以上なら `op.New` が拒否する。 |
 | 署名付き request object | RFC 9101 | `feature.JAR` が自動で有効になり、`/par` と `/auth` は `request` を受け付ける。ただし必須ではない（必須にするのは `profile.FAPI2MessageSigning`）。request object を使う場合は、署名されていない query / form パラメータとマージせず、request object が置き換える。request object とクライアントアサーションの `RS256` は拒否する。 |
 | `redirect_uri` 完全一致 | ライブラリのポリシー | 本ライブラリは事前登録済み URI とのバイト単位の一致を求め、ワイルドカードを認めません。現行の FAPI 2.0 Security Profile は、認証済み PAR リクエストに `redirect_uri` を含めることを求めますが、事前登録は必須としていません。 |
+| `redirect_uri` の scheme | FAPI 2.0 §5.3.2.2 | `http` は不可。例外は、loopback アドレスを使う `application_type` が `native` のクライアントです。native クライアントは reverse-DNS 形式の custom scheme も使えます。`http://127.0.0.1` を使う静的な web クライアントは、ローカルのデモでも `op.New` が拒否します。開発時は `op.WithAllowLocalhostRedirectURIs()` で許可できます。 |
 
 ## アーキテクチャ
 

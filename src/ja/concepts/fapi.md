@@ -177,7 +177,7 @@ FAPI は **プロファイル** であり、OAuth や OIDC を作り直してい
 |---|---|---|---|
 | **OAuth 2.0 (RFC 6749)** | 必須 | 継承 | プロファイル依存 |
 | **OIDC Core 1.0** | 認証済み利用者の識別子を返す場合に必要 | 継承 | プロファイル依存 |
-| **PKCE — `S256` のみ（RFC 7636）** | 認可コードで必須 | 継承 | 対象外（CIBA はフロントチャネルなし）|
+| **PKCE — `S256` のみ（RFC 7636）** | 認可コードで必須 | 継承 | CIBA 自体は対象外。CIBA と併せて提供する認可コードフローでは、本ライブラリが必須とする |
 | **PAR (RFC 9126)** | 必須 | 継承 | 対象外（CIBA は `/bc-authorize` に POST）|
 | **JAR (RFC 9101)** — 署名付き request object | 任意 | 署名付き認可リクエスト方式 | プロファイル依存 |
 | **JARM** — 署名付き認可レスポンス | 任意 | 署名付き認可レスポンス方式 | 対象外（CIBA はフロントチャネルなし）|
@@ -242,6 +242,10 @@ op.New(
 | クライアント assertion の `aud` | 2 つの FAPI 2.0 プロファイルでは issuer 識別子を単一の文字列で指定したものだけ。`profile.FAPICIBA` は引き続き issuer とエンドポイント URL を受理する |
 | リフレッシュトークン | 2 つの FAPI 2.0 プロファイルではローテーションせず、`op.WithRefreshGracePeriod` は拒否される。`profile.FAPICIBA` はローテーションを続ける |
 | DPoP の `htu` | リクエストから組み立て直した URL ではなく、OP が広告するエンドポイント URL と比較する |
+| `redirect_uris` | `http` は不可。例外は loopback アドレスを使う native クライアントで、ローカル開発向けに `op.WithAllowLocalhostRedirectURIs()` を設定すると、web クライアントと `localhost` という名前にも広がる。native クライアントは reverse-DNS 形式の custom scheme も使える |
+| request object の有効期間 | `exp` は `nbf` から 60 分以内 |
+| `authorization_details` | `locations` の各要素は、クライアントに登録済みのリソースに限る |
+| jwt-bearer の assertion | `PS256`、`ES256`、`EdDSA` |
 | `op.WithAccessTokenTTL` | 10 分以内 |
 | `op.WithPARTTL` | 600 秒未満 |
 | `/par` と `/bc-authorize` の request object、および FAPI プロファイル下の `/auth` | 署名なしの query / form パラメータとマージされず、置き換える。認可パラメータはすべて署名済みオブジェクトの中に入れる必要がある |
