@@ -74,13 +74,13 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `revocation_endpoint` | `/revoke` の URL（RFC 7009）— revocation 機能を組み込んだ場合のみ。 |
 | `end_session_endpoint` | `/end_session` の URL — RP-Initiated Logout でブラウザをリダイレクトする先。認可エンドポイントがある場合だけ出力されます。 |
 | `backchannel_logout_supported` | 認可エンドポイントがあれば `true`。OP は Back-Channel Logout の logout token を送れます。 |
-| `registration_endpoint` | `/register` の URL（RFC 7591）— `op.WithDynamicRegistration(...)` を組み込んだ場合のみ。 |
+| `registration_endpoint` | `/register` の URL（RFC 7591）— `op.WithDynamicRegistration(...)` を組み込み、`authorization_code` grant が有効な場合のみ。この grant がなければ、新しいクライアントは登録できない。 |
 | `pushed_authorization_request_endpoint` | `/par` の URL — PAR 機能（RFC 9126）を有効化した場合のみ。 |
 | `device_authorization_endpoint` | `/device_authorization` の URL — device code grant を組み込んだ場合のみ。 |
 | `backchannel_authentication_endpoint` | `/bc-authorize` の URL — CIBA grant を組み込んだ場合のみ。 |
 | `grant_types_supported` | `/token` で受け付ける grant 種別: `authorization_code`、`refresh_token`、`client_credentials`、… |
 | `response_types_supported` | 認可エンドポイントが受け付ける response type。ブラウザ認可を使う構成では `code` のみ（OIDC Core の "code flow"）を広告します。`client_credentials` だけの OP では認可エンドポイントを mount しないため、空配列になります。 |
-| `response_modes_supported` | 認可エンドポイントの応答方式: `query`、`form_post`、加えて JARM 有効時は `query.jwt`、`fragment.jwt`、`form_post.jwt`、`jwt`。 |
+| `response_modes_supported` | 認可エンドポイントの応答方式: `query`、`form_post`、加えて JARM 有効時は `query.jwt`、`fragment.jwt`、`form_post.jwt`、`jwt`。FAPI 2.0 Message Signing では JWT のモードだけを列挙する。`authorization_code` grant がなければ出力しない。 |
 | `authorization_response_iss_parameter_supported` | 常に `true`。すべての認可応答に `iss` が付きます（RFC 9207）。 |
 | `id_token_signing_alg_values_supported` | ID トークンの署名に使う JWS アルゴリズム。本ライブラリは OP が署名に使う 1 つのアルゴリズムだけを公開します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定した場合は `RS256` です。 |
 | `request_parameter_supported` / `request_uri_parameter_supported` | JAR を有効にした場合だけ `true`。それ以外は `false`。 |
@@ -93,7 +93,7 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `dpop_signing_alg_values_supported` | DPoP 機能（RFC 9449）を有効化した場合のみ。 |
 | `require_pushed_authorization_requests` | PAR を必須とするプロファイル（FAPI 2.0 系）でのみ `true` として出力。 |
 | `acr_values_supported` | `acr_values` で受け付ける認証コンテキストクラス。`op.WithACRValuesSupported(...)` を設定した場合のみ出力。ACR ポリシーが解決できない値は `op.New` が拒否するため、AAL URI 以外の値は `op.WithACRPolicy` で宣言します。 |
-| `claims_parameter_supported` | 既定は `true`。OIDC §5.5 の `claims` request を広告・処理しない場合は `op.WithClaimsParameterDisabled()` を渡す。 |
+| `claims_parameter_supported` | 既定は `true`。OIDC §5.5 の `claims` request を広告・処理しない場合は `op.WithClaimsParameterDisabled()` を渡す。`authorization_code` grant がなければ出力しない。 |
 | `authorization_details_types_supported` | `authorization_details` で受理する RFC 9396 の `type` 値。`op.WithAuthorizationDetailTypes(...)` を組み込んだときのみ出現。 |
 | `grant_management_endpoint` | grant management エンドポイントの URL。`op.WithGrantManagement(...)` を組み込んだときのみ出現。 |
 | `grant_management_actions_supported` | OP が受理する grant management アクション（`create` / `replace` / `merge` / `query` / `revoke`）。`grant_management_endpoint` と一緒に出現。 |
@@ -144,6 +144,7 @@ discovery は `op.New` の時点で、組み込まれた機能集合から一度
 - **ID トークンに HMAC 系 alg を出さない。** `HS256` / `HS384` / `HS512` は広告しません。alg-confusion 攻撃はこれらに到達できることが前提なので、本ライブラリは到達できる経路をそもそも作りません。
 - **JAR を組み込まない限り、request object への対応を示さない。** JAR がなければ `request_parameter_supported` と `request_uri_parameter_supported` は `false` で、request object のアルゴリズム一覧も出力されません。`pushed_authorization_request_endpoint` は PAR を組み込んだときだけ登場します。
 - **`claims_parameter_supported` の既定は `true` だが、無効化できる。** `op.WithClaimsParameterDisabled()` を渡すと、discovery 文書は OIDC §5.5 対応を広告せず、authorize / PAR は不正な JSON の拒否後に `claims` payload を無視します。
+- **`authorization_code` がなければ、認可エンドポイントに関するメンバーを出力しない。** 対象は `response_modes_supported`、`code_challenge_methods_supported`、`prompt_values_supported`、`claims_parameter_supported`、`authorization_response_iss_parameter_supported`、`require_request_uri_registration`、`registration_endpoint` と、`WithDiscoveryMetadata` で設定していない場合の `ui_locales_supported` です。`request_uri_parameter_supported` は `false` になります。`client_credentials` と jwt-bearer だけの OP は、`userinfo_endpoint` も出力しません。
 - **`frontchannel_logout_supported` も `check_session_iframe` も出さない。** Front-Channel Logout 1.0 / Session Management 1.0 は実装していないため、discovery 文書はそれらについて沈黙します。組み込み側は代わりに Back-Channel Logout 1.0 を使います — [設計判断 #5](/ja/security/design-judgments#dj-5) を参照。
 
 ::: warning Discovery は契約面

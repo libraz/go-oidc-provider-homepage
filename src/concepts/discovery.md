@@ -74,13 +74,13 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `revocation_endpoint` | URL of `/revoke` (RFC 7009) — present when the revocation feature is wired. |
 | `end_session_endpoint` | URL of `/end_session` — where the RP redirects the browser for RP-Initiated Logout. Present only when the authorization endpoint is. |
 | `backchannel_logout_supported` | `true` whenever the authorization endpoint exists; the OP can send Back-Channel Logout tokens. |
-| `registration_endpoint` | URL of `/register` (RFC 7591) — present when `op.WithDynamicRegistration(...)` is wired. |
+| `registration_endpoint` | URL of `/register` (RFC 7591) — present when `op.WithDynamicRegistration(...)` is wired and the `authorization_code` grant is enabled; without that grant no new client can register. |
 | `pushed_authorization_request_endpoint` | URL of `/par` — present only when the PAR feature (RFC 9126) is enabled. |
 | `device_authorization_endpoint` | URL of `/device_authorization` — present only when the device-code grant is wired. |
 | `backchannel_authentication_endpoint` | URL of `/bc-authorize` — present only when the CIBA grant is wired. |
 | `grant_types_supported` | Grant types the OP accepts at `/token`: `authorization_code`, `refresh_token`, `client_credentials`, … |
 | `response_types_supported` | Response types the authorization endpoint accepts. Browser-capable configurations advertise only `code` (the OIDC Core "code flow"). A client-credentials-only OP emits an empty array because no authorization endpoint is mounted. |
-| `response_modes_supported` | How the authorization endpoint returns the result: `query`, `form_post`, plus `query.jwt`, `fragment.jwt`, `form_post.jwt`, `jwt` when JARM is enabled. |
+| `response_modes_supported` | How the authorization endpoint returns the result: `query`, `form_post`, plus `query.jwt`, `fragment.jwt`, `form_post.jwt`, `jwt` when JARM is enabled. Under FAPI 2.0 Message Signing only the JWT modes are listed. Absent without the `authorization_code` grant. |
 | `authorization_response_iss_parameter_supported` | Always `true`: every authorization response carries `iss` (RFC 9207). |
 | `id_token_signing_alg_values_supported` | JWS algorithms used to sign ID Tokens. The library publishes the one algorithm the OP signs with: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. |
 | `request_parameter_supported` / `request_uri_parameter_supported` | `true` only when JAR is enabled; otherwise `false`. |
@@ -93,7 +93,7 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `dpop_signing_alg_values_supported` | Present only when the DPoP feature (RFC 9449) is enabled. |
 | `require_pushed_authorization_requests` | Present as `true` only under a profile that mandates PAR (the FAPI 2.0 profiles). |
 | `acr_values_supported` | The authentication context classes the OP accepts in `acr_values`. Present only when `op.WithACRValuesSupported(...)` is wired; `op.New` refuses an entry the ACR policy cannot resolve, so declare non-AAL values with `op.WithACRPolicy`. |
-| `claims_parameter_supported` | Defaults to `true`; pass `op.WithClaimsParameterDisabled()` to stop advertising and honoring OIDC §5.5 `claims` requests. |
+| `claims_parameter_supported` | Defaults to `true`; pass `op.WithClaimsParameterDisabled()` to stop advertising and honoring OIDC §5.5 `claims` requests. Absent without the `authorization_code` grant. |
 | `authorization_details_types_supported` | The RFC 9396 `type` values accepted in `authorization_details`. Present only when `op.WithAuthorizationDetailTypes(...)` is wired. |
 | `grant_management_endpoint` | The grant management endpoint URL. Present only when `op.WithGrantManagement(...)` is wired. |
 | `grant_management_actions_supported` | The grant management actions the OP accepts (`create` / `replace` / `merge` / `query` / `revoke`). Present with `grant_management_endpoint`. |
@@ -144,6 +144,7 @@ The library narrows the discovery document deliberately:
 - **No HMAC-family alg for ID Tokens.** `HS256` / `HS384` / `HS512` are not advertised. The alg-confusion attack class needs them to be reachable, so the library never makes them reachable.
 - **No request-object support unless JAR is wired.** Without JAR, `request_parameter_supported` and `request_uri_parameter_supported` are `false` and the request-object algorithm lists are absent. `pushed_authorization_request_endpoint` appears only when PAR is wired.
 - **`claims_parameter_supported` defaults to `true`, but can be disabled.** Passing `op.WithClaimsParameterDisabled()` makes the discovery document omit OIDC §5.5 support and makes authorize / PAR ignore `claims` payloads after malformed JSON has been rejected.
+- **Without `authorization_code`, the members of the authorization endpoint are left out.** These are `response_modes_supported`, `code_challenge_methods_supported`, `prompt_values_supported`, `claims_parameter_supported`, `authorization_response_iss_parameter_supported`, `require_request_uri_registration`, `registration_endpoint` and, unless `WithDiscoveryMetadata` sets it, `ui_locales_supported`. `request_uri_parameter_supported` is `false`. An OP with only `client_credentials` and jwt-bearer leaves out `userinfo_endpoint` too.
 - **No `frontchannel_logout_supported` or `check_session_iframe`.** Front-Channel Logout 1.0 / Session Management 1.0 are not implemented; the discovery document is silent about them. Embedders use Back-Channel Logout 1.0 instead — see [design judgment #5](/security/design-judgments#dj-5).
 
 ::: warning Discovery is a contract surface

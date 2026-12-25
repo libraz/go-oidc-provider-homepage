@@ -214,7 +214,7 @@ JWT の列は既定の grant-tombstone 戦略を前提にしています。`Revo
 
 `/introspect` はトークンを見る前に呼び出し元を認証します。public client と token endpoint 認証方式が `none` の client は、`401` と `invalid_client` を受け取ります。confidential client は自分に発行された access token または refresh token を introspect できます。client をまたぐアクセスは既定で inactive になり、呼び出し元が対応する protected resource の `IntrospectionClients` に登録され、access token の `aud` がその resource を示す場合だけ有効になります。この委譲は refresh token には適用されません。
 
-active な opaque access token の introspection response には、通常の `active`、`client_id`、`token_type`、`exp`、`iat`、`sub`、`aud`、`scope` に加えて `iss` が含まれ、トークンが持っていれば `auth_time`、`acr`、`amr`、`authorization_details` も含まれます。RS はローカルポリシーの一部として `iss` と `aud` を検証してください。refresh token の応答に `token_type` はありません。RFC 7662 はこのメンバをアクセストークンの型と定義しており、`Bearer` と付けるとリソースサーバがリフレッシュトークンをアクセストークンとして扱ってしまうおそれがあるためです。
+active な opaque access token の introspection response には、通常の `active`、`client_id`、`token_type`、`exp`、`iat`、`sub`、`aud`、`scope` に加えて `iss` が含まれ、トークンが持っていれば `auth_time`、`acr`、`amr`、`authorization_details` も含まれます。RS はローカルポリシーの一部として `iss` と `aud` を検証してください。`token_type` は、DPoP に紐付いた access token なら `DPoP`、それ以外は `Bearer` です。refresh token の応答に `token_type` はありません。RFC 7662 はこのメンバをアクセストークンの型と定義しており、`Bearer` と付けるとリソースサーバがリフレッシュトークンをアクセストークンとして扱ってしまうおそれがあるためです。
 
 ::: details `jti` / `gid` / tombstone とは
 本ライブラリが発行するアクセストークン JWT は `jti`（RFC 7519 §4.1.7、トークンごとの一意 ID）を含みます。grant の系譜があるトークンには `gid` という private claim（OP 側の GrantID）も入り、grant ID がない場合は省略されます。`gid` は OP だけが解釈する claim で、RS は無視します。
@@ -260,7 +260,7 @@ active な opaque access token の introspection response には、通常の `ac
 
 ## UserInfo —「このアクセストークンに対する最新 claim をくれ」
 
-既定では、`GET /userinfo`（OIDC Core §5.3）にアクセストークンを載せると、アクセストークンの scope の範囲でユーザ claim の JSON が返ります。OIDC では JWT 形式の応答も定義されています。本ライブラリでは `Accept: application/jwt` で署名付き応答を要求でき、クライアントに暗号化応答メタデータを登録すると、署名後に暗号化した nested JWE が返ります。
+既定では、`GET /userinfo`（OIDC Core §5.3）にアクセストークンを載せると、アクセストークンの scope の範囲でユーザ claim の JSON が返ります。OIDC では JWT 形式の応答も定義されています。本ライブラリは、クライアントが `Accept: application/jwt` を送った場合（品質値も考慮します）と、`userinfo_signed_response_alg` を登録している場合に、署名付き応答を返します。クライアントに暗号化応答メタデータを登録すると、署名後に暗号化した nested JWE が返ります。
 
 署名付き応答には、OP の `iss` とリクエストしたクライアントの `aud` が必ず入ります。claim ソースが `iss`、`aud` などの予約済み JWT claim 名を供給することはできません。
 

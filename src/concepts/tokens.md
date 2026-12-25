@@ -212,7 +212,7 @@ The JWT column assumes the default grant-tombstone strategy; under `RevocationSt
 
 `/introspect` authenticates the caller before it examines a token. Public clients and clients registered with token-endpoint authentication method `none` receive `401` with `invalid_client`; they cannot use introspection. A confidential caller can introspect its own access or refresh tokens. Cross-client access is inactive by default and becomes active only when the caller is listed in the matching protected resource's `IntrospectionClients` and the access token's `aud` names that resource. This delegation never applies to refresh tokens.
 
-An active opaque access-token introspection response includes `iss` alongside the usual `active`, `client_id`, `token_type`, `exp`, `iat`, `sub`, `aud`, and `scope` fields, plus `auth_time`, `acr`, `amr`, and `authorization_details` when the token has them. Resource servers should validate `iss` and `aud` as part of their local policy. A refresh token's response has no `token_type`: RFC 7662 defines that member as the access-token type, and a `Bearer` tag would invite a resource server to treat the refresh token as an access token.
+An active opaque access-token introspection response includes `iss` alongside the usual `active`, `client_id`, `token_type`, `exp`, `iat`, `sub`, `aud`, and `scope` fields, plus `auth_time`, `acr`, `amr`, and `authorization_details` when the token has them. Resource servers should validate `iss` and `aud` as part of their local policy. `token_type` is `DPoP` for a DPoP-bound access token and `Bearer` otherwise. A refresh token's response has no `token_type`: RFC 7662 defines that member as the access-token type, and a `Bearer` tag would invite a resource server to treat the refresh token as an access token.
 
 ::: details `jti`? `gid`? Tombstones?
 Each access token JWT issued by this library includes a `jti` (RFC 7519 §4.1.7, unique per-token). Tokens with grant lineage also carry a `gid` private claim (the OP-side GrantID, consumed by the OP only — RSes ignore it); it is omitted when no grant ID exists.
@@ -258,7 +258,7 @@ Doing neither — pure offline JWT validation, no introspection, no audit subscr
 
 ## UserInfo — "give me fresh claims for this access token"
 
-By default, `GET /userinfo` (OIDC Core §5.3) with the access token returns a JSON document of the user's claims, scoped to whatever the access token's scopes allow. OIDC also defines a JWT-shaped response; this library returns a signed response when the client sends `Accept: application/jwt`, and registered encryption metadata can make it a nested signed-and-encrypted JWE.
+By default, `GET /userinfo` (OIDC Core §5.3) with the access token returns a JSON document of the user's claims, scoped to whatever the access token's scopes allow. OIDC also defines a JWT-shaped response; this library returns a signed response when the client sends `Accept: application/jwt` (quality values are honoured) or has registered `userinfo_signed_response_alg`, and registered encryption metadata can make it a nested signed-and-encrypted JWE.
 
 A signed response always carries the OP's `iss` and the requesting client's `aud`; a claim source cannot supply `iss`, `aud` or any other reserved JWT claim name.
 
