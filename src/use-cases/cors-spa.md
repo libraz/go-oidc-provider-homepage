@@ -120,7 +120,7 @@ Duplicates across the sources are removed. `WithCORSOrigins` rejects `*`, a miss
 
 The strict profiles behave the same way on both lists:
 
-- A preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin gets `204`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers` (the requested subset of `Content-Type, Authorization, DPoP, X-CSRF-Token`), and `Access-Control-Max-Age: 600`. The SPA state route additionally allows `DELETE`, which cancels an interaction.
+- A preflight (`OPTIONS` with `Access-Control-Request-Method`) from an allowed origin gets `204`, `Access-Control-Allow-Methods` with the methods the route serves (for example `GET, PUT, DELETE, OPTIONS` on `/register/{client_id}`), `Access-Control-Allow-Headers` (the requested subset of `Content-Type, Authorization, DPoP, X-CSRF-Token`), and `Access-Control-Max-Age: 600`. On the SPA state route the list includes `DELETE`, which cancels an interaction.
 - A preflight from any other origin, or for a method the endpoint does not allow, gets `403` with no CORS headers.
 - A normal request from an allowed origin gets the requesting origin echoed in `Access-Control-Allow-Origin` (never `*`), `Access-Control-Allow-Credentials: true`, and `Vary: Origin`. From any other origin the response carries no `Access-Control-Allow-*` headers and the browser refuses to expose it.
 - The strict profiles expose `DPoP-Nonce`, `WWW-Authenticate`, and `x-fapi-interaction-id`, so a browser SPA can run the DPoP nonce retry loop and read FAPI interaction IDs without a same-origin proxy.

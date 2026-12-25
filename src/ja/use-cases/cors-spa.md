@@ -120,7 +120,7 @@ op.New(
 
 strict の 2 つのプロファイルは、どちらの許可リストでも同じように動作します。
 
-- 許可された origin からの preflight（`Access-Control-Request-Method` を伴う `OPTIONS`）には、`204`、`Access-Control-Allow-Methods: GET, POST, OPTIONS`、`Access-Control-Allow-Headers`（リクエストされたもののうち `Content-Type, Authorization, DPoP, X-CSRF-Token` に含まれるもの）、`Access-Control-Max-Age: 600` を返します。SPA の状態ルートだけは `DELETE`（interaction のキャンセル）も許可します。
+- 許可された origin からの preflight（`Access-Control-Request-Method` を伴う `OPTIONS`）には、`204`、そのルートが受け付けるメソッドを並べた `Access-Control-Allow-Methods`（`/register/{client_id}` なら `GET, PUT, DELETE, OPTIONS`）、`Access-Control-Allow-Headers`（リクエストされたもののうち `Content-Type, Authorization, DPoP, X-CSRF-Token` に含まれるもの）、`Access-Control-Max-Age: 600` を返します。SPA の状態ルートでは、`DELETE`（interaction のキャンセル）も含まれます。
 - それ以外の origin からの preflight や、そのエンドポイントが許可しないメソッドの preflight には、CORS ヘッダなしの `403` を返します。
 - 許可された origin からの通常のリクエストには、`Access-Control-Allow-Origin` にリクエストの origin（`*` ではなく）、`Access-Control-Allow-Credentials: true`、`Vary: Origin` を付けます。それ以外の origin への応答には `Access-Control-Allow-*` ヘッダが付かず、ブラウザは応答を公開しません。
 - strict のプロファイルは `DPoP-Nonce`、`WWW-Authenticate`、`x-fapi-interaction-id` を公開します。そのため、ブラウザの SPA が同一 origin のプロキシなしで DPoP の nonce リトライを行い、FAPI の interaction ID を読めます。
