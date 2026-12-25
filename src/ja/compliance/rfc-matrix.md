@@ -174,8 +174,8 @@ Go の識別子 `FAPI2Baseline` には旧称の *Baseline* が残っています
 
 | プロファイル | ステータス | 切り替え |
 |---|---|---|
-| **FAPI 2.0 Security Profile** | <span class="status-pill partial">partial</span>（PAR、PKCE、送信者制約付きトークンを実装。この設定はライブラリ独自の選択として JAR も要求します） | `op.WithProfile(profile.FAPI2Baseline)` |
-| **FAPI 2.0 Message Signing** | <span class="status-pill partial">partial</span>（JAR と JARM を実装。Final 仕様では署名機能ごとの適合が可能で、Security Profile の要件も引き継ぎます） | `op.WithProfile(profile.FAPI2MessageSigning)` |
+| **FAPI 2.0 Security Profile** | <span class="status-pill partial">partial</span>（PAR は必須。JAR を有効にして署名付き request を受け付けますが、Baseline は署名を必須にしません） | `op.WithProfile(profile.FAPI2Baseline)` |
+| **FAPI 2.0 Message Signing** | <span class="status-pill partial">partial</span>（Security Profile の要件に加えて、署名付き JAR request と署名付き JARM response を必須にします） | `op.WithProfile(profile.FAPI2MessageSigning)` |
 | **FAPI 1.0 Advanced** | <span class="status-pill out">out</span> | —（FAPI 2.0 を使用） |
 | **FAPI-CIBA** | <span class="status-pill partial">partial</span>（ライブラリの設定: poll モード、`JAR`、DPoP または mTLS、アクセストークンの有効期間の上限 10 分、`requested_expiry` の上限 600 秒、アクセストークンの失効処理） | `op.WithProfile(profile.FAPICIBA)` |
 | **OpenID iGov High** | <span class="status-pill out">out</span> | — |

@@ -24,7 +24,7 @@ The numbers on this site are reproducible snapshots — this page tells you how 
     <rect class="fg-box" x="32" y="24" width="272" height="72" rx="8"/>
     <circle class="fg-badge" cx="60" cy="48" r="12"/><text class="fg-badge-t" x="60" y="53.5" text-anchor="middle">1</text>
     <text class="fg-t2" x="84" y="52">Generate certs</text>
-    <text class="fg-m" x="84" y="76">make certs</text>
+    <text class="fg-m" x="84" y="76">make conformance-certs</text>
     <path class="fg-edge fg-edge--thin" d="M304,60 H344" marker-end="url(#fg-a)"/>
     <!-- step 2 -->
     <rect class="fg-box" x="344" y="24" width="272" height="72" rx="8"/>
@@ -107,7 +107,7 @@ OFCS test plans differ in which library features they exercise. The table below 
 
 `scripts/conformance.sh op-up` starts `op-demo` with `-enable-dcr` unless you set `OP_ENABLE_DCR=0`, and with the in-memory store unless you set `OP_STORE=composite` (MySQL for the durable substores, Redis for the volatile ones, via `OP_MYSQL_DSN` and `OP_REDIS_DSN`). The composite store captures a baseline against the storage shape a deployment runs; reset both engines between captures, because records left from a previous run change what the replay and reuse modules observe.
 
-The two FAPI 2.0 rows are the suite's Final plans for the Security Profile and Message Signing. Their results describe the pinned suite's coverage of those specifications; a regression run is not a certification.
+The two FAPI 2.0 rows are the suite's Final plans for the Security Profile and Message Signing. Their results describe the pinned suite's coverage of those specifications; a regression run is not a certification. To match the baseline harness in a manual run, start `op-demo` with `OP_SIGNING_ALG=RS256` for the OIDC config and dynamic plans. Use ES256 for the other plans.
 
 Every per-profile file in `cmd/op-demo/` opens with a comment block enumerating the options that profile activates, the spec sections each option satisfies, and the OFCS modules the wiring is in service of. Read the file for the plan you intend to run before you copy patterns into your own OP.
 
@@ -181,7 +181,9 @@ Copy the `Browser` URL OFCS prints in the test detail panel.
 Pass a plan ID printed by `seed-plans`:
 
 ```sh
-scripts/conformance.sh batch <plan-id> oidcc-server oidcc-userinfo-get ...
+printf 'Plan ID printed by seed-plans: '
+read -r PLAN_ID
+scripts/conformance.sh batch "$PLAN_ID" oidcc-server oidcc-userinfo-get
 ```
 
 The batch sub-command picks the right driver hint per module name (e.g. it sets `OFCS_DRIVE_REJECT=1` for `*user-rejects-authentication*` modules so the demo cancels consent).
@@ -209,20 +211,24 @@ OFCS reports four main terminal result values, and the harness also preserves ad
 
 ## Release gate {#release-gate}
 
-`baseline-diff` tells you what changed; it is not the release sign-off. `make conformance-release-verify` is the strict gate:
+`baseline-diff` tells you what changed; it is not the release sign-off. `make conformance-release-verify` is the strict gate. Enter paths to existing snapshots when the commands prompt you. Baseline snapshots are gitignored and are not included in a fresh clone, so capture or restore them first. The reference must be the reviewed baseline for your release process.
 
 ```sh
+printf 'Path to reviewed reference snapshot: '
+read -r BASELINE_REFERENCE
+printf 'Path to candidate snapshot: '
+read -r BASELINE_CANDIDATE
 make conformance-release-verify \
-    BASELINE_REFERENCE=conformance/baselines/<approved-reference>.json \
-    BASELINE_CANDIDATE=conformance/baselines/<candidate>.json
+    BASELINE_REFERENCE="$BASELINE_REFERENCE" \
+    BASELINE_CANDIDATE="$BASELINE_CANDIDATE"
 ```
 
-The candidate must contain exactly the reference's plan and module catalog, with no empty status or result. Every module must be `FINISHED` / `PASSED`, unless `conformance/release-exclusions.json` accounts for it. The manifest must be tracked and unchanged from `HEAD`, and each of its three sections covers one kind of outcome:
+The candidate and reference must contain the same plans and modules. Each module must finish with `FINISHED` / `PASSED` unless the manifest accounts for the outcome. A missing verdict is allowed only when the plan, module and status match an entry in `unreachable_verdicts`. The manifest, `conformance/release-exclusions.json`, must be tracked and unchanged from `HEAD`.
 
 | Outcome | Manifest section | How an entry matches | What it must also carry |
 |---|---|---|---|
-| FAILED, including interrupted modules | `exclusions` | exact plan, module, status and result | the reason it fails by design |
-| REVIEW or SKIPPED | `accepted_outcomes` | a class rule on the result and a module-name pattern (`oidcc-rp-initiated-logout-*`); `intermittent` marks a module the suite sometimes concludes as PASSED | the reason the suite cannot decide |
+| FAILED or individually listed SKIPPED modules | `exclusions` | exact plan, module, status and result | the reason for the exception |
+| REVIEW or class-level SKIPPED outcomes | `accepted_outcomes` | a result rule and module-name pattern (`oidcc-rp-initiated-logout-*`); `intermittent` marks a module that sometimes passes | why the suite cannot decide or does not run the module |
 | No verdict (`WAITING`, `CONFIGURED`) | `unreachable_verdicts` | exact plan, module and status | `evidence` of what was tried in a standalone run |
 
 Every entry also names an owner and an exclusive ISO expiry date. A missing, duplicate, stale or expired entry is itself a blocker, so an exception cannot outlive the review that granted it. An OFCS catalog change, such as a renamed module after a pin bump, fails the same gate until a new approved reference is captured.
@@ -234,13 +240,24 @@ The harness is built around the cycle "freeze the current state, then verify a c
 ```sh
 make conformance-up
 make conformance-baseline LABEL=pre-change
+```
 
-# … make changes …
+This writes the pre-change snapshot. Make the code change you want to check, then capture another snapshot:
 
+```sh
 make conformance-baseline LABEL=post-change
+```
+
+Use the exact paths printed by those commands. Baseline snapshots are gitignored, so a fresh clone does not contain them:
+
+```sh
+printf 'Path to pre-change snapshot: '
+read -r BASELINE_OLD
+printf 'Path to post-change snapshot: '
+read -r BASELINE_NEW
 make conformance-baseline-diff \
-    BASELINE_OLD=conformance/baselines/<utc>-pre-change.json \
-    BASELINE_NEW=conformance/baselines/<utc>-post-change.json
+    BASELINE_OLD="$BASELINE_OLD" \
+    BASELINE_NEW="$BASELINE_NEW"
 ```
 
 `baseline-diff` exits non-zero on any module that **lost** `PASSED` between the two snapshots. The diff classifies modules as:

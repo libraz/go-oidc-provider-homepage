@@ -24,7 +24,7 @@ PASS / REVIEW / SKIPPED / WARNING の件数は [OFCS 適合状況](/ja/complianc
     <rect class="fg-box" x="32" y="24" width="272" height="72" rx="8"/>
     <circle class="fg-badge" cx="60" cy="48" r="12"/><text class="fg-badge-t" x="60" y="53.5" text-anchor="middle">1</text>
     <text class="fg-t2" x="84" y="52">証明書を生成</text>
-    <text class="fg-m" x="84" y="76">make certs</text>
+    <text class="fg-m" x="84" y="76">make conformance-certs</text>
     <path class="fg-edge fg-edge--thin" d="M304,60 H344" marker-end="url(#fg-a)"/>
     <!-- step 2 -->
     <rect class="fg-box" x="344" y="24" width="272" height="72" rx="8"/>
@@ -91,7 +91,7 @@ make conformance-down
 
 ## プラン、op-demo フラグ、有効化される実装
 
-OFCS テストプランによって検証するライブラリ機能が異なります。下表は各プランに対し、対応する `cmd/op-demo` の起動方法と、そのプロファイルが有効化する `op.With...` オプションを読める該当ソースファイルを対応づけたものです。
+OFCS テストプランによって検証するライブラリ機能が異なります。下表は各プランに対し、対応する `cmd/op-demo` の起動方法と、そのプロファイルが有効化する `op.With...` オプションを読める該当ソースファイルを対応づけたものです。手動で同じ条件を再現するには、OIDC config と dynamic のプランでは `OP_SIGNING_ALG=RS256` を指定して `op-demo` を起動してください。それ以外のプランでは ES256 を使います。
 
 | OFCS プラン | `op-demo` 起動 | 該当ソース |
 |---|---|---|
@@ -181,7 +181,9 @@ OFCS のテスト詳細パネルが出力する `Browser` URL をコピーしま
 `seed-plans` が出力する plan ID を渡します。
 
 ```sh
-scripts/conformance.sh batch <plan-id> oidcc-server oidcc-userinfo-get ...
+printf 'seed-plans が出力した plan ID: '
+read -r PLAN_ID
+scripts/conformance.sh batch "$PLAN_ID" oidcc-server oidcc-userinfo-get
 ```
 
 batch サブコマンドは module 名から適切な driver hint を選択します（例: `*user-rejects-authentication*` 系では `OFCS_DRIVE_REJECT=1` を立てて demo に同意キャンセルを行わせます）。
@@ -209,20 +211,24 @@ OFCS は主に 4 種の終端 result value を返し、ハーネスは advisory 
 
 ## リリースゲート {#release-gate}
 
-`baseline-diff` は変化を知らせるだけで、リリースの承認ではありません。承認には、厳格なゲートの `make conformance-release-verify` を使います。
+`baseline-diff` は変化を知らせるだけで、リリースの承認ではありません。厳格なゲートには `make conformance-release-verify` を使います。プロンプトが表示されたら、実在する snapshot のパスを入力してください。baseline snapshot は gitignore 対象で、新しく clone したリポジトリには含まれないため、先に作成するか別の場所から用意します。reference には、リリース手順でレビュー済みの baseline を指定します。
 
 ```sh
+printf 'レビュー済み reference snapshot のパス: '
+read -r BASELINE_REFERENCE
+printf 'candidate snapshot のパス: '
+read -r BASELINE_CANDIDATE
 make conformance-release-verify \
-    BASELINE_REFERENCE=conformance/baselines/<approved-reference>.json \
-    BASELINE_CANDIDATE=conformance/baselines/<candidate>.json
+    BASELINE_REFERENCE="$BASELINE_REFERENCE" \
+    BASELINE_CANDIDATE="$BASELINE_CANDIDATE"
 ```
 
-candidate は reference と完全に同じプラン・module のカタログを持ち、status と result が空であってはなりません。すべての module は `FINISHED` / `PASSED` でなければならず、`conformance/release-exclusions.json` に記録された module だけが例外になります。このマニフェストは git で追跡され、`HEAD` から変更されていない必要があります。3 つのセクションが、それぞれ別の種類の結果を受け持ちます。
+比較対象と基準のスナップショットには、同じプランとモジュールが必要です。原則として各モジュールは `FINISHED` / `PASSED` でなければなりません。判定結果が空の場合は、プラン、モジュール、状態が `unreachable_verdicts` の記録と一致するときだけ例外になります。例外を記録する `conformance/release-exclusions.json` は Git の追跡対象で、内容が `HEAD` と一致している必要があります。
 
 | 結果 | マニフェストのセクション | エントリの照合方法 | エントリに必要なもの |
 |---|---|---|---|
-| FAILED（interrupted を含む） | `exclusions` | plan、module、status、result の完全一致 | 設計上失敗する理由 |
-| REVIEW または SKIPPED | `accepted_outcomes` | result と module 名パターン（`oidcc-rp-initiated-logout-*` など）によるクラス単位のルール。`intermittent` は、スイートが PASSED で終えることもある module を表す | スイートが判定できない理由 |
+| FAILED または個別に記録した SKIPPED | `exclusions` | plan、module、status、result の完全一致 | 例外とする理由 |
+| REVIEW またはクラス単位の SKIPPED | `accepted_outcomes` | result と module 名パターン（`oidcc-rp-initiated-logout-*` など）によるルール。`intermittent` はスイートが PASSED と判定する場合もある module を表す | 判定できない理由、または module を実行しない理由 |
 | 未判定（`WAITING`、`CONFIGURED`） | `unreachable_verdicts` | plan、module、status の完全一致 | 単体実行で試したことの `evidence` |
 
 どのエントリにも担当者と、その日を含まない ISO 形式の期限日が必要です。エントリの欠落、重複、陳腐化、期限切れはそれ自体が blocker になるため、例外が承認したレビューより長く残ることはありません。pin を上げて module 名が変わるといった OFCS のカタログ変更も、新しい承認済み reference を取り直すまで同じゲートで失敗します。
@@ -234,13 +240,24 @@ candidate は reference と完全に同じプラン・module のカタログを�
 ```sh
 make conformance-up
 make conformance-baseline LABEL=pre-change
+```
 
-# … 変更を加える …
+変更前の snapshot が書き出されます。確認したいコード変更を行ってから、もう一度取得します。
 
+```sh
 make conformance-baseline LABEL=post-change
+```
+
+各コマンドが表示した正確なパスを使います。baseline snapshot は gitignore 対象のため、新しく clone したリポジトリには含まれません。
+
+```sh
+printf '変更前 snapshot のパス: '
+read -r BASELINE_OLD
+printf '変更後 snapshot のパス: '
+read -r BASELINE_NEW
 make conformance-baseline-diff \
-    BASELINE_OLD=conformance/baselines/<utc>-pre-change.json \
-    BASELINE_NEW=conformance/baselines/<utc>-post-change.json
+    BASELINE_OLD="$BASELINE_OLD" \
+    BASELINE_NEW="$BASELINE_NEW"
 ```
 
 `baseline-diff` は、2 つのスナップショット間で **PASSED を失った** module が 1 つでもあれば非 0 で終了します。差分は module を次に分類します。

@@ -169,8 +169,8 @@ The `FAPI2Baseline` Go identifier retains the former *Baseline* name. The final 
 
 | Profile | Status | Switch |
 |---|---|---|
-| **FAPI 2.0 Security Profile** | <span class="status-pill partial">partial</span> (PAR, PKCE and sender-constrained tokens are implemented; this switch also requires JAR as a library choice) | `op.WithProfile(profile.FAPI2Baseline)` |
-| **FAPI 2.0 Message Signing** | <span class="status-pill partial">partial</span> (JAR and JARM are implemented; the final specification permits separate signing profiles and inherits the Security Profile requirements) | `op.WithProfile(profile.FAPI2MessageSigning)` |
+| **FAPI 2.0 Security Profile** | <span class="status-pill partial">partial</span> (PAR is required; JAR support is enabled and signed requests are accepted, but Baseline does not require signed requests) | `op.WithProfile(profile.FAPI2Baseline)` |
+| **FAPI 2.0 Message Signing** | <span class="status-pill partial">partial</span> (requires signed JAR requests and signed JARM responses, in addition to the Security Profile requirements) | `op.WithProfile(profile.FAPI2MessageSigning)` |
 | **FAPI 1.0 Advanced** | <span class="status-pill out">out</span> | — (use FAPI 2.0) |
 | **FAPI-CIBA** | <span class="status-pill partial">partial</span> (library preset: poll mode, `JAR`, DPoP or mTLS, a 10-minute access-token TTL ceiling, `requested_expiry` ≤ 600 s, and an access-token revocation path) | `op.WithProfile(profile.FAPICIBA)` |
 | **OpenID iGov High** | <span class="status-pill out">out</span> | — |

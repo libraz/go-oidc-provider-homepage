@@ -352,7 +352,7 @@ The Basic plans drive the code flow without PKCE, so the conformance OP declares
 | UserInfo endpoint | enabled by default | [/concepts/tokens](/concepts/tokens) |
 | Discovery (`/.well-known/openid-configuration`) | enabled by default | [/concepts/discovery](/concepts/discovery) |
 | JWKS publication | enabled by default | [/operations/jwks](/operations/jwks) |
-| Refresh tokens + rotation | enabled by default; long-lived refresh requires the `offline_access` scope | [/concepts/refresh-tokens](/concepts/refresh-tokens) |
+| Refresh tokens + rotation | enabled by default. `offline_access` selects the offline TTL only when `WithRefreshTokenOfflineTTL` is configured. `WithStrictOfflineAccess` additionally makes the scope mandatory for issuance | [/concepts/refresh-tokens](/concepts/refresh-tokens) |
 | Standard scopes (`profile`, `email`, `address`, `phone`) | `op.WithScope(...)` once per scope | [/concepts/scopes-and-claims](/concepts/scopes-and-claims) |
 | Public / pairwise subjects | `op.WithPairwiseSubject(salt)` for pairwise; per-client `SubjectType` selects which one applies | [/use-cases/pairwise-subject](/use-cases/pairwise-subject) |
 
@@ -366,7 +366,7 @@ The Basic plans drive the code flow without PKCE, so the conformance OP declares
 | `iss` in authorization response (RFC 9207) | profile-enforced | [/concepts/issuer](/concepts/issuer) |
 | `ES256` for ID Token signing | the default; OP-issued ID Tokens are never signed with `PS256`, and `op.New` refuses `op.WithSigningAlgorithm(op.AlgRS256)` together with the FAPI profiles | [/concepts/jose-basics](/concepts/jose-basics) |
 | Refusal of `RS256` (FAPI), `HS*`, `none` | `RS256` with a FAPI profile is a build-time error; `HS*` and `none` are absent from the closed alg type at `internal/jose/alg.go` | [/security/design-judgments](/security/design-judgments) |
-| `private_key_jwt` | profile-enforced; the client assertion's `aud` must be the issuer, as a single string | [/concepts/client-types](/concepts/client-types) |
+| Client authentication | the demo uses `private_key_jwt`; with `feature.MTLS`, the OP also supports `tls_client_auth` and `self_signed_tls_client_auth`. Client assertion `aud` is the issuer as one string | [/concepts/client-types](/concepts/client-types) |
 | DPoP or mTLS sender constraint | `op.WithFeature(feature.DPoP)` or `op.WithFeature(feature.MTLS)` (at least one is mandatory under FAPI 2.0) | [/concepts/sender-constraint](/concepts/sender-constraint), [/concepts/dpop](/concepts/dpop), [/concepts/mtls](/concepts/mtls) |
 | `redirect_uri` exact match | profile-enforced | [/concepts/redirect-uri](/concepts/redirect-uri) |
 | Refresh tokens are not rotated | profile-enforced under `profile.FAPI2Baseline` and `profile.FAPI2MessageSigning` (FAPI 2.0 Security Profile Final §5.3.2.1); every other profile rotates and detects reuse by default | [/concepts/refresh-tokens](/concepts/refresh-tokens) |
@@ -487,13 +487,13 @@ Which `op.With...` options each plan needs, the plan-to-flag table, and the rele
 
 `op.WithProfile(profile.FAPI2Baseline)` activates the configuration the two `fapi2-*` plans are built around. The full explanation is in [FAPI 2.0](/concepts/fapi); the pieces the plans assert are:
 
-- `feature.PAR` and `feature.JAR`, both auto-enabled by `FAPI2Baseline`: `/oidc/par` becomes routable, `request` / `request_uri` are validated as signed JWTs.
+- `feature.PAR` and `feature.JAR`, both auto-enabled by `FAPI2Baseline`: PAR is required; signed request objects are supported but optional in Baseline. `/oidc/par` is routable and validates signed `request` objects and the `request_uri` returned by PAR. Under `FAPI2MessageSigning`, every authorization request pushed to `/par` must be a signed request object.
 - `feature.JARM`, additionally auto-enabled by `FAPI2MessageSigning`: authorization responses are signed JWTs.
 - Sender-constrained access tokens. The profile requires DPoP or mTLS. If the embedder enables `feature.MTLS` (`cnf.x5t#S256`), that satisfies it and the DPoP default is not added. Otherwise `op.New` selects `feature.DPoP` (`cnf.jkt`), so a plain `op.WithProfile(profile.FAPI2Baseline)` still boots with sender-constrained tokens. With DPoP active, discovery advertises `dpop_signing_alg_values_supported: ES256, EdDSA, PS256`.
 - Client assertions accept only the issuer as a single-string `aud`, and refresh tokens are not rotated (`profile.FAPI2Baseline` and `profile.FAPI2MessageSigning`).
-- A JOSE algorithm allow-list of `RS256 / PS256 / ES256 / EdDSA` across the codebase; `HS*` and `none` are structurally unreachable (see `internal/jose/alg.go`).
-- `token_endpoint_auth_methods_supported` narrowed to the FAPI production path (`private_key_jwt`), and `redirect_uri` exact-string match.
-- Per-client `RequestObjectSigningAlg` / `TokenEndpointAuthSigningAlg` pin each FAPI client to `PS256` (or `ES256` / `EdDSA`); discovery still advertises the codebase-wide list.
+- The codebase accepts `RS256 / PS256 / ES256 / EdDSA` where the active profile permits them. FAPI narrows client-signed request and assertion algorithms to `PS256`, `ES256` or `EdDSA`; `HS*` and `none` are never accepted (see `internal/jose/alg.go`).
+- `token_endpoint_auth_methods_supported` includes `private_key_jwt`; enabling `feature.MTLS` also adds `tls_client_auth` and `self_signed_tls_client_auth`. The profile enforces exact `redirect_uri` matching.
+- Per-client `RequestObjectSigningAlg` / `TokenEndpointAuthSigningAlg` can narrow a FAPI client to `PS256`, `ES256` or `EdDSA`. FAPI discovery advertises those three allowed algorithms.
 
 If you set options that conflict with the profile after `WithProfile`, `op.New(...)` returns a build-time error instead of letting a partial-FAPI configuration reach production.
 

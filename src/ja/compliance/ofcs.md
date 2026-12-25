@@ -352,7 +352,7 @@ Basic プランは PKCE なしで code フローを実行するため、適合�
 | UserInfo エンドポイント | 既定で有効 | [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) |
 | Discovery (`/.well-known/openid-configuration`) | 既定で有効 | [Discovery](/ja/concepts/discovery) |
 | JWKS の公開 | 既定で有効 | [JWKS エンドポイント](/ja/operations/jwks) |
-| リフレッシュトークン + ローテーション | 既定で有効、長期 refresh は `offline_access` スコープが必要 | [リフレッシュトークン](/ja/concepts/refresh-tokens) |
+| リフレッシュトークン + ローテーション | 既定で有効。`offline_access` は `WithRefreshTokenOfflineTTL` を設定した場合に offline 用 TTL を選びます。`WithStrictOfflineAccess` を設定すると、発行にもこの scope が必要です | [リフレッシュトークン](/ja/concepts/refresh-tokens) |
 | 標準スコープ（`profile`、`email`、`address`、`phone`） | スコープごとに `op.WithScope(...)` を 1 回ずつ | [scope と claim](/ja/concepts/scopes-and-claims) |
 | public / pairwise サブジェクト | pairwise は `op.WithPairwiseSubject(salt)`、適用判定はクライアントの `SubjectType` | [Pairwise subject](/ja/use-cases/pairwise-subject) |
 
@@ -366,7 +366,7 @@ Basic プランは PKCE なしで code フローを実行するため、適合�
 | 認可レスポンスの `iss` (RFC 9207) | プロファイルが強制 | [Issuer](/ja/concepts/issuer) |
 | ID トークン署名アルゴリズム `ES256` | 既定。OP 発行 ID トークンは `PS256` では署名せず、`op.New` は FAPI プロファイルと `op.WithSigningAlgorithm(op.AlgRS256)` の組み合わせを拒否する | [JOSE 基礎](/ja/concepts/jose-basics) |
 | `RS256`(FAPI 文脈)・`HS*`・`none` の拒否 | FAPI プロファイルと `RS256` の組み合わせは構築時エラー。`HS*` と `none` は `internal/jose/alg.go` の closed enum に存在しない | [設計判断](/ja/security/design-judgments) |
-| `private_key_jwt` | profile が強制。クライアントアサーションの `aud` は issuer を単一の文字列で指定する | [クライアント種別](/ja/concepts/client-types) |
+| クライアント認証 | demo は `private_key_jwt` を使います。`feature.MTLS` を有効にすると、`tls_client_auth` と `self_signed_tls_client_auth` も使えます。クライアントアサーションの `aud` は issuer を単一の文字列で指定します | [クライアント種別](/ja/concepts/client-types) |
 | DPoP または mTLS による送信者制約 | `op.WithFeature(feature.DPoP)` か `op.WithFeature(feature.MTLS)` のいずれか（FAPI 2.0 では少なくとも一方が必須） | [送信者制約の選定ガイド](/ja/concepts/sender-constraint)、[DPoP](/ja/concepts/dpop)、[mTLS](/ja/concepts/mtls) |
 | `redirect_uri` 完全一致 | プロファイルが強制 | [Redirect URI](/ja/concepts/redirect-uri) |
 | リフレッシュトークンをローテーションしない | `profile.FAPI2Baseline` と `profile.FAPI2MessageSigning` で profile が強制（FAPI 2.0 Security Profile Final §5.3.2.1）。それ以外の profile は既定でローテーションと再利用検知を行う | [リフレッシュトークン](/ja/concepts/refresh-tokens) |
@@ -487,13 +487,13 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 
 `op.WithProfile(profile.FAPI2Baseline)` は、2 つの `fapi2-*` プランが前提とする設定を有効にします。詳しい説明は [FAPI 2.0](/ja/concepts/fapi) にあります。プランが検証する要素は次のとおりです。
 
-- `feature.PAR` と `feature.JAR`（どちらも `FAPI2Baseline` が自動で有効化）: `/oidc/par` がルーティングされ、`request` / `request_uri` を署名付き JWT として検証します。
+- `feature.PAR` と `feature.JAR`（どちらも `FAPI2Baseline` が自動で有効化）: Baseline では PAR が必須で、署名付き request object は任意です。`/oidc/par` が使え、署名付き `request` と PAR が返す `request_uri` を検証します。`FAPI2MessageSigning` では `/par` に送る認可リクエストに署名付き request object が必須です。
 - `feature.JARM`（`FAPI2MessageSigning` がさらに自動で有効化）: 認可レスポンスを署名付き JWT にします。
 - 送信者制約付きアクセストークン: プロファイルは DPoP か mTLS のどちらかを要求します。組み込み側が `feature.MTLS`（`cnf.x5t#S256`）を有効にしていればそれで要件を満たし、DPoP の既定は追加されません。どちらも指定がなければ `op.New` が `feature.DPoP`（`cnf.jkt`）を選ぶため、素の `op.WithProfile(profile.FAPI2Baseline)` でも送信者制約付きで起動します。DPoP が有効なら、discovery は `dpop_signing_alg_values_supported: ES256, EdDSA, PS256` を宣言します。
 - クライアントアサーションの `aud` は issuer を単一の文字列で指定したものだけを受け付け、refresh token はローテーションしません（`profile.FAPI2Baseline` と `profile.FAPI2MessageSigning`）。
-- JOSE の alg 許可リストはコードベース全体で `RS256 / PS256 / ES256 / EdDSA` に固定され、`HS*` と `none` は構造的に到達できません（`internal/jose/alg.go` を参照）。
-- `token_endpoint_auth_methods_supported` は FAPI の本番経路（`private_key_jwt`）に絞られ、`redirect_uri` は完全一致で判定します。
-- クライアントごとの `RequestObjectSigningAlg` / `TokenEndpointAuthSigningAlg` で各 FAPI クライアントを `PS256`（または `ES256` / `EdDSA`）に絞ります。discovery にはコードベース全体のリストを載せたままです。
+- profile が許可する範囲で `RS256 / PS256 / ES256 / EdDSA` を検証します。FAPI では client が署名する request と assertion のアルゴリズムを `PS256`、`ES256`、`EdDSA` に絞り、`HS*` と `none` は受け付けません（`internal/jose/alg.go` を参照）。
+- `token_endpoint_auth_methods_supported` には `private_key_jwt` を含みます。`feature.MTLS` を有効にすると、`tls_client_auth` と `self_signed_tls_client_auth` も加わります。`redirect_uri` は profile が完全一致を強制します。
+- クライアントごとの `RequestObjectSigningAlg` / `TokenEndpointAuthSigningAlg` で、FAPI クライアントを `PS256`、`ES256`、`EdDSA` に絞れます。FAPI の discovery にもこの 3 つを広告します。
 
 `WithProfile` のあとにプロファイルと衝突するオプションを設定すると、`op.New(...)` は構築時にエラーを返します。FAPI として中途半端な設定が本番に出ることはありません。
 
