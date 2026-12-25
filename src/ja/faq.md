@@ -236,7 +236,7 @@ op.WithDPoPNonceSource(src)
 
 いいえ。ライブラリは `users` テーブルを直接読み書きせず、カラム名も問いません。既存のスキーマの上に `store.UserStore`（パスワードログインなら `store.UserPasswordStore`）を実装し、`op.PrimaryPassword` に渡すだけです（フローにパスワードステップがない場合や claim が別の場所にある場合は `op.WithUserStore` に渡します）。OP は「このクレデンシャルは有効か」「この subject にはどんな claim があるか」を尋ねるだけで、それ以外で users テーブルに触ることはありません。
 
-足すことがあるのは subject の列 1 つだけです。ユーザごとに 1 度だけ割り当てられ、再利用されない不透明な値が必要です。自動採番の ID やメールアドレスしか持たないテーブルには、その列を足します。[subject の選び方](/ja/use-cases/byo-userstore#subject-の選び方) を参照してください。
+足すことがあるのは subject の列 1 つだけです。ユーザごとに 1 度だけ割り当てられ、再利用されない不透明な値が必要です。自動採番の ID やメールアドレスしか持たないテーブルには、その列を足します。[subject の選び方](/ja/use-cases/byo-userstore#choosing-the-subject) を参照してください。
 
 ### どのストレージアダプタを選べばいい？
 
