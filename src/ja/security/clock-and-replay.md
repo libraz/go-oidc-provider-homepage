@@ -40,7 +40,7 @@ type Clock interface {
 | アクセストークン（JWT または opaque） | `iat` + `exp` | `DefaultAccessTokenTTL = 5 分`、上限 `AccessTokenTTLMax = 24 h`（ライブラリはすべての FAPI profile enum に 10 分の上限を適用する。これはライブラリ／legacy profile の制約であり、FAPI 2.0 Security Profile Final §6.1 が一律に 10 分を要求しているわけではない） | [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) |
 | JWT bearer assertion（RFC 7523 §2.1） | `exp` は現在から 5 分以内、`exp` / `nbf` / `iat` に ±60 秒の leeway、`jti` は一度きり | `jti` は `expiresAt = assertion.exp + leeway`（60 秒）で記録。キーは `jwtbearer:<issuer>:<jti>` | [オプション一覧](/ja/reference/options)（`WithJWTBearerGrant`） |
 | リフレッシュトークン（絶対寿命） | 発行時の `exp` | `timex.RefreshTokenTTLDefault = 30 日` | [リフレッシュトークン](/ja/concepts/refresh-tokens) |
-| `client_assertion` (private_key_jwt) | `iat` + `exp` + `jti` 重複検出、±60 秒の clock leeway。空または 256 byte 超の `jti` は不正として拒否 | `jti` は `expiresAt = assertion.exp + leeway`(60 秒)で記録。`now + maxAssertionLifetime + leeway` を上限にキャップ | [クライアント種別](/ja/concepts/client-types) |
+| `client_assertion` (private_key_jwt) | `iat` + `exp` + `jti` 重複検出、±60 秒の clock leeway。空または 256 byte 超の `jti` は不正として拒否。`typ` は `client-authentication+jwt`、`JWT`、または省略。request object のものなど、それ以外の `typ` を持つ assertion は `invalid_client` | `jti` は `expiresAt = assertion.exp + leeway`(60 秒)で記録。`now + maxAssertionLifetime + leeway` を上限にキャップ | [クライアント種別](/ja/concepts/client-types) |
 
 「既定の窓 / TTL」列は、現行 core のソースとテストで確認した値です。JAR では request object 自身の `exp` だけで保持期間を決めません。verifier の最大寿命の上限（設定時）と `max-age` の下限で marker を bounded にし、最後に clock skew を加えます。`With*` オプションや有効な profile により狭くなったり置き換わったりする TTL を、固定契約として過度に一般化しないようにしています。core を更新したら、リンク先のソースとテストを再確認してください。
 
