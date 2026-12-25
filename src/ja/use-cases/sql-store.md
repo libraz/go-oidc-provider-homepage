@@ -16,7 +16,9 @@ OP が保持する行のうち、OAuth / OIDC 仕様が **再起動越しに保�
 - **同意グラント**（OIDC Core 1.0 §3.1.2.4）— 失えば再起動のたびに全ユーザに再同意を強いることになる。
 - **監査 / introspection / revocation の shadow 行** — [トークン](/ja/concepts/tokens) で説明したアクセストークンのレジストリ。
 
-既定の `inmem` ストアは再起動で全てを失う点で、テスト・デモには十分ですが本番には不向きです。ライブラリは [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql) を同梱しており、`database/sql` アダプタで **SQLite / MySQL 8.0.20+ / PostgreSQL 14+** を対象にします。CI のテストは MySQL 8.4 と PostgreSQL 16 に対して実行しています。MariaDB には対応していません。MySQL dialect が発行する upsert 文を MariaDB が解釈できないためです。
+既定の `inmem` ストアは再起動で全てを失う点で、テスト・デモには十分ですが本番には不向きです。ライブラリは [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql) を同梱しており、`database/sql` アダプタで **SQLite / MySQL 8.0.20+ / PostgreSQL 14+** を対象にします。テストは MySQL 8.0.20 と 8.4、PostgreSQL 14、15、16 で通ることを確認しています。CI で実行しているのは、MySQL 8.4 と PostgreSQL 14、16 です。MariaDB には対応していません。MySQL dialect が発行する upsert 文を MariaDB が解釈できないためです。`Store.Migrate`、`Store.ValidateSchema`、`op.New` は、MariaDB と 8.0.20 より前の MySQL を拒否します。
+
+MySQL では、セッションの `sql_mode` が厳格（`STRICT_TRANS_TABLES` または `STRICT_ALL_TABLES`）でなければなりません。MySQL の既定では厳格ですが、マネージドサーバではそうとは限りません。厳格でないセッションは、カラムより長い値を切り詰めたうえで成功を返すため、`op.New` が拒否します。
 
 > **ソース:**
 > - [`examples/06-sql-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/06-sql-store) — SQLite クイックスタート（CGO 不要）。
@@ -117,9 +119,11 @@ provider, err := op.New(
 )
 ```
 
+SQLite では `busy_timeout` を外さないでください。ストアのトランザクションは開始時に書き込みロックを取り、別の writer がいれば、このミリ秒数まで待ちます。PostgreSQL では、`default_transaction_isolation` の値にかかわらず、ストアのトランザクションはすべて `READ COMMITTED` で動きます。
+
 上の `Migrate` は `Store.Migrations()` のファイルを適用し、バージョンテーブルに記録します（[Migrate による適用](#sql-migrate-version-table)を参照）。自前の migration ツールがある場合は、同じファイルをそのツールで適用してください。どちらの場合も、プロセスの起動時に `op.New` がスキーマを確認します。設定が使わないテーブルも含めてすべてを検証したいデプロイゲートや CI では、あわせて `Store.ValidateSchema`（v1.5 以降）を実行してください。
 
-現行の完全な DDL をレビューするには、[`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）を読みます。`WithTablePrefix` や `WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。スキーマの確認はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、参照 DDL が定義するカラムが無ければ `... is missing required columns: <names>` で失敗します。後のリリースで追加されたカラムなら、続けて `; apply migration <file>` が付きます。組み込み側が足したカラムは許容され、カラムの型は確認しません。テーブルが無い場合は、作り方を示す 1 行が最後に付き、確認した範囲（PostgreSQL では接続の `search_path` のスキーマ、MySQL では既定のデータベース）も示されます。テーブル名を変えている場合、この行は `Store.Schema()` を案内します。同梱の `v1.sql` が作るのは既定名のテーブルだからです。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。欠落は 1 つのエラーに 1 行ずつすべて並ぶので、1 回の実行で残りの migration 全体が分かります。
+現行の完全な DDL をレビューするには、[`op/storeadapter/sql/schema/<dialect>/v1.sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql/schema)（`sqlite`、`mysql`、`postgres`）を読みます。`WithTablePrefix` や `WithNaming` でテーブル名を変えている場合は `storage.Schema()` を使います。スキーマの確認はカタログを読むだけで、作成・変更・削除は一切行いません。そのため OP が接続する DB ロールに `CREATE` 権限は要りません。テーブルが無ければ `oidcsql: schema for <table> is missing`、参照 DDL が定義するカラムが無ければ `... is missing required columns: <names>` で失敗します。後のリリースで追加されたカラムなら、続けて `; apply migration <file>` が付きます。組み込み側が足したカラムは許容され、カラムの型は確認しません。MySQL では、識別子カラムの照合順序と一部のカラムの長さも確認します（[後述](#sql-migration-before-first-request)）。テーブルが無い場合は、作り方を示す 1 行が最後に付き、確認した範囲（PostgreSQL では接続の `search_path` のスキーマ、MySQL では既定のデータベース）も示されます。テーブル名を変えている場合、この行は `Store.Schema()` を案内します。同梱の `v1.sql` が作るのは既定名のテーブルだからです。migration を飛ばしても、負荷のかかった状態でクエリエラーとして現れるのではなく、起動時に止まります。欠落は 1 つのエラーに 1 行ずつすべて並ぶので、1 回の実行で残りの migration 全体が分かります。
 
 MySQL の DSN には既定のデータベースを含めてください。含めないと、すべてのテーブルが欠けているように見えます。
 
@@ -127,7 +131,7 @@ MySQL の DSN には既定のデータベースを含めてください。含め
 
 `Store.Migrate(ctx)` は `Store.Migrations()` のファイルを順に適用し、進捗をバージョンテーブル `<prefix>schema_migrations`（既定では `oidc_schema_migrations`。`WithNaming` の `schema_migrations` キーで変更できます）に記録します。テーブルの構造は golang-migrate と同じです。そのため、後で golang-migrate に移る場合は `x-migrations-table=oidc_schema_migrations` を指定すれば、`migrate force` なしで続きから適用できます。すでに最新の DB に対しては何も変更せず、最後に `ValidateSchema` を実行します。
 
-呼び出しは各レプリカの起動時ではなく、デプロイジョブから 1 回だけにしてください。渡す context は DDL に十分な長さにします。MySQL では 1 つの migration がすべてのテーブルを変更します。同時に呼ばれた場合は、golang-migrate と同じ導出の advisory lock で直列化されるので、`Migrate` と golang-migrate も互いに排他されます。pgbouncer 経由では、transaction pooling だと advisory lock が保持されないため、session pooling か直接接続を使ってください。
+呼び出しは各レプリカの起動時ではなく、デプロイジョブから 1 回だけにしてください。渡す context は DDL に十分な長さにします。MySQL では、`000004_v1.3.0` と `000007_v1.6.0` がそれぞれ大半のテーブルをコピーします。同時に呼ばれた場合は、golang-migrate と同じ導出の advisory lock で直列化されるので、`Migrate` と golang-migrate も互いに排他されます。pgbouncer 経由では、transaction pooling だと advisory lock が保持されないため、session pooling か直接接続を使ってください。
 
 - **テーブルはあるがバージョンテーブルがない場合。** アダプタのテーブルが現行リリースと一致していれば、`Migrate` はそのリリースを記録するだけで、ほかは変更しません。一致しなければ何も変更せず、エラーに、スキーマが今いるリリースを記録する `INSERT` 文を示します。先に適用すべき migration が分かる場合は、その名前を挙げます。
 - **アダプタと同じ名前の自前テーブル。** `Migrate` が作成するテーブルがすでに存在し、アダプタのカラムを持っていない場合（たとえば接頭辞を共有するアプリケーションのテーブル）、`Migrate` は文を 1 つも実行せずに拒否します。`WithTablePrefix` か `WithNaming` でアダプタのテーブル名を変えてから、再実行してください。
@@ -140,7 +144,7 @@ goose、Flyway、Atlas は、従来どおり自前の履歴テーブルで `Migr
 
 ## 既存 DB で最初のリクエストを受ける前に {#sql-migration-before-first-request}
 
-SQL は `op/storeadapter/sql/schema/migrations/<dialect>/` にあり、リリースごとに golang-migrate 形式で 1 ファイルです。`000001_v1.0.0.up.sql` が v1.0.0 のスキーマを作り、以降の `000006_v1.5.0.up.sql` までが 1 リリース分の変更を適用します。各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。`Store.Migrations()`（v1.5 以降）は、アクティブな dialect のファイルを、`WithTablePrefix` / `WithNaming` のテーブル名を適用した `fs.FS` として返します。
+SQL は `op/storeadapter/sql/schema/migrations/<dialect>/` にあり、リリースごとに golang-migrate 形式で 1 ファイルです。`000001_v1.0.0.up.sql` が v1.0.0 のスキーマを作り、以降は `000007_v1.6.0.up.sql` まで、各ファイルが 1 リリース分の変更を適用します。各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。`Store.Migrations()`（v1.5 以降）は、アクティブな dialect のファイルを、`WithTablePrefix` / `WithNaming` のテーブル名を適用した `fs.FS` として返します。
 
 ```go
 src, err := iofs.New(storage.Migrations(), ".")
@@ -180,7 +184,13 @@ go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema expo
 
 PostgreSQL で `public` 以外のスキーマを使う場合、アダプタは接続の `search_path` でテーブルを解決し、スキーマ確認もクエリと同じ `search_path` をたどります。DSN か接続の `search_path` に OP のスキーマを含めてください（例: `search_path=oidc`）。`WithTablePrefix` や `WithNaming` に渡す名前は単なる識別子で、スキーマ修飾はしません。インデックス名にはテーブル名が含まれるため、長い接頭辞や名前でインデックス名が識別子の長さの上限を超えると、構築時に失敗します。
 
-カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。migration `000006_v1.5.0` は、clients テーブルに `previous_secret_hash`、`previous_secret_expires_at` と 5 つの `tls_client_auth_*` カラムを追加し、`ssf_streams` と `ssf_events` のテーブルを作成し、sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。MySQL では、既存の DB にインデックスが自動で加わることはありません。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL の識別子カラムに必要な `MODIFY ... COLLATE utf8mb4_bin` の文も、同じファイルに含まれます。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。識別子カラムの照合順序が `utf8mb4_bin` でも `utf8mb4_0900_bin` でもなければ確認は失敗し、カラムとファイルを示します。既存の値が binary 照合順序で衝突すると `MODIFY` は失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
+カラムが欠けている場合、スキーマの確認は適用すべきファイルを示します。リファレンス DDL のインデックスが無いテーブルでも失敗します。照合はインデックス名ではなく先頭カラムで行います。
+
+migration `000007_v1.6.0` は、device code に `acr` と `amr`、CIBA request に `amr`、clients にレスポンスの署名アルゴリズムのカラム、refresh token と opaque access token に `issued_subject` を追加します。SQL アダプタがクライアントを保持する構成では、適用しないと `op.New` は起動しません。MySQL ではさらに 8 つのカラムを広げ、キーのカラムを `utf8mb4_0900_bin` に変えます。その間に大半のテーブルがコピーされます。詳しくは [ストレージの保守](/ja/operations/storage-maintenance#sql-に追加する形) を参照してください。
+
+migration `000006_v1.5.0` は、clients テーブルに `previous_secret_hash`、`previous_secret_expires_at` と 5 つの `tls_client_auth_*` カラムを追加し、`ssf_streams` と `ssf_events` のテーブルを作成し、sessions テーブルの `subject` に `idx_oidc_sessions_subject` を追加します。subject のセッションを削除するときにテーブル全体を走査しないためで、インデックスが無ければ `op.New` がその名前を示します。
+
+MySQL では、既存の DB にインデックスが自動で加わることはありません。`CREATE TABLE` の中で宣言されているため、既存テーブルに加わるのは migration ファイルを適用したときだけで、適用するのは `Migrate` かお使いのツールです。MySQL の識別子カラムに必要な `MODIFY` 文も同じファイルに含まれ、最後のファイルが `utf8mb4_0900_bin` にします。MySQL の既定の照合順序は大文字小文字とアクセント記号を区別しないため、適用しないと `PutUserWithPassword("Alice", ...)` が既存の `alice` の行を上書きし、`GetClient("MYAPP")` が `myapp` に解決されてしまいます。`utf8mb4_bin` では不十分です。末尾の空白を無視するため、`"alice"` と `"alice "` が同じキーになります。MySQL では、対象の識別子カラムの照合順序が `utf8mb4_0900_bin` でない場合と、`000007_v1.6.0` が広げるカラム（`nonce`、`state`、`deny_reason`、`acr`）がまだ短い場合に確認が失敗し、カラムと migration を示します。識別子カラムの長さは確認しません。`000007_v1.6.0` より前のファイルの `MODIFY` は、既存の値が binary 照合順序で衝突すると失敗し、整理すべき行がエラーに示されます。SQLite と PostgreSQL はもともとバイト単位で比較します。
 
 既存 DB の更新を `v1.sql` の実行に任せないでください。更新するのは `Migrate` か migration ファイルです。
 
@@ -256,7 +266,7 @@ db.SetConnMaxIdleTime(5 * time.Minute)
 
 `charset=utf8mb4` は維持してください。4 バイト UTF-8（絵文字、CJK 拡張）を claim 値で切り詰めずに往復させるためです。
 
-DSN の connection collation は、カラムに明示された `utf8mb4_bin` の定義を置き換えません。既存の MySQL では、[上の migration の節](#sql-migration-before-first-request)の `MODIFY` 文を別途適用してください。
+DSN の connection collation は、カラムに明示された `utf8mb4_0900_bin` の定義を置き換えません。既存の MySQL では、[上の migration の節](#sql-migration-before-first-request)の `MODIFY` 文を別途適用してください。
 
 ## ユーザ名 + パスワードによる認証情報
 
@@ -314,7 +324,11 @@ if err != nil {
 log.Printf("oidc GC removed %d rows", stats.Total())
 ```
 
-`GC` を 1 回呼ぶと 9 つのテーブルを sweep し、`oidcsql.GCStats` がそれぞれの削除件数を返します。対象は、期限切れの認可コード、PAR、interaction、session、refresh token ローテーション履歴、アクセストークンのレジストリの row、opaque access token、grant revocation（tombstone と失効済み `jti` の denylist）、consumed `jti` のマーカー（`ConsumedJTIs`）です。実行する replica は 1 つで足ります。複数の replica で並行して sweep しても、`DELETE` は冪等で互いの作業を繰り返すだけなので安全です。HTTP ルートの背後には置かないでください。sweep は 1 テーブルの期限切れ row を 1 文で削除するため、backlog が大きい場合の初回 sweep はオフピークに実行してください。refresh sweep は grant 配下の refresh token がすべて有効期限を過ぎるまで履歴を保持し（grant ごとの anti-join なので、大きなテーブルでは最も重い処理です）、row 自体を残す場合でも predecessor 自身の期限を過ぎた sealed retry-response blob を消します。blob の消去は row 件数に加算されません。過去の cutoff は猶予期間を残し、`time.Now()` はその時点ですでに期限切れのものを回収します。アダプタはバックグラウンド GC goroutine も timer も起動しないため、呼び出しのスケジュールと監視は組み込み側が担当します。自前の goroutine でループさせるなら、`storage.RunGC(ctx, time.Hour, report)`（v1.5 以降）が即座に 1 回 sweep し、その後は `ctx` が終わるまで interval ごとに sweep して、各 sweep の `GCStats` とエラーを `report` に渡します。`GCStats`、所要時間、エラー、各テーブルの残量を記録し、sweep の停止を検知できるようにしてください。access token、opaque token、grant revocation の各サブストアは、単独のテーブルを別のスケジュールで回収したい場合のために独自の `GC` メソッドを持ち続けています。device code と CIBA の row は insert 経路で期限切れが排除されます。それ以外のテーブルは sweep の対象外です。email OTP のコードは subject ごとに上書きされ、Shared Signals のイベントは同機能の worker が削除し、クライアント、ユーザ、認証要素のレコード、ロックアウトのカウンタ、登録トークンは、各 store 自身の削除で消えます。
+`GC` を 1 回呼ぶと 11 の sweep が動き、`oidcsql.GCStats` がそれぞれの削除件数を返します。対象は、期限切れの認可コード、PAR（期限切れの 1 日後）、interaction、session、refresh token ローテーション履歴、アクセストークンのレジストリの row、opaque access token、grant revocation（tombstone と失効済み `jti` の denylist の 2 テーブル）、consumed `jti` のマーカー（`ConsumedJTIs`）、device code、CIBA request です。実行する replica は 1 つで足ります。複数の replica で並行して sweep しても、`DELETE` は冪等で互いの作業を繰り返すだけなので安全です。HTTP ルートの背後には置かないでください。
+
+期限切れの row が大量にたまっている場合、初回の sweep は負荷の低い時間帯に実行してください。どの sweep も 500 row ずつ削除してそのつどコミットするので、context に期限を付けられます。同じ `Store` で次に呼び出せば、止まった所から続きます。`GC` を 1 回実行して終了する job では、最後に動く refresh token の sweep が毎回いちばん古いレコードから始まります。残しておく refresh token のレコードを読み切れる長さの期限にしてください。refresh sweep は grant 配下の refresh token がすべて有効期限を過ぎるまで履歴を保持し（残すレコードも読むため、大きなテーブルでは最も重い処理です）、row 自体を残す場合でも predecessor 自身の期限を過ぎた sealed retry-response blob を消します。blob の消去は row 件数に加算されません。過去の cutoff は猶予期間を残し、`time.Now()` はその時点ですでに期限切れのものを回収します。
+
+アダプタはバックグラウンド GC goroutine も timer も起動しないため、呼び出しのスケジュールと監視は組み込み側が担当します。自前の goroutine でループさせるなら、`storage.RunGC(ctx, time.Hour, report)`（v1.5 以降）が即座に 1 回 sweep し、その後は `ctx` が終わるまで interval ごとに sweep して、各 sweep の `GCStats` とエラーを `report` に渡します。`GCStats`、所要時間、エラー、各テーブルの残量を記録し、sweep の停止を検知できるようにしてください。access token、opaque token、grant revocation、device code、CIBA の各サブストアは、単独のテーブルを別のスケジュールで回収したい場合のために独自の `GC` メソッドを持っています。device code と CIBA の呼び出し方は [ストレージの保守](/ja/operations/storage-maintenance#retention-gc-をスケジュールする) を参照してください。それ以外のテーブルは sweep の対象外です。email OTP のコードは subject ごとに上書きされ、Shared Signals のイベントは同機能の worker が削除し、クライアント、ユーザ、認証要素のレコード、ロックアウトのカウンタ、登録トークンは、各 store 自身の削除で消えます。
 
 ## いつ Redis を載せるか
 

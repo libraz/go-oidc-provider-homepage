@@ -58,7 +58,7 @@ The OP itself is stateless. Recovery posture is entirely a property of your `sto
 |---|---|---|---|
 | `Clients` | **critical** | hours | RP relationships; recovery requires contacting RPs to reissue secrets |
 | `Users` (your existing table) | **critical** | minutes | account loss is irrecoverable |
-| `Grants` | **critical** | hours | consent records; loss forces every active user to re-consent |
+| `Grants` | **critical** | hours | consent records; loss forces every active user to consent again and ends the refresh tokens and unredeemed codes of the authorization code flow, because `/token` refuses one whose grant record is missing. Restore `Grants` and `RefreshTokens` from the same point in time |
 | `RefreshTokens` | high | hours | active sessions; loss forces every active user to re-login |
 | `GrantRevocations` | **critical** | minutes | revocation tombstones; a backup older than a revocation brings the revoked grant back to life |
 | `AccessTokens`, `OpaqueAccessTokens` | medium | low priority | bounded by access-token TTL (default 5 min) — natural recovery |
@@ -98,7 +98,7 @@ Schema is documented in the source repo under [`op/storeadapter/sql/schema/`](ht
 
 ### Existing SQL schema before start
 
-Back up the database before upgrading the adapter, and apply the additive schema changes before starting a binary that uses the new shape. Apply the migration files from `Store.Migrations()` with a migration tool, or call `Store.Migrate(ctx)` once from a deploy job: it applies the files that are still missing, in order, and records the version in `oidc_schema_migrations`. Do not drop and recreate protocol tables to get the new shape. [Storage maintenance](/operations/storage-maintenance#the-order-of-work) gives the order of work and the changes that reach an existing database only through the migration files. The files are described in [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md); keep that migration record with the backup and recovery runbook.
+Back up the database before upgrading the adapter, and apply the additive schema changes before starting a binary that uses the new shape. Apply the migration files from `Store.Migrations()` with a migration tool, or call `Store.Migrate(ctx)` once from a deploy job: it applies the files that are still missing, in order, and records the version in `oidc_schema_migrations`. Do not drop and recreate protocol tables to get the new shape. On MySQL, `000007_v1.6.0` makes client IDs, subjects, usernames and grant and session IDs match byte for byte. Once two keys that differ only in trailing spaces are stored, the change cannot be undone, and only the backup taken before it restores the old schema. Going back to the v1.5.0 binary does not need that: it runs on the new schema. [Storage maintenance](/operations/storage-maintenance#the-order-of-work) gives the order of work and the changes that reach an existing database only through the migration files. The files are described in [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md); keep that migration record with the backup and recovery runbook.
 
 ### Schedule SQL retention GC
 

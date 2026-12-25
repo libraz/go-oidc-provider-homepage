@@ -58,7 +58,7 @@ OP 自体はステートレスです。復旧方針は完全に `store.Store` �
 |---|---|---|---|
 | `Clients` | **最優先** | 数時間 | RP との関係そのもの。喪失すると RP に連絡してシークレット再発行が必要 |
 | `Users`(既存テーブル) | **最優先** | 数分 | アカウント喪失は不可逆 |
-| `Grants` | **最優先** | 数時間 | consent レコード。喪失するとアクティブユーザ全員に再 consent を強制 |
+| `Grants` | **最優先** | 数時間 | consent レコード。喪失するとアクティブユーザ全員に再 consent を強制し、認可コードフローのリフレッシュトークンと未使用の認可コードも使えなくなる。`/token` は、grant のレコードがないものを拒否するため。`Grants` と `RefreshTokens` は同じ時点から復元する |
 | `RefreshTokens` | 高 | 数時間 | アクティブセッション。喪失するとアクティブユーザ全員に再ログインを強制 |
 | `GrantRevocations` | **最優先** | 数分 | 失効の tombstone。失効より古いバックアップから戻すと、失効した grant が有効に戻る |
 | `AccessTokens`、`OpaqueAccessTokens` | 中 | 低優先 | アクセストークン TTL(既定 5 分)で自然に回復 |
@@ -100,7 +100,7 @@ DB 標準のバックアップツールがそのまま使えます。選択肢�
 
 ### 既存 SQL スキーマで開始する前に
 
-アダプタをアップグレードする前に DB をバックアップし、新しい形のバイナリを起動する前に追加型のスキーマ変更を適用します。`Store.Migrations()` の migration ファイルを migration ツールで適用するか、デプロイジョブから `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は未適用のファイルだけを順に適用し、バージョンを `oidc_schema_migrations` に記録します。プロトコルテーブルを drop / 再作成して済ませないでください。作業の順序と、migration ファイルを適用しないと既存の DB に反映されない変更は、[ストレージの保守](/ja/operations/storage-maintenance#作業の順序) で説明しています。各ファイルの説明は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。この migration の記録をバックアップ / 復旧 runbook と一緒に保管してください。
+アダプタをアップグレードする前に DB をバックアップし、新しい形のバイナリを起動する前に追加型のスキーマ変更を適用します。`Store.Migrations()` の migration ファイルを migration ツールで適用するか、デプロイジョブから `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は未適用のファイルだけを順に適用し、バージョンを `oidc_schema_migrations` に記録します。プロトコルテーブルを drop / 再作成して済ませないでください。MySQL では、`000007_v1.6.0` を適用すると、クライアント ID、subject、ユーザ名、grant と session の ID がバイト単位で照合されます。末尾の空白だけが違う 2 つのキーを保存した後は、この変更を元に戻せません。古いスキーマに戻す手段は、適用前に取ったバックアップだけになります。v1.5.0 のバイナリに戻すだけなら、バックアップは要りません。新しいスキーマのまま動きます。作業の順序と、migration ファイルを適用しないと既存の DB に反映されない変更は、[ストレージの保守](/ja/operations/storage-maintenance#作業の順序) で説明しています。各ファイルの説明は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。この migration の記録をバックアップ / 復旧 runbook と一緒に保管してください。
 
 ### SQL の retention GC をスケジュールする
 
