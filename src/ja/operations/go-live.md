@@ -16,7 +16,7 @@ outline: 2
 
 ## ストレージ
 
-- SQL アダプタのデータベースは、厳格な `sql_mode` の MySQL 8.0.20 以降（OP 自身の DSN で `SELECT @@SESSION.sql_mode` を確認）、PostgreSQL 14 以降、SQLite のいずれかである。MariaDB、それより古い MySQL、厳格でないセッションは `op.New` が拒否します。PostgreSQL のバージョンは確認しません。[永続化（SQL）](/ja/use-cases/sql-store)を参照してください。
+- SQL アダプタのデータベースは、厳格な `sql_mode` の MySQL 8.0.20 以降（OP 自身の DSN で `SELECT @@SESSION.sql_mode` を確認）、PostgreSQL 14 以降、SQLite のいずれかである。MariaDB、それより古い MySQL、厳格でないセッションは `op.New` が拒否します。PostgreSQL のバージョンは確認しません。pgx の `sslmode=verify-ca` で証明書チェーンだけを検証する場合は、サーバのルート証明書を設定してください。設定しない場合、pgx v5.14.0 はホスト名も検証します。[永続化（SQL）](/ja/use-cases/sql-store#postgres-pgx)を参照してください。
 - スキーマはリリースごとにデプロイジョブから 1 回適用する。`Store.Migrations()` を自前のマイグレーションツールで適用するか `Store.Migrate(ctx)` を呼び、各レプリカの起動時には適用しない。[ストレージの保守](/ja/operations/storage-maintenance)を参照してください。
 - MySQL では、既存データベースのインデックスとバイナリ照合順序は `Store.Migrations()` のファイルから入り、`Store.Migrate` かマイグレーションツールが適用する。スキーマの確認が報告するのは、インデックスの欠落と、MySQL では照合順序が `utf8mb4_0900_bin` でない識別子のカラム、`000007_v1.6.0` で広げるはずがまだ短いカラムです。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。
 - 起動時に `op.New` が、設定が使うテーブルのスキーマを確認する。テーブルやカラムが足りなければ、後続のリクエストが失敗するのではなく起動が止まります。すべてのテーブルを検証するのは、デプロイ時のチェックでの `Store.ValidateSchema` です。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request)を参照してください。

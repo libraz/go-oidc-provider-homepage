@@ -25,13 +25,14 @@ OP を安全に再起動できるのは、スキーマ、writer、retention job 
 
 ### SQL に追加する形
 
-`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。起動中の DB がなくてもファイルが要る場合は、`op-schema export` が同じ prefix と naming を適用したファイルを golang-migrate、goose、Flyway のいずれかの配置で書き出します。
+`op/storeadapter/sql/schema/migrations/<dialect>/` にはスキーマを変更したリリースごとに 1 ファイルがあり、各リリースの内容は [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) にあります。DB を作成した、または最後に migration したリリースを記録し（golang-migrate では `migrate force N`。アプリケーションとは別の、OP 専用のバージョンテーブルに対して実行します。[永続化（SQL）](/ja/use-cases/sql-store#sql-migration-before-first-request) を参照）、それより後のファイルを順番に適用します。`Store.Migrations()` は `WithTablePrefix` と `WithNaming` で選んだ物理名を適用して返します。起動中の DB がなくてもファイルが要る場合は、このライブラリを依存関係に追加した Go module から `op-schema export` を実行します。以下は golang-migrate、goose、Flyway のいずれかの配置で、既定のテーブル名を使って書き出す例です。
 
 ```sh
 go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema export \
-  --dialect postgres --format goose --out db/migrations \
-  [--prefix <p>] [--naming key=name]...
+  --dialect postgres --format goose --out db/migrations
 ```
+
+利用中の DB に合わせて `postgres` を `mysql` または `sqlite` に変更してください。ストアで独自のテーブル prefix や名前を使う場合は、`--prefix acme_` を追加するか、変更したテーブルごとに `--naming clients=partner_clients` のような指定を繰り返します。どちらも省略できます。
 
 golang-migrate の `mysql.WithInstance` に渡す `*sql.DB` には DSN の `multiStatements=true` が（`mysql://` URL なら自動で有効）、Atlas には事前の `atlas migrate hash` が必要です。
 

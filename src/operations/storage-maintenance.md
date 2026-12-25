@@ -25,13 +25,14 @@ Complete these steps before sending traffic to a binary that expects the current
 
 ### Additive SQL shape
 
-`op/storeadapter/sql/schema/migrations/<dialect>/` holds one file per release that changed the schema, and [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains each. Record the release your database was created by or last migrated to (`migrate force N` in golang-migrate, run against the OP's own version table, separate from your application's; see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request)), then apply the later files in order. `Store.Migrations()` returns them with the physical names selected by `WithTablePrefix` and `WithNaming`. To get the files without a running database, `op-schema export` writes them in the layout of golang-migrate, goose or Flyway, with the same prefix and naming applied:
+`op/storeadapter/sql/schema/migrations/<dialect>/` holds one file per release that changed the schema, and [`schema/MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md) explains each. Record the release your database was created by or last migrated to (`migrate force N` in golang-migrate, run against the OP's own version table, separate from your application's; see [Persistent storage (SQL)](/use-cases/sql-store#sql-migration-before-first-request)), then apply the later files in order. `Store.Migrations()` returns them with the physical names selected by `WithTablePrefix` and `WithNaming`. To get the files without a running database, run `op-schema export` from a Go module that depends on this library. It writes migrations in the layout of golang-migrate, goose or Flyway. This example uses the default table names:
 
 ```sh
 go run github.com/libraz/go-oidc-provider/op/storeadapter/sql/cmd/op-schema export \
-  --dialect postgres --format goose --out db/migrations \
-  [--prefix <p>] [--naming key=name]...
+  --dialect postgres --format goose --out db/migrations
 ```
+
+Change `postgres` to `mysql` or `sqlite` to match your database. If your store uses a custom table prefix or names, add `--prefix acme_` or repeat `--naming clients=partner_clients` for the tables you renamed. These flags are optional.
 
 A `*sql.DB` passed to golang-migrate's `mysql.WithInstance` needs `multiStatements=true` in its DSN (a `mysql://` URL gets it automatically), and Atlas needs `atlas migrate hash` first.
 

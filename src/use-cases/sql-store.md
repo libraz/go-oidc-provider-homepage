@@ -8,15 +8,14 @@ pageClass: pg-use-cases-sql-store
 
 ## What does the OP store, and why does it matter where?
 
-The OP holds rows the OAuth/OIDC specs require to be **persistent across restarts**:
+Suppose a customer signs in just before you deploy a new version. To keep them signed in, the new process needs both the session row and the keys that open the browser cookie. A shared SQL database preserves the row. Load the same [cookie and signing keys](/operations/key-rotation) on every replica.
 
-- **Refresh-token chains** (RFC 6749 §6, RFC 9700 §4.14) — losing them signs every user out.
-- **Registered clients** (OIDC Dynamic Client Registration 1.0 / RFC 7591 when enabled, or static seeds otherwise) — losing them breaks every RP.
-- **Sessions** (OIDC RP-Initiated Logout 1.0) — preserve browser login state and RP-initiated logout state across restarts.
-- **Consent grants** (OIDC Core 1.0 §3.1.2.4) — losing them re-prompts every user on every restart.
-- **Audit / introspection / revocation shadow rows** — the access-token registry described in [Tokens](/concepts/tokens).
+- **Refresh tokens.** If their records disappear, clients cannot renew access with those tokens. A browser session can still be valid.
+- **Clients.** A new process can seed static clients from configuration. Dynamically registered clients need their stored registrations.
+- **Sessions and consent.** The session tells the OP who signed in. A saved grant records what that user allowed a particular client to do. Losing a grant can trigger another consent prompt.
+- **Access tokens and revocation.** The OP uses stored records for [introspection and revocation](/concepts/tokens).
 
-The default `inmem` store loses everything on restart, which is fine for tests and demos but unsafe for production. The library ships [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql), a `database/sql` adapter that targets **SQLite, MySQL 8.0.20+, and PostgreSQL 14+**. The tests pass on MySQL 8.0.20 and 8.4 and on PostgreSQL 14, 15 and 16; CI runs them on MySQL 8.4 and on PostgreSQL 14 and 16. MariaDB is not supported: it cannot parse the upserts the MySQL dialect sends. `Store.Migrate`, `Store.ValidateSchema` and `op.New` refuse MariaDB, and MySQL before 8.0.20.
+The `inmem` store loses everything on restart, which is fine for tests and demos but unsafe for production. The library ships [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql), a `database/sql` adapter that targets **SQLite, MySQL 8.0.20+, and PostgreSQL 14+**. The tests pass on MySQL 8.0.20 and 8.4 and on PostgreSQL 14, 15 and 16; CI runs them on MySQL 8.4 and on PostgreSQL 14 and 16. MariaDB is not supported: it cannot parse the upserts the MySQL dialect sends. `Store.Migrate`, `Store.ValidateSchema` and `op.New` refuse MariaDB, and MySQL before 8.0.20.
 
 On MySQL the session's `sql_mode` must be strict (`STRICT_TRANS_TABLES` or `STRICT_ALL_TABLES`), which is MySQL's default but not that of every managed server. `op.New` refuses a session without it, because such a session cuts a value that is longer than its column and reports success.
 
@@ -29,12 +28,14 @@ On MySQL the session's `sql_mode` must be strict (`STRICT_TRANS_TABLES` or `STRI
 The adapter's tables hold protocol records only. Keep your users where they are and hand the OP a projection of them; [Bring your own user store](/use-cases/byo-userstore) shows the wiring, and the code below then passes that projection where it passes `storage.UserPasswords()`.
 :::
 
+To run the examples from a local checkout, follow [the clone and first-run instructions](/getting-started/start-here#first-login). Example 06 uses SQLite and does not need a separate database server.
+
 ## Why a sub-module
 
 The SQL adapter is published as a **separate Go module**, so its driver dependencies (the SQL driver, migration libraries) don't pollute your `go.sum` until you opt in:
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@latest
+go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.6.0
 ```
 
 The Redis and DynamoDB adapters are separate modules for the same reason.
@@ -127,7 +128,11 @@ To review the complete current DDL, read [`op/storeadapter/sql/schema/<dialect>/
 
 A MySQL DSN must name a default database; without one every table looks missing.
 
-The adapter's module requires `github.com/jackc/pgx/v5` v5.14.0 or later, so upgrading the adapter also raises the pgx version of an application that uses it. With that version, `sslmode=verify-ca` without a root certificate also checks the host name, and the connection fails when the server's certificate does not match the host in the DSN. To check only the certificate chain, set `sslrootcert` to the file with the server's root certificate; `sslrootcert=system` always checks the host name. pgx v5.14.0 itself no longer supports PostgreSQL 14; the adapter's own tests still pass on it.
+## PostgreSQL connections through pgx {#postgres-pgx}
+
+The SQL adapter module requires `github.com/jackc/pgx/v5` v5.14.0 or later. Go selects at least v5.14.0 for an application that uses this adapter, and selects a higher version if another module requires one. The adapter supports PostgreSQL 14 and later and is tested on PostgreSQL 14, although pgx v5.14.0 itself no longer supports PostgreSQL 14.
+
+With pgx v5.14.0, `sslmode=verify-ca` also checks the host name when no root certificate is configured. A connection fails if the server certificate does not match the host in the DSN. To verify only the certificate chain, configure the server's root certificate with `sslrootcert`, `PGSSLROOTCERT`, `~/.postgresql/root.crt`, or `TLSConfig.RootCAs`. `sslrootcert=system` always checks the host name.
 
 ## Applying migrations with Migrate {#sql-migrate-version-table}
 

@@ -8,15 +8,14 @@ pageClass: pg-use-cases-sql-store
 
 ## OP は何を保存し、保存先はなぜ重要か
 
-OP が保持する行のうち、OAuth / OIDC 仕様が **再起動越しに保持** することを要求するもの:
+デプロイ直前にログインしたユーザが、更新後もそのままサービスを使えるようにしたいとします。新しいプロセスには、セッション行とブラウザの cookie を復号する鍵の両方が必要です。セッション行は共有の SQL データベースに保存し、各レプリカに同じ [cookie 鍵と署名鍵](/ja/operations/key-rotation)を読み込ませます。
 
-- **リフレッシュトークンチェーン**（RFC 6749 §6, RFC 9700 §4.14）— 失えば全ユーザのセッションが切れる。
-- **登録クライアント**（DCR が ON なら OIDC Dynamic Client Registration 1.0 / RFC 7591、OFF なら静的シード）— 失えば全 RP が動かなくなる。
-- **セッション**（OIDC RP-Initiated Logout 1.0）— ブラウザのログイン状態と RP-Initiated Logout の状態を再起動後も保持する。
-- **同意グラント**（OIDC Core 1.0 §3.1.2.4）— 失えば再起動のたびに全ユーザに再同意を強いることになる。
-- **監査 / introspection / revocation の shadow 行** — [トークン](/ja/concepts/tokens) で説明したアクセストークンのレジストリ。
+- **リフレッシュトークン**。記録を失うと、クライアントはそのトークンでアクセスを更新できません。ブラウザのセッションは引き続き有効な場合があります。
+- **クライアント**。静的なクライアントは設定から再登録できます。動的に登録したクライアントには、保存しておいた登録情報が必要です。
+- **セッションと同意**。セッションには誰がログインしたかを、grant にはそのユーザがどのクライアントに何を許可したかを記録します。grant を失うと再び同意を求められることがあります。
+- **アクセストークンと失効情報**。OP は保存した記録を[トークンの検査と失効処理](/ja/concepts/tokens)に使います。
 
-既定の `inmem` ストアは再起動で全てを失う点で、テスト・デモには十分ですが本番には不向きです。ライブラリは [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql) を同梱しており、`database/sql` アダプタで **SQLite / MySQL 8.0.20+ / PostgreSQL 14+** を対象にします。テストは MySQL 8.0.20 と 8.4、PostgreSQL 14、15、16 で通ることを確認しています。CI で実行しているのは、MySQL 8.4 と PostgreSQL 14、16 です。MariaDB には対応していません。MySQL dialect が発行する upsert 文を MariaDB が解釈できないためです。`Store.Migrate`、`Store.ValidateSchema`、`op.New` は、MariaDB と 8.0.20 より前の MySQL を拒否します。
+`inmem` ストアは再起動するとデータを失います。テストやデモには十分ですが、本番では使えません。ライブラリは [`op/storeadapter/sql`](https://github.com/libraz/go-oidc-provider/tree/main/op/storeadapter/sql) を同梱しており、`database/sql` アダプタで **SQLite / MySQL 8.0.20+ / PostgreSQL 14+** を対象にします。テストは MySQL 8.0.20 と 8.4、PostgreSQL 14、15、16 で通ることを確認しています。CI で実行しているのは、MySQL 8.4 と PostgreSQL 14、16 です。MariaDB には対応していません。MySQL dialect が発行する upsert 文を MariaDB が解釈できないためです。`Store.Migrate`、`Store.ValidateSchema`、`op.New` は、MariaDB と 8.0.20 より前の MySQL を拒否します。
 
 MySQL では、セッションの `sql_mode` が厳格（`STRICT_TRANS_TABLES` または `STRICT_ALL_TABLES`）でなければなりません。MySQL の既定では厳格ですが、マネージドサーバではそうとは限りません。厳格でないセッションは、カラムより長い値を切り詰めたうえで成功を返すため、`op.New` が拒否します。
 
@@ -29,12 +28,14 @@ MySQL では、セッションの `sql_mode` が厳格（`STRICT_TRANS_TABLES` �
 アダプタのテーブルが保持するのはプロトコルのレコードだけです。ユーザは今の場所に置いたまま、その投影を OP に渡してください。配線は [既存ユーザストアの投影](/ja/use-cases/byo-userstore) にあります。その場合、下のコードで `storage.UserPasswords()` を渡している箇所に、その投影を渡します。
 :::
 
+手元の clone からサンプルを動かす場合は、[clone と最初の起動手順](/ja/getting-started/start-here#first-login)を参照してください。サンプル 06 は SQLite を使うため、別の DB サーバは必要ありません。
+
 ## なぜサブモジュール
 
 SQL アダプタは **別 Go モジュール** として公開されているので、明示的に追加するまで driver 依存（SQL driver、migration ライブラリ）は `go.sum` に混入しません:
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@latest
+go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.6.0
 ```
 
 Redis アダプタと DynamoDB アダプタも、同じ理由で別モジュールです。
@@ -127,7 +128,11 @@ SQLite では `busy_timeout` を外さないでください。ストアのトラ
 
 MySQL の DSN には既定のデータベースを含めてください。含めないと、すべてのテーブルが欠けているように見えます。
 
-アダプタのモジュールは `github.com/jackc/pgx/v5` の v5.14.0 以降を要求します。pgx を使うアプリケーションでは、アダプタをアップグレードすると pgx のバージョンも上がります。このバージョンでは、ルート証明書を指定しない `sslmode=verify-ca` でホスト名も検証され、サーバの証明書が DSN のホスト名に合わなければ接続に失敗します。証明書チェーンだけを検証するには、`sslrootcert` にサーバのルート証明書のファイルを指定してください。`sslrootcert=system` では、常にホスト名も検証されます。pgx v5.14.0 自体は PostgreSQL 14 をサポート対象から外していますが、アダプタのテストは PostgreSQL 14 でも通ります。
+## pgx を使う PostgreSQL 接続 {#postgres-pgx}
+
+SQL アダプタのモジュールは `github.com/jackc/pgx/v5` v5.14.0 以降を要求します。このアダプタを使うアプリケーションでは、Go が pgx v5.14.0 以上を選びます。別のモジュールがさらに新しいバージョンを要求する場合は、そのバージョンが選ばれます。アダプタは PostgreSQL 14 以降をサポートし、PostgreSQL 14 でもテストしています。一方、pgx v5.14.0 自体は PostgreSQL 14 をサポート対象から外しています。
+
+pgx v5.14.0 では、ルート証明書を設定しない `sslmode=verify-ca` もホスト名を検証します。サーバ証明書の名前が DSN のホスト名と一致しない場合、接続に失敗します。証明書チェーンだけを検証するには、サーバのルート証明書を `sslrootcert`、`PGSSLROOTCERT`、`~/.postgresql/root.crt`、または `TLSConfig.RootCAs` で設定します。`sslrootcert=system` では常にホスト名も検証します。
 
 ## Migrate による適用 {#sql-migrate-version-table}
 

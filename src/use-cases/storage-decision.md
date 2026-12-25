@@ -76,7 +76,7 @@ The third branch has two traps. Authorization codes and the PAR `request_uri` ar
 
 ## Greenfield
 
-The `sql` adapter ships the entire schema, so you do not design the OIDC tables. `New(db, dialect)` builds the store against SQLite, MySQL 8.0.20+, or PostgreSQL 14+ via the matching `SQLite()` / `MySQL()` / `Postgres()` dialect, and the adapter owns its own `oidc_*` tables.
+The `sql` adapter ships the entire schema, so you do not design the OIDC tables. `New(db, dialect)` builds the store against SQLite, MySQL 8.0.20+, or PostgreSQL 14+ via the matching `SQLite()` / `MySQL()` / `Postgres()` dialect, and the adapter owns its own `oidc_*` tables. If your application uses pgx, see [the pgx version and PostgreSQL TLS requirements](/use-cases/sql-store#postgres-pgx).
 
 - **Without a migration tool**: call the store's `Migrate(ctx)` once from a deploy job. It applies the files from `Migrations()` in order and records progress in the `oidc_schema_migrations` table, so the same call creates a fresh database and brings an older one forward.
 - **With a migration tool**: apply `Migrations()` with it. golang-migrate can share the version table through `x-migrations-table=oidc_schema_migrations`; goose, Flyway and Atlas keep their own history table, and `op-schema export` writes the files in goose or Flyway form.

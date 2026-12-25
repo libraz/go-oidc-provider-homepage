@@ -76,7 +76,7 @@ pageClass: pg-use-cases-storage-decision
 
 ## 更地
 
-`sql` アダプタはスキーマ一式を同梱しているので、組み込み側が OIDC テーブルを設計する必要はありません。`New(db, dialect)` が SQLite / MySQL 8.0.20+ / PostgreSQL 14+ に対して（対応する `SQLite()` / `MySQL()` / `Postgres()` dialect 経由で）ストアを構築し、アダプタが自身の `oidc_*` テーブルを所有します。
+`sql` アダプタはスキーマ一式を同梱しているので、組み込み側が OIDC テーブルを設計する必要はありません。`New(db, dialect)` が SQLite / MySQL 8.0.20+ / PostgreSQL 14+ に対して（対応する `SQLite()` / `MySQL()` / `Postgres()` dialect 経由で）ストアを構築し、アダプタが自身の `oidc_*` テーブルを所有します。pgx を使う場合のバージョンと PostgreSQL の TLS 設定は、[pgx による PostgreSQL 接続](/ja/use-cases/sql-store#postgres-pgx)を参照してください。
 
 - **migration ツールがない場合**: デプロイジョブからストアの `Migrate(ctx)` を 1 回呼びます。`Migrations()` のファイルを順に適用し、進捗を `oidc_schema_migrations` テーブルに記録するので、同じ呼び出しで新規 DB の作成も古い DB の更新もできます。
 - **migration ツールがある場合**: そのツールで `Migrations()` を適用します。golang-migrate は `x-migrations-table=oidc_schema_migrations` でバージョンテーブルを共有でき、goose、Flyway、Atlas は自前の履歴テーブルを使います。`op-schema export` は goose と Flyway の形式でファイルを書き出します。
