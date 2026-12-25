@@ -656,6 +656,10 @@ html[lang="ja"] .dj-group::after {
 .pg-security-cve-matrix .vp-doc .cvx-detail {
   color: var(--vp-c-text-2);
 }
+.pg-security-cve-matrix .vp-doc .cvx-detail code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 @media (max-width: 959px) {
   .pg-security-cve-matrix .vp-doc .cvx-head {
