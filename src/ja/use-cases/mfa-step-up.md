@@ -147,7 +147,7 @@ op.New(
 
 captcha プロバイダは、`StepCaptcha` の `Verifier` フィールドだけで指定します。
 
-`RuleAfterFailedAttempts` が読むのは、現在の試行で拒否された送信の回数で、`LoginAttemptObserver`（`op.WithLoginAttemptObserver` で渡す）から得ます。observer は認証試行ごとに `op.LoginAttempt` を 1 つ受け取ります。`Outcome` は `op.AttemptSuccess`、`op.AttemptFailure`、`op.AttemptLocked` のいずれかです。`AttemptLocked` は、送信された資格情報を評価せずに総当たり対策のゲートが試行を終了させたことを表すので、通常の失敗とは別に処理してください。
+`RuleAfterFailedAttempts` が読むのは、現在の試行で拒否された送信の回数で、`LoginAttemptObserver`（`op.WithLoginAttemptObserver` で渡す）から得ます。observer は認証試行ごとに `op.LoginAttempt` を 1 つ受け取ります。`Outcome` は `op.AttemptSuccess`、`op.AttemptFailure`、`op.AttemptLocked` のいずれかです。`AttemptLocked` は、送信された資格情報を評価せずに総当たり対策のゲートが試行を終了させたことを表すので、通常の失敗とは別に処理してください。OP は推測を照合する前に数えるため、並行して送っても閾値を超えて試すことはできません。ロックがかかったあとは、正しい資格情報も拒否されます。captcha を解いても、ほかのルールが読む回数は元に戻りません。
 
 ## リスクに応じたステップアップ
 

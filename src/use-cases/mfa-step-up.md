@@ -144,7 +144,7 @@ op.New(
 
 The captcha provider is configured only through the `Verifier` field of `StepCaptcha`.
 
-`RuleAfterFailedAttempts` reads the count of rejected submissions in the current attempt, which comes from the `LoginAttemptObserver` (passed through `op.WithLoginAttemptObserver`). The observer receives one `op.LoginAttempt` per authentication attempt. Its `Outcome` is `op.AttemptSuccess`, `op.AttemptFailure`, or `op.AttemptLocked`. `AttemptLocked` means the brute-force gate ended the attempt without evaluating the submitted credential, so handle it separately from an ordinary failure.
+`RuleAfterFailedAttempts` reads the count of rejected submissions in the current attempt, which comes from the `LoginAttemptObserver` (passed through `op.WithLoginAttemptObserver`). The observer receives one `op.LoginAttempt` per authentication attempt. Its `Outcome` is `op.AttemptSuccess`, `op.AttemptFailure`, or `op.AttemptLocked`. `AttemptLocked` means the brute-force gate ended the attempt without evaluating the submitted credential, so handle it separately from an ordinary failure. A guess is counted before it is checked, so parallel guesses cannot pass the threshold, and a correct guess is refused once the lock is taken. A solved captcha does not reset the count that the other rules read.
 
 ## Risk-based step-up
 

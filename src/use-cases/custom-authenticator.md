@@ -24,6 +24,8 @@ An authenticator is a small state machine for one factor. The OP calls `Begin`, 
 
 The line between the two: anything that **collects credentials and binds a subject** is an `Authenticator`. Anything that **runs after the subject is bound and only shows a prompt** is an `Interaction`.
 
+To send the browser to an upstream OpenID Provider or an existing login system and continue when it returns, use `op.StepRedirect` instead; see [Sign in through an upstream provider](/use-cases/upstream-login).
+
 ## The interface
 
 ```go
@@ -263,7 +265,7 @@ Three things in this code carry the security of the factor:
 
 - **The subject travels in `Scratch`, not in the form.** The user types only the code, and `Verify` checks it against the code issued to that subject. Looking a code up without a subject would let one user's code match another's.
 - **Known and unknown numbers look the same.** Real deployments also match the timing, for example by handing the SMS to a queue so the unknown branch does the same work.
-- **A wrong code is a rejected credential, not a server fault.** The error from `Begin` or `Continue` is classified by sentinel: an error wrapping `op.ErrFactorRetry` records a failure (login context, audit, observer) and presents the same prompt again carrying `error.code` `credentials_rejected`; one wrapping `op.ErrFactorAbort` ends the attempt with a 4xx for a failure the user caused; any other error is a server fault and ends the request with HTTP 500. Returning the prompt again with a nil error is not recorded as a failure, which is why this example counts the guess in `OTPs.Verify`.
+- **A wrong code is a rejected credential, not a server fault.** The error from `Begin` or `Continue` is classified by sentinel: an error wrapping `op.ErrFactorRetry` records a failure (login context, audit, observer) and presents the same prompt again carrying `error.code` `credentials_rejected`; one wrapping `op.ErrFactorAbort` ends the attempt with a 4xx for a failure the user caused; one wrapping `op.ErrFactorDenied` ends the authorization with `access_denied` at the relying party; any other error is a server fault and ends the request with HTTP 500. Returning the prompt again with a nil error is not recorded as a failure, which is why this example counts the guess in `OTPs.Verify`.
 
 ### 2. Plug it into a `LoginFlow`
 
@@ -289,7 +291,7 @@ op.New(
 )
 ```
 
-The dotted prefix on `KindLabel` (`myorg.sms_otp`) is **required**: `op.New` rejects bare or built-in labels. Use your organisation identifier as the prefix. Each `Kind` may appear in only one rule, so a flow cannot list the same `ExternalStep` kind twice.
+The dotted prefix on `KindLabel` (`myorg.sms_otp`) is **required**: `op.New` rejects bare or built-in labels. A label, and every type your `Prompts()` returns, is at most 64 characters. Use your organisation identifier as the prefix. Each `Kind` may appear in only one rule, so a flow cannot list the same `ExternalStep` kind twice.
 
 When the factor runs after another one, as here, the `Subject` in your `Result` must be the subject already bound (or empty). A different subject ends the attempt with HTTP 400, because the session would otherwise carry the first factor's assurance under another user's identity.
 
@@ -339,7 +341,8 @@ The rules:
 - `Registration` must be an `op.ExternalStep`. Built-in steps and `op.StepOneOf` are rejected by `op.New`, as is `CountFailures: true` (no subject is bound yet) and a `KindLabel` that duplicates one used elsewhere in the flow.
 - The step runs only when the request carries `prompt=create`. A rule or decider cannot select it during an ordinary login.
 - It runs even when the user already has a session. The attempt never inherits the signed-in user, that user's authentication context, or that user's consent: the `Result.Subject` you return is the new subject, and consent is asked for it from scratch.
-- After the step binds a subject, the flow continues as after `Primary`: rules, consent, then the authorization code. `auth_time` is the time of this attempt and `amr` comes from your authenticator's `AMR()`.
+- After the step binds a subject, the flow continues as after `Primary`: rules, consent, then the authorization code. `auth_time` is the `Result.AuthTime` you return, or the time of this attempt when it is zero, and `amr` comes from your authenticator's `AMR()`. `AuthTime` must be the true time: one more than 60 seconds ahead, or older than a sign-in the request demanded, ends the attempt.
+- The account must exist in the user store when the login chain ends; otherwise the sign-in ends with 400 and no session.
 - Discovery lists `create` in `prompt_values_supported` only when `Registration` is configured.
 - Without `Registration`, `prompt=create` is rejected with `invalid_request`.
 - `prompt=create` combined with any other value (`none`, `login`, `consent`, `select_account`) is rejected with `invalid_request`. The same applies when the value arrives through PAR or a request object.

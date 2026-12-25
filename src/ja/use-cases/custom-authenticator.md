@@ -24,6 +24,8 @@ pageClass: pg-use-cases-custom-authenticator
 
 2 つの境界は次のとおりです。**資格情報を集めて subject を確定するもの**は `Authenticator`、**subject の確定後に画面を出すだけのもの**は `Interaction` です。
 
+ブラウザを上流の OpenID Provider や既存のログインシステムへ送り、戻ってきたところから続ける場合は、`op.StepRedirect` を使います。[上流プロバイダでサインインする](/ja/use-cases/upstream-login) を参照してください。
+
 ## interface
 
 ```go
@@ -260,7 +262,7 @@ func generate6DigitCode() (string, error) {
 
 - **subject は、フォームではなく `Scratch` で運びます。** ユーザが入力するのはコードだけで、`Verify` はその subject に発行したコードと照合します。subject なしでコードを引くと、別のユーザのコードに一致してしまいかねません。
 - **登録済みの番号でも未登録の番号でも、見た目は同じにします。** 実運用ではタイミングも揃えます。たとえば SMS の送信をキューに渡し、未登録の分岐でも同じ処理を走らせます。
-- **誤ったコードはサーバ障害ではなく、拒否された資格情報として扱います。** `Begin` や `Continue` が返すエラーは sentinel で分類されます。`op.ErrFactorRetry` を wrap したエラーは失敗として記録され（ログインコンテキスト、監査、observer）、同じ prompt が `error.code` `credentials_rejected` 付きで再提示されます。`op.ErrFactorAbort` を wrap したエラーは、ユーザに起因する失敗として試行を 4xx で終わらせます。それ以外のエラーはサーバ障害として HTTP 500 で終わります。nil のエラーで prompt を返し直した場合は失敗として記録されません。この例が `OTPs.Verify` で推測を数えているのはそのためです。
+- **誤ったコードはサーバ障害ではなく、拒否された資格情報として扱います。** `Begin` や `Continue` が返すエラーは sentinel で分類されます。`op.ErrFactorRetry` を wrap したエラーは失敗として記録され（ログインコンテキスト、監査、observer）、同じ prompt が `error.code` `credentials_rejected` 付きで再提示されます。`op.ErrFactorAbort` を wrap したエラーは、ユーザに起因する失敗として試行を 4xx で終わらせます。`op.ErrFactorDenied` を wrap したエラーは、RP に `access_denied` を返して認可を終わらせます。それ以外のエラーはサーバ障害として HTTP 500 で終わります。nil のエラーで prompt を返し直した場合は失敗として記録されません。この例が `OTPs.Verify` で推測を数えているのはそのためです。
 
 ### 2. `LoginFlow` に組み込む
 
@@ -286,7 +288,7 @@ op.New(
 )
 ```
 
-`KindLabel`（`myorg.sms_otp`）のドット形式プリフィックスは**必須**で、プリフィックスなしの名前や組み込みと同じ名前は `op.New` が拒否します。プリフィックスには組織の識別子を使ってください。同じ `Kind` を持てる Rule は 1 つだけなので、同じ種類の `ExternalStep` を 2 回並べることはできません。
+`KindLabel`（`myorg.sms_otp`）のドット形式プリフィックスは**必須**で、プリフィックスなしの名前や組み込みと同じ名前は `op.New` が拒否します。`KindLabel` と、`Prompts()` が返す各種別は、64 文字までです。プリフィックスには組織の識別子を使ってください。同じ `Kind` を持てる Rule は 1 つだけなので、同じ種類の `ExternalStep` を 2 回並べることはできません。
 
 この例のように別の認証要素の後ろで動かす場合、`Result` に入れる `Subject` は、確定済みの subject と同じか、空でなければなりません。別の subject を返すと、その試行は HTTP 400 で終わります。そうしないと、最初の認証要素が持つ保証レベルを、別のユーザの ID のまま引き継いでしまうためです。
 
@@ -336,7 +338,8 @@ op.New(
 - `Registration` は `op.ExternalStep` に限ります。組み込みステップと `op.StepOneOf` は `op.New` が拒否します。`CountFailures: true`(まだ subject が bind されていないため)と、フロー内の他の場所で使われている `KindLabel` も同様に拒否されます。
 - ステップが動くのは、リクエストに `prompt=create` が含まれるときだけです。通常のログイン中に、ルールや decider が選ぶことはできません。
 - すでにセッションがあるユーザーでも実行されます。この試行はサインイン済みのユーザー、そのユーザーの認証コンテキスト、そのユーザーの同意のいずれも引き継ぎません。返した `Result.Subject` が新しい subject になり、同意はその subject に対して最初から求められます。
-- ステップが subject を bind したあとは、`Primary` の完了後と同じ流れで、ルール、同意、認可コードの順に進みます。`auth_time` はこの試行の時刻で、`amr` は Authenticator の `AMR()` から決まります。
+- ステップが subject を bind したあとは、`Primary` の完了後と同じ流れで、ルール、同意、認可コードの順に進みます。`auth_time` は返した `Result.AuthTime` の値（ゼロ値ならこの試行の時刻）で、`amr` は Authenticator の `AMR()` から決まります。`AuthTime` には実際の時刻を入れてください。60 秒を超えて未来の時刻や、リクエストが求めた再認証より古い時刻を返すと、その試行は終わります。
+- アカウントは、ログインの連鎖が終わる時点でユーザストアに存在していなければなりません。存在しなければ、サインインは 400 で終わり、セッションも作られません。
 - discovery の `prompt_values_supported` に `create` が含まれるのは、`Registration` を設定したときだけです。
 - `Registration` が未設定のとき、`prompt=create` は `invalid_request` で拒否されます。
 - `prompt=create` を他の値(`none`、`login`、`consent`、`select_account`)と併記すると `invalid_request` で拒否されます。PAR やリクエストオブジェクト経由で渡された場合も同じです。
