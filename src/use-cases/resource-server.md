@@ -210,7 +210,7 @@ op.New(
 )
 ```
 
-With that option, the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants carries the claims that `profile` and `email` release at `/userinfo`, whenever the response's scope includes them. The SPA gets the profile and the API-bound access token from one token response. The option departs from OIDC Core 1.0 §5.4 on purpose, and it enlarges the ID Token; see [Scopes](/use-cases/scopes#put-a-scopes-claims-in-the-id-token). Without it, the other route is a second authorization request without `resource`, whose access token is for `/userinfo` only.
+With that option, the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants carries the claims that `profile` and `email` release at `/userinfo`, whenever the response's scope includes them. The SPA gets the profile and the API-bound access token from one token response. The option departs from OIDC Core 1.0 §5.4 on purpose, and it enlarges the ID Token; see [Scopes](/use-cases/scopes#put-a-scope-s-claims-in-the-id-token). Without it, the other route is a second authorization request without `resource`, whose access token is for `/userinfo` only.
 
 ## Where the API sits
 
