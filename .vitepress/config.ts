@@ -10,6 +10,21 @@ const docsVersionTag = `v${docsVersion}`
 const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`
 const releaseNotesUrl = `${changelogUrl}#v160--2026-12-25`
 
+/**
+ * Heading ids as VitePress builds them, but in composed (NFC) characters: its
+ * own ids split Japanese voiced kana, so a link typed on a page never matches.
+ */
+const slugify = (heading: string) =>
+  heading
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\p{Cc}/gu, '')
+    .replace(/[\s~`!@#$%^&*()\-_+=[\]{}|\\;:"'“”‘’<>,.?/]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .replace(/^(\d)/, '_$1')
+    .toLowerCase()
+    .normalize('NFC')
+
 /** Per-locale structured data and social-card copy. */
 type Locale = 'en' | 'ja'
 
@@ -123,6 +138,7 @@ export default defineConfig({
   cleanUrls: true,
 
   markdown: {
+    anchor: { slugify },
     theme: { light: 'github-light', dark: 'github-dark' },
     html: true,
     config(md) {
