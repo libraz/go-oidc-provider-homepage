@@ -134,6 +134,7 @@ Every example folder maps to one of the use-case pages below.
 | Durable MFA factor stores on the core database | [`27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) | [MFA / step-up](/use-cases/mfa-step-up) |
 | Email OTP or recovery codes | [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) | [MFA / step-up](/use-cases/mfa-step-up#where-authenticators-come-from) |
 | Sign in with a passkey instead of a password | [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [Passwordless passkey](/use-cases/passwordless-passkey) |
+| Sign in through Google or another upstream provider | [`39-upstream-oidc`](https://github.com/libraz/go-oidc-provider/tree/main/examples/39-upstream-oidc) | [Sign in through an upstream provider](/use-cases/upstream-login) |
 | Bring your own user store | [`24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore) | [Bring your own user store](/use-cases/byo-userstore) |
 | Migrate bcrypt password hashes to argon2id on login | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [Migrating bcrypt passwords](/use-cases/legacy-passwords) |
 | An account page that requires a recent sign-in (`max_age`, `rs.RequireMaxAge`) | none | [Account page](/use-cases/account-page) |

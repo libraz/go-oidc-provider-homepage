@@ -134,6 +134,7 @@ Compose ファイルは OP と RP を `127.0.0.1` だけに公開します。サ
 | MFA 要素を本体と同じ DB に永続化 | [`27-durable-mfa-store`](https://github.com/libraz/go-oidc-provider/tree/main/examples/27-durable-mfa-store) | [MFA / ステップアップ](/ja/use-cases/mfa-step-up) |
 | Email OTP、recovery code | [`28-email-otp-recovery`](https://github.com/libraz/go-oidc-provider/tree/main/examples/28-email-otp-recovery) | [MFA / ステップアップ](/ja/use-cases/mfa-step-up) |
 | パスワードの代わりに passkey でサインイン | [`29-passkey`](https://github.com/libraz/go-oidc-provider/tree/main/examples/29-passkey) | [パスワードレス passkey](/ja/use-cases/passwordless-passkey) |
+| Google などの上流プロバイダでサインイン | [`39-upstream-oidc`](https://github.com/libraz/go-oidc-provider/tree/main/examples/39-upstream-oidc) | [上流プロバイダでサインインする](/ja/use-cases/upstream-login) |
 | 既存ユーザストアの投影 | [`24-byo-userstore`](https://github.com/libraz/go-oidc-provider/tree/main/examples/24-byo-userstore) | [既存ユーザストアの投影](/ja/use-cases/byo-userstore) |
 | bcrypt のパスワードハッシュをログイン時に argon2id へ移行 | [`53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) | [bcrypt パスワードの移行](/ja/use-cases/legacy-passwords) |
 | 直近のサインインを要求するアカウントページ（`max_age`、`rs.RequireMaxAge`） | なし | [アカウントページ](/ja/use-cases/account-page) |

@@ -456,7 +456,8 @@ export default defineConfig({
                   { text: 'Passwordless passkey', link: '/use-cases/passwordless-passkey' },
                   { text: 'Bring your own user store', link: '/use-cases/byo-userstore' },
                   { text: 'Migrating bcrypt passwords', link: '/use-cases/legacy-passwords' },
-                  { text: 'Custom authenticator', link: '/use-cases/custom-authenticator' }
+                  { text: 'Custom authenticator', link: '/use-cases/custom-authenticator' },
+                  { text: 'Upstream sign-in', link: '/use-cases/upstream-login' }
                 ]
               },
               {
@@ -523,6 +524,7 @@ export default defineConfig({
               { text: 'Options', link: '/reference/options' },
               { text: 'Errors', link: '/reference/errors' },
               { text: 'Audit events', link: '/reference/audit-events' },
+              { text: 'Log lines', link: '/reference/log-lines' },
               { text: 'Architecture', link: '/reference/architecture' }
             ]
           },
@@ -863,7 +865,8 @@ export default defineConfig({
                 { text: 'Passwordless passkey', link: '/use-cases/passwordless-passkey' },
                 { text: 'Bring your own user store', link: '/use-cases/byo-userstore' },
                 { text: 'Migrating bcrypt passwords', link: '/use-cases/legacy-passwords' },
-                { text: 'Custom authenticator', link: '/use-cases/custom-authenticator' }
+                { text: 'Custom authenticator', link: '/use-cases/custom-authenticator' },
+                { text: 'Upstream sign-in', link: '/use-cases/upstream-login' }
               ]
             },
             {
@@ -887,6 +890,7 @@ export default defineConfig({
                 { text: 'Options', link: '/reference/options' },
                 { text: 'Error catalog', link: '/reference/errors' },
                 { text: 'Audit events', link: '/reference/audit-events' },
+                { text: 'Log lines', link: '/reference/log-lines' },
                 { text: 'Architecture overview', link: '/reference/architecture' }
               ]
             }
@@ -1179,7 +1183,8 @@ export default defineConfig({
                   {
                     text: 'カスタム authenticator',
                     link: '/ja/use-cases/custom-authenticator'
-                  }
+                  },
+                  { text: '上流プロバイダ', link: '/ja/use-cases/upstream-login' }
                 ]
               },
               {
@@ -1249,6 +1254,7 @@ export default defineConfig({
               { text: 'オプション一覧', link: '/ja/reference/options' },
               { text: 'エラーカタログ', link: '/ja/reference/errors' },
               { text: '監査イベントカタログ', link: '/ja/reference/audit-events' },
+              { text: '運用ログの一覧', link: '/ja/reference/log-lines' },
               { text: 'アーキテクチャ概観', link: '/ja/reference/architecture' }
             ]
           },
@@ -1631,7 +1637,8 @@ export default defineConfig({
                   link: '/ja/use-cases/byo-userstore'
                 },
                 { text: 'bcrypt パスワードの移行', link: '/ja/use-cases/legacy-passwords' },
-                { text: 'カスタム認証器', link: '/ja/use-cases/custom-authenticator' }
+                { text: 'カスタム認証器', link: '/ja/use-cases/custom-authenticator' },
+                { text: '上流プロバイダ', link: '/ja/use-cases/upstream-login' }
               ]
             },
             {
@@ -1661,6 +1668,7 @@ export default defineConfig({
                 { text: 'オプション一覧', link: '/ja/reference/options' },
                 { text: 'エラーカタログ', link: '/ja/reference/errors' },
                 { text: '監査イベントカタログ', link: '/ja/reference/audit-events' },
+                { text: '運用ログの一覧', link: '/ja/reference/log-lines' },
                 { text: 'アーキテクチャ概観', link: '/ja/reference/architecture' }
               ]
             }
