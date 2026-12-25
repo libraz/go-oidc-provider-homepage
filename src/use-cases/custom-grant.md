@@ -129,7 +129,7 @@ func (h *serviceTokenHandler) Handle(ctx context.Context, req op.CustomGrantRequ
 |---|---|
 | An `*op.Error` (or an error wrapping one) | Sent as is, with the error code you chose. |
 | Any other Go error | `400 invalid_grant`, with the message withheld from the response. |
-| A panic | `500 server_error`; the stack trace goes to the audit stream only. |
+| A panic | `500 server_error`. The audit event carries the stack and the `op.WithLogger` line the Go type and position; neither carries the text of the panic. |
 
 ## Two issuance shapes
 
@@ -210,7 +210,7 @@ This is the right default for most embedders. When the request carries a verifie
 
 ### `AccessToken` — handler signs
 
-When the handler signs with an external KMS / HSM key, or mints an opaque token backed by its own introspection backend, write the value into `CustomGrantResponse.AccessToken` directly. The OP echoes it verbatim.
+When the handler signs with an external KMS / HSM key, or mints an opaque token backed by its own introspection backend, write the value into `CustomGrantResponse.AccessToken` directly. The OP echoes it verbatim. The value is printable ASCII; anything else is `500 server_error`, so encode a binary token, for example in base64url.
 
 ::: warning Handler-signed = you own the binding
 With `AccessToken` the OP does **not** stamp `cnf` for you. If `req.DPoP != nil` or `req.MTLSCert != nil` and you mint a JWT, **you** must embed `cnf.jkt` / `cnf.x5t#S256` in the claims. Opaque-format handlers must surface the binding through their own introspection backend — the OP does not maintain a shadow row for handler-supplied tokens.
@@ -246,9 +246,9 @@ The OP applies these checks before and after `Handle`, whatever the handler retu
 |---|---|
 | Client registration | The client's `GrantTypes` must list the URN, or the response is `400 unauthorized_client`. |
 | Parameters | Names outside `ParamPolicy.Allowed` and repeats of single-value names yield `400 invalid_request`. A duplicate-allowed name takes at most `CustomGrantDupCap` (32) values. |
-| Scope | `CustomGrantResponse.Scope` must be within the client's registered scopes, or `400 invalid_scope`. |
-| Audience | Each `Audience` entry must be a resource registered for the client, or `400 invalid_target`. |
-| TTL | A value above the global access-token ceiling is silently truncated to it. Zero means "use the OP's default lifetime". A negative value is `500 server_error`. |
+| Scope | `CustomGrantResponse.Scope` must be within the client's registered scopes, or `400 invalid_scope`. One scope per entry: an empty entry or one with a space is not a registered scope and is refused the same way (`500 server_error` if the stored client record itself holds that entry). |
+| Audience | Each `Audience` entry must be a resource registered for the client, or `400 invalid_target`. It is issued in canonical form (lowercase scheme and host, no default port, no trailing slash), with repeats dropped. |
+| TTL | A value above the global access-token ceiling is silently truncated to it. Zero means "use the OP's default lifetime". A negative value, or one between zero and one second, is `500 server_error`. |
 | ID token | When `Scope` contains `openid` and `IDToken` is empty, the OP signs an id_token from `Subject`, `AuthTime`, and `ExtraClaims`. A non-empty `IDToken` is returned as is. |
 | Subject liveness | A response that descends from a stored grant is refused once the user store no longer holds its subject. |
 

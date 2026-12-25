@@ -80,7 +80,7 @@ provider, err := op.New(
 | `JWTBearerGrant.Issuers` | 信頼する issuer の閉じた集合。空は不可で、同じ `Issuer` を 2 つ持てません。 |
 | `JWTBearerGrant.ResolveSubject` | 検証済みの `op.AssertionSubject`（`Issuer`、`Subject`、`ClientID`、`Claims`）をローカルの subject に対応付けます。必須で、並行に呼ばれます。 |
 | `AssertionIssuer.Issuer` | assertion の `iss` と完全一致で比較します。OP 自身の issuer と同じ値は指定できません。 |
-| `AssertionIssuer.JWKSURI` / `JWKS` | issuer の鍵の取得元。https の URL か、インラインの JWK Set のどちらか一方です。URL はクライアントの `jwks_uri` と同じネットワーク方針で取得されます（プライベートアドレスは `op.WithAllowPrivateNetwork(op.OutboundJWKS)` で許可）。 |
+| `AssertionIssuer.JWKSURI` / `JWKS` | issuer の鍵の取得元。https の URL か、インラインの JWK Set のどちらか一方です。URL はクライアントの `jwks_uri` と同じネットワーク方針で取得されます（プライベートアドレスは `op.WithAllowPrivateNetwork(op.OutboundJWKS)` で許可）。インラインの `JWKS` に入れられるのは公開鍵だけです。秘密鍵や対称鍵、2048 ビット未満の RSA 鍵、`use` と `key_ops` の組み合わせで何も許可されない鍵、OP が検証に使える鍵が 1 つもない集合は、`op.New` が拒否します。 |
 | `AssertionIssuer.AllowedClients` | この issuer の assertion を引き換えてよい `client_id`。空は不可で、空リストが「全クライアント」の意味になることはありません。 |
 | `AssertionIssuer.Profile` | `op.AssertionProfileJWT`（ゼロ値）が通常の RFC 7523 です。もう一方は [ID-JAG のページ](/ja/use-cases/id-jag) で扱います。 |
 
@@ -88,7 +88,7 @@ provider, err := op.New(
 `Issuers` が空、`ResolveSubject` が nil、OP 自身と同じ issuer、http の `JWKSURI`、`JWKSURI` と `JWKS` の両指定または両方なし、`AllowedClients` が空、ユーザストア未設定、`op.WithJWTBearerGrant` なしで `op.WithGrants` に `grant.JWTBearer` を入れた場合は、すべて起動時に拒否されます。`op.WithJWTBearerGrant` は 1 回だけ指定でき、`op.WithCustomGrant` で jwt-bearer の URN を再利用することもできません。
 :::
 
-アカウントモデルとの接点は `ResolveSubject` です。assertion は正当でも、provisioning していない相手を指している場合は `op.ErrUnknownAssertionSubject` を返してください。`access_denied` で応答されます。それ以外のエラーや空の subject は `500 server_error`、ユーザストアに存在しない subject も `access_denied` です。
+アカウントモデルとの接点は `ResolveSubject` です。assertion は正当でも、provisioning していない相手を指している場合は `op.ErrUnknownAssertionSubject` を返してください。`access_denied` で応答されます。それ以外のエラーや空の subject は `500 server_error` です。前後に空白がある、255 文字を超える、NUL バイトや不正な UTF-8 を含む subject も同じです。ユーザストアに存在しない subject は `access_denied` になります。
 
 ## 引き換えの例
 
@@ -128,7 +128,7 @@ OP は決まった順序で検証します。クライアントがリクエス�
 | クライアント | 認証済みの confidential クライアント。`none` は拒否します。 |
 | issuer | `iss` が設定済み issuer のどれかであり、クライアントがその `AllowedClients` に含まれること。 |
 | `typ` | 省略、または `JWT`。 |
-| 署名 | issuer の鍵で検証します。 |
+| 署名 | issuer の鍵で検証します。FAPI プロファイルでは `PS256`、`ES256`、`EdDSA` だけを受け付けます。 |
 | `aud` | OP の issuer または token endpoint の URL。配列のどこにあってもかまいません。 |
 | `sub`、`exp` | `sub` は必須。`exp` は必須で、過去でなく、最大でも 5 分先まで（いずれも 60 秒の leeway あり）。 |
 | `nbf`、`iat` | 任意。leeway を超えて未来の値は拒否します。 |
@@ -140,7 +140,7 @@ OP は決まった順序で検証します。クライアントがリクエス�
 | 応答 | 原因 |
 |---|---|
 | `400 unauthorized_client` | public クライアント、または issuer の `AllowedClients` に含まれないクライアント。 |
-| `400 invalid_request` | `assertion` パラメータがない。 |
+| `400 invalid_request` | `assertion` パラメータがない。または、型を登録している OP へのリクエストに `authorization_details` がある。 |
 | `400 invalid_grant` | assertion 自体の不備。未知の issuer、`typ` 違い、署名不正、`aud`、`exp`、`nbf`、`jti` の欠落や使用済み。どれかは応答からは分かりません。 |
 | `400 invalid_scope` | クライアントに未登録の scope、または `openid` を要求した。 |
 | `400 invalid_target` | クライアントに未登録の `resource`。 |
@@ -148,7 +148,7 @@ OP は決まった順序で検証します。クライアントがリクエス�
 | `503 server_error` | issuer の `JWKSURI` を取得できなかった。一時的な障害なので再試行してください。 |
 | `500 server_error` | resolver またはユーザストアの障害。 |
 
-どの段階で失敗したかは、応答ではなく監査イベントの `reason` に記録されます。
+どの段階で失敗したかは、応答ではなく監査イベントの `reason` に記録されます。500 と 503 では `endpoint.server_error` も発火し、原因は `op.WithLogger` のログに出ます。
 
 ## 発行されるトークン
 

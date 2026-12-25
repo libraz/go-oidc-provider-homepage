@@ -80,7 +80,7 @@ provider, err := op.New(
 | `JWTBearerGrant.Issuers` | The closed set of trusted issuers. Non-empty, no two entries with the same `Issuer`. |
 | `JWTBearerGrant.ResolveSubject` | Maps the verified `op.AssertionSubject` (`Issuer`, `Subject`, `ClientID`, `Claims`) to a local subject. Required, and called concurrently. |
 | `AssertionIssuer.Issuer` | Matched exactly against the assertion's `iss`. It must not equal the OP's own issuer. |
-| `AssertionIssuer.JWKSURI` / `JWKS` | Where the issuer's keys come from: an https URL, or an inline JWK Set. Exactly one of the two. A URL is fetched under the same network policy as a client's `jwks_uri` (`op.WithAllowPrivateNetwork(op.OutboundJWKS)` opens private addresses). |
+| `AssertionIssuer.JWKSURI` / `JWKS` | Where the issuer's keys come from: an https URL, or an inline JWK Set. Exactly one of the two. A URL is fetched under the same network policy as a client's `jwks_uri` (`op.WithAllowPrivateNetwork(op.OutboundJWKS)` opens private addresses). An inline `JWKS` holds public keys only: `op.New` refuses a private or symmetric key, an RSA key under 2048 bits, a key whose `use` and `key_ops` permit nothing, and a set without a key the OP can verify with. |
 | `AssertionIssuer.AllowedClients` | The `client_id`s allowed to redeem this issuer's assertions. Non-empty; an empty list is never read as "every client". |
 | `AssertionIssuer.Profile` | `op.AssertionProfileJWT` (the zero value) is plain RFC 7523. The other profile is covered on the [ID-JAG page](/use-cases/id-jag). |
 
@@ -88,7 +88,7 @@ provider, err := op.New(
 An empty `Issuers`, a nil `ResolveSubject`, an issuer equal to the OP's own, a plain-http `JWKSURI`, both or neither of `JWKSURI` and `JWKS`, an empty `AllowedClients`, a missing user store, and `grant.JWTBearer` in `op.WithGrants` without `op.WithJWTBearerGrant` are all refused at start-up. `op.WithJWTBearerGrant` may be given once, and `op.WithCustomGrant` cannot reuse the jwt-bearer URN.
 :::
 
-`ResolveSubject` is where your account model enters. Return `op.ErrUnknownAssertionSubject` when the assertion is valid but names nobody you have provisioned; that answers `access_denied`. Any other error, or an empty subject, answers `500 server_error`. A subject the user store does not hold also answers `access_denied`.
+`ResolveSubject` is where your account model enters. Return `op.ErrUnknownAssertionSubject` when the assertion is valid but names nobody you have provisioned; that answers `access_denied`. Any other error, or an empty subject, answers `500 server_error`. So does a subject with outer white space, over 255 characters, or with a NUL byte or invalid UTF-8. A subject the user store does not hold also answers `access_denied`.
 
 ## A worked redemption
 
@@ -128,7 +128,7 @@ The OP verifies the request in a fixed order. Everything the client could fix by
 | Client | Authenticated and confidential. A `none` client is refused. |
 | Issuer | The `iss` must be one of the configured issuers, and the client must be in that issuer's `AllowedClients`. |
 | `typ` | Absent, or `JWT`. |
-| Signature | Verified against the issuer's keys. |
+| Signature | Verified against the issuer's keys. Under a FAPI profile only `PS256`, `ES256` and `EdDSA` are accepted. |
 | `aud` | The OP's issuer or its token endpoint URL, anywhere in the array. |
 | `sub`, `exp` | `sub` is required. `exp` is required, must not be past, and may be at most five minutes ahead (both with 60 seconds of leeway). |
 | `nbf`, `iat` | Optional; a value in the future beyond the leeway is refused. |
@@ -140,7 +140,7 @@ The OP verifies the request in a fixed order. Everything the client could fix by
 | Wire response | Cause |
 |---|---|
 | `400 unauthorized_client` | A public client, or a client outside the issuer's `AllowedClients`. |
-| `400 invalid_request` | The `assertion` parameter is missing. |
+| `400 invalid_request` | The `assertion` parameter is missing, or the request carries `authorization_details` and a type is registered. |
 | `400 invalid_grant` | Any defect of the assertion: unknown issuer, wrong `typ`, bad signature, `aud`, `exp`, `nbf`, a missing or already-used `jti`. The response does not say which. |
 | `400 invalid_scope` | A scope the client has not registered, or a requested `openid`. |
 | `400 invalid_target` | A `resource` the client has not registered. |
@@ -148,7 +148,7 @@ The OP verifies the request in a fixed order. Everything the client could fix by
 | `503 server_error` | The issuer's `JWKSURI` could not be fetched. Transient; retry. |
 | `500 server_error` | A resolver or user-store fault. |
 
-The failing stage is recorded as the `reason` of the audit event, not on the wire.
+The failing stage is recorded as the `reason` of the audit event, not on the wire. A 500 or 503 also raises `endpoint.server_error`, and its cause is in the `op.WithLogger` stream.
 
 ## The issued token
 

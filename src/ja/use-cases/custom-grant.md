@@ -129,7 +129,7 @@ func (h *serviceTokenHandler) Handle(ctx context.Context, req op.CustomGrantRequ
 |---|---|
 | `*op.Error`（またはそれを包んだエラー） | 選んだエラーコードのまま返されます。 |
 | それ以外の Go エラー | `400 invalid_grant`。メッセージは応答に含まれません。 |
-| panic | `500 server_error`。スタックトレースは監査ストリームにだけ出ます。 |
+| panic | `500 server_error`。監査イベントにはスタックが、`op.WithLogger` のログには Go の型と位置が出ます。panic の文言はどちらにも出ません。 |
 
 ## 発行の 2 形態
 
@@ -210,7 +210,7 @@ func (h *serviceTokenHandler) Handle(ctx context.Context, req op.CustomGrantRequ
 
 ### `AccessToken` — ハンドラが署名
 
-ハンドラが外部 KMS / HSM 鍵で署名する場合、または独自 introspection backend を持つ opaque token を発行する場合は、`CustomGrantResponse.AccessToken` に値を直接書き込みます。OP はその値をそのまま返します。
+ハンドラが外部 KMS / HSM 鍵で署名する場合、または独自 introspection backend を持つ opaque token を発行する場合は、`CustomGrantResponse.AccessToken` に値を直接書き込みます。OP はその値をそのまま返します。使えるのは印字可能な ASCII 文字だけで、それ以外を含むと `500 server_error` になります。バイナリのトークンは base64url などで符号化してください。
 
 ::: warning ハンドラ署名 = バインディングは自分で
 `AccessToken` の場合、OP は `cnf` を **押印しません**。`req.DPoP != nil` または `req.MTLSCert != nil` で JWT を発行するなら、`cnf.jkt` / `cnf.x5t#S256` を claim に **自分で** 埋めてください。Opaque-format のハンドラは独自 introspection backend でバインディングを露出する責任があります — OP はハンドラ提供 token のシャドウ行を保持しません。
@@ -246,9 +246,9 @@ OP は、ハンドラの戻り値にかかわらず、`Handle` の前後で次�
 |---|---|
 | クライアントの登録 | クライアントの `GrantTypes` に URN が含まれていなければ `400 unauthorized_client`。 |
 | パラメータ | `ParamPolicy.Allowed` にない名前や、単一値の名前の重複は `400 invalid_request`。重複を許可した名前でも `CustomGrantDupCap`（32）個まで。 |
-| scope | `CustomGrantResponse.Scope` がクライアントの登録済み scope に収まっていなければ `400 invalid_scope`。 |
-| audience | `Audience` の各エントリはクライアントに登録済みの resource でなければならず、違えば `400 invalid_target`。 |
-| TTL | グローバルなアクセストークンの上限を超える値は、黙ってその上限まで切り詰めます。0 は OP の既定の有効期間を使う意味です。負値は `500 server_error`。 |
+| scope | `CustomGrantResponse.Scope` がクライアントの登録済み scope に収まっていなければ `400 invalid_scope`。1 エントリに scope は 1 つです。空のエントリや空白を含むエントリは登録済み scope ではないため、同じように拒否します（保存済みのクライアントレコード自体がそのエントリを持つ場合は `500 server_error`）。 |
+| audience | `Audience` の各エントリはクライアントに登録済みの resource でなければならず、違えば `400 invalid_target`。発行時は正規形（scheme と host は小文字、既定の port と末尾のスラッシュなし）にし、重複は取り除きます。 |
+| TTL | グローバルなアクセストークンの上限を超える値は、黙ってその上限まで切り詰めます。0 は OP の既定の有効期間を使う意味です。負値と、0 より大きく 1 秒に満たない値は `500 server_error`。 |
 | ID トークン | `Scope` に `openid` を含み `IDToken` が空なら、OP が `Subject`、`AuthTime`、`ExtraClaims` から id_token に署名します。`IDToken` が空でなければそのまま返します。 |
 | subject の生存確認 | 保存済みの grant から派生するレスポンスは、その subject がユーザストアから消えていれば拒否されます。 |
 

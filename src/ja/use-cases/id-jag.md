@@ -7,7 +7,7 @@ pageClass: pg-use-cases-id-jag
 # ユースケース — Identity Assertion JWT Authorization Grant（ID-JAG）
 
 ::: warning Experimental
-ID-JAG は IETF draft（draft-ietf-oauth-identity-assertion-authz-grant-06）に追従しています。このページで扱う API はすべてライブラリの godoc で Experimental と明記され、`api/experimental.txt` に載っています。draft が通信路上の形式を変えた場合、マイナーリリースで変更されることがあり、SemVer の保証対象外です。利用する場合はライブラリのバージョンを固定してください。
+ID-JAG は IETF draft（draft-ietf-oauth-identity-assertion-authz-grant-06）に追従しています。このページで扱う API はすべてライブラリの godoc で Experimental と明記され、`api/experimental.txt` に載っています。安定した API ではなく、draft が通信路上の形式を変えれば、それに合わせて変わることがあります。利用する場合はライブラリのバージョンを固定してください。
 :::
 
 ユーザが自社の IdP でアプリケーションにサインインしたあと、そのアプリケーションが別の組織の API をユーザの代わりに呼びたいことがあります。2 回目の同意画面は出したくありません。ID-JAG は、すでにある 2 つの grant をつなぐことでこれを実現します。IdP が短命の署名付き assertion（**ID-JAG**）でユーザを保証し、相手組織の認可サーバがそれを access token と引き換えます。このライブラリはどちらの役も、両方の役も担えます。
@@ -164,7 +164,7 @@ ID-JAG は access token ではないため、リクエストに DPoP proof が�
 | `*op.IDJAGDecision` | 発行。`ClientID` は必須。`Resource` の各値は、リクエストが指定した値そのままであること。 |
 | `op.ErrIDJAGUnknownAudience` | `invalid_target` |
 | `op.ErrIDJAGDenied`、または `(nil, nil)` | `access_denied` |
-| その他のエラー、空の `ClientID`、リクエストにない `Resource` | `server_error` |
+| その他のエラー、空の `ClientID`、リクエストにない `Resource`、空または空白を含む scope のエントリ、不正な UTF-8 や NUL バイトを含む `ClientID`・email・scope のエントリ、0 より大きく 1 秒に満たない `TTL` | `server_error` |
 | リクエストが resource を指定したのに `Resource` が空 | `invalid_target` |
 
 `IDJAGDecision.TTL` が 0 または 5 分超のときは 5 分になります。発行は `audit.TokenExchangeIDJAGIssued`（`token_exchange.idjag_issued`）として記録され、`extras` に `audience`、`aud_client_id`、`granted_scope`、`resource`、`ttl_seconds`、assertion の `jti` が入ります。

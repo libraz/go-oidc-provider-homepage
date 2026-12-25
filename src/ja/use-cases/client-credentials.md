@@ -110,7 +110,7 @@ provider, err := op.New(
 )
 ```
 
-`WithGrants` は既定の grant 集合を置き換えるので、`grant.ClientCredentials` だけを渡すと `authorization_code` は無効になります。ブラウザのサインイン用オプション（`WithLoginFlow`、`WithUI`、`WithInteractions`、`WithFirstPartyClients`）を明示的に設定したまま `grant.AuthorizationCode` を含めないと、`op.New` は `op.ErrAuthorizationCodeGrantRequired` で失敗し、該当したオプション名を示します。そのオプションを外すか、`grant.AuthorizationCode` を集合に加えてください。
+`WithGrants` は既定の grant 集合を置き換えるので、`grant.ClientCredentials` だけを渡すと `authorization_code` は無効になります。ブラウザのフローでしか使わないオプション（`WithLoginFlow`、`WithUI`、`WithPARTTL`、`WithLogoutUI` など）を設定したまま `grant.AuthorizationCode` を含めないと、`op.New` は `op.ErrAuthorizationCodeGrantRequired` で失敗し、該当したオプション名を示します。そのオプションを外すか、`grant.AuthorizationCode` を集合に加えてください。
 
 ## トークンエンドポイントを呼び出す
 

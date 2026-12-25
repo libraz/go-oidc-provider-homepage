@@ -165,7 +165,7 @@ func (p *myPolicy) Allow(ctx context.Context, req op.TokenExchangeRequest) (*op.
 |---|---|
 | `GrantedScope` | 非空のとき、プロバイダが計算したセットを **置き換え**。`req.RequestedScope` の部分集合であること必須。広い値は `invalid_scope` |
 | `GrantedAudience` | 非空のとき、プロバイダが計算したセットを置き換え。`req.RequestedAudience` の部分集合であること必須。広い値は `invalid_target` |
-| `GrantedTTL` | 正のとき、プロバイダが計算した上限よりさらに短くアクセストークンの寿命を絞ります。上限を超える値は上限まで切り詰められ、`token_exchange.ttl_capped` として記録されます。0 以下なら計算済みの寿命のままです |
+| `GrantedTTL` | 正のとき、プロバイダが計算した上限よりさらに短くアクセストークンの寿命を絞ります。上限を超える値は上限まで切り詰められ、`token_exchange.ttl_capped` として記録されます。0 以下なら計算済みの寿命のままです。0 より大きく 1 秒に満たない値は `server_error` です |
 | `IssueIDToken` | `*bool` で上書き。既定は `subject_token` が id_token なら true、それ以外は false。明示的な false は、許可 scope に `openid` が残っていても ID Token を抑止します |
 | `IssueRefreshToken` | `*bool` で上書き。既定（nil）ではリフレッシュトークンを発行しません。有効にするには `op.PtrBool(true)` を返します。ポインタ形なのは、「未設定」と「false」を区別するためです |
 | `ExtraClaims` | アクセストークンに、また id_token を発行する場合はそちらにもマージされます。予約名（`iss / sub / aud / iat / exp / auth_time / nonce / acr / amr / azp / at_hash / c_hash / sid / client_id / jti / scope / gid / authorization_details / userinfo_claims / act / cnf`）は、交換を失敗させることなく黙って破棄されるので、ポリシーが `act` チェーンを書き換えたり、`sub` を乗っ取ったり、`cnf` を偽造したりすることはできません。 |
@@ -178,14 +178,14 @@ OP は、決定を適用した後に部分集合の規則をもう一度検証�
 |---|---|
 | `(nil, nil)` | プロバイダの既定値で交換を受理 |
 | `(*Decision, nil)` | Decision を適用（さらなる絞り込みは可）、交換を受理 |
-| `(_, *op.Error)` | そのまま返却 — 仕様エラーコード（`invalid_grant`、`invalid_target`、`invalid_scope`、`unauthorized_client`）から選ぶ |
+| `(_, *op.Error)` | そのまま返却 — 仕様エラーコード（`invalid_grant`、`invalid_target`、`invalid_scope`、`unauthorized_client`）から選ぶ。`server_error`、`temporarily_unavailable`、`configuration_error` は `token_exchange.policy_error`、それ以外のコードは `token_exchange.policy_denied` として記録 |
 | `(_, それ以外のエラー)` | `invalid_grant` にまとめる。原因はサーバ側のログにだけ残す |
 
 ## ポリシーが呼ばれる **前** に OP が強制すること
 
 ポリシーは結果を絞ることはできても、広げることはできません。
 
-- **トークンの検査**: `subject_token_type` と `actor_token_type` は `urn:ietf:params:oauth:token-type:access_token`、`:jwt`、`:id_token` のいずれかでなければなりません。トークンはこの OP が発行したもので、有効期限内（ほかのエンドポイントと同じ時計のずれの許容範囲を含む）であり、失効していないことが必要です。id_token は audience に呼び出し元のクライアントを含む必要があり、scope は保存済みの同意から読み取るので、同意が撤回されれば交換はできなくなります。pairwise のクライアントに発行された id_token は交換できません。`requested_token_type` を送る場合は `access_token` のみです。発行されるトークンは常に JWT のアクセストークンです。
+- **トークンの検査**: `subject_token_type` と `actor_token_type` は `urn:ietf:params:oauth:token-type:access_token`、`:jwt`、`:id_token` のいずれかでなければなりません。トークンはこの OP が発行したもので、有効期限内で、失効していないことが必要です。期限の判定に時計のずれの許容はなく、交換によってトークンが延命されることはありません。`nbf` には、ほかのエンドポイントと同じ許容範囲があります。id_token は audience に呼び出し元のクライアントを含む必要があり、scope は保存済みの同意から読み取るので、同意が撤回されれば交換はできなくなります。pairwise のクライアントに発行された id_token は交換できません。`requested_token_type` を送る場合は `access_token` のみです。発行されるトークンは常に JWT のアクセストークンです。
 - **`act` チェーン**: `act` は OP が自分で組み立て、呼び出し側が指定することはできません。3 つの場合を下の表に示します。
 - **resource / audience の正規化**: URI 形式の値は、scheme と host を持つ絶対 URI でなければなりません。RFC 8707 §2 に従って scheme と host を小文字にし、既定の port（`http:80` / `https:443`）と末尾のスラッシュ 1 つを取り除きます。fragment と userinfo は拒否し、query はそのまま残します。opaque なラベルと URN は入力どおりに比較します。`audience` と `resource` は統合され、どちらもなければ `subject_token` の audience が使われます。たとえば `https://api.example.com:443/v1/` は `https://api.example.com/v1` になります。要求した audience は、すべてクライアントの `Resources` に含まれている必要があり、そうでなければ交換は `invalid_target` です。
 - **scope**: 要求された scope は、クライアントの登録済み `Scopes` の範囲内で、かつ `subject_token` の scope の範囲内でなければならず、そうでなければ `invalid_scope` です（`token_exchange.scope_inflation_blocked`）。値が黙って落とされることはありません。`scope` を省略した場合は、`subject_token` の scope を登録済み `Scopes` に絞ったものを使います。結果が空でも `invalid_scope` です。
@@ -267,7 +267,7 @@ curl -s \
 - `act_chain_too_deep` — 入れ子の `act` チェーンが 5 段を超えた
 - `actor_equals_subject` — actor の subject が `subject_token` の subject と同じだった
 - `subject_token_invalid` / `subject_token_external` / `actor_token_external` — トークンの検証に失敗した、または別の issuer のものだった
-- `subject_token_registry_error` — レジストリの参照が失敗した（一時的な障害など）。通信路上の応答は `invalid_grant` のまま
+- `subject_token_registry_error` — トークンの検査中にストアか subject generator が失敗した。クライアントには `500 server_error` を返し、同じトークンを送り直せる
 - `self_exchange` — 情報としての記録。上の `act` の表を参照
 
 完全なリストは [監査イベントカタログ](/ja/reference/audit-events#token-exchange-rfc-8693) を参照してください。

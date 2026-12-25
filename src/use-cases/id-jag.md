@@ -7,7 +7,7 @@ pageClass: pg-use-cases-id-jag
 # Use case — Identity Assertion JWT Authorization Grant (ID-JAG)
 
 ::: warning Experimental
-ID-JAG tracks an IETF draft (draft-ietf-oauth-identity-assertion-authz-grant-06). Everything on this page is marked Experimental in the library's godoc and listed in `api/experimental.txt`: it may change in a minor release when the draft changes on the wire, and it is outside the SemVer promise. Pin the library version if you depend on it.
+ID-JAG tracks an IETF draft (draft-ietf-oauth-identity-assertion-authz-grant-06). Everything on this page is marked Experimental in the library's godoc and listed in `api/experimental.txt`: it is not stable and may change whenever the draft changes on the wire. Pin the library version if you depend on it.
 :::
 
 A user signs in to an application at their company's identity provider (IdP). The application then needs to call a different organisation's API on that user's behalf, without sending the user through a second consent screen. ID-JAG solves that by chaining two grants you may already know: the IdP vouches for the user with a short-lived signed assertion (the **ID-JAG**), and the other organisation's authorization server redeems it for an access token. This library can play either role, or both.
@@ -164,7 +164,7 @@ The response carries the assertion in `access_token`, because RFC 8693 reuses th
 | `*op.IDJAGDecision` | Issued. `ClientID` is required. Every `Resource` value must be one the request named, verbatim. |
 | `op.ErrIDJAGUnknownAudience` | `invalid_target` |
 | `op.ErrIDJAGDenied`, or `(nil, nil)` | `access_denied` |
-| Any other error, an empty `ClientID`, or a `Resource` the request did not name | `server_error` |
+| Any other error, an empty `ClientID`, a `Resource` the request did not name, a scope entry that is empty or holds a space, a `ClientID`, email or scope entry with invalid UTF-8 or a NUL byte, or a `TTL` between zero and one second | `server_error` |
 | An empty `Resource` when the request named some | `invalid_target` |
 
 `IDJAGDecision.TTL` of zero, or anything over five minutes, yields five minutes. Issuance is recorded as `audit.TokenExchangeIDJAGIssued` (`token_exchange.idjag_issued`), with `audience`, `aud_client_id`, `granted_scope`, `resource`, `ttl_seconds` and the assertion's `jti` in `extras`.

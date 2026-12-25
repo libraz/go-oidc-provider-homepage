@@ -165,7 +165,7 @@ func (p *myPolicy) Allow(ctx context.Context, req op.TokenExchangeRequest) (*op.
 |---|---|
 | `GrantedScope` | When non-empty, **replaces** the provider-computed set. MUST be a subset of `req.RequestedScope`; broader values yield `invalid_scope`. |
 | `GrantedAudience` | When non-empty, replaces the provider-computed set. MUST be a subset of `req.RequestedAudience`; broader values yield `invalid_target`. |
-| `GrantedTTL` | When positive, narrows the issued access-token lifetime below the provider-computed cap. A larger value is truncated to the cap and recorded as `token_exchange.ttl_capped`. Zero or negative keeps the computed lifetime. |
+| `GrantedTTL` | When positive, narrows the issued access-token lifetime below the provider-computed cap. A larger value is truncated to the cap and recorded as `token_exchange.ttl_capped`. Zero or negative keeps the computed lifetime; a value between zero and one second is `server_error`. |
 | `IssueIDToken` | `*bool` override. The default is true when `subject_token` was an id_token and false otherwise. An explicit false suppresses the ID Token even when `openid` remains in the granted scope. |
 | `IssueRefreshToken` | `*bool` override. The default (nil) issues no refresh token. To opt in, set `op.PtrBool(true)`; the pointer shape keeps "unset" distinct from "false". |
 | `ExtraClaims` | Merged into the access token and, when one is issued, the id_token. Reserved names (`iss / sub / aud / iat / exp / auth_time / nonce / acr / amr / azp / at_hash / c_hash / sid / client_id / jti / scope / gid / authorization_details / userinfo_claims / act / cnf`) are dropped silently, without failing the exchange, so the policy cannot rewrite the `act` chain, hijack `sub`, or forge `cnf`. |
@@ -178,14 +178,14 @@ The OP applies the subset rule again after the decision. A policy that returns a
 |---|---|
 | `(nil, nil)` | Provider defaults; exchange admitted. |
 | `(*Decision, nil)` | Decision applied (may narrow); exchange admitted. |
-| `(_, *op.Error)` | Returned verbatim — pick the spec error code (`invalid_grant`, `invalid_target`, `invalid_scope`, `unauthorized_client`). |
+| `(_, *op.Error)` | Returned verbatim — pick the spec error code (`invalid_grant`, `invalid_target`, `invalid_scope`, `unauthorized_client`). `server_error`, `temporarily_unavailable` and `configuration_error` are recorded as `token_exchange.policy_error`, any other code as `token_exchange.policy_denied`. |
 | `(_, any other error)` | Collapses to `invalid_grant`; original cause is logged but not exposed. |
 
 ## What the OP enforces *before* your policy runs
 
 The policy can narrow the result but never widen it:
 
-- **Token checks**: `subject_token_type` and `actor_token_type` must be one of `urn:ietf:params:oauth:token-type:access_token`, `:jwt`, or `:id_token`. The tokens must be issued by this OP, unexpired (within the clock leeway the other endpoints use), and not revoked. An id_token must have the calling client in its audience, and its scope is read from the stored consent, so withdrawn consent closes the exchange. An id_token issued to a pairwise client cannot be exchanged. `requested_token_type`, when sent, must be `access_token`. The issued token is always a JWT access token.
+- **Token checks**: `subject_token_type` and `actor_token_type` must be one of `urn:ietf:params:oauth:token-type:access_token`, `:jwt`, or `:id_token`. The tokens must be issued by this OP, unexpired (without clock leeway, so an exchange never extends a token), not ahead of their `nbf` by more than the leeway the other endpoints use, and not revoked. An id_token must have the calling client in its audience, and its scope is read from the stored consent, so withdrawn consent closes the exchange. An id_token issued to a pairwise client cannot be exchanged. `requested_token_type`, when sent, must be `access_token`. The issued token is always a JWT access token.
 - **`act` chain**: the OP builds `act` itself; the caller cannot supply one. The table below shows the three cases.
 - **Resource/audience normalisation**: URI-shaped values must be absolute with a scheme and host. RFC 8707 §2 lowercases the scheme and host, removes the default port (`http:80` / `https:443`), and strips one trailing slash; fragments and userinfo are rejected, while query text is preserved. Opaque labels and URNs are compared verbatim. The `audience` and `resource` parameters are merged; when both are absent, the `subject_token`'s audience is used. For example, `https://api.example.com:443/v1/` becomes `https://api.example.com/v1`. Every requested audience must be in the client's `Resources`, or the exchange is `invalid_target`.
 - **Scope**: a requested scope must lie within the client's registered `Scopes` and within the `subject_token`'s scope, or the exchange is `invalid_scope` (`token_exchange.scope_inflation_blocked`); a value is never dropped silently. When `scope` is omitted, the `subject_token`'s scope narrowed to the registered `Scopes` is used. An empty result is `invalid_scope` too.
@@ -267,7 +267,7 @@ Every exchange attempt emits `token_exchange.requested` at handler entry, before
 - `act_chain_too_deep` — the nested `act` chain exceeded five levels
 - `actor_equals_subject` — the actor resolves to the same subject as the `subject_token`
 - `subject_token_invalid` / `subject_token_external` / `actor_token_external` — a token failed verification or came from another issuer
-- `subject_token_registry_error` — a registry lookup faulted (transient outage); the wire response stays `invalid_grant`
+- `subject_token_registry_error` — a store or the subject generator failed while a token was checked; the client gets `500 server_error` and can send the same token again
 - `self_exchange` — informational, see the `act` table above
 
 See the [audit event catalog](/reference/audit-events#token-exchange-rfc-8693) for the full list.
