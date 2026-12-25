@@ -83,7 +83,7 @@ provider, err := op.New(
 
 | メソッド | 役割 |
 |---|---|
-| `FindBySubject(ctx, sub)` | `/userinfo` とトークン組み立て用に、安定した OIDC subject と claim のマップを読む。 |
+| `FindBySubject(ctx, sub)` | `/userinfo` とトークン組み立て用に claim のマップを読む。返すレコードの `Subject` は、渡された値とバイト単位で一致させる。表記が違う値には `store.ErrNotFound` を返す。`Subject` が別の値や空のレコードを、OP は一切使わない。 |
 | `FindByUsername(ctx, username)` | メールアドレスなどのログイン識別子を、同じ安定 subject に解決する。 |
 | `ReadPasswordHash(ctx, subject)` | `op.PrimaryPassword` 用に PHC 形式のパスワードハッシュを返す。未知ユーザやパスワードレスユーザでは `store.ErrNotFound` を返す。 |
 
@@ -103,6 +103,8 @@ PostgreSQL ではクエリのプレースホルダが `$1`、`$2` になりま�
 | メールアドレス、ユーザ名 | 使えません。ユーザが変更すると、RP からは別人に見えます。 |
 | auto-increment の行 ID | 使えません。RP からユーザ数と登録順が読めます。また、エンジンによっては最大の ID を持つ行を削除すると、その ID を再発行します。 |
 
+先頭か末尾に空白がある subject、255 文字を超える subject、NUL バイトや不正な UTF-8 を含む subject は、OP が拒否します。
+
 テーブルにそうした列が無ければ、1 列追加して一度だけ値を埋めてください。OP が users テーブルに求める変更はこの列だけです。多くのエンジンは、行がすでにあるテーブルに UNIQUE 列を直接追加できません。NULL 許容で追加し、値を埋めてから一意にします。
 
 ```sql
@@ -113,9 +115,9 @@ ALTER TABLE members ALTER COLUMN subject SET NOT NULL;
 CREATE UNIQUE INDEX members_subject ON members (subject);
 
 -- MySQL 8.0
-ALTER TABLE members ADD COLUMN subject VARCHAR(64) COLLATE utf8mb4_bin NULL;
+ALTER TABLE members ADD COLUMN subject VARCHAR(64) COLLATE utf8mb4_0900_bin NULL; -- utf8mb4_bin は末尾の空白を無視する
 UPDATE members SET subject = LOWER(HEX(RANDOM_BYTES(16))) WHERE subject IS NULL;
-ALTER TABLE members MODIFY subject VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+ALTER TABLE members MODIFY subject VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
   ADD UNIQUE KEY members_subject (subject);
 
 -- SQLite (UNIQUE / NOT NULL の列はその場で追加できない)
@@ -144,7 +146,7 @@ type SchemaValidator interface {
 
 ## レガシーなパスワードハッシュ
 
-既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes` に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが `store.UserPasswordHashUpdater` を実装していれば `UpdatePasswordHash` で argon2id に置き換えます。この書き戻しが、OP がユーザレコードに対して行う唯一の書き込みです。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
+既存のテーブルに bcrypt のハッシュがある場合は、そのまま使えます。`PrimaryPassword.LegacySchemes` に `[]op.PasswordHashScheme{op.BcryptHashScheme()}` を設定すると、OP はログイン時に bcrypt のハッシュを検証し、ストアが `store.UserPasswordHashUpdater` を実装していれば `UpdatePasswordHash` で argon2id に置き換えます。argon2id のハッシュでも、`op.HashPassword` が作るものよりコスト（メモリ × 反復回数）が低ければ、`LegacySchemes` が空でも置き換えます。m=19456 または t=2 を下回るハッシュは受け付けません。そのログインは失敗し、ユーザはパスワードを再設定する必要があります。この書き戻しが、OP がユーザレコードに対して行う唯一の書き込みです。詳しくは [レガシーなパスワードハッシュの移行](/ja/use-cases/legacy-passwords) を参照してください。
 
 > **ソース:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) は、bcrypt ハッシュを持つ既存の users テーブルを `op.PrimaryPassword{LegacySchemes: ...}` の裏に置き、`op.WithUserStore` を呼びません。
 
@@ -206,7 +208,7 @@ claims := store.StandardClaims{
 claims["tenant"] = tenantID
 ```
 
-型が違う標準 claim は ID トークンと `/userinfo` から外され、`op.WithLogger` で設定したロガーに、claim 名と Go の型を示す WARN が claim 名ごとに 1 回出ます。独自 claim はそのまま開示されます。
+型が違う標準 claim は ID トークンと `/userinfo` から外され、`op.WithLogger` で設定したロガーに、claim 名と Go の型を示す WARN が claim 名ごとに 1 回出ます。JSON にエンコードできない claim と、JSON が Unicode テキストにならない claim も外されます。それ以外の独自 claim は、そのまま開示されます。
 
 アプリケーション固有 claim を scope 経由で出す場合は [Public / Internal スコープ](/ja/use-cases/scopes)、RP が細かく claim を選ぶ場合は [Claims リクエスト](/ja/use-cases/claims-request) を参照してください。
 

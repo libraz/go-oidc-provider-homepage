@@ -83,7 +83,7 @@ Your user-store adapter normally implements:
 
 | Method | What it does |
 |---|---|
-| `FindBySubject(ctx, sub)` | Loads the stable OIDC subject and claim map for `/userinfo` and token assembly. |
+| `FindBySubject(ctx, sub)` | Loads the claim map for `/userinfo` and token assembly. The record's `Subject` is the value asked for, byte for byte; for another spelling return `store.ErrNotFound`. The OP takes nothing from a record with another or an empty `Subject`. |
 | `FindByUsername(ctx, username)` | Resolves a login identifier such as email address to the same stable subject. |
 | `ReadPasswordHash(ctx, subject)` | Returns the PHC-encoded password hash for `op.PrimaryPassword`; return `store.ErrNotFound` for unknown or passwordless users. |
 
@@ -103,6 +103,8 @@ Column names are irrelevant. In the example, `member_id`, `email_address`, `pass
 | Email address or username | No. Users change them, and the RP then sees a different person. |
 | Auto-increment row id | No. RPs can read the user count and the sign-up order from it, and some engines reissue the highest id after the row is deleted. |
 
+The OP refuses a subject that begins or ends with white space, is over 255 characters, or holds a NUL byte or invalid UTF-8.
+
 If the table has no such column, add one and backfill it once; that column is the only change the OP asks of your users table. Add it as nullable, fill it, then make it unique, because most engines refuse to add a unique column to a table that already has rows:
 
 ```sql
@@ -113,9 +115,9 @@ ALTER TABLE members ALTER COLUMN subject SET NOT NULL;
 CREATE UNIQUE INDEX members_subject ON members (subject);
 
 -- MySQL 8.0
-ALTER TABLE members ADD COLUMN subject VARCHAR(64) COLLATE utf8mb4_bin NULL;
+ALTER TABLE members ADD COLUMN subject VARCHAR(64) COLLATE utf8mb4_0900_bin NULL; -- utf8mb4_bin ignores trailing spaces
 UPDATE members SET subject = LOWER(HEX(RANDOM_BYTES(16))) WHERE subject IS NULL;
-ALTER TABLE members MODIFY subject VARCHAR(64) COLLATE utf8mb4_bin NOT NULL,
+ALTER TABLE members MODIFY subject VARCHAR(64) COLLATE utf8mb4_0900_bin NOT NULL,
   ADD UNIQUE KEY members_subject (subject);
 
 -- SQLite (cannot add a UNIQUE or NOT NULL column in place)
@@ -144,7 +146,7 @@ type SchemaValidator interface {
 
 ## Legacy password hashes
 
-If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store implements `store.UserPasswordHashUpdater`, replaces it with argon2id through `UpdatePasswordHash`. That write-back is the only write the OP makes to your user records. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
+If the existing table holds bcrypt hashes, keep them: set `PrimaryPassword.LegacySchemes` to `[]op.PasswordHashScheme{op.BcryptHashScheme()}` and the OP verifies a bcrypt hash at login and, when the store implements `store.UserPasswordHashUpdater`, replaces it with argon2id through `UpdatePasswordHash`. An argon2id hash that costs less than one `op.HashPassword` makes (memory times iterations) is replaced too, also when `LegacySchemes` is empty. One below m=19456 or t=2 is not accepted: that login fails and the user needs a password reset. The write-back is the only write the OP makes to your user records. See [Migrating legacy password hashes](/use-cases/legacy-passwords).
 
 > **Source:** [`examples/53-production-sql`](https://github.com/libraz/go-oidc-provider/tree/main/examples/53-production-sql) wraps an existing users table with bcrypt hashes behind `op.PrimaryPassword{LegacySchemes: ...}` and does not call `op.WithUserStore`.
 
@@ -206,7 +208,7 @@ claims := store.StandardClaims{
 claims["tenant"] = tenantID
 ```
 
-A standard claim of another type is left out of the ID Token and `/userinfo`, and the logger set with `op.WithLogger` gets one WARN per claim name, naming the claim and its Go type. Custom claims are released as they are.
+A standard claim of another type is left out of the ID Token and `/userinfo`, and the logger set with `op.WithLogger` gets one WARN per claim name, naming the claim and its Go type. A claim that does not encode as JSON, or whose JSON is not Unicode text, is left out too. Other custom claims are released as they are.
 
 Use [Public / internal scopes](/use-cases/scopes) when you want to release application-specific claims through a scope, or [Claims request](/use-cases/claims-request) when an RP needs fine-grained claim selection.
 

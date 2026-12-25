@@ -32,6 +32,8 @@ op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{
 3. 一致したら、OP がパスワードを argon2id でエンコードし、`UpdatePasswordHash` に渡します。
 4. 次のログインでは argon2id のハッシュが見つかり、OP が直接検証します。
 
+argon2id のハッシュでも、`op.HashPassword` が作るものよりコスト（メモリ × 反復回数）が低ければ、`LegacySchemes` の有無にかかわらず同じように書き換えます。そのため、このカラムを読む他のシステムも、m=65536、t=3、p=1 の argon2id を受け付ける必要があります。m=19456 または t=2 を下回るハッシュは書き換えません。OP はそのハッシュを拒否し、ログインは失敗します。
+
 手順 3 には、`PrimaryPassword` の背後にあるストアがオプションの `store.UserPasswordHashUpdater` を実装している必要があります。
 
 ```go

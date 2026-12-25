@@ -32,6 +32,8 @@ op.WithLoginFlow(op.LoginFlow{Primary: op.PrimaryPassword{
 3. On a match, the OP encodes the password as argon2id and hands the result to `UpdatePasswordHash`.
 4. The next login finds an argon2id hash and verifies it natively.
 
+An argon2id hash that is cheaper than one `op.HashPassword` makes (memory times iterations) is rewritten in the same way, with or without `LegacySchemes`, so every other reader of the column must accept argon2id at m=65536, t=3, p=1. A hash below m=19456 or t=2 is not rewritten: the OP refuses it and the login fails.
+
 Step 3 needs the store behind `PrimaryPassword` to implement the optional `store.UserPasswordHashUpdater`:
 
 ```go
