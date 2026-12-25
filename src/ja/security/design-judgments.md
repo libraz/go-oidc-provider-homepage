@@ -510,7 +510,7 @@ chain がいったんバインドされると §5.4 のバインド維持ルー�
 - リフレッシュトークンは、別 client へ委譲しません。
 - 認められない別 client のアクセストークン照会には、unknown / expired / revoked と同じ `{"active": false}` 形を返します。
 
-active な opaque の応答には `iss` も含まれます。active なリフレッシュトークンの応答には `token_type` を含めません。RFC 7662 §2.2 がこのメンバーをアクセストークンの種別と定めているためです。
+active な opaque の応答には `iss` も含まれます。`token_type` は、DPoP に紐づくアクセストークンでは `DPoP`、それ以外では `Bearer` です。active なリフレッシュトークンの応答には `token_type` を含めません。RFC 7662 §2.2 がこのメンバーをアクセストークンの種別と定めているためです。
 
 confidential の制限、audience による委譲、リフレッシュトークンの拒否はテストで固定しています。
 :::
@@ -693,7 +693,7 @@ timeout もボディサイズの上限も、仕様は定めていません。OID
 ::: tip 判断
 **取得は 5 秒のタイムアウト、64 KiB のボディ上限、HTTPS 限定、リダイレクト禁止、24 時間の成功キャッシュに制限します。**
 
-失敗はキャッシュしません。キャッシュヒット時も、その時点で登録しようとしているクライアントの redirect URI 集合に対して包含チェックを再実行します。そのため、同じ sector 配下の別クライアントが登録できる範囲がキャッシュによって広がることはありません。
+取得の失敗や使えない文書は 5 秒間だけ記憶し、登録が集中しても外部へのリクエストが集中しないようにします。キャッシュヒット時も、その時点で登録しようとしているクライアントの redirect URI 集合に対して包含チェックを再実行します。そのため、同じ sector 配下の別クライアントが登録できる範囲がキャッシュによって広がることはありません。
 
 後続の取得でリモート文書の正規化 hash が変わった場合、resolver は `ErrSectorContentChanged` を 1 回返し、古いキャッシュエントリを追い出します。その URI の次の正当な登録が、新しい文書でキャッシュを作り直します。RP 側の正当な更新は OP を再起動せずに回復でき、予期しない sector の変更は運用者に見える形で一度表に出ます。
 
@@ -701,7 +701,7 @@ timeout もボディサイズの上限も、仕様は定めていません。OID
 
 loopback host については、登録層が `application_type` で分岐します。
 
-- **web クライアント**（既定）は、`127.0.0.1` と `[::1]` を `http` で受理します。文字列の `localhost` は、組み込み側が `op.WithAllowLocalhostRedirectURIs()` で明示的にオプトインしない限り拒否します。
+- **web クライアント**（既定）は、`127.0.0.1` と `[::1]` を `http` で受理します。文字列の `localhost` は、組み込み側が `op.WithAllowLocalhostRedirectURIs()` で明示的にオプトインしない限り拒否します。FAPI プロファイルの下では、`http` の redirect すべてにこのオプションが必要です。
 - **native クライアント**（`application_type=native`）も、`127.0.0.1` と `[::1]` を `http` で受理し、文字列の `localhost` は同じオプションを設定した場合だけ受理します。加えて、claimed `https` の redirect と、RFC 8252 §7.1 の reverse-DNS 形式の custom URI scheme（`com.example.app:/cb` など）も受け付けます。`.` を含まない custom scheme は、アプリ間で衝突するため拒否します。
 
 authorize 時の loopback ポートワイルドカードは、別のクライアント単位のオプトイン（[#4](#dj-4)）で制御します。本ルールとは役割が分かれており、重なりません。
@@ -1048,7 +1048,7 @@ ID-JAG の相手が RS256 を要求する一方で、他の RP が ES256 を要�
 
 - **URL**: 取得するのは、path を持ち、query・fragment・userinfo・dot segment を含まない `https` URL だけです（255 バイト以内、ホストは ASCII）。それ以外は未知のクライアントとして扱い、取得しません。
 - **応答**: `200` かつ `application/json` または `application/*+json` でなければなりません。リダイレクトは追わず、本文は 5 KiB まで、タイムアウトは 5 秒です。
-- **ネットワーク**: private、loopback、link-local、メタデータのアドレスは、接続時に拒否します。
+- **ネットワーク**: private、loopback、link-local、メタデータ、その他の特殊用途のアドレスは、接続時に拒否します。
 - **キャッシュ**: 文書は `Cache-Control` の期間を 60 秒から 24 時間の範囲に丸めてキャッシュします。取得失敗や不正な文書は 5 秒だけ記憶し、同じ URL をリクエストのたびに取得し直さないようにします。
 
 `op.WithAllowPrivateNetwork(op.OutboundClientIDMetadata)` は、プライベートネットワーク上の RP 向けに、private な宛先と `http` を許可します。文書内の `jwks_uri` には効かず、そちらは `op.OutboundJWKS` で管理します。

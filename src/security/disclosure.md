@@ -98,7 +98,7 @@ Realistic timing: acknowledgement usually takes a few days; severe issues get wo
 | `v0.x` | unsupported |
 
 ::: tip Upgrade cadence
-Pin to a tag in `go.mod` and read the [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) on each bump. The v1 public API follows Semantic Versioning; APIs marked `Experimental:` remain outside that promise. Security fixes land in supported v1 minors.
+Pin to a tag in `go.mod` and read the [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) on each bump. Versions are numbered as in Semantic Versioning, except that a minor release may contain breaking changes to the stable API, marked **BREAKING** in the changelog. APIs marked `Experimental:` are not stable. Security fixes land in supported v1 minors.
 :::
 
 ## Disclosure flow

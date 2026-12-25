@@ -98,7 +98,7 @@ go-oidc-provider は本業の合間に個人で維持しているプロジェク
 | `v0.x` | サポート対象外 |
 
 ::: tip 更新の方針
-`go.mod` ではバージョンタグを固定し、更新のたびに [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) を確認してください。v1 の公開 API は Semantic Versioning に従います。`Experimental:` マーカー付き API はこの約束の例外です。セキュリティ修正はサポート対象の v1 minor に入ります。
+`go.mod` ではバージョンタグを固定し、更新のたびに [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) を確認してください。バージョン番号は Semantic Versioning に沿って付けますが、minor リリースに安定 API の破壊的変更が入ることがあり、CHANGELOG で **BREAKING** と示します。`Experimental:` マーカー付き API は安定 API ではありません。セキュリティ修正はサポート対象の v1 minor に入ります。
 :::
 
 ## 開示フロー

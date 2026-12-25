@@ -127,7 +127,7 @@ The library never embeds an ORM (no GORM, no ent, no xo). Storage is through sma
 | `iss` in authorization response | `internal/authorize` | RFC 9207 |
 | `redirect_uri` exact match (configurable; default exact) | `internal/authorize` | OAuth 2.1, RFC 8252 |
 | Loopback redirect hardening | `internal/registrationendpoint`, `internal/authorize` | RFC 8252 |
-| Outbound HTTP envelope (allowed schemes, body cap, accept content-types, timeout, redirect, cache) on JAR JWKS / client-encryption JWKS / `sector_identifier_uri` / back-channel logout — dial-time deny-list (loopback / link-local / RFC 1918 / IPv6 ULA), URL-gate fallback when `BaseTransport` is not `*http.Transport` | `internal/securefetch`, `internal/netsec` | OWASP SSRF, OIDC Back-Channel Logout 1.0 |
+| Outbound HTTP envelope (allowed schemes, body cap, accept content-types, timeout, redirect, cache) on JAR JWKS / client-encryption JWKS / `sector_identifier_uri` / back-channel logout — dial-time deny-list (loopback / link-local / RFC 1918 / IPv6 ULA / CGNAT / 6to4 / Teredo / local NAT64), URL-gate fallback when `BaseTransport` is not `*http.Transport` | `internal/securefetch`, `internal/netsec` | OWASP SSRF, OIDC Back-Channel Logout 1.0 |
 | OP-side request_object replay (`jti`) | `internal/jar` | RFC 9101 §10.8 |
 | Algorithm allow-list at every verify path | `internal/jose` | RFC 8725 |
 | Issuer canonicalisation / no trailing slash drift | `op/options_validate.go` | RFC 9207 |

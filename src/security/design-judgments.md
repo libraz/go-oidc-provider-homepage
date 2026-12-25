@@ -510,7 +510,7 @@ Reading 2 leaks token-existence information through the response shape: a curiou
 - Refresh tokens are never delegated across clients.
 - An unauthorized cross-client access-token lookup returns the same `{"active": false}` shape as an unknown, expired, or revoked token.
 
-Active opaque responses include `iss`. An active refresh-token response omits `token_type`, because RFC 7662 §2.2 defines that member as the access-token type.
+Active opaque responses include `iss`. `token_type` is `DPoP` for a DPoP-bound access token and `Bearer` otherwise. An active refresh-token response omits it, because RFC 7662 §2.2 defines that member as the access-token type.
 
 Tests cover the confidential gate, audience delegation, and refresh-token refusal.
 :::
@@ -693,7 +693,7 @@ On `localhost`, OIDC Registration §2 and RFC 8252 §8.3 disagree: the OIDC text
 ::: tip Decision
 **The fetch is bounded to a 5 s timeout, a 64 KiB body cap, HTTPS only, no redirects, and a 24 h success cache.**
 
-Failures are not cached. A cache hit still re-runs the redirect-URI subset check against the currently registering client, so the cache never widens what a different client can register under the same sector.
+A failed fetch or an unusable document is remembered for 5 seconds, so a burst of registrations does not become a burst of outbound requests. A cache hit still re-runs the redirect-URI subset check against the currently registering client, so the cache never widens what a different client can register under the same sector.
 
 When a later fetch observes that the remote document's canonical hash changed, the resolver returns `ErrSectorContentChanged` once and evicts the stale entry. The next valid registration for that URI repopulates the cache with the new document. Legitimate RP-side rotations recover without an OP restart, while unexpected sector changes still surface to operators.
 
@@ -701,7 +701,7 @@ Failure or containment mismatch produces `400 invalid_client_metadata`. The caus
 
 For loopback hosts, the registration layer splits on `application_type`:
 
-- **Web clients** (the default) accept `127.0.0.1` and `[::1]` over `http`. The textual `localhost` is rejected unless the embedder explicitly opts in via `op.WithAllowLocalhostRedirectURIs()`.
+- **Web clients** (the default) accept `127.0.0.1` and `[::1]` over `http`. The textual `localhost` is rejected unless the embedder explicitly opts in via `op.WithAllowLocalhostRedirectURIs()`. Under a FAPI profile they need that option for any `http` redirect.
 - **Native clients** (`application_type=native`) accept `127.0.0.1` and `[::1]` over `http`, the textual `localhost` with the same option, plus claimed `https` redirects and reverse-DNS custom URI schemes (`com.example.app:/cb`) per RFC 8252 §7.1. Custom schemes that lack a `.` are rejected because non-reverse-DNS schemes collide across applications.
 
 The authorize-time port wildcard for loopback URIs is governed by a separate per-client opt-in ([#4](#dj-4)) and composes with this rule without overlap.
@@ -1048,7 +1048,7 @@ A client that needs a new access token after the first expires obtains a new ass
 
 - **URL**: only `https` URLs with a path and no query, fragment, userinfo or dot segments are fetched (255 bytes at most, ASCII host). Anything else is an unknown client and is never fetched.
 - **Response**: must be a `200` with `application/json` or `application/*+json`. Redirects are not followed, the body is capped at 5 KiB, and the request times out after 5 seconds.
-- **Network**: private, loopback, link-local and metadata addresses are refused when the connection is made.
+- **Network**: private, loopback, link-local, metadata and other special-purpose addresses are refused when the connection is made.
 - **Cache**: a document is cached for its `Cache-Control` lifetime clamped to between 60 seconds and 24 hours. A failed or invalid fetch is remembered for 5 seconds, so the same URL is not refetched on every request.
 
 `op.WithAllowPrivateNetwork(op.OutboundClientIDMetadata)` admits private targets and `http` for relying parties on a private network. It does not affect the document's `jwks_uri`, which stays under `op.OutboundJWKS`.
