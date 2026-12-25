@@ -72,12 +72,13 @@ op.New(
 
 運用ログがカバーする範囲:
 
-- 起動時の設定警告。有効にしていない grant を名指しする静的クライアントごとの警告と、`WithLogger` も `WithAuditLogger` も未設定のときの警告を含みます。
+- 起動時の設定警告。有効にしていない grant を名指しする静的クライアントごとの警告と、`WithLogger` が未設定のときの警告（`WithAuditLogger` だけを設定した場合も出ます）を含みます。
 - 外向きの取得（RP の JWKS、JAR の `request_uri`、Client ID Metadata Document、`sector_identifier_uri`）が private-network の deny-list に拒否されたときの WARN。解除する `WithAllowPrivateNetwork` のオプション名が添えられます。`WithAllowPrivateNetwork` の対象ごとの起動ログもあり、宛先が open な dynamic registration や Client ID Metadata Documents で呼び出し側から決まる場合は WARN になります。
 - 機密クライアントが、有効なプロファイルが PKCE を必須にしたためだけで `code_challenge` 欠落により `/authorize` で拒否されたときの `client_id` ごとの WARN。`op.WithProfile(profile.OIDCCore)` が示されます。
 - user store が標準 claim を誤った JSON 型で返し、その claim を除外したときの claim 名ごとの WARN。
-- エンドポイント内部のエラー（典型的には `IsServerError(err)` が一致するもの — [エラーカタログ](/ja/reference/errors) を参照）。
-- ストアバックエンドの障害。
+- ストアの障害など、OP 内部の障害の原因。`error` に入り、シークレットと認識できた部分はマスクされます。アラートは error レベルに設定し、障害の種類はメッセージではなく `event` で見分けてください。原因が残るのはこのストリームだけです。監査レコードには障害が起きた箇所だけが入り、エラーの文面は入りません。
+
+各行のレベル、メッセージ、キーは[運用ログの一覧](/ja/reference/log-lines)にまとめています。
 
 `WithLogger` を渡さない場合、構築時の診断（構成の警告や `claim_source` などの起動時のログ行）は `slog.Default()` に出力され、リクエスト時の記録は破棄されます。渡したハンドラは redaction フックで自動的にラップされ、OAuth/OIDC の認証情報にちなんだ名前の属性（`access_token`、`refresh_token`、`id_token`、`code`、`code_verifier`、`client_secret`、`password`、`state`、`nonce`、`dpop`、`authorization`、`cookie`、`set-cookie`、`request_uri`、`device_code`、`user_code` など）や、名前に `secret`、`token`、`password`、`assertion`、`bearer`、`private_key` を含む属性は、ハンドラに到達する前にマスクされます。
 
@@ -98,9 +99,9 @@ op.New(
 
 各イベントは JSON 1 行で記録されます。すべてのレコードに `audit="true"` が付くので、共有のハンドラでも監査行だけを専用の出力先へ振り分けられます。`event` 属性にはイベント名（`"login.failed"` など）が入り、`msg` は人間向けの短いメッセージです。`actor_id`、`client_id`、`session_id`、`request_id`、`ip`、`user_agent`、`tag` は設定時だけ出力され、空でない `extras` グループにカテゴリ固有のフィールドが入ります。全イベント名は [監査イベントカタログ](/ja/reference/audit-events) を参照してください。
 
-`WithAuditLogger` を渡さない場合、監査レコードは `WithLogger` のロガーへ流れます。どちらも渡さなければ破棄されます。`op.New` は戻る前に `startup.profile` を 1 件書き出します。宣言した profile・feature・grant と、そこから解決された方針（PKCE、PAR、sender constraint、有効期限など）を持つため、以降のレコードを読む基準となる構成が監査ストリームの先頭に残ります。
+`WithAuditLogger` を渡さない場合、監査レコードは `WithLogger` のロガーへ流れます。どちらも渡さなければ破棄されます。監査レコードにエラーの文面が入ることはなく、文面は `WithLogger` のストリームに残ります。`op.New` は戻る前に `startup.profile` を 1 件書き出します。宣言した profile・feature・grant と、そこから解決された方針（PKCE、PAR、sender constraint、有効期限など）を持つため、以降のレコードを読む基準となる構成が監査ストリームの先頭に残ります。
 
-`WithAuditLogger` のハンドラは、リクエストの goroutine 上で同期的に実行され、OP はその戻りを待ってからレスポンスを書きます。出力先が遅いと、その遅延がトークン・認可・ログアウトのすべてのリクエストに乗ります。遅い I/O や無制限の queue でブロックさせず、並行呼び出しに対して安全にしてください。最終的な出力先がリモートなら、上限付きで並行安全な queue にレコードを渡します。OP はリトライせず、ハンドラが panic してもリクエストは失敗させずに回復します。カタログには OP が発火しない予約語もあるため、すべての定数を発火の証拠として扱わないでください。
+`WithAuditLogger` のハンドラは、リクエストの goroutine 上で同期的に実行され、OP はその戻りを待ってからレスポンスを書きます。出力先が遅いと、その遅延がトークン・認可・ログアウトのすべてのリクエストに乗ります。遅い I/O や無制限の queue でブロックさせず、並行呼び出しに対して安全にしてください。最終的な出力先がリモートなら、上限付きで並行安全な queue にレコードを渡します。OP はリトライせず、ハンドラが panic してもリクエストは失敗させずに回復します。ハンドラが受け取る context は、ハンドラが戻った時点で終わることがあります。別の goroutine であとから書き込むハンドラは、自前の context を使ってください。カタログには OP が発火しない予約語もあるため、すべての定数を発火の証拠として扱わないでください。
 
 ::: tip 1 本のストリームを複数の出力先へ
 1 つの `*slog.Logger` を fan-out 用のハンドラに通せば、ファイル + Loki + Splunk に同時に流せます。OP は自身で `slog.Record` を構築し、logger の `Handler().Handle(...)` に直接渡します。`logger.LogAttrs(...)` でイベントを作り直すことはありません。これにより `WithClock` が供給した監査 timestamp が保たれます。
@@ -108,7 +109,7 @@ op.New(
 
 ### introspection の store 障害
 
-opaque access token または refresh token の lookup が `store.ErrNotFound` を返す場合は通常の inactive 結果であり、障害イベントは発火しません。それ以外の lookup error では、`store_unavailable` reason を付けた error level の `audit.IntrospectionError` (`introspection.error`) を発火します。`/introspect` の通信路上の応答は HTTP 200 と `{"active":false}` のままなので、アラートと調査では 5xx counter ではなく監査ストリームを参照してください。同じイベントは、`/introspect` でクライアント認証に失敗した場合の記録にも使われます。このエンドポイントが `client_authn.failure` ではなく専用のシグナルを持つのはそのためです。
+トークンの lookup が `store.ErrNotFound` を返す場合は通常の inactive 結果であり、障害イベントは発火しません。トークンの確認中にストアがそれ以外のエラーを返すと、`store_unavailable` reason を付けた error level の `audit.IntrospectionError` (`introspection.error`) を発火します。`/introspect` の通信路上の応答は HTTP 200 と `{"active":false}` のままなので、アラートは 5xx counter ではなく監査ストリームに設定してください。同じリクエストで、`endpoint` が `introspection` の `endpoint.server_error` も発火します。同じイベントは、`/introspect` でクライアント認証に失敗した場合の記録にも使われます。このエンドポイントが `client_authn.failure` ではなく専用のシグナルを持つのはそのためです。
 
 ## Prometheus メトリクス
 
@@ -225,7 +226,7 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 | 監査イベント / 定数 | 何を示すか |
 |---|---|
 | `pkce.violation`<br>`audit.PKCEViolation` | `/token` で `code_verifier` の検証に失敗しました。 |
-| `redirect_uri.mismatch`<br>`audit.RedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来たか、`/token` に認可リクエストと異なる値が来ました。 |
+| `redirect_uri.mismatch`<br>`audit.RedirectURIMismatch` | `/authorize`・`/par`・`/end_session` に OP が使わない redirect URI が来たか、`/token` に認可リクエストと異なる値が来ました。`/token` 以外では `registered` で区別できます。クライアントが登録していない URI なら `false`、保存済みのクライアントには載っているものの OP が拒否する URI なら `true` です。 |
 | `client_authn.failure`<br>`audit.ClientAuthnFailure` | `/token`・`/par`・`/device_authorization`・`/bc-authorize` でのクライアント認証失敗。 |
 | `client_authn.previous_secret`<br>`audit.ClientAuthnPreviousSecret` | `client_secret_basic` または `client_secret_post` のクライアントが、[無停止でシークレットをローテーションする](/ja/use-cases/client-onboarding#無停止でシークレットをローテーションする)の猶予期間内に、旧シークレットで認証した。 |
 | `device_code.verification.user_code_brute_force`<br>`audit.DeviceCodeUserCodeBruteForce` | デバイスコード確認画面で user_code が総当たりされている。 |
@@ -246,7 +247,8 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 ::: tip 推奨パターン
 1. **リバースプロキシまたはエッジサービスでグローバルなレートを執行する** — 例えば `/token` は IP 当たり 100 req/s、`/par` はもっと低めに。これが攻撃者にリクエストを「コスト」として支払わせる実機構です。
 2. **監査パイプラインがバーストにアラートを出す** — 単一 IP・ASN・`client_id` から `client_authn.failure` が立て続けに来たとき。これは「誰かが OP を突いている」ことを示す S/N の高いイベントです。同じ送信元や client から `pkce.violation` と `redirect_uri.mismatch` が続く場合も、アラートの対象にします。
-3. **クライアント単位の許可リストで攻撃面を上流で削る。** `WithCORSOrigins` も `redirect_uris` レジストリも許可リストとして働きます — 小さく保つほど、設定ミスや侵害されたクライアントが晒す攻撃面は減ります。
+3. **`endpoint.server_error` はすべてアラートの対象にする。** OP 内部の障害で応答が変わったときに、error レベルでリクエストごとに 1 回発火します。inactive の introspection や 200 の失効のように、正常に見える応答も対象です。`failure_stage` は障害が起きた段階を、`retryable` はクライアントが同じリクエストを送り直せるかを示します。クライアントが待ちきれずに切断しただけのリクエストでは発火しません。ストアが応答しなくなっていても気付けないことがあるので、ストアのドライバ側にも期限を設定してください。
+4. **クライアント単位の許可リストで攻撃面を上流で削る。** `WithCORSOrigins` も `redirect_uris` レジストリも許可リストとして働きます — 小さく保つほど、設定ミスや侵害されたクライアントが晒す攻撃面は減ります。
 :::
 
 ### ライブラリが内部でロックアウトしている挙動
@@ -265,6 +267,8 @@ func requestIDMiddleware(h http.Handler) http.Handler {
 | 用途特化のブルートフォース防御（ログイン、user_code、ポーリング間隔） | ライブラリ内部 | `audit.LoginFailed` / `audit.MFAFailed` / `audit.LockoutEngaged`、`audit.DeviceCodeUserCodeBruteForce`、`audit.CIBAPollAbuseLockout` |
 
 それ以外 — `client_authn` 失敗の継続や、PKCE / `redirect_uri` の拒否 — には組み込みの HTTP リミッタがありません。いずれも監査シグナルとして出るだけです。これは意図的な分担です。OP は所有するシグナルを発行する側、運用側はそれに対する応答（ブロック、スロットル、ページング）を決める側、という切り分けです。
+
+`/token` の手前でリクエストのレートを制限してください。クライアントが切断したあとも、そのリクエストは認可コードやリフレッシュトークンが使用済みかどうかを確かめるため、最長で 5 秒間、データベースの接続を保持します。
 
 ## ログ保持
 

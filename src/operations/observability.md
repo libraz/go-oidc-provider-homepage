@@ -72,12 +72,13 @@ op.New(
 
 Operational logs cover:
 
-- Configuration warnings at boot, among them one per static client that names a grant the OP has not enabled, and one when neither `WithLogger` nor `WithAuditLogger` is set.
+- Configuration warnings at boot, among them one per static client that names a grant the OP has not enabled, and one when `WithLogger` is not set, also when `WithAuditLogger` is.
 - A WARN when an outbound fetch (relying-party JWKS, JAR `request_uri`, Client ID Metadata Document, `sector_identifier_uri`) is refused by the private-network deny-list, naming the `WithAllowPrivateNetwork` option that lifts it, and a start-up line for each `WithAllowPrivateNetwork` target (WARN when the destination is caller-chosen through open dynamic registration or Client ID Metadata Documents).
 - A WARN per `client_id` when a confidential client is refused at `/authorize` for a missing `code_challenge` only because the active profile made PKCE mandatory; the line names `op.WithProfile(profile.OIDCCore)`.
 - A WARN per claim name when the user store returns a standard claim with the wrong JSON type, and the claim is left out.
-- Endpoint-internal errors (typically `IsServerError(err)` matches — see [Error catalog](/reference/errors)).
-- Store backend failures.
+- The cause of a fault inside the OP, such as a store that failed, in `error`, with the secrets it recognises masked. Alert on level error, and use `event`, not the message, to tell the faults apart. The cause is in this stream only: audit records name the place of a fault, never the error text.
+
+[Operational log lines](/reference/log-lines) lists every line with its level, message and keys.
 
 If `WithLogger` is omitted, construction-time diagnostics (configuration warnings and start-up lines such as `claim_source`) go to `slog.Default()` and request-time records are discarded. The handler you pass is wrapped with a redaction hook, so attributes named after OAuth/OIDC credentials (`access_token`, `refresh_token`, `id_token`, `code`, `code_verifier`, `client_secret`, `password`, `state`, `nonce`, `dpop`, `authorization`, `cookie`, `set-cookie`, `request_uri`, `device_code`, `user_code`, and others), or containing `secret`, `token`, `password`, `assertion`, `bearer` or `private_key`, are masked before they reach your handler.
 
@@ -98,9 +99,9 @@ op.New(
 
 Each event is a JSON line. Every record carries `audit="true"`, so one shared handler can route audit lines to their own sink, and an `event` attribute holding the event name (`"login.failed"`); `msg` is the short human-readable message. Optional attributes (`actor_id`, `client_id`, `session_id`, `request_id`, `ip`, `user_agent`, and `tag`) appear when set, and a non-empty `extras` group carries category-specific fields. See the [Audit event catalog](/reference/audit-events) for the full list.
 
-If you omit `WithAuditLogger`, audit records go to the `WithLogger` logger; with neither, they are dropped. `op.New` writes one `startup.profile` record before it returns, with the declared profiles, features and grants and the policy they resolved to (PKCE, PAR, sender constraint, lifetimes), so the stream starts with the posture later records are read against.
+If you omit `WithAuditLogger`, audit records go to the `WithLogger` logger; with neither, they are dropped. Audit records never hold the text of an error; that is in the `WithLogger` stream. `op.New` writes one `startup.profile` record before it returns, with the declared profiles, features and grants and the policy they resolved to (PKCE, PAR, sender constraint, lifetimes), so the stream starts with the posture later records are read against.
 
-`WithAuditLogger` is synchronous: the handler runs on the request goroutine and the OP waits for it to return before writing the response. A slow sink therefore adds its latency to every token, authorize, and logout request. The handler must not block on slow I/O or unbounded queues, and it must be safe for concurrent calls; when the final sink is remote, hand the record to a bounded, concurrency-safe queue. The OP does not retry, and it recovers from a panicking handler instead of failing the request. The catalog contains reserved names as well as events emitted by this library, so do not treat every constant as proof that a signal fired.
+`WithAuditLogger` is synchronous: the handler runs on the request goroutine and the OP waits for it to return before writing the response. A slow sink therefore adds its latency to every token, authorize, and logout request. The handler must not block on slow I/O or unbounded queues, and it must be safe for concurrent calls; when the final sink is remote, hand the record to a bounded, concurrency-safe queue. The OP does not retry, and it recovers from a panicking handler instead of failing the request. The context a handler receives can end when the handler returns, so a handler that writes later, on another goroutine, uses a context of its own. The catalog contains reserved names as well as events emitted by this library, so do not treat every constant as proof that a signal fired.
 
 ::: tip One stream, multiple sinks
 A single `*slog.Logger` can fan out to file + Loki + Splunk via a multiplexing handler. The OP constructs the `slog.Record` itself and passes it directly to the logger's `Handler().Handle(...)`; the OP does not rebuild the event through `logger.LogAttrs(...)`. This preserves the audit timestamp supplied by `WithClock`.
@@ -108,7 +109,7 @@ A single `*slog.Logger` can fan out to file + Loki + Splunk via a multiplexing h
 
 ### Introspection store faults
 
-An opaque access-token or refresh-token lookup that returns `store.ErrNotFound` is an ordinary inactive result and emits no fault event. Any other lookup error emits `audit.IntrospectionError` (`introspection.error`) at error level with a `store_unavailable` reason. The `/introspect` wire response remains HTTP 200 with `{"active":false}`, so alerting and incident investigation must use the audit stream rather than a 5xx counter. The same event also records a client that failed to authenticate at `/introspect`, which is why the endpoint has its own signal instead of `client_authn.failure`.
+A token lookup that returns `store.ErrNotFound` is an ordinary inactive result and emits no fault event. Any other error of a store while the token is checked emits `audit.IntrospectionError` (`introspection.error`) at error level with a `store_unavailable` reason. The `/introspect` wire response remains HTTP 200 with `{"active":false}`, so alert on the audit stream rather than on a 5xx counter: the same request also raises `endpoint.server_error` with `endpoint` `introspection`. The same event also records a client that failed to authenticate at `/introspect`, which is why the endpoint has its own signal instead of `client_authn.failure`.
 
 ## Prometheus metrics
 
@@ -225,7 +226,7 @@ What the library does emit is a set of audit events that an abuse pipeline can c
 | Audit event / constant | What it tells you |
 |---|---|
 | `pkce.violation`<br>`audit.PKCEViolation` | A `code_verifier` failed at `/token`. |
-| `redirect_uri.mismatch`<br>`audit.RedirectURIMismatch` | `/authorize` received an unregistered `redirect_uri`, or `/token` one that differs from the authorization request. |
+| `redirect_uri.mismatch`<br>`audit.RedirectURIMismatch` | `/authorize`, `/par` or `/end_session` received a redirect URI the OP does not use, or `/token` one that differs from the authorization request. Except at `/token`, `registered` tells a URI the client never listed (`false`) from one the stored client lists but the OP refuses (`true`). |
 | `client_authn.failure`<br>`audit.ClientAuthnFailure` | Client authentication at `/token`, `/par`, `/device_authorization`, or `/bc-authorize` failed. |
 | `client_authn.previous_secret`<br>`audit.ClientAuthnPreviousSecret` | A client authenticated with `client_secret_basic` or `client_secret_post` using its previous secret, inside the rotation window of [Rotating a secret without downtime](/use-cases/client-onboarding#rotating-a-secret-without-downtime). |
 | `device_code.verification.user_code_brute_force`<br>`audit.DeviceCodeUserCodeBruteForce` | The device-code verification page is being walked through user-code guesses. |
@@ -246,7 +247,8 @@ The last two are intentionally a vocabulary the library shares with operator-sid
 ::: tip Recommended pattern
 1. **Reverse proxy or edge service enforces a global rate** — for example, 100 requests/second/IP on `/token`, lower on `/par`. This is the actual mechanism that costs an attacker requests.
 2. **Audit pipeline alerts on bursts** of `client_authn.failure` from a single IP, ASN, or `client_id`. This is the high-signal event for "someone is poking the OP." `pkce.violation` and `redirect_uri.mismatch` bursts from one client or address are the next signals to alert on.
-3. **Per-client allow-lists reduce the attack surface upstream.** `WithCORSOrigins` and the `redirect_uris` registry both work as allow-lists — the smaller they are, the less surface a misconfigured or compromised client exposes.
+3. **Alert on every `endpoint.server_error`.** It is raised at error level once per request when a fault inside the OP changed the answer, also for answers that look normal (an inactive introspection, a 200 revocation). `failure_stage` names the step and `retryable` says whether the client can send the request again. A request that ended only because its client gave up raises nothing, which can hide a store that hangs, so give the store's driver a deadline of its own.
+4. **Per-client allow-lists reduce the attack surface upstream.** `WithCORSOrigins` and the `redirect_uris` registry both work as allow-lists — the smaller they are, the less surface a misconfigured or compromised client exposes.
 :::
 
 ### What the library locks out internally
@@ -265,6 +267,8 @@ Each of those gates emits its **own** audit event, **not** `rate_limit.exceeded`
 | Purpose-specific brute-force defence (login, user-code, poll cadence) | Library-internal | `audit.LoginFailed` / `audit.MFAFailed` / `audit.LockoutEngaged`, `audit.DeviceCodeUserCodeBruteForce`, `audit.CIBAPollAbuseLockout` |
 
 Everything else — sustained `client_authn` failures and the PKCE or `redirect_uri` rejections — is not enforced by a built-in HTTP limiter. Each is an audit signal only. That is a deliberate split: the OP emits the signals it owns, and the operator decides the response (block, throttle, page).
+
+Limit the request rate in front of `/token`. After a client has hung up, a request holds a database connection for up to 5 more seconds to find out whether the code or refresh token was used before.
 
 ## Log retention
 

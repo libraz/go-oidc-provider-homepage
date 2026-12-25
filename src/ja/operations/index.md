@@ -41,7 +41,7 @@ description: ライブラリが組み込み側に任せている本番運用上�
 
 1. **トランザクショナルクラスタはバックエンドを 1 つに集約します。** composite store は、認可コード、リフレッシュトークン、grant、PAR、JWT / opaque のアクセストークン、grant revocation を 2 つのバックエンドにまたがらせることを拒否します。[Hot/Cold 分離](/ja/use-cases/hot-cold-redis) を参照してください。
 2. **揮発にしてよいのは Sessions と Interactions で、replay 防御の集合は別です。** `Sessions` と `Interactions` は永続化なしの Redis に置けます。追い出しは通常運転の一部で、OP は緩い側に倒れる（fail-open）のではなく、ギャップを監査ログに残します。例外が `ConsumedJTIs`（replay 防御の集合）で、有効なエントリが追い出されると、塞いでいた replay の窓が再び開きます。`noeviction` の Redis か永続バックエンドに置いてください。[マルチインスタンス展開](/ja/operations/multi-instance) を参照してください。
-3. **OP はクリーンアップのジョブを持ちません。** 古い row の削除はストアの責務です。SQL アダプタは `GC` を公開しており、呼び出しは組み込み側のスケジューラが担います。Redis アダプタはネイティブの TTL を使います。切り離されて動く処理は back-channel logout の送信と、Shared Signals を有効にした場合の push worker だけで、`Provider.Shutdown` が送信の完了を待ち、worker を止めます。
+3. **OP はクリーンアップのジョブを持ちません。** 古い row の削除はストアの責務です。SQL アダプタは `GC` を公開しており、呼び出しは組み込み側のスケジューラが担います。Redis アダプタはネイティブの TTL を使います。リクエストから切り離されて動く処理は、back-channel logout の送信、クライアントが切断したあとに残った後始末、Shared Signals を有効にした場合の push worker です。`Provider.Shutdown` は前の 2 つの完了を待ち、worker を止めます。
 4. **設定変更は新しい `Provider` の構築を伴います。** 鍵ローテーション、静的に登録したクライアントや scope の変更は、どれも新しい `*Provider` を構築してハンドラを差し替えます。監督プロセス側のパターンは [鍵ローテーション](/ja/operations/key-rotation) を参照してください。
 
 ## どこから読むか
