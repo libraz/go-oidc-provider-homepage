@@ -15,7 +15,7 @@ OIDC の永続プロトコル状態と揮発プロトコル状態を AWS DynamoD
 adapter は別モジュールです。DynamoDB を使わないアプリケーションに AWS SDK の依存は入りません。
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.6.0
 ```
 
 AWS の認証情報解決とリージョン選択はアプリケーション側の責任です。設定済み SDK client を adapter に渡します。
@@ -62,6 +62,10 @@ if err := storage.CreateTables(ctx); err != nil {
 ## sessions テーブルの `by_subject` インデックス
 
 sessions テーブルには、`by_chooser_group` に加えて `by_subject` グローバルセカンダリインデックス（パーティションキーは `subject`、全属性を projection）があります。`Provider.ForgetSubject` は、このインデックスを問い合わせて、消去対象の subject が持つブラウザセッションをすべて見つけます。`CreateTables` は、既存の sessions テーブルにこのインデックスを追加します。IaC で管理しているテーブルには、アップグレード前に `TableDefinitions()` からこのインデックスを追加してください。`op.New` も sessions テーブルに対して実行する `ValidateSchema` は、このインデックスのないテーブルを拒否します。以前のリリースで書かれたセッションは `subject` 属性を持たないため、次の `Touch` までインデックスに載りません。それまでは `ForgetSubject` の対象外で、TTL で自然に失効します。
+
+## v1.6.0 へのアップグレード
+
+v1.6.0 がトークンエンドポイントの処理を始める前に、稼働中の v1.5.0 のインスタンスをすべて置き換えてください。1 つでも残っていると、引き換え済みのデバイスコードや CIBA request が、ポーリングによって再び使える状態に戻ることがあります。書き込みキャパシティも増やしておきます。認可コード、トークン、`jti` が使用済みかどうかを判定する条件付き書き込みは、消費する書き込みユニットが 2 倍になります。
 
 ## リフレッシュトークンテーブルの更新
 

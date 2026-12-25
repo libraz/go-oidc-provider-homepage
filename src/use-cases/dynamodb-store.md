@@ -15,7 +15,7 @@ Use the DynamoDB adapter when the OP's durable and volatile protocol state shoul
 The adapter is a separate module so applications that do not use DynamoDB do not pull the AWS SDK into their dependency graph.
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.6.0
 ```
 
 The application owns AWS credential resolution and region selection. Give the configured SDK client to the adapter:
@@ -62,6 +62,10 @@ Each table definition corresponds to a store shape; most substores have one tabl
 ## Sessions table: `by_subject` index
 
 The sessions table carries a `by_subject` global secondary index (partition key `subject`, all attributes projected) next to `by_chooser_group`. `Provider.ForgetSubject` queries it to find every browser session of the subject being erased. `CreateTables` adds the index to an existing sessions table. An infrastructure-managed table must add it from `TableDefinitions()` before you upgrade, and `ValidateSchema`, which `op.New` also runs for the sessions table, refuses a table without it. A session written by an earlier release has no `subject` attribute and so is not in the index until its next `Touch`; it is outside `ForgetSubject` until then and expires on its own TTL.
+
+## Upgrading to v1.6.0
+
+Replace every running v1.5.0 instance before v1.6.0 serves the token endpoint: while one is left, a poll can reopen a redeemed device code or CIBA request. Plan more write capacity, because a conditional write that decides whether a code, token or `jti` was already used costs twice the write units.
 
 ## Refresh-token table upgrades
 
