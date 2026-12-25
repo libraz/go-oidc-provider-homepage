@@ -94,15 +94,15 @@ Returned by the constructor; the OP never starts.
 | Sentinel | Code | Trigger |
 |---|---|---|
 | `op.ErrIssuerRequired` | `configuration_error` | `WithIssuer` not supplied |
-| `op.ErrIssuerInvalid` | `configuration_error` | issuer is not an absolute URL in canonical form: it has a trailing slash, query or fragment, or its scheme is not `https` (`http` is admitted only for a loopback IP literal, and for `localhost` with `WithAllowLocalhostIssuerForDev`) |
+| `op.ErrIssuerInvalid` | `configuration_error` | issuer is not an absolute URL in canonical form: it has userinfo, an empty host, an empty, out-of-range or default port (`:443`, or `:80` with `http`), an uppercase scheme or host, a trailing slash, a query, a fragment or a bare `?` or `#`, its path has a `.` or `..` segment, a double slash or `%2F`, it is not valid UTF-8, or its scheme is not `https` (`http` is admitted only for a loopback IP literal, and for `localhost` with `WithAllowLocalhostIssuerForDev`) |
 | `op.ErrStoreRequired` | `configuration_error` | `WithStore` not supplied |
 | `op.ErrUserStoreRequired` | `configuration_error` | `WithUserStore` received nil |
 | `op.ErrKeysetRequired` | `configuration_error` | `WithKeyset` not supplied or empty |
 | `op.ErrCookieKeysRequired` | `configuration_error` | `WithCookieKeys` missing while `authorization_code` grant is enabled |
 | `op.ErrLoginFlowRequired` | `configuration_error` | `WithLoginFlow` missing while `authorization_code` grant is enabled |
-| `op.ErrAuthorizationCodeGrantRequired` | `configuration_error` | `WithLoginFlow`, `WithUI`, `WithInteractions` or `WithFirstPartyClients` set explicitly while `WithGrants` leaves out `grant.AuthorizationCode` (options inside `WithDefaults` are not counted) |
+| `op.ErrAuthorizationCodeGrantRequired` | `configuration_error` | an option of the browser flow set explicitly while `WithGrants` leaves out `grant.AuthorizationCode`; the error names the options, and the list is below the table (options inside `WithDefaults` are not counted) |
 | `op.ErrAuthnLockoutStoreRequired` | `configuration_error` | the login flow has a step that counts failures (password, second factor, or an `op.ExternalStep` with `CountFailures`) and no lockout store resolves from `WithStore` or `WithAuthnLockoutStore` |
-| `op.ErrSubjectModeMismatch` | `configuration_error` | the subject strategy (public, pairwise, custom generator) differs from the marker recorded against a populated grant store; provision a new issuer instead of switching |
+| `op.ErrSubjectModeMismatch` | `configuration_error` | the subject strategy (public, pairwise, custom generator) or the `WithPairwiseSubject` salt differs from the one recorded in the store; put the original back, or set up a new issuer with its own store |
 | `op.ErrDynamicRegistrationDisabled` | `configuration_error` | `Provider.IssueInitialAccessToken` called without `WithDynamicRegistration` |
 | `op.ErrPairwiseSaltTooShort` | `configuration_error` | `WithPairwiseSubject` salt shorter than 32 bytes |
 | `op.ErrSubjectGeneratorRequired` | `configuration_error` | `WithSubjectGenerator` received nil |
@@ -113,6 +113,11 @@ Returned by the constructor; the OP never starts.
 | `op.ErrCustomGrantSecretLikeExempt` | `configuration_error` | `ParamPolicy.DupesAllowed` names a security-sensitive parameter |
 | `op.ErrTokenExchangePolicyNil` | `configuration_error` | `WithTokenExchangeGrant` received a nil policy |
 | `op.ErrTokenExchangeDuplicate` | `configuration_error` | `WithTokenExchangeGrant` called twice |
+
+`op.ErrAuthorizationCodeGrantRequired` covers `WithLoginFlow`, `WithUI`, `WithInteractions`, `WithFirstPartyClients`, `WithClientIDMetadataDocuments`, `WithFeature` with `feature.PAR` or `feature.JARM`, `WithPARTTL`, `WithLogoutUI`, `WithLoginAttemptObserver`, `WithMFAEncryptionKeys` and `WithAuthorizationDetailTypes`. Two exceptions:
+
+- `WithLoginFlow` and the MFA keys stay valid when the login flow's `PrimaryPassword` store supplies the claims for a grant other than `client_credentials`, such as device code or CIBA, and no `WithUserStore` is set.
+- The detail types stay valid while `client_credentials` or `refresh_token` is enabled.
 
 Four more sentinels are returned after construction rather than by `op.New`:
 
@@ -131,6 +136,7 @@ These are not produced by the OP. An embedder's callback returns one to choose t
 |---|---|---|
 | `op.ErrFactorRetry` | an `op.Authenticator` (`op.ExternalStep`) `Begin` / `Continue`, wrapped | wrong credential: counted as a failure and the same prompt is shown again |
 | `op.ErrFactorAbort` | an `op.Authenticator`, wrapped | ends the attempt with a 4xx for a failure the user caused |
+| `op.ErrFactorDenied` | any factor, or an `op.Redirector`, wrapped | the user declined to authenticate: the authorization ends with `error=access_denied` at the relying party. It wraps `op.ErrFactorAbort` |
 | `op.ErrUnknownCIBAUser` | `HintResolver.Resolve` | `/bc-authorize` answers `unknown_user_id`; any other resolver error answers `login_required` |
 | `op.ErrUnknownAssertionSubject` | `JWTBearerGrant.ResolveSubject` | `/token` answers `access_denied`; any other error, or an empty subject, answers `server_error` |
 | `op.ErrIDJAGUnknownAudience` | `IDJAGIssuancePolicy.Allow` (experimental) | `/token` answers `invalid_target` |
@@ -152,7 +158,7 @@ Browser-facing. Reach the user via redirect when `redirect_uri` could be validat
 | `invalid_request_object` | RFC 9101 §6.1 | JAR JWS fails verification, alg not allowed, expired |
 | `invalid_request_uri` | RFC 9101 §6.1 / RFC 9126 §2.2 | PAR `request_uri` already consumed / expired |
 | `invalid_scope` | OIDC Core §3.1.2.6 | requested scope not in catalog |
-| `invalid_target` | RFC 8707 §2 | `resource` malformed, duplicated, or not an allowed resource |
+| `invalid_target` | RFC 8707 §2 | `resource` is malformed as a URI, not an allowed resource, or sent more than once |
 | `invalid_authorization_details` | RFC 9396 §5 | `authorization_details` fails type validation |
 | `unmet_authentication_requirements` | OIDC Core §5.5.1.1, RFC 9470 §4 | the session cannot satisfy an `acr` the request marked essential |
 | `unsupported_response_type` | OIDC Core §3.1.2.6 | `response_type` not `code` (Implicit / Hybrid refused) |
@@ -164,7 +170,7 @@ Browser-facing. Reach the user via redirect when `redirect_uri` could be validat
 | `access_denied` | OIDC Core §3.1.2.6 | user canceled at consent / login |
 | `server_error` | OIDC Core §3.1.2.6 | internal failure, including a client-store fault (the OP does not report the `client_id` as unregistered) |
 
-A request object whose client JWKS cannot be fetched because the fetch is overloaded or failing transiently is answered with HTTP 503 `server_error` on the error page. A consent or chooser submission that is declined, stale or tampered, or names an expired or foreign chooser `session_id`, is a 4xx answer; a chooser-selected session that has expired or signed out is reported as `login_required`.
+A request object whose client JWKS cannot be fetched because the fetch is overloaded or failing transiently is answered with HTTP 503 `server_error` on the error page. So is a sign-in whose every attempt to store the result met a conflict with other transactions. A request object whose `jti` could not be recorded is a `server_error`. A `request_uri` from `/par` needs `client_id` beside it, and a parameter sent twice next to `request` or `request_uri` is `invalid_request`; so is a control character or invalid UTF-8 in `resource`. A consent or chooser submission that is declined, stale or tampered, or names an expired or foreign chooser `session_id`, is a 4xx answer; a chooser-selected session that has expired or signed out is reported as `login_required`.
 
 ::: warning Redirect URI mismatch is special
 `invalid_request: redirect_uri does not match a registered URI` is the **only** authorize-time error the OP refuses to redirect with — the URL is by definition untrusted. The user reaches the HTML error page. See [FAQ § Common errors](/faq#common-errors).
@@ -177,12 +183,12 @@ JSON. RFC 6749 §5.2 + RFC 9449 (DPoP).
 | Code | HTTP | Trigger |
 |---|---|---|
 | `invalid_request` | 400 | malformed grant body, missing parameter |
-| `invalid_grant` | 400 | code expired / consumed, refresh token rotated past grace, PKCE verifier mismatch |
+| `invalid_grant` | 400 | code expired / consumed, refresh token rotated past grace, PKCE verifier mismatch, grant revoked or its record missing, or a refresh whose `sub` would change |
 | `invalid_client` | 401 | client auth failed (no credentials, wrong secret, invalid `private_key_jwt`) |
 | `unauthorized_client` | 400 | client not allowed for this grant type |
 | `unsupported_grant_type` | 400 | grant not enabled in `WithGrants` |
 | `invalid_scope` | 400 | refresh requested wider scope than original |
-| `invalid_target` | 400 | RFC 8707 `resource` / `audience` refused by policy |
+| `invalid_target` | 400 | RFC 8707 `resource` malformed as a URI or not allowed, more than one distinct `resource` with `client_credentials` or jwt-bearer (token exchange accepts several), a token-exchange `audience` that is not allowed, or a jwt-bearer assertion that names several resources when the request selects none |
 | `invalid_authorization_details` | 400 | `authorization_details` not permitted for this request |
 | `authorization_pending` | 400 | device-code or CIBA poll before the user has decided |
 | `slow_down` | 400 | device-code or CIBA poll faster than the negotiated interval |
@@ -191,6 +197,7 @@ JSON. RFC 6749 §5.2 + RFC 9449 (DPoP).
 | `use_dpop_nonce` | 400 | DPoP §8 server nonce required; client must retry with `DPoP-Nonce` |
 | `server_error` | 500 | internal failure, including a client-store outage during client authentication |
 | `server_error` | 503 | the client's JWKS could not be fetched (fetch overloaded or failing transiently); retryable |
+| `server_error` | 503 | every attempt to write a refresh met a conflict with other transactions in the store; retryable |
 
 Client authentication failures map as follows on `/token`, `/par`, `/device_authorization`, `/bc-authorize`, `/introspect` and `/revoke`:
 
@@ -206,6 +213,14 @@ Client authentication failures map as follows on `/token`, `/par`, `/device_auth
 
 A refresh request that lists a narrower `scope` does not narrow the rotated refresh token: the successor keeps the scope of the token it replaces. An authorization code presented by the wrong client, or one that fails the `redirect_uri` or PKCE check, answers `invalid_grant` without consuming the code; only a genuine replay revokes the grant.
 
+Token exchange answers `500 server_error` when a store or the subject generator failed while a token was checked; the client can send the same token again.
+
+What a custom-grant handler, exchange policy or ID-JAG policy returns can also end a request:
+
+- a lifetime between zero and one second, from any of the three: `500 server_error`
+- from a handler or exchange policy, extra claims that cannot be encoded as JSON or hold a NUL character: `500 server_error`; a scope entry that is empty or holds a space: `400 invalid_scope`, like any scope the client may not have
+- from an ID-JAG policy, an empty client ID, a client ID, email or scope that is not valid UTF-8 or holds a NUL character, a scope entry that is empty or holds a space, or a resource the client did not request: `500 server_error`
+
 The `urn:ietf:params:oauth:grant-type:jwt-bearer` grant answers a public client or a client outside the issuer's `AllowedClients` with `unauthorized_client`, a defective assertion (unknown issuer, bad `typ`, signature, claims, replay) with `invalid_grant`, a scope outside the client's registered scopes (or `openid`) with `invalid_scope`, and a valid assertion whose subject has no provisioned account with `access_denied`. An issuer key source that is unavailable answers `503 server_error`; a resolver fault answers `500 server_error`. The assertion-level `reason` is in `audit.JWTBearerRejected`.
 
 Custom-grant dispatch keeps client-attributable failures in the 4xx catalog: an unsupported grant, a client grant-type restriction, malformed or duplicate parameters, and scope or audience policy failures map to `unsupported_grant_type`, `unauthorized_client`, `invalid_request`, `invalid_scope`, or `invalid_target`. An un-attributed dispatcher or OP issuance failure — including a handler panic, conflicting access-token forms, reserved-claim collisions, invalid token data, or a backing-store failure — returns `500 server_error`. A handler-provided `*op.Error`, including a wrapped one, keeps its code on the wire; another handler error defaults to `400 invalid_grant`.
@@ -219,9 +234,11 @@ Bearer-token validation. RFC 6750 §3.1 + RFC 9449.
 | `invalid_token` | 401 | bearer missing, expired, revoked, alg mismatch |
 | `invalid_dpop_proof` | 401 | DPoP proof JWS invalid / replay / `cnf.jkt` mismatch |
 | `use_dpop_nonce` | 401 | DPoP §8 server-nonce required |
-| `invalid_request` | 400 | malformed bearer request (multiple tokens, wrong channel); 413 when the request body exceeds the size cap |
+| `invalid_request` | 400 | malformed bearer request (a token in both the header and the form body, a repeated `access_token`, two `Authorization` headers, or a form body that does not parse); 413 when the request body exceeds the size cap |
 
-A grant-store error other than `store.ErrNotFound` returns plain HTTP 500 without releasing claims. `ErrNotFound` means no grant lineage is available: without a subject projector, claim resolution falls back to the token's scopes; with pairwise subject projection, the request returns `401 invalid_token` because the internal subject cannot be resolved.
+A store failure, or a subject generator that fails, answers HTTP 500 without releasing claims, never `invalid_token`, so the client can send the token again. A token that is not DPoP-bound is refused under the DPoP scheme, and a DPoP-bound token under the Bearer scheme; the challenge of both names DPoP, or Bearer when the DPoP feature is off.
+
+A grant lookup that returns `store.ErrNotFound` means no grant lineage is available: without a subject projector, claim resolution falls back to the token's scopes; with pairwise subject projection, the request returns `401 invalid_token` because the internal subject cannot be resolved.
 
 ## Introspection / Revocation (`/introspect`, `/revoke`)
 
@@ -236,11 +253,21 @@ RFC 7662 / RFC 7009. Same client-auth code set as `/token`.
 
 `/revoke` supports both RFC 7009 token types, `access_token` and `refresh_token`, and never emits `unsupported_token_type`. An unknown or absent `token_type_hint` is handled as a search hint rather than a wire error; an unrecognized token still follows RFC 7009's idempotent HTTP 200 success contract.
 
-Failed client authentication at `/introspect` is also visible as `audit.IntrospectionError`; the wire response remains the generic `invalid_client`. A non-`NotFound` lookup fault in the opaque access-token or refresh-token store is audited with the same event. It still returns HTTP 200 with `{"active":false}` rather than `server_error`. A normal inactive miss emits no fault event. `/revoke` follows the RFC 7009 response contract and does not use that introspection-specific audit name.
+Failed client authentication at `/introspect` is also visible as `audit.IntrospectionError`; the wire response remains the generic `invalid_client`. A store that fails while a token is checked is audited with the same event, whether it holds the tokens, the grants, the revocation records or, for a refresh token, the users. The endpoint still returns HTTP 200 with `{"active":false}` rather than `server_error`. A normal inactive miss emits no fault event. `/revoke` follows the RFC 7009 response contract and does not use that introspection-specific audit name.
 
 `/revoke` answers 200 even when the token's rotation chain is longer than the chain-root lookup can walk; it then revokes the grant's refresh tokens instead, and `token.revoked` reports `surface: "refresh_grant"` ([Audit event catalog](/reference/audit-events#code-and-token-lifecycle)).
 
-For a refresh token, `/introspect` answers `active` with the refresh-token state but no `token_type`: RFC 7662 defines that member as the access-token type, so a resource server cannot mistake a refresh token for a bearer token.
+For an access token, `token_type` is `DPoP` when the token is bound to a DPoP key and `Bearer` otherwise. For a refresh token, `/introspect` answers `active` with the refresh-token state but no `token_type`: RFC 7662 defines that member as the access-token type, so a resource server cannot mistake a refresh token for a bearer token.
+
+A refresh token that `/token` would refuse is inactive:
+
+- its grant was revoked, or the grant record behind an authorization code flow is missing
+- the user store no longer holds its user; a store that keeps answering for a deactivated user keeps the token active
+- it lacks `offline_access` under `WithStrictOfflineAccess`
+- its client now yields another `sub`
+- none of its scopes may still be used by the client; a scope the client lost is left out of `scope`
+
+What depends on the refresh request, such as a DPoP proof, is not judged.
 
 ## PAR endpoint (`/par`)
 
@@ -259,14 +286,14 @@ RFC 8628 and CIBA Core §13. Both use the RFC 6749 §5.2 envelope; the polling c
 
 | Code | HTTP | Endpoint | Trigger |
 |---|---|---|---|
-| `invalid_request` | 400 | both | malformed or missing parameter, or malformed client certificate |
+| `invalid_request` | 400 | both | malformed or missing parameter, malformed client certificate, or `authorization_details` when a type is registered; at `/bc-authorize` also a tab or line break between scopes |
 | `unauthorized_client` | 400 | both | client is not registered for the grant |
 | `invalid_scope` | 400 | both | scope refused |
-| `invalid_target` | 400 | both | `resource` refused |
+| `invalid_target` | 400 | both | `resource` refused, or more than one distinct value |
 | `unknown_user_id` | 400 | `/bc-authorize` | the hint resolver found no user |
-| `invalid_binding_message` | 400 | `/bc-authorize` | `binding_message` rejected |
+| `invalid_binding_message` | 400 | `/bc-authorize` | `binding_message` over 50 characters, or with a control character or an explicit Unicode direction control |
 | `login_required` | 400 | `/bc-authorize` | the hint resolver failed or returned an empty subject |
-| `server_error` | 500 / 503 | both | internal failure; 503 when a request object's client JWKS is unavailable |
+| `server_error` | 500 / 503 | both | internal failure, including a subject generator that fails for a `/bc-authorize` request with an `id_token_hint`; 503 when a request object's client JWKS is unavailable |
 
 ## Dynamic Client Registration (`/register`, `/register/{client_id}`)
 
@@ -276,10 +303,10 @@ RFC 7591 / RFC 7592.
 |---|---|---|
 | `invalid_request` | 400 | missing required metadata |
 | `invalid_token` | 401 | IAT / RAT bearer missing / expired |
-| `invalid_client_metadata` | 400 | metadata fails policy (e.g. unsupported `response_types`) |
+| `invalid_client_metadata` | 400 | metadata fails policy, asks for what the OP does not offer, is too large, or holds a NUL character or text that is not valid UTF-8; an update that leaves out or changes `client_id`, or changes `subject_type` (left out means `public`) or the pairwise sector |
 | `invalid_redirect_uri` | 400 | redirect URI shape rejected (loopback wildcard, fragment, …) |
 | `invalid_software_statement` | 400 | software statement JWS fails verification |
-| `server_error` | 500 | internal failure |
+| `server_error` | 500 | internal failure, including a `sector_identifier_uri` that could not be fetched for a reason inside the OP, for example too many fetches at once; the request can be sent again |
 
 ## End-session (`/end_session`)
 
@@ -289,7 +316,9 @@ OIDC RP-Initiated Logout 1.0. Browser-facing; reaches the user via `post_logout_
 |---|---|
 | `invalid_request` | malformed `id_token_hint`, an `id_token_hint` whose `typ` header is anything other than absent or `JWT` (a logout token or an access token is refused), mismatched `client_id`, or invalid `logout_scope` (empty, unknown, repeated, or not exactly `current`) |
 
-If the session store cannot be reached while `/end_session` resolves or destroys the session, the endpoint returns a static HTTP 503 error page. It does not redirect to `post_logout_redirect_uri`, and it preserves the browser cookie and session row so a transient store fault cannot turn into a partial logout. A missing or already-expired session is handled separately and is not the transport-failure case.
+A cross-site POST that arrives without the session cookie is answered with a 303 to a GET that carries the cookie, a framed GET without the cookie with a 400, and a request too long to continue that way with a 414.
+
+If the session store cannot be reached while `/end_session` resolves or destroys the session, or the client store fails for a request that names its client by `id_token_hint` or `client_id`, the endpoint returns a static HTTP 503 error page. It does not redirect to `post_logout_redirect_uri` and it keeps the browser cookie, so the user can try again; when a session could not be destroyed, others of the same browser may already be gone. A missing or already-expired session is handled separately and is not the transport-failure case.
 
 ## Request bodies
 
