@@ -127,6 +127,8 @@ SQLite では `busy_timeout` を外さないでください。ストアのトラ
 
 MySQL の DSN には既定のデータベースを含めてください。含めないと、すべてのテーブルが欠けているように見えます。
 
+アダプタのモジュールは `github.com/jackc/pgx/v5` の v5.14.0 以降を要求します。pgx を使うアプリケーションでは、アダプタをアップグレードすると pgx のバージョンも上がります。このバージョンでは、ルート証明書を指定しない `sslmode=verify-ca` でホスト名も検証され、サーバの証明書が DSN のホスト名に合わなければ接続に失敗します。証明書チェーンだけを検証するには、`sslrootcert` にサーバのルート証明書のファイルを指定してください。`sslrootcert=system` では、常にホスト名も検証されます。pgx v5.14.0 自体は PostgreSQL 14 をサポート対象から外していますが、アダプタのテストは PostgreSQL 14 でも通ります。
+
 ## Migrate による適用 {#sql-migrate-version-table}
 
 `Store.Migrate(ctx)` は `Store.Migrations()` のファイルを順に適用し、進捗をバージョンテーブル `<prefix>schema_migrations`（既定では `oidc_schema_migrations`。`WithNaming` の `schema_migrations` キーで変更できます）に記録します。テーブルの構造は golang-migrate と同じです。そのため、後で golang-migrate に移る場合は `x-migrations-table=oidc_schema_migrations` を指定すれば、`migrate force` なしで続きから適用できます。すでに最新の DB に対しては何も変更せず、最後に `ValidateSchema` を実行します。

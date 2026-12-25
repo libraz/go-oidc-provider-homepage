@@ -127,6 +127,8 @@ To review the complete current DDL, read [`op/storeadapter/sql/schema/<dialect>/
 
 A MySQL DSN must name a default database; without one every table looks missing.
 
+The adapter's module requires `github.com/jackc/pgx/v5` v5.14.0 or later, so upgrading the adapter also raises the pgx version of an application that uses it. With that version, `sslmode=verify-ca` without a root certificate also checks the host name, and the connection fails when the server's certificate does not match the host in the DSN. To check only the certificate chain, set `sslrootcert` to the file with the server's root certificate; `sslrootcert=system` always checks the host name. pgx v5.14.0 itself no longer supports PostgreSQL 14; the adapter's own tests still pass on it.
+
 ## Applying migrations with Migrate {#sql-migrate-version-table}
 
 `Store.Migrate(ctx)` applies the files from `Store.Migrations()` in order and records its progress in a version table, `<prefix>schema_migrations` (`oidc_schema_migrations` by default; `WithNaming` renames it through the `schema_migrations` key). The table has the layout golang-migrate uses, so a team that moves to golang-migrate later points `x-migrations-table=oidc_schema_migrations` at it and continues without `migrate force`. A run on a database that is already current changes nothing, and it ends with `ValidateSchema`.
