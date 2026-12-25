@@ -170,6 +170,8 @@ op.WithDynamicRegistration(op.DynamicRegistration{
 
 ネイティブクライアント（`application_type=native`）も Web クライアントと同じく、`http` では `127.0.0.1` と `[::1]` を受け付け、文字列 `localhost` は `op.WithAllowLocalhostRedirectURIs()` を設定した場合だけ受け付けます。さらに claimed `https`、および RFC 8252 §7.1 の reverse-DNS custom URI scheme（例: `com.example.app:/callback`）も登録できます。`.` を含まない custom scheme はアプリ間で衝突しやすいため拒否します。
 
+FAPI プロファイルで `http` を受け付けるのは、loopback アドレスを使うネイティブクライアントだけです。Web クライアントは `https` を使います。開発時に限り、`op.WithAllowLocalhostRedirectURIs()` を設定すれば Web クライアントにも loopback の `http` を許可できます。
+
 ```jsonc
 // NG: web client の http://localhost は既定で拒否
 {
@@ -201,13 +203,25 @@ op.WithDynamicRegistration(op.DynamicRegistration{
 
 DCR の対応状況は `full` ではなく `partial` と表記していますが、この `partial` は意図的な設計判断を表しているのであって、未着手の TODO ではありません。バリデータは `POST /register` と `PUT /register/{client_id}` のいずれでも、以下に違反するメタデータを拒否します:
 
-- `application_type` ごとの `redirect_uris` 形（上のワーニングを参照）。fragment 無し、絶対 URL のみ。
+- `application_type` ごとの `redirect_uris` 形（上のワーニングを参照）。fragment 無し、絶対 URL のみ。URI のメンバーはすべて RFC 3986 が定める URI です。非 ASCII 文字と空白はパーセントエンコードし、国際化ホスト名は `xn--` 形式、IP アドレスは正規形で書いてください。
 - `grant_types` と `response_types` を OIDC Core §3 / OIDC Registration §2 の組み合わせ表に対してクロスチェック。整合しない組は `invalid_client_metadata` で拒否し、黙って自動修正することはありません。`grant_types` を省略した `POST` は `authorization_code` だけで登録されます（RFC 7591 §2）。
-- `jwks` と `jwks_uri` は同時指定不可（RFC 7591 §2）で、`private_key_jwt` のクライアントはどちらか一方を必ず指定します。両方を持つ保存済みレコードも、OP はクライアントの鍵を読むあらゆる箇所（request object、`private_key_jwt`、レスポンス暗号化）で拒否します。デコードはできても使える鍵ではない `jwks` のメンバー（たとえば指数が `0` の RSA 鍵）は、ほかの使えないメンバーと同様に無視されるため、使える鍵と並べて登録すると、使える鍵だけが登録されます。URI 系メタデータ（`client_uri`、`logo_uri`、`policy_uri`、`tos_uri`、`jwks_uri`、`sector_identifier_uri`、`initiate_login_uri`）は絶対 URI、`https`、fragment 無しを要求。userinfo セグメント(`https://user:pass@host/...`)は拒否します。**例外:** `request_uris` は fragment を許容します。OIDC Core §6.2 が request file の base64url SHA-256 ハッシュを fragment として推奨しており、cache が内容変更を検出できるようにするためです。それ以外の形ルール（絶対 URI、`https`、host 必須、userinfo 不可）は通常通り適用されます。
+- `jwks` と `jwks_uri` は同時指定不可（RFC 7591 §2）で、`private_key_jwt` のクライアントはどちらか一方を必ず指定します。両方を持つ保存済みレコードも、OP はクライアントの鍵を読むあらゆる箇所（request object、`private_key_jwt`、レスポンス暗号化）で拒否します。インラインの `jwks` に入れる鍵の規則は、次の項目にまとめています。URI 系メタデータ（`client_uri`、`logo_uri`、`policy_uri`、`tos_uri`、`jwks_uri`、`sector_identifier_uri`、`initiate_login_uri`）は絶対 URI、`https`、fragment 無しを要求。userinfo セグメント(`https://user:pass@host/...`)は拒否します。**例外:** `request_uris` は fragment を許容します。OIDC Core §6.2 が request file の base64url SHA-256 ハッシュを fragment として推奨しており、cache が内容変更を検出できるようにするためです。それ以外の形ルール（絶対 URI、`https`、host 必須、userinfo 不可）は通常通り適用されます。
+- インラインの `jwks` には、使える鍵が少なくとも 1 つ必要です。未知の種類の鍵と、ほかのサーバだけが使うアルゴリズムの鍵（`RS512` など）は、使える鍵と並んでいれば無視します。`self_signed_tls_client_auth` のクライアントでは後者の鍵だけでも登録できます。OP がその鍵を証明書との比較にしか使わないためです。次のいずれかが含まれていれば、集合全体を拒否します。
+  - 秘密鍵、対称鍵、重複したメンバー
+  - `use` が `sig` と `enc` 以外の鍵、`use` と `alg` が矛盾する鍵
+  - 登録済みの公開鍵アルゴリズムではない `alg`、鍵に合わない `alg`
+  - 2048 ビット未満の RSA 鍵
+  - `use` と `key_ops` の組み合わせで、公開鍵の操作が何も許可されない鍵（書き出した鍵に残った `["sign"]` など。`["verify"]` にするか、`key_ops` を省いてください）
+
+  秘密鍵・対称鍵と重複したメンバーを除き、エラーには `kid` が入ります。保存済みの `jwks` をそのまま送り直す更新は、これらの理由では拒否しません。
 - `backchannel_logout_uri` は `https` 必須、fragment / userinfo 不可、host 必須。`backchannel_logout_session_required=true` は、URI が正しく指定されていても `invalid_client_metadata` で拒否します。この OP は `sid` を安全に配送するための RP ごとの session 系譜を保存できないためです。
 - `sector_identifier_uri` は登録時に GET で取得し、応答 JSON 配列に登録する `redirect_uri` がすべて含まれることを検証（OIDC Core §8.1）。取得は 5 秒のタイムアウトと 64 KiB の body サイズ上限で制限し、取得失敗または包含未達はいずれも `invalid_client_metadata`。
-- `subject_type=pairwise` で `sector_identifier_uri` が無い場合、`redirect_uri` の host はすべて同一でなければなりません。
+- `subject_type=pairwise` で `sector_identifier_uri` が無い場合、`redirect_uri` はすべて同じ host の `https` でなければなりません。
 - `request_object_signing_alg` は `RS256` / `PS256` / `ES256` / `EdDSA` に限定されます。
+- `userinfo_signed_response_alg` には OP の署名アルゴリズムを指定でき、登録すると `/userinfo` は常に JWT で応答します。
+- OP が提供していない機能のメタデータは拒否します。`feature.Introspect` なしでの署名付き introspection 応答、discovery が広告していない ID トークンの暗号化、request object を受け付ける OP で復号鍵のない request object の暗号化などです。
+- OP に使い道のないメンバーは拒否せずに取り除き、登録された内容を応答で示します。対象は、request object を受け付けない OP での request object のアルゴリズム、`private_key_jwt` を使わないクライアントの `token_endpoint_auth_signing_alg`、refresh token を提供しない OP でほかの grant と並べた `refresh_token` です。
+- `client_name` は 255 文字まで、リクエストの body 全体は 64 KiB までです。`scope` の区切りはスペースで、タブや改行は区切りになりません。
 - `tls_client_auth` と `self_signed_tls_client_auth` は `feature.MTLS` が有効なときだけ受け付けます。`tls_client_auth` のクライアントは `tls_client_auth_*` の matcher（`subject_dn`、`san_dns`、`san_uri`、`san_ip`、`san_email`）をちょうど 1 つ送ります。`feature.MTLS` と `op.WithDynamicRegistration`、`op.WithMTLSProxy` を併用すると、`op.New` は `op.WithMTLSRootCAs` を必須とします。
 
 URI 系メタデータの典型的な境界は次の形です。
@@ -241,8 +255,9 @@ URI 系メタデータの典型的な境界は次の形です。
 `full` を名乗らない残差は、設計判断であって積み残しではありません。判断の根拠は [設計判断](/ja/security/design-judgments) ページに別エントリとして残しています — `client_secret` の非開示（[#dj-20](/ja/security/design-judgments#dj-20)）、PUT 省略のセマンティクス（[#dj-21](/ja/security/design-judgments#dj-21)）、`sector_identifier_uri` の fetch と native loopback ルール（[#dj-22](/ja/security/design-judgments#dj-22)）。
 
 - **`GET /register/{id}` では `client_secret` を再掲しない。** ストアは hash しか保持せず、平文は最初の `POST /register` と、後述する 2 つの PUT ケースだけで応答に乗ります。RFC 7591 §3.2.1 は読み取り応答での `client_secret` を OPTIONAL としているため、省略しても仕様に適合します。
-- **PUT の省略は、一部のフィールドを OP の既定値に戻し、残りは消去します。** `grant_types`、`response_types`、`token_endpoint_auth_method`、`application_type`、`subject_type`、`id_token_signed_response_alg` を省略すると、そのフィールドは OP の既定値に戻ります。新規登録時とは異なり、`scope` の省略はクライアントの scope を空にします。任意メタデータ（`client_uri`、`logo_uri`、`policy_uri`、`tos_uri`、…）も空値になります。
+- **PUT の省略は、一部のフィールドを OP の既定値に戻し、残りは消去します。** `grant_types`、`response_types`、`token_endpoint_auth_method`、`application_type`、`id_token_signed_response_alg` を省略すると、そのフィールドは OP の既定値に戻ります。pairwise のクライアントで `subject_type` を省略した更新は拒否します。新規登録時とは異なり、`scope` の省略はクライアントの scope を空にします。任意メタデータ（`client_uri`、`logo_uri`、`policy_uri`、`tos_uri`、…）も空値になります。
 - **PUT が `client_secret` を返すのは public client を confidential に変更するときだけです。** confidential client の通常のメタデータ編集では保存済み hash を維持し、secret は返しません。リクエストに `client_secret` を含めた場合は認証済みクライアントの値と照合され、置換値としては扱われません。
+- **PUT の body には `client_id` が必須です**（RFC 7592 §2.2）。pairwise のクライアントは `subject_type` も送ります。省略するとクライアントが `public` になってユーザの `sub` が変わってしまうため、その更新は拒否します。保存後に厳しくなった規則に反する値でも、`jwks`、`scope`、`grant_types` などはそのまま送り直せます。`response_types` や `token_endpoint_auth_method` などは、あらためて検証します。
 - **PUT の body にサーバ管理のフィールドを含めてはならない。** `registration_access_token`、`registration_client_uri`、`client_secret_expires_at`、`client_id_issued_at` を含めると `400 invalid_request`。認証中のクライアントの `client_secret` と一致しない値を送っても `400` になります。
 - **`backchannel_logout_uri` は end-to-end でラウンドトリップしますが、session-bound logout は対応しません。** 有効な URI は `POST /register` で永続化され、`GET /register/{client_id}` で返却され、`PUT /register/{client_id}` で上書きできます。`backchannel_logout_session_required: true` は URI の有無にかかわらず不正なメタデータなので、ストレージには入りません。
 - **out-of-band の `Resources` は管理更新で保持されます。** RFC 8707 resource-indicator の許可リストは RFC 7591 メタデータ文書ではなく `store.Client.Resources` にあります。PUT 経路は既存クライアントをコピーしてから送信されたメタデータを適用するため、運用者が設定した `Resources` は残り、RP が表現できるフィールドだけが省略規則に従います。
@@ -258,15 +273,17 @@ curl -H "Authorization: Bearer $RAT" $RCU
 
 # update
 curl -X PUT -H "Authorization: Bearer $RAT" -H "Content-Type: application/json" \
-  -d '{"client_name":"New Name", ...}' $RCU
+  -d '{"client_id":"...", "client_name":"New Name", ...}' $RCU
 
 # delete
 curl -X DELETE -H "Authorization: Bearer $RAT" $RCU
 ```
 
+ストアが `store.ClientRegistryCAS` を実装していれば、同じ registration access token で 2 つの更新を送ったとき、片方だけが成功し、もう片方は 401 になります。
+
 ### DELETE で保存状態に何が起きるか
 
-OP はクライアントとその RAT を削除し、組み込みの任意拡張 `store.RevokeByClient` があれば、refresh token、grant、保存済みアクセストークンの cascade も実行します。session と interaction は subject をキーにしているため、client をキーにした cascade の対象外です。ライブラリ外のレコードは組み込み側の hook で処理してください。
+OP はクライアントとその RAT を削除し、組み込みの任意拡張 `store.RevokeByClient` があれば、refresh token、grant、保存済みアクセストークンの cascade も実行します。クライアントの Shared Signals の stream も削除します。cascade に失敗すると `dcr.cascade.*_failed` イベントが発火します。session と interaction は subject をキーにしているため、client をキーにした cascade の対象外です。ライブラリ外のレコードは組み込み側の hook で処理してください。
 
 設定した grant store が `store.GrantSubjectLister` を実装している場合、ハンドラはクライアントの clone と `ListSubjectsByClient` の上限付き 1 ページを、クライアント削除の**前に** スナップショットします。grant store が `store.GrantClientLister` も実装していれば、OP は削除前のスナップショットから back-channel coordinator を組み立て、Logout Token を送れます。削除後に URI を参照するとクライアントが見つからないため、この順序が必要です。ページには意図的に上限があり、store は全 grant をメモリに展開せず `limit+1` でクエリしなければなりません。
 

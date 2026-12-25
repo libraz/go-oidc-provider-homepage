@@ -170,6 +170,8 @@ The default `application_type` is `web`. Web clients may register an `http` `red
 
 Native clients (`application_type=native`) accept `127.0.0.1` and `[::1]` over `http`, and the textual `localhost` only with `op.WithAllowLocalhostRedirectURIs()`, as web clients do. They also accept `https` (claimed) and reverse-DNS custom URI schemes (e.g. `com.example.app:/callback`) per RFC 8252 §7.1. Custom schemes that lack a `.` are rejected because non-reverse-DNS schemes collide across applications.
 
+Under a FAPI profile `http` is accepted only for a native client on a loopback address; web clients use `https`, unless `op.WithAllowLocalhostRedirectURIs()` admits loopback `http` for them in development.
+
 ```jsonc
 // NG: http://localhost on a web client is rejected by default
 {
@@ -201,13 +203,25 @@ That tolerance does not apply when a member asks the OP to promise a security pr
 
 The DCR surface is `partial` rather than `full`, but the partial label captures intentional design choices, not TBDs. The validator rejects metadata that violates any of the rules below at `POST /register` and at `PUT /register/{client_id}`:
 
-- `redirect_uris` shape per `application_type` (see the warning above), with no fragments and absolute URLs only.
+- `redirect_uris` shape per `application_type` (see the warning above), with no fragments and absolute URLs only. Every URI member is a URI as RFC 3986 defines it: percent-encode non-ASCII characters and spaces, write an international host in its `xn--` form, and an IP address in its canonical form.
 - `grant_types` and `response_types` are cross-checked against the OIDC Core §3 / OIDC Registration §2 combination table; an inconsistent pair is rejected with `invalid_client_metadata` rather than silently auto-fixed. A `POST` that omits `grant_types` registers the client for `authorization_code` only (RFC 7591 §2).
-- `jwks` and `jwks_uri` are mutually exclusive (RFC 7591 §2), and a `private_key_jwt` client must supply exactly one of them. The OP also refuses a stored record carrying both wherever it reads client keys (request objects, `private_key_jwt`, response encryption). A `jwks` member that decodes but is not a usable key (an RSA key with exponent `0`, for example) is ignored like any other unusable member, so a registration carrying one next to usable keys registers the usable ones. URI-bearing metadata fields (`client_uri`, `logo_uri`, `policy_uri`, `tos_uri`, `jwks_uri`, `sector_identifier_uri`, `initiate_login_uri`) must be absolute, `https`, and fragment-free. Userinfo segments (`https://user:pass@host/...`) are rejected. **Exception:** `request_uris` admit a fragment because OIDC Core §6.2 RECOMMENDS the base64url-encoded SHA-256 hash of the request file there so caches can detect content changes; every other shape rule (absolute, `https`, host required, no userinfo) still applies.
+- `jwks` and `jwks_uri` are mutually exclusive (RFC 7591 §2), and a `private_key_jwt` client must supply exactly one of them. The OP also refuses a stored record carrying both wherever it reads client keys (request objects, `private_key_jwt`, response encryption). The keys of an inline `jwks` have rules of their own, listed below. URI-bearing metadata fields (`client_uri`, `logo_uri`, `policy_uri`, `tos_uri`, `jwks_uri`, `sector_identifier_uri`, `initiate_login_uri`) must be absolute, `https`, and fragment-free. Userinfo segments (`https://user:pass@host/...`) are rejected. **Exception:** `request_uris` admit a fragment because OIDC Core §6.2 RECOMMENDS the base64url-encoded SHA-256 hash of the request file there so caches can detect content changes; every other shape rule (absolute, `https`, host required, no userinfo) still applies.
+- An inline `jwks` needs at least one usable key. A key of an unknown type, or for an algorithm only other servers use (`RS512`, for example), is ignored beside it. For a `self_signed_tls_client_auth` client a key of the second kind is enough by itself, because the OP only compares it with the certificate. The whole set is refused if it holds any of these:
+  - a private or symmetric key, or a repeated member
+  - a key with a `use` other than `sig` and `enc`, or whose `use` and `alg` conflict
+  - an `alg` that is not a registered public-key algorithm or does not fit the key
+  - an RSA key below 2048 bits
+  - a key whose `use` and `key_ops` permit no public-key operation (`["sign"]` on an exported key: publish `["verify"]` or leave `key_ops` out)
+
+  Except for a private or symmetric key and a repeated member, the error names the `kid`. An update that repeats the stored `jwks` unchanged is not refused for these reasons.
 - `backchannel_logout_uri` MUST be `https`, carry no fragment, no userinfo, and a non-empty host. Any `backchannel_logout_session_required=true` is rejected as `invalid_client_metadata`, even when a valid URI is also present: this OP cannot persist the RP-specific session lineage needed to deliver `sid` safely.
 - `sector_identifier_uri` is fetched at registration time and the document MUST be a JSON array of strings that contains every registered `redirect_uri` (OIDC Core §8.1). The fetch is bounded to a 5 s timeout and a 64 KiB body; failure or containment mismatch produces `invalid_client_metadata`.
-- `subject_type=pairwise` without `sector_identifier_uri` requires every `redirect_uri` host to match.
+- `subject_type=pairwise` without `sector_identifier_uri` requires `https` redirect URIs on one host.
 - `request_object_signing_alg` is restricted to `RS256` / `PS256` / `ES256` / `EdDSA`.
+- `userinfo_signed_response_alg` accepts the OP's signing algorithm and makes `/userinfo` always answer a JWT.
+- Metadata for a feature the OP does not offer is refused, such as a signed introspection response without `feature.Introspect`, encrypted ID Tokens that discovery does not advertise, or, at an OP that takes request objects, a request object encryption it has no key for.
+- Members the OP has no use for are left out instead, and the response shows what was registered. These are the request object algorithms at an OP that takes no request objects, `token_endpoint_auth_signing_alg` of a client that does not use `private_key_jwt`, and `refresh_token` beside another grant at an OP that does not serve it.
+- `client_name` is at most 255 characters and the whole request body 64 KiB. `scope` is separated by spaces; a tab or line break is not a separator.
 - `tls_client_auth` and `self_signed_tls_client_auth` are accepted only when `feature.MTLS` is on. A `tls_client_auth` client sends exactly one `tls_client_auth_*` matcher (`subject_dn`, `san_dns`, `san_uri`, `san_ip` or `san_email`). `feature.MTLS` together with `op.WithDynamicRegistration` and `op.WithMTLSProxy` makes `op.New` require `op.WithMTLSRootCAs`.
 
 The typical boundaries for URI-bearing metadata look like this:
@@ -241,8 +255,9 @@ The typical boundaries for URI-bearing metadata look like this:
 The remaining gap to a `full` claim is design choice, not pending work. The reasoning behind each is documented as a separate entry on [design judgments](/security/design-judgments) — `client_secret` non-disclosure ([#dj-20](/security/design-judgments#dj-20)), PUT omission semantics ([#dj-21](/security/design-judgments#dj-21)), and the `sector_identifier_uri` fetch / native loopback rules ([#dj-22](/security/design-judgments#dj-22)).
 
 - **`client_secret` is not re-emitted on `GET /register/{id}`.** The store keeps a hash; the plaintext exists in the response only on the original `POST /register` and on the two PUT cases below. RFC 7591 §3.2.1 makes the field optional in the read response, so omitting it is conformant.
-- **PUT omission resets selected fields to server defaults and clears the rest.** A `PUT /register/{client_id}` that omits `grant_types`, `response_types`, `token_endpoint_auth_method`, `application_type`, `subject_type`, or `id_token_signed_response_alg` reapplies the OP default for that field. Omitted `scope` is the important exception to the fresh-registration path: it clears the client's scopes. Optional metadata (`client_uri`, `logo_uri`, `policy_uri`, `tos_uri`, …) becomes empty.
+- **PUT omission resets selected fields to server defaults and clears the rest.** A `PUT /register/{client_id}` that omits `grant_types`, `response_types`, `token_endpoint_auth_method`, `application_type`, or `id_token_signed_response_alg` reapplies the OP default for that field. Omitting `subject_type` on a pairwise client is refused. Omitted `scope` is the important exception to the fresh-registration path: it clears the client's scopes. Optional metadata (`client_uri`, `logo_uri`, `policy_uri`, `tos_uri`, …) becomes empty.
 - **PUT only re-emits `client_secret` when a public client becomes confidential.** A routine confidential-client metadata edit preserves the stored hash and does not include the secret; a submitted `client_secret` is checked against the authenticated client and never acts as a replacement value.
+- **PUT body MUST include `client_id`** (RFC 7592 §2.2). A pairwise client also sends `subject_type`: without it the client would become `public` and the user's `sub` would change, so the update is refused. Some stored values that newer rules refuse may be sent back unchanged, such as `jwks`, `scope` and `grant_types`; others, such as `response_types` and `token_endpoint_auth_method`, are checked again.
 - **PUT body MUST NOT include server-managed fields.** `registration_access_token`, `registration_client_uri`, `client_secret_expires_at`, and `client_id_issued_at` cause `400 invalid_request`. A `client_secret` value that does not match the authenticated client also returns `400`.
 - **`backchannel_logout_uri` round-trips end-to-end; session-bound logout does not.** A valid URI is persisted on `POST /register`, returned on `GET /register/{client_id}`, and overwritable through `PUT /register/{client_id}`. `backchannel_logout_session_required: true` is invalid metadata with or without a URI, so it never enters storage.
 - **Out-of-band `Resources` survives a management update.** RFC 8707 resource-indicator allow-list values live on `store.Client.Resources`, not in the RFC 7591 metadata document. The PUT path copies the existing client before applying submitted metadata, so an operator-set `Resources` list is preserved while fields the RP can express follow omission rules.
@@ -258,15 +273,17 @@ curl -H "Authorization: Bearer $RAT" $RCU
 
 # update
 curl -X PUT -H "Authorization: Bearer $RAT" -H "Content-Type: application/json" \
-  -d '{"client_name":"New Name", ...}' $RCU
+  -d '{"client_id":"...", "client_name":"New Name", ...}' $RCU
 
 # delete
 curl -X DELETE -H "Authorization: Bearer $RAT" $RCU
 ```
 
+Of two updates sent with one registration access token, one succeeds and the other gets 401 when the store implements `store.ClientRegistryCAS`.
+
 ### What DELETE does to stored state
 
-The OP deletes the client and its RAT, and invokes optional in-tree `store.RevokeByClient` cascades for refresh tokens, grants, and persisted access-token records. Sessions and interactions are subject-keyed, so they are not reached by that client-keyed cascade; use the embedder hook for records outside the library's stores.
+The OP deletes the client and its RAT, and invokes optional in-tree `store.RevokeByClient` cascades for refresh tokens, grants, and persisted access-token records, and deletes the client's Shared Signals stream. A failed cascade raises a `dcr.cascade.*_failed` event. Sessions and interactions are subject-keyed, so they are not reached by that client-keyed cascade; use the embedder hook for records outside the library's stores.
 
 When the configured grant store implements `store.GrantSubjectLister`, the handler snapshots a clone of the client and a bounded page from `ListSubjectsByClient` **before** deleting the client. If the grant store also implements `store.GrantClientLister`, the OP can build the back-channel coordinator for this path and send Logout Tokens from the pre-delete snapshot. This ordering matters because looking up the URI after deletion would find no client. The page is deliberately bounded; a store must implement the query with a `limit+1` bound rather than materializing every grant.
 
