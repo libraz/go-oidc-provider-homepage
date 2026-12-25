@@ -1,11 +1,29 @@
 ---
 title: Glossary
-description: Short definitions of the storage, token and registration terms the library's pages use, each with a link to the page that covers it.
+description: Plain definitions of the OIDC roles, URLs, scopes, claims and tokens used across these guides, followed by library-specific terms.
 ---
 
 # Glossary
 
-The terms below appear across the storage, token and registration pages. Each entry is short; follow the link for the full treatment.
+Start with the common OIDC terms if this vocabulary is new. The later sections define storage and implementation terms used by this library.
+
+## Core OIDC terms
+
+| Term | Meaning |
+|---|---|
+| OpenID Provider (OP) | The service that authenticates a person and issues OIDC tokens. This library helps a Go service act as an OP. |
+| Relying Party (RP) | The app that asks an OP to sign a person in. It receives and validates the ID Token. |
+| Resource Server (RS) | An API that accepts access tokens and checks whether each token allows the requested operation. |
+| Issuer | The canonical URL that identifies an OP. The ID Token's `iss` claim must match it. |
+| Client ID (`client_id`) | The identifier an OP assigns to an app registered to use it. It identifies the app, not the person signing in. |
+| Redirect URI (`redirect_uri`) | The RP callback address registered with the OP. After sign-in, the OP sends the browser back to this address. |
+| Scope | A named request for access or user information, such as `openid` or `profile`. The OP and client registration determine what is granted. |
+| Claim | One named piece of information in a token or UserInfo response, such as `sub` or `email`. |
+| ID Token | A signed statement for the RP about an authentication event and the user. It is for the RP to validate; it is not an API access token. |
+| Access token | A credential the client presents to an API. The RS checks the token and its audience before serving a request. |
+| Refresh token | A credential the client sends to the OP to obtain another access token. It is not sent to the API. |
+
+For a request-and-response walkthrough, see [OAuth 2.0 / OIDC primer](/concepts/oauth2-oidc-primer). For the usual browser sign-in flow, see [Authorization Code + PKCE](/concepts/authorization-code-pkce).
 
 ## Storage
 

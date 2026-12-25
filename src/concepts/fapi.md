@@ -248,7 +248,7 @@ Options that conflict with the profile cause `op.New` to refuse to start; the co
 | jwt-bearer assertions | `PS256`, `ES256` or `EdDSA` |
 | `op.WithAccessTokenTTL` | at most 10 minutes |
 | `op.WithPARTTL` | strictly below 600 seconds |
-| Request object at `/par` and `/bc-authorize`, and at `/auth` under a FAPI profile | replaces the unsigned query or form parameters instead of being merged with them, so every authorization parameter must be inside the signed object |
+| Signed request object at `/par` or `/bc-authorize`; at `/auth` only when that profile does not require PAR | replaces unsigned query or form parameters instead of being merged with them. Under FAPI 2.0 Baseline and Message Signing, `/auth` must use the `request_uri` returned by `/par`, so a JAR object sent directly to `/auth` is refused. |
 | Access-token revocation strategy | `RevocationStrategyNone` is refused |
 | `op.WithFirstPartyClients`, `op.WithOpenIDScopeOptional` | refused under the FAPI 2.0 profiles |
 | DPoP nonce source | `op.WithDPoPNonceSource` is required with DPoP under `FAPI2MessageSigning` and `FAPICIBA`. This is the library's preset, not a MUST of the Final specifications |

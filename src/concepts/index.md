@@ -1,31 +1,27 @@
 ---
 title: Learn the concepts
-description: A recommended reading order for the concept pages. Each step builds on what came before, so you can read top-to-bottom without backtracking.
+description: Try your first sign-in, learn OIDC roles and flows, or look up a specific feature.
 ---
 
 # Learn the concepts
 
-This page gives the **recommended reading order** for everything under `/concepts/`. Each page assumes only what the earlier steps cover, so reading top to bottom never requires backtracking.
+These pages explain the protocol and the choices exposed by this library. They are grouped by topic, not arranged as a required sequence; open only the pages that match your task.
 
-::: tip Read in order
-If you are new to OAuth and OIDC, start at Step 1 and read down. Readers usually get lost when a guide jumps to refresh tokens or DPoP before explaining what an "issuer" or a "redirect URI" is, so this order covers those first.
-
-Prefer to run something first? Do the [Quick Start](/getting-started/install) (four short pages ending in a working OP), then come back here to learn why each piece exists. After the concepts, pick a task in [Use cases](/use-cases/).
+::: tip Pick a route
+- **I want to try a browser login first.** Follow the [first-login demo](/getting-started/start-here#first-login) to get the provider repository, start an OP and RP together, and sign in with the demo user.
+- **I am new to OAuth or OIDC.** Read the [OAuth 2.0 / OIDC primer](/concepts/oauth2-oidc-primer), then [Authorization Code + PKCE](/concepts/authorization-code-pkce). Use the [glossary](/concepts/glossary) when a term is unfamiliar.
+- **I am building a company login service.** Start with [Why go-oidc-provider](/why), then choose a concrete setup from [Start here](/getting-started/start-here) or [Use cases](/use-cases/).
+- **I already have an OP and need my Go app to sign in through it.** Your app is an RP; this package is for building the OP. The [primer](/concepts/oauth2-oidc-primer) explains the distinction.
+- **I came for one flow or feature.** Open that page directly below. The flow pages link to prerequisites where needed.
 :::
 
-::: details Skip ahead if you already know X
-- Already comfortable with OAuth roles, scopes, and `code` + PKCE? Jump to **Step 4 (Tokens)** or **Step 6 (Sender-constrained tokens)**.
-- Already running an OP elsewhere and just want to understand the operational surface this library exposes? Skim **Step 2 (Setup primitives)** for vocabulary, then go to [Operations](/operations/).
-- Specifically here for FAPI 2.0? You can read **Step 6** (DPoP / mTLS) and then **Step 7 → FAPI 2.0 primer** without the rest, but the primer assumes you already understand sender constraint.
-:::
-
-## Step 1 — What is OAuth / OIDC?
+## Roles and setup vocabulary
 
 Start here if any of "OP", "RP", "RS", "JWT", "PKCE" feel unclear.
 
 - [OAuth 2.0 / OIDC primer](/concepts/oauth2-oidc-primer) — the three roles, the one flow they always share, and an acronym cheat sheet for the rest of the docs.
 
-## Step 2 — Setup primitives
+## Registering an OP and its clients
 
 The vocabulary every later page assumes. These pages are not about flows or tokens yet; they cover the strings, URLs, and keys that identify an OP and its clients.
 
@@ -36,29 +32,29 @@ The vocabulary every later page assumes. These pages are not about flows or toke
 - [Discovery](/concepts/discovery) — `/.well-known/openid-configuration`, what RPs read from it, and what the OP must keep stable.
 - [JOSE basics](/concepts/jose-basics) — JWS, JWE, JWK, JWKS, `kid`, and the algorithm names you will see repeated everywhere.
 
-## Step 3 — Common flows
+## Choose a flow
 
-The three grants most deployments use. Read them in order: refresh tokens build on the authorization code flow, and client credentials is easiest to understand by comparing it with it.
+The common flows solve different jobs. Use authorization code + PKCE when a person signs in through a browser; add refresh tokens when the RP needs to renew access later. Use client credentials when a backend service authenticates as itself, with no person involved.
 
 - [Authorization Code + PKCE](/concepts/authorization-code-pkce) — the default user-facing flow. PKCE is required for every client unless the deployment declares the `OIDCCore` profile.
 - [Refresh tokens](/concepts/refresh-tokens) — how long-lived sessions work, rotation, and the reuse-detection rule from RFC 9700.
 - [Client Credentials](/concepts/client-credentials) — service-to-service. No user, no refresh token, just a client authenticating to itself.
 
-## Step 4 — Tokens
+## Understand issued tokens
 
 What the OP actually emits, and why "JWT vs opaque" is a deployment choice rather than a spec choice.
 
 - [ID Token vs access token](/concepts/tokens) — two tokens, two audiences, two purposes. A common source of bugs.
 - [Access token format (JWT vs opaque)](/concepts/access-token-format) — when to ship JWT access tokens (RFC 9068), when to keep them opaque, and what introspection costs.
 
-## Step 5 — Sessions and consent
+## OP sessions and consent
 
 Once tokens are issued, the user has a session at the OP and a record of what they consented to. These two pages cover the OP-side state most flows leave behind.
 
 - [Sessions and logout](/concepts/sessions-and-logout) — the OP session vs the RP session, RP-Initiated Logout, and Back-Channel Logout.
 - [Consent](/concepts/consent) — what the consent screen records, when it can be skipped, and how this library models first-party clients.
 
-## Step 6 — Sender-constrained tokens
+## Protect tokens against theft
 
 A bearer token means "whoever holds it can use it". A sender-constrained token binds the token to a key the client has to prove it still holds. Read the selection guide first: it tells you whether your deployment needs DPoP or mTLS at all.
 
@@ -66,7 +62,7 @@ A bearer token means "whoever holds it can use it". A sender-constrained token b
 - [DPoP](/concepts/dpop) — proof-of-possession via a per-request signed JWT. The web-friendly choice.
 - [mTLS](/concepts/mtls) — proof-of-possession via the client's TLS certificate. The infrastructure-heavy choice; mandatory in some FAPI deployments.
 
-## Step 7 — Advanced topics
+## Flows and profiles for specific needs
 
 Less common flows and profiles. Read these only when you have a concrete reason — for example a TV-style device, a phone-as-authenticator pattern, an inter-service token swap, or a regulator that names FAPI.
 
@@ -77,8 +73,8 @@ Less common flows and profiles. Read these only when you have a concrete reason 
 - [JARM (signed authorization response)](/concepts/jarm) — having the OP sign the authorization response itself, one of the methods in FAPI 2.0 Message Signing.
 - [FAPI 2.0 primer](/concepts/fapi) — the profile that pins PAR + sender constraint + strict client auth into one set, used by open banking and equivalent regulated APIs.
 
-## Step 8 — Help
+## Help
 
-When the reading order is not the answer to your question.
+When a concept page does not answer your question.
 
 - [FAQ](/faq) — short answers to recurring questions, organized roughly the same way as this index.

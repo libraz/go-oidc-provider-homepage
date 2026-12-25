@@ -6,7 +6,7 @@ pageClass: pg-concepts-dpop
 
 # DPoP — Demonstrating Proof of Possession
 
-**DPoP** (RFC 9449) binds an access token to a key the client holds. Without a fresh proof signed by the same key, a leaked access token is unusable. Every API call carries a small per-request JWT (the *DPoP proof*) that the OP and resource server verify in addition to the token itself.
+**DPoP** (RFC 9449) binds an access token to a key the client holds. Without a fresh proof signed by the same key, a leaked access token is unusable. Each request to an endpoint that accepts DPoP carries a small per-request JWT (the *DPoP proof*). The OP verifies proofs on its own endpoints, and the resource server verifies proofs on its API endpoints, alongside the access token. A native app is one example: if it protects its DPoP private key in the device's secure storage, a leaked access token alone cannot call the API.
 
 DPoP is purely an HTTP-layer mechanism. The client does not need TLS client certificates, the OP does not need to know about reverse-proxy header layouts, and the same flow works for SPAs, mobile apps, and backend services. That portability is the reason the FAPI 2.0 Security Profile lists DPoP as one of the two acceptable sender-constraint mechanisms (the other is [mTLS](/concepts/mtls)). The Security Profile itself applies to confidential clients; the public-client examples later on this page describe the library's general OAuth behavior.
 
@@ -156,7 +156,7 @@ See [DPoP nonce flow](/use-cases/dpop-nonce) for the full wiring, the rotation p
 
 ## What this library binds
 
-Access tokens are DPoP-bound when `feature.DPoP` is enabled and the client presents a proof at `/token` (or pre-commits a key via `dpop_jkt` on the authorize / PAR request). Without a proof the OP issues a bearer token, unless the profile is `FAPI2Baseline`, `FAPI2MessageSigning`, or `FAPICIBA`: those refuse the request with `invalid_request`. The refresh-token behavior below applies to profiles that rotate refresh tokens. The two FAPI 2.0 profiles do not rotate: a refresh response carries no new refresh token, and the one the client holds stays redeemable until it expires or is revoked.
+Access tokens are DPoP-bound when `feature.DPoP` is enabled and the client presents a proof at `/token`, or the authorization request pre-commits a key with `dpop_jkt`. A committed authorization code requires a DPoP proof with that same key at `/token`; a missing or different proof is rejected with `invalid_grant`. Without a proof and without a prior commitment, the OP issues a bearer token unless the profile requires sender-constrained tokens. `FAPI2Baseline`, `FAPI2MessageSigning`, and `FAPICIBA` reject a token request that has neither a valid DPoP proof nor an accepted mTLS certificate with `invalid_request`. The refresh-token behavior below applies to profiles that rotate refresh tokens. The two FAPI 2.0 profiles do not rotate: a refresh response carries no new refresh token, and the one the client holds stays redeemable until it expires or is revoked.
 
 Refresh tokens follow [Design judgment #15](/security/design-judgments#dj-15) — bind for public clients, leave unbound for confidential:
 
@@ -171,7 +171,7 @@ The trade-off is explicit: confidential clients gain key-rotation flexibility at
 
 RFC 9449 §10 lets a client include `dpop_jkt=<thumbprint>` on the authorize (or PAR) request to pre-commit which DPoP key the issued access token will be bound to. This closes a window where a malicious code-substitution attacker could redeem the code with their own key. The FAPI 2.0 Security Profile does not require clients to send this parameter, but an AS using DPoP must support Authorization Code Binding to DPoP Key. Browsers driving public clients with PKCE typically rely on PAR + DPoP at the token endpoint instead.
 
-The library threads `dpop_jkt` through PAR (`internal/parendpoint/par.go`): if the PAR request carries a DPoP proof, the OP stamps the thumbprint into the snapshot and rejects a `/token` exchange that arrives with a different key.
+The library carries `dpop_jkt` through PAR (`internal/parendpoint/par.go`). At `/par`, the OP checks the commitment against the DPoP proof, or stamps the proof's thumbprint into the request when no explicit commitment was supplied. It then requires a matching DPoP proof when the code is exchanged at `/token`. A code substitution therefore cannot be redeemed with another key, or without a proof.
 
 ## Wiring
 

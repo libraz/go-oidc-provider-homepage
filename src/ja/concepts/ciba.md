@@ -8,6 +8,8 @@ pageClass: pg-concepts-ciba
 
 CIBA は [Device Code](/ja/concepts/device-code) とは別の形の問題を解きます。device code は 2 つの面が「画面に表示された短いコード」を介して OP で合流します。**CIBA** ではリクエストを開始する装置がそもそも **ユーザに見えていない** — 組み込み側の通知サービスが、ユーザがすでに信頼している **別の認証デバイス** に要求を届けます。
 
+エンドポイントを既定の設定で使う場合、OP は `/oidc/bc-authorize` で CIBA 要求を受け付け、結果を `/oidc/token` で発行します。スマートフォンへの通知自体は OP が送りません。組み込み側のアプリケーションが通知や銀行アプリと承認処理を接続します。
+
 代表的な構成:
 
 - **利用デバイス（consumption device）** — POS 端末、コールセンタの操作画面、店内のキオスク端末、銀行の振込承認パネル等。**誰** であるべきかは知っている（ロイヤリティカード、電話番号、口座番号）が、認証する手段はない。
@@ -175,7 +177,9 @@ OP が受け付けるのは 50 文字までで、制御文字と、文字の向�
 
 ## 動かしてみる
 
-[`examples/32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) は完全な POS シナリオを実演します。POS が `/bc-authorize` に POST、スタッフのスマホ（`CIBARequestStore.Approve` を直接呼ぶ goroutine でシミュレート）が承認、POS がトークン発行までポーリングします。end-to-end で 5 秒程度です。
+次のコマンドは clone した本体リポジトリのルートから実行します。まだ取得していない場合は、リポジトリの準備と OP・RP の動作確認を説明する[最初のログインの手順](/ja/getting-started/start-here#first-login)を参照してください。
+
+[`examples/32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) は POS のシナリオを実演します。POS が `/oidc/bc-authorize` に POST し、スタッフのスマートフォン（`CIBARequestStore.Approve` を直接呼ぶ goroutine でシミュレート）が承認します。POS は `/oidc/token` をポーリングしてトークンを受け取ります。一連の動作は約 5 秒です。
 
 ```sh
 (cd examples/32-ciba-pos && GOWORK=off go run -tags example .)

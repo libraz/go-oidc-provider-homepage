@@ -6,17 +6,14 @@ pageClass: pg-concepts-scopes-and-claims
 
 # scope と claim
 
-**scope** と **claim** は OIDC を学び始めた人が最も混同する 2 語です。同じものではありません。
+RP は OP に 2 種類のことを要求できます。**scope** は許可してほしい操作や、OIDC の標準的なユーザ情報セットを表します。**claim** は応答に入る 1 つの値で、たとえば `sub=alice123` や `email=alice@example.com` です。`orders:read` のような API 権限の scope は、ユーザの identity claim を開示せずに API 操作を許可できます。
 
-- **scope** はクライアントが authorize 要求で **要求する** もの。OP が `scopes_supported` で公開している小さな識別子集合の中の 1 つです。
-- **claim** は OP が **返す** key-value のペアです。構造化された応答、たとえば ID トークン、JWT アクセストークン、`/userinfo` 応答の中に入ります。
+たとえば、ネットショップが Alice をサインインさせて email を表示するなら、`scope=openid email` を要求します。`openid` は OIDC サインインを要求し、`email` は email の標準 claim を要求します。Alice が同意し、OP に値があれば、ID トークンには subject 識別子が入り、UserInfo は `email` と `email_verified` を返せます。個別の claim や必要な値は、OIDC Core の `claims` パラメータで指定できます。
 
-scope は要求、claim は応答です。scope を grant すると、claim ソースが値を返せる範囲で、対応する claim を OP が開示できるようになります。
-
-::: tip 30 秒でつかむ要点
-- scope = 「あなたの email が見たい」 — `scope=openid email`
-- claim = `"email": "alice@example.com"` — 返ってきた値。
-- 1 つの scope が複数の claim を開示することがあります。下表の OIDC 標準対応がそのマッピングです。
+::: tip 要点
+- scope は認可要求で許可してほしい操作や、標準 claim のまとまりを指します。
+- claim は token や `/userinfo` 応答に入る個別の値です。
+- 1 つの scope が複数の claim を許可することがあります。API の権限 scope が identity claim を返すとは限りません。
 :::
 
 ::: details このページで触れる仕様
@@ -29,7 +26,7 @@ scope は要求、claim は応答です。scope を grant すると、claim ソ�
 
 ## scope: クライアントが要求するもの
 
-`/auth` の `scope` パラメータは、半角スペース区切りの不透明な識別子のリストです。ユーザはその集合に同意し、OP は grant された集合を認可コードに記録し、アクセストークンとリフレッシュトークンの状態へ引き継ぎます。ID トークンには標準の `scope` claim は入りません。OP は既定で `/oidc` 配下にマウントされるため、認可エンドポイントは `/oidc/auth` になります。
+`/auth` の `scope` パラメータは、半角スペースで区切った識別子のリストです。各識別子の意味は OAuth 拡張仕様や OP と client の合意で決まります。OP は実際に許可された scope を認可に記録し、アクセストークンとリフレッシュトークンの状態へ引き継ぎます。ユーザが同意画面で承認する場合もあれば、既存の grant や信頼済み client のポリシーを適用する場合もあります。ID トークンには標準の `scope` claim は入りません。OP は既定で `/oidc` 配下にマウントされるため、認可エンドポイントは `/oidc/auth` になります。
 
 ```
 GET /auth?response_type=code&client_id=...&scope=openid%20profile%20email&...
@@ -39,7 +36,7 @@ GET /auth?response_type=code&client_id=...&scope=openid%20profile%20email&...
 
 - **scope 識別子は OAuth 2.0 にとって不透明**。`openid` に特別な意味を与えるのは OIDC Core §3.1.2.1 です。それ以外の scope 名は OP とクライアントの合意や拡張仕様で定まります。
 - **scope は case-sensitive**。`openid` は scope ですが、`OpenID` は別物（かつ未認識の）scope です。
-- **`openid` が OAuth を OIDC に変える魔法**。`openid` が要求になければ ID トークンは発行されません。本ライブラリの既定は OIDC（`openid` scope 必須）で、`op.WithOpenIDScopeOptional()` で純 OAuth 2.0 に切り替えられます。
+- **`openid` は認可要求を OIDC として扱う印です。** 要求に含まれなければ ID トークンは発行されません。本ライブラリは既定で `openid` を必須にします。`op.WithOpenIDScopeOptional()` を指定すると、この scope を含まない OAuth 要求も受け付けます。`openid` を含む要求は、引き続き OIDC として処理されます。
 - **ユーザは一部の scope を辞退できる**。grant された集合は要求された集合の部分集合になり得ます。OP は実際に grant された scope を token 応答とアクセストークンの状態に反映します。
 - **クライアントは登録された scope しか要求できない**。クライアントの登録 `Scopes` に無い scope や、`AllowedClients` がそのクライアントを除外している scope は、`invalid_scope`（RFC 6749 §5.2）で拒否されます。
 

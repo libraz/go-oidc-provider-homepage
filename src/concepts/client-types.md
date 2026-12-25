@@ -6,7 +6,7 @@ pageClass: pg-concepts-client-types
 
 # Client types
 
-A **client** is the application that asks the OP for tokens. Clients fall into two structural buckets, **public** (cannot keep a secret) and **confidential** (can), and FAPI 2.0 deployments raise the bar further on top of confidential. The bucket decides how the client authenticates at the token endpoint, and that choice in turn affects refresh-token policy, sender-constraint requirements, and whether the consent prompt can be skipped.
+A **client** is the application that asks the OP for tokens. Clients fall into two structural buckets, **public** (cannot keep a secret) and **confidential** (can), and FAPI 2.0 deployments raise the bar further on top of confidential. The bucket decides how the client authenticates at the token endpoint and affects its refresh-token policy and sender-constraint requirements. Consent skipping is a separate trust decision about the client.
 
 ::: tip Mental model in 30 seconds
 - **Public clients**: SPAs, native apps, mobile apps. The code ships to users, so a secret in it is not secret. They use `none` + PKCE.
@@ -79,7 +79,7 @@ A confidential client gets:
 - **Authentication at the token endpoint.** Every `POST /token` carries credentials; the OP verifies them before issuing anything. The verifier is one of the methods listed below.
 - **PKCE on the code flow.** The default profile, `profile.OAuth21`, requires PKCE from confidential clients too. It is optional for them only when the deployment declares `op.WithProfile(profile.OIDCCore)` for legacy relying parties; see [Declaring a security profile](/use-cases/security-profile).
 - **Looser refresh-token policy.** Refresh tokens are rotated like every other client (except under the two FAPI 2.0 profiles, which do not rotate), but the chain is **not** DPoP-bound by default — the access tokens minted on each refresh are still bound to whatever key was presented, but the refresh chain itself can rotate keys. See [Design judgments #15](/security/design-judgments#dj-15).
-- **Eligibility for first-party auto-consent.** `op.WithFirstPartyClients(...)` lets the consent prompt be skipped for vetted internal clients. Only statically seeded and admin-provisioned clients are eligible (DCR-registered clients are excluded by design), and `op.New` refuses the option together with a FAPI 2.0 profile.
+- **Possible first-party auto-consent.** `op.WithFirstPartyClients(...)` skips the consent prompt for specifically trusted client IDs. Trust is not implied by a client being confidential: statically seeded public clients can also be eligible. DCR-registered clients are excluded, and `op.New` refuses this option with a FAPI 2.0 profile.
 
 ## FAPI-grade clients
 

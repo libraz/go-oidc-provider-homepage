@@ -6,7 +6,7 @@ pageClass: pg-concepts-dpop
 
 # DPoP — Demonstrating Proof of Possession
 
-**DPoP**（RFC 9449）は、クライアントが保有する鍵にアクセストークンを結び付ける仕組みです。同じ鍵で署名された新しい証明（DPoP proof）が無ければ、漏洩したアクセストークンは使えません。API 呼び出しごとに小さな JWT が同行し、OP とリソースサーバはトークンと合わせてこの証明も検証します。
+**DPoP**（RFC 9449）は、クライアントが保有する鍵にアクセストークンを結び付ける仕組みです。同じ鍵で署名された新しい証明（DPoP proof）が無ければ、漏洩したアクセストークンは使えません。DPoP に対応するエンドポイントへのリクエストには、小さな JWT（DPoP proof）を添えます。OP は自分のエンドポイントに届いた proof を、リソースサーバは自分の API に届いた proof を、access token と合わせて検証します。たとえばモバイルアプリは、DPoP の秘密鍵を端末の安全な保存領域で保護し、access token が漏れても鍵なしでは API を呼べないようにできます。
 
 DPoP は HTTP 層だけで完結する方式です。クライアントは TLS クライアント証明書を持つ必要がなく、OP もリバースプロキシのヘッダ仕様を意識する必要がありません。SPA・モバイル・バックエンドのいずれでも同じ流れが使えます。この移植性の高さが、FAPI 2.0 Security Profile が DPoP を送信者制約付きトークンの 2 つの選択肢の片方として認める理由です（もう片方は [mTLS](/ja/concepts/mtls)）。Security Profile の対象は confidential client なので、後半の公開クライアントの例は本ライブラリの一般的な OAuth 動作として説明します。
 
@@ -156,7 +156,7 @@ DPoP は独立した 4 つの検査を重ね、proof 1 通を盗み出した攻�
 
 ## 本ライブラリが何を結び付けるか
 
-アクセストークンは、`feature.DPoP` が有効でクライアントが `/token` で proof を提示した場合（あるいは authorize / PAR 要求で `dpop_jkt` により鍵を事前確約した場合）、DPoP に結び付けられます。proof がなければ bearer トークンを発行します。ただし `FAPI2Baseline`、`FAPI2MessageSigning`、`FAPICIBA` では `invalid_request` で拒否します。以下のリフレッシュトークンの扱いは、リフレッシュトークンをローテーションするプロファイルに当てはまります。2 つの FAPI 2.0 プロファイルはローテーションしません。リフレッシュの応答に新しいリフレッシュトークンは含まれず、クライアントが持つトークンは期限が切れるか失効するまで使えます。
+`feature.DPoP` が有効で `/token` に DPoP proof が提示されると、アクセストークンはその鍵に結び付きます。認可リクエストで `dpop_jkt` を事前確約した場合、認可コードの引き換え時にも同じ鍵の proof が必要です。proof がない場合や別の鍵を使った場合は `invalid_grant` になります。事前確約がなく proof もなければ、OP は bearer token を発行します。ただし送信者制約を要求するプロファイルでは、DPoP proof も有効な mTLS 証明書もない token request を `invalid_request` で拒否します。対象は `FAPI2Baseline`、`FAPI2MessageSigning`、`FAPICIBA` です。以下のリフレッシュトークンの扱いは、リフレッシュトークンをローテーションするプロファイルに当てはまります。2 つの FAPI 2.0 プロファイルはローテーションしません。リフレッシュの応答に新しいリフレッシュトークンは含まれず、クライアントが持つトークンは期限が切れるか失効するまで使えます。
 
 リフレッシュトークンは[設計判断 #15](/ja/security/design-judgments#dj-15)に従います。公開クライアントには結び付け、confidential クライアントには結び付けません:
 
@@ -171,7 +171,7 @@ DPoP は独立した 4 つの検査を重ね、proof 1 通を盗み出した攻�
 
 RFC 9449 §10 では、クライアントが authorize 要求（または PAR 要求）に `dpop_jkt=<thumbprint>` を含めることで、発行されるアクセストークンの結び付き先 DPoP 鍵を **事前確約** できます。攻撃者が自分の鍵で code を交換するタイプの code-substitution 攻撃の窓を塞ぎます。FAPI 2.0 Security Profile はクライアントにこのパラメータの送信を必須としていませんが、DPoP を使う認可サーバは Authorization Code Binding to DPoP Key に対応する必要があります。PKCE で動かす公開クライアントは PAR + token endpoint での DPoP に頼るのが一般的です。
 
-本ライブラリは `dpop_jkt` を PAR（`internal/parendpoint/par.go`）で取り扱います。PAR 要求が DPoP proof を伴っていれば、OP はその thumbprint をスナップショットに刻み、別の鍵で来る `/token` 交換を拒否します。
+本ライブラリは PAR の `dpop_jkt` を `internal/parendpoint/par.go` で処理します。明示された確約があれば DPoP proof の鍵と照合し、確約がなければ proof の thumbprint を認可リクエストに記録します。コードを `/token` で引き換えるときにも同じ鍵の DPoP proof が必要です。別の鍵や proof なしでは引き換えられず、コードの差し替え（code substitution）を防ぎます。
 
 ## 実装例
 

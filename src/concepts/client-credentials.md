@@ -8,6 +8,8 @@ pageClass: pg-concepts-client-credentials
 
 `grant_type=client_credentials` is the **service-to-service** grant: no end user, no browser, no consent. A confidential backend authenticates **as itself** at the token endpoint and gets an access token to call another backend. Use it for batch jobs, internal APIs and daemons; use [authorization code + PKCE](./authorization-code-pkce) whenever a person is involved.
 
+With the default endpoint routing, the token endpoint is `/oidc/token`. The examples use endpoint names such as `/token` when describing the protocol request.
+
 ::: details Specs referenced on this page
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework (§4.4 client credentials)
 - [RFC 7521](https://datatracker.ietf.org/doc/html/rfc7521) — Assertion Framework for OAuth 2.0
@@ -132,7 +134,7 @@ A request succeeds only when both checks pass. One OP can therefore issue `autho
 - `aud` — the `resource` the request named (RFC 8707), or the OP issuer when it named none; see below
 - `client_id` — the requesting client
 - `sub = client_id` — RFC 9068 §2.2 says `sub` SHOULD correspond to the client application; this library uses the client itself as the subject
-- `scope` — the granted scopes. A request without `scope` gets every scope registered on the client except `openid`
+- `scope` — the granted scopes. A request without `scope` gets every registered scope except the code-flow-only scopes `openid` and `offline_access`.
 
 When `op.WithFeature(feature.MTLS)` or DPoP is configured and the client presented a sender constraint, the token additionally carries the `cnf` (Confirmation, RFC 7800) claim binding it to that constraint.
 
@@ -173,7 +175,9 @@ For service-to-service traffic in regulated contexts (FAPI 2.0, PSD2, OBL), send
 
 ## See it run
 
-[`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) is a machine-to-machine-only OP (`op.WithGrants(grant.ClientCredentials)`) with one `client_secret_basic` client; the `curl` command it prints at startup fetches a token.
+The command below runs from the root of the cloned provider repository. If you have not cloned it yet, follow the [first-login demo steps](/getting-started/start-here#first-login), which cover repository setup and a working OP/RP pair.
+
+[`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) starts a machine-to-machine-only OP (`op.WithGrants(grant.ClientCredentials)`) with one `client_secret_basic` client. It prints a `curl` command for `/oidc/token`; run it to see the access-token response.
 
 ```sh
 (cd examples/05-client-credentials && GOWORK=off go run -tags example .)

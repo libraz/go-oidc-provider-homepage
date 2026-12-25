@@ -20,7 +20,7 @@ pageClass: pg-concepts-sessions-and-logout
 - セッションは **OP 側** に生きていて、cookie の中ではありません。
 - cookie はセッション行を指す暗号化されたポインタにすぎません。
 - 「ログアウト」とはその行を消すこと。任意で RP に通知を fan-out できます。
-- ブラウザ側の cookie だけ消しても、OP 上の行は残ります。行だけ消すと cookie は何も指さなくなり、次のリクエストでセッションが見つからず、ユーザは再認証になります。そのサインインで cookie は新しい値に置き換わります。`/auth` がセッション cookie を消すのは、cookie を読み取れないときと、cookie がそのセッションと一致しないときだけです。
+- ブラウザの cookie だけを消しても、OP 側にはセッション行が残ります。行が削除された場合やセッションの期限が切れた場合、`/auth` はユーザをサインアウト済みとして扱い、cookie は残します。次のサインインで新しい cookie に置き換わります。
 :::
 
 ## 本ライブラリでのセッション表現
@@ -37,7 +37,11 @@ OP は `store.SessionStore` に次の行を保持します。
 | `ChooserGroupID` | マルチアカウントチューザのグループ識別子。同じブラウザに属する複数セッションが共有します。 |
 | `ExpiresAt`、`CreatedAt`、`UpdatedAt` | ライフサイクルのタイムスタンプ。 |
 
-この行を指す cookie が `__Host-oidc_session` です（`internal/cookie/profile.go` で定義）。暗号化された payload には、chooser group の ID、現在のセッション ID、cookie を書いた時刻が入ります。セッションの存続期間は保存された行に対して強制されるため、cookie を再送しても延長できません。本ライブラリは合計 5 つの cookie を使います。
+暗号化された `__Host-oidc_session` cookie には、chooser group の ID、現在のセッション ID、OP が cookie を書き込んだ時刻が入ります。OP は保存したセッション行を参照して有効期限を確認します。
+
+`/auth` がセッションの検索時に cookie を削除するのは、cookie を読み取れない場合と、chooser group の ID がセッション行の値と一致しない場合だけです。以前から開いていたタブが、終了したセッションの ID を送ることがあります。このとき cookie を削除すると、応答が遅れて届いたときに、別のタブでサインインして取得した新しい cookie まで消えてしまいます。
+
+OP が使う 5 つの cookie は `internal/cookie/profile.go` で定義しています。
 
 | Cookie | 用途 | 仕様 |
 |---|---|---|
@@ -65,7 +69,7 @@ RFC 6265bis により、cookie 名が `__Host-` で始まるとき、ブラウ�
 | `LoginFlow` のルールまたは `Decider` が別の step を要求 | セッションの subject からチェーンを実行するため、`Primary` は繰り返さない。 |
 | 上のいずれにも該当しない | セッションが要求を処理し、トークンはその `auth_time`・`acr`・`amr` を持つ。 |
 
-`prompt=none` では、UI が必要になる行はエラーを返します。アカウントチューザで古い、または保証の弱いセッションを選ぶと、リクエストを失敗させず再認証を求めます。
+`prompt=none` ではログイン、step-up、同意の画面を出せないため、画面が必要ならエラーを返します。有効なセッションがない場合や `max_age` による再認証が必要な場合は `login_required`、セッションが要求された `acr` を満たさない場合は `interaction_required`、要求されたアクセスに未同意なら `consent_required` です。どの条件にも当てはまらなければ、OP は画面を出さずに code を発行できます。`prompt=none` は別の `prompt` 値と併用できません。
 
 ## ログアウトの分類
 
@@ -177,7 +181,7 @@ SPA は、自分でトークンを持つ relying party です。OP のセッシ�
 | 方法 | 仕組み | 制約 |
 |---|---|---|
 | リフレッシュトークン | SPA が `grant_type=refresh_token` で `/token` を呼びます。cookie も OP のページも関与しません。 | 連鎖の存続期間とローテーションの規則が適用されます。[リフレッシュトークン](/ja/concepts/refresh-tokens)を参照してください。リフレッシュが失敗したら、サインアウトされたものとして扱います。 |
-| 隠し iframe での `prompt=none` | UI を出してはならない認可リクエストを SPA が送ります。OP のセッションが生きていれば code を返し、そうでなければ `login_required` を返します。 | iframe の中から OP のセッション cookie をブラウザが送る必要があります。cookie は `SameSite=Lax` なので、SPA と OP が same-site のときだけ動きます。cross-site の iframe では cookie が送られず、常に `login_required` になります。 |
+| 隠し iframe での `prompt=none` | UI を出してはならない認可リクエストを SPA が送ります。有効なセッションがあり、要求されたアクセスに同意済みなら code が返ります。未ログイン、認証要件の不足、未同意の場合は、それぞれ対応する `*_required` エラーになります。 | iframe の中から OP のセッション cookie をブラウザが送る必要があります。cookie は `SameSite=Lax` なので、SPA と OP が same-site のときだけ動きます。cross-site の iframe では cookie が送られないため、OP は `login_required` を返します。 |
 
 リフレッシュトークンを推奨します。サードパーティ cookie の方針に左右されず、OP のセッションを参照することもありません。
 

@@ -248,7 +248,7 @@ op.New(
 | jwt-bearer の assertion | `PS256`、`ES256`、`EdDSA` |
 | `op.WithAccessTokenTTL` | 10 分以内 |
 | `op.WithPARTTL` | 600 秒未満 |
-| `/par` と `/bc-authorize` の request object、および FAPI プロファイル下の `/auth` | 署名なしの query / form パラメータとマージされず、置き換える。認可パラメータはすべて署名済みオブジェクトの中に入れる必要がある |
+| `/par` または `/bc-authorize` で使う署名付き request object。PAR を要求しないプロファイルでは `/auth` でも使用可能 | 署名なしの query / form パラメータとマージされず、置き換えます。FAPI 2.0 Baseline と Message Signing では PAR が必須です。`/auth` へは `/par` の `request_uri` を送り、JAR を直接送る要求は拒否されます。 |
 | アクセストークンの失効戦略 | `RevocationStrategyNone` は拒否される |
 | `op.WithFirstPartyClients`、`op.WithOpenIDScopeOptional` | FAPI 2.0 プロファイル下では拒否される |
 | DPoP nonce source | `FAPI2MessageSigning` と `FAPICIBA` で DPoP を使う場合は `op.WithDPoPNonceSource` が必須。本ライブラリのプリセットであり、最終版仕様の MUST ではない |

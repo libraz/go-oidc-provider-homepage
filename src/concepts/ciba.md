@@ -8,6 +8,8 @@ pageClass: pg-concepts-ciba
 
 CIBA solves a different shape of problem than the [device flow](/concepts/device-code). With device code, two surfaces meet at the OP through a short code shown on the device. With **CIBA**, the device that initiates the request is **not visible to the user at all** — the embedder's notification service reaches a **separate authentication device** the user already trusts.
 
+With default endpoint routing, the OP exposes CIBA at `/oidc/bc-authorize` and issues the result at `/oidc/token`. The OP does not send the phone notification itself; the embedding application connects approval to its notification or banking app.
+
 The canonical setup:
 
 - **Consumption device** — a POS terminal, a call-center agent screen, an in-store kiosk, a bank's wire-transfer reviewer panel. It knows *who* the user is supposed to be (loyalty card, phone number, account number) but cannot authenticate them.
@@ -175,7 +177,9 @@ When the approved request is redeemed, the OP records a consent grant for that c
 
 ## See it run
 
-[`examples/32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) ships a complete POS-terminal scenario: the POS posts to `/bc-authorize`, the staff phone (simulated by a goroutine that calls `CIBARequestStore.Approve` directly) approves the request, and the POS polls until the OP issues a token. End-to-end runtime is around five seconds.
+The command below runs from the root of the cloned provider repository. If you have not cloned it yet, follow the [first-login demo steps](/getting-started/start-here#first-login), which cover repository setup and a working OP/RP pair.
+
+[`examples/32-ciba-pos`](https://github.com/libraz/go-oidc-provider/tree/main/examples/32-ciba-pos) demonstrates a POS-terminal scenario: the POS posts to `/oidc/bc-authorize`, the staff phone (simulated by a goroutine that calls `CIBARequestStore.Approve` directly) approves the request, and the POS polls `/oidc/token` until the OP issues a token. The full round trip takes about five seconds.
 
 ```sh
 (cd examples/32-ciba-pos && GOWORK=off go run -tags example .)

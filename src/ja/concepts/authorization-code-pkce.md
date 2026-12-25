@@ -6,9 +6,9 @@ pageClass: pg-concepts-authorization-code-pkce
 
 # 認可コード + PKCE
 
-Web アプリ、モバイルアプリ、SPA、デスクトップアプリで人がログインするときの標準フローです。RP がブラウザを OP に向かわせ、ユーザは OP 上でサインインして同意し、戻ってきた 1 回限りの `code` を RP が `/token` でトークンに交換します。
+Web アプリ、モバイルアプリ、SPA、デスクトップアプリで、OP を使ってユーザにサインインしてもらうときのフローです。たとえば勤怠アプリなら、社員を会社の OP に送り、戻ってきた ID トークンを使ってアプリ側のセッションを作れます。RP がブラウザを OP に向かわせ、ユーザは OP 上でサインインして同意し、戻ってきた 1 回限りの `code` を RP が `/token` でトークンに交換します。
 
-PKCE（Proof Key for Code Exchange、RFC 7636）は、その `code` をフローを始めたクライアントに結び付けます。本ライブラリは、公開クライアント（public client）とネイティブアプリ、および `OAuth21`（プロファイル未宣言時の既定）・`FAPI2Baseline`・`FAPI2MessageSigning` プロファイル下のすべてのクライアントに PKCE を必須としています。公開クライアントが `code_challenge` を省略すると、`/auth` で `invalid_request` になります。`/token` でクライアント認証できない以上、verifier が唯一の本人証明だからです。confidential client が PKCE を省略できるのは、旧来の RP 向けに `op.WithProfile(profile.OIDCCore)` を宣言した場合だけです。新規構築では常に `S256` を送ってください。
+PKCE（Proof Key for Code Exchange、RFC 7636）は、認可コードを、フローを始めた RP だけが持つ verifier に結び付けます。`/token` で verifier を提示し、その値を知っていることを証明します。ユーザを識別する仕組みでも、クライアント認証の代わりでもありません。本ライブラリは、公開クライアントとネイティブアプリ、および `OAuth21`（プロファイル未宣言時の既定）・`FAPI2Baseline`・`FAPI2MessageSigning` プロファイル下のすべてのクライアントに PKCE を必須としています。公開クライアントが `code_challenge` を省略すると、`/auth` で `invalid_request` になります。`/token` でクライアント認証できないためです。`profile.OIDCCore` を指定した場合に限り、既存の confidential client は PKCE を省略できます。新規構築ではすべてのクライアントで `S256` を使ってください。
 
 ::: details このページで触れる仕様
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework（§5.2 エラーコード）
@@ -20,7 +20,7 @@ PKCE（Proof Key for Code Exchange、RFC 7636）は、その `code` をフロー
 
 ::: details 用語の補足
 - **認可コード（authorization code）** — OP がブラウザリダイレクト経由で RP に渡す、1 回限りの不透明な文字列。RP はこれを `/token` でトークンに交換します。
-- **PKCE**（「ピクシー」と読む） — `code_verifier` と `code_challenge` を使った小さな手続きで、「このコードを引き換えに来たクライアントは、フローを始めたクライアントと同一」と OP に証明させる仕組み。リダイレクトされたコードを悪意あるアプリに横取りされるのを防ぎます。詳しい解説は後述。
+- **PKCE**（「ピクシー」と読む） — RP がランダムな `code_verifier` を保持し、そのハッシュである `code_challenge` を認可リクエストで送ります。`/token` で verifier を示せば、コードをフロー開始時と同じクライアントが引き換えていると確認できます。ユーザの本人確認には使いません。
 - **`state`** — RP が authorize 要求に乗せ、コールバックで検査するランダムな不透明値。リダイレクトの CSRF 防御。
 - **`nonce`** — ID トークンに紐づくランダムな不透明値。RP 側でのリプレイ防御。
 :::
@@ -156,7 +156,7 @@ PKCE（Proof Key for Code Exchange、RFC 7636）は、その `code` をフロー
 | `code` | `/auth` レスポンス | 単発。有効期間は 60 秒。RFC 6749 §4.1.2 は上限 10 分を推奨。 |
 | `code_verifier` | `/token` | `code_challenge` の原像。OP が SHA-256 を再計算。 |
 | `grant_type=authorization_code` | `/token` | この grant を選択。 |
-| Client auth | `/token` | `client_secret_basic` / `client_secret_post` / `private_key_jwt` / `none`（PKCE のみ）のいずれか。mTLS 送信者制約はトークンエンドポイントでのクライアント認証とは別です。 |
+| クライアント認証 | `/token` | クライアント登録とプロファイルに応じて `client_secret_basic` / `client_secret_post` / `private_key_jwt` / `tls_client_auth` / `self_signed_tls_client_auth` / `none`（公開クライアント）。PKCE とは別の仕組みです。`feature.MTLS` では証明書でクライアントを認証し、access token もその証明書に結び付けられます。 |
 
 ::: details `state` と `nonce` の違い
 両方ともランダムな opaque 値で、両方とも replay 系攻撃を防ぎますが、守る経路が違います。
@@ -176,7 +176,7 @@ RP が ID トークンを検証するなら、両方使ってください。OIDC
 :::
 
 ::: details `redirect_uri` — 完全一致が必須な理由
-`/auth` の `redirect_uri` は、クライアントの登録リストに対して **バイト単位** で照合されます — 末尾スラッシュの正規化なし、パスプレフィックス一致なし、ワイルドカードなし。この厳格さは意図的です: open-redirect バグや「`https://app.example.com/` のサブパスならどれでも」式の登録は、コードを攻撃者が制御する URL に漏らす経路として何度も悪用されてきました。RFC 9700 §2.1 が完全一致を要求しており、本ライブラリも強制します。`/token` では RP が `/auth` で送ったのと *同じ* `redirect_uri` を再送する必要があり、ずれると `invalid_grant` を返します。
+`/auth` の `redirect_uri` は登録値と一致する必要があります。scheme、host、path、query、fragment を厳密に比較します。ただし HTTP loopback callback には例外があります。公開クライアントと native として登録したクライアントは、`http://127.0.0.1:49152/callback` のように、登録値と異なるポートを使えます。native アプリが起動時に空いているポートを使うためです。それ以外のリダイレクトに、パス接頭辞やワイルドカードの一致はありません。`/token` では `/auth` に送った実際の `redirect_uri`（ポートを含む）を繰り返します。値が異なれば `invalid_grant` になります。
 :::
 
 ::: details `response_type=code` とは
@@ -186,11 +186,11 @@ RP が ID トークンを検証するなら、両方使ってください。OIDC
 ::: details PAR とは何か、いつ必要になるか
 **PAR**（Pushed Authorization Requests、RFC 9126）は、RP が authorize パラメータを *先に* サーバ側の `/par` エンドポイントに POST し、短寿命の `request_uri` を受け取って、ブラウザは `?client_id=...&request_uri=...` だけでリダイレクトする方式です。利点:
 
-- リクエスト全体がブラウザ履歴・サーバログ・referrer に残らない。
+- 認可パラメータはブラウザの URL、履歴、referrer ヘッダに出ません。ただし、デプロイ先で POST body を記録していればサーバログに残る場合があります。
 - ユーザエージェント境界での改竄が無効化される — そこに露出するのは `request_uri` だけ。
 - FAPI 2.0 Security Profile では必須です。FAPI 以外の認可コードクライアントにも推奨します。
 
-`op.WithFeature(feature.PAR)` で有効化すると、discovery 文書の `pushed_authorization_request_endpoint` に出ます。
+`op.WithFeature(feature.PAR)` で有効化すると、discovery 文書の `pushed_authorization_request_endpoint` に出ます。FAPI 2.0 Baseline のように PAR を必須にするプロファイルでは、署名付き JAR を含めても、PAR を経由しない `/auth` 要求は拒否されます。
 :::
 
 ## PKCE が防ぐもの
@@ -237,7 +237,9 @@ PKCE はコードを **正規 RP のみが知る秘密** にバインドしま�
 
 ## 自分でフローを動かす
 
-`examples/01-minimal` が、このフローを 1 プロセスで動かします。公開クライアントを登録した OP と、`state`・`nonce`・PKCE のペアを生成して ID トークンを検証する小さな RP が立ち上がります。`demo` / `demo` でサインインし、ブラウザ上でリダイレクト URL を確認してみてください。`examples/03-fapi2` は同じフローを `FAPI2Baseline` 下で PAR、`private_key_jwt` クライアント認証、DPoP バインドのアクセストークンにより強化した例です。[OFCS の結果](/ja/compliance/ofcs) には、FAPI 2.0 Security Profile Final と Message Signing Final のプランが含まれます。
+本体リポジトリの取得方法と OP・RP の起動手順は[最初のログインの手順](/ja/getting-started/start-here#first-login)を参照してください。本体リポジトリのルートから [`examples/01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) を起動すると、このフローを試せます。OP は `/oidc/auth` と `/oidc/token` を公開し、小さな RP は `state`・`nonce`・PKCE ペアを生成して ID トークンを検証します。`http://127.0.0.1:9090/` を開き、`demo` / `demo` でサインインして同意します。検証済み claim は `/me` で確認できます。
+
+[`examples/03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) は同じユーザ向けフローを `FAPI2Baseline` 下で PAR、`private_key_jwt` クライアント認証、DPoP 結び付けアクセストークンにより強化した例です。[OFCS の結果](/ja/compliance/ofcs)には、FAPI 2.0 Security Profile Final と Message Signing Final のプランが含まれます。
 
 ## 次に読むもの
 

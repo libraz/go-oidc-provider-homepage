@@ -8,12 +8,14 @@ pageClass: pg-concepts-token-exchange
 
 A modern microservice graph almost always needs to **call other services on behalf of the user**. The frontend gets a token. Service A receives that token, then needs to call Service B. Should Service A reuse the user's token? Mint a new one? Combine the two? RFC 8693 defines the wire shape for that exchange.
 
+With default endpoint routing, the OP accepts the exchange at `/oidc/token`. The shorter `/token` name below refers to that endpoint; a custom endpoint configuration can change the path.
+
 The spec distinguishes two intents:
 
 - **Impersonation** — Service A obtains a token that names only the user and uses it **as if it were the user**. Service B sees `sub=alice`, and downstream audit trails see Alice acting alone.
-- **Delegation** — Service A obtains a token whose `sub` is still Alice but whose **`act` claim** carries `{sub: service-a}`, recording that Alice's authority is being exercised through Service A. Service B sees `sub=alice, act={sub: service-a}` and can apply policy that depends on the chain ("Service A may withdraw Alice's funds, but only if the request originated from Alice").
+- **Delegation** — Service A obtains a token with `sub=alice` and `act={sub: service-a}`. Service B can check whether Service A may act for Alice. Earlier actors in nested `act` claims are history only and cannot grant or deny access ([RFC 8693 §4.1](https://www.rfc-editor.org/rfc/rfc8693.html#section-4.1)).
 
-Modern threat models prefer delegation: the audit chain stays intact, revocation can target the intermediary, and least privilege tightens around the actor instead of spreading from the subject. **This library always records the party that performed the exchange.** The only exchange that produces a token without `act` is a self-exchange, where the calling client is the client the `subject_token` was issued to (for example narrowing its own token to another audience).
+If a client exchanges its own token for one with a narrower scope and supplies no actor token, the OP keeps the existing `act` history. It leaves `act` absent if the original token had no actor.
 
 ::: details Specs referenced on this page
 - [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) — OAuth 2.0 Token Exchange
@@ -131,7 +133,9 @@ You probably **do** need it when:
 
 ## See it run
 
-[`examples/33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) ships a frontend → service-a → service-b chain. The frontend obtains a user token through the authorization code flow, service-a exchanges it without an `actor_token` for a token with `act={sub: service-a}` and `aud=service-b`, and service-b's resource-server-side verifier walks `act.sub` and accepts only tokens that carry it. `service-a` is registered with the token-exchange URN in `GrantTypes` and both audiences in `Resources`, as the exchange requires.
+The command below runs from the root of the cloned provider repository. If you have not cloned it yet, follow the [first-login demo steps](/getting-started/start-here#first-login), which cover repository setup and a working OP/RP pair.
+
+[`examples/33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) starts with a frontend obtaining a user access token through the authorization code flow. Service A exchanges it at `/oidc/token` without an `actor_token` for a token addressed to `https://api.service-b.example`. Service B checks that the outermost `act.sub` is `service-a`. The registration for `service-a` includes the token exchange URN in `GrantTypes` and both audiences in `Resources`.
 
 ```sh
 (cd examples/33-token-exchange-delegation && GOWORK=off go run -tags example .)

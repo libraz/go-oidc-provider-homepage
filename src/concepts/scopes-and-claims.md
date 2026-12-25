@@ -6,17 +6,14 @@ pageClass: pg-concepts-scopes-and-claims
 
 # Scopes and claims
 
-**Scope** and **claim** are the two words OIDC newcomers most often confuse. They are not the same thing.
+An RP can ask the OP to do two different things. A **scope** names a permission or an OIDC bundle of user information. A **claim** is one value in a response, such as `sub=alice123` or `email=alice@example.com`. A permission scope like `orders:read` can authorize an API operation without asking the OP to release any identity claim.
 
-- A **scope** is what the client **asks for** in the authorize request. It is one of a small set of identifiers the OP advertises in `scopes_supported`.
-- A **claim** is a key-value pair the OP **returns** in a structured response — for example, inside an ID Token, a JWT access token, or a `/userinfo` response.
+For example, a shop asking to sign Alice in and show her email might send `scope=openid email`. The `openid` scope requests OIDC sign-in, and `email` asks for the standard email claims. If Alice approves and the OP has the values, the ID Token contains her subject identifier and UserInfo can return `email` and `email_verified`. The RP can use the OIDC Core `claims` parameter to ask for individual claims or specific values.
 
-Scopes are the request; claims are the response. Granting a scope authorises the OP to release the matching claims when the claim source can provide them.
-
-::: tip Mental model in 30 seconds
-- Scope = "I want to see your email." — `scope=openid email`
-- Claim = `"email": "alice@example.com"` — the value that comes back.
-- One scope can release several claims; the OIDC standard map below shows how.
+::: tip Quick distinction
+- Scope names what the authorization request asks permission to do or which standard claim bundle to request.
+- Claim names a particular value returned in a token or `/userinfo` response.
+- One scope can authorize several claims, while custom API permissions may release no identity claims.
 :::
 
 ::: details Specs referenced on this page
@@ -29,7 +26,7 @@ Scopes are the request; claims are the response. Granting a scope authorises the
 
 ## Scope: what the client asks for
 
-The `scope` parameter on `/auth` is a **space-separated** list of opaque identifiers. The user consents to the set; the OP records the granted set with the resulting authorization code and carries it into the access-token and refresh-token state. An ID Token does not carry a standard `scope` claim. The OP mounts under `/oidc` by default, so the authorization endpoint is `/oidc/auth`.
+The `scope` parameter on `/auth` is a **space-separated** list of identifiers. OAuth extensions or the agreement between the OP and client define their meaning. The OP records the granted set with the authorization and carries it into access-token and refresh-token state. A consent screen may ask the user to approve it, or an existing grant or trusted-client policy may authorize it. An ID Token does not carry a standard `scope` claim. The OP mounts under `/oidc` by default, so the authorization endpoint is `/oidc/auth`.
 
 ```
 GET /auth?response_type=code&client_id=...&scope=openid%20profile%20email&...
@@ -39,7 +36,7 @@ A few observations beginners often miss:
 
 - **Scope identifiers are opaque to OAuth 2.0.** OIDC Core §3.1.2.1 gives `openid` its special meaning; other scope names are agreed between the OP and client or defined by extensions.
 - **Scopes are case-sensitive.** `openid` is the scope; `OpenID` is a different (and unrecognised) scope.
-- **`openid` is the magic that turns OAuth into OIDC.** Without `openid` in the request, no ID Token is issued. The library defaults to OIDC (the `openid` scope is required); `op.WithOpenIDScopeOptional()` flips it to pure OAuth 2.0.
+- **`openid` marks an authorization request as OIDC.** Without it, the request does not receive an ID Token. By default, this library requires `openid`. `op.WithOpenIDScopeOptional()` also permits OAuth requests without that scope. A request that includes `openid` still uses OIDC.
 - **The user can decline some scopes.** The granted set may be a subset of the requested set; the OP reports the granted scopes in the token response and access-token state.
 - **A client can only request scopes it was registered with.** A scope missing from the client's registered `Scopes`, or one whose `AllowedClients` list excludes the client, is rejected with `invalid_scope` (RFC 6749 §5.2).
 

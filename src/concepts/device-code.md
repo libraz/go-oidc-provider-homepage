@@ -8,6 +8,8 @@ pageClass: pg-concepts-device-code
 
 The device-authorization grant — also called "device code" or "device flow" — exists for clients that **cannot run a browser** or **have no convenient way to type a password**. Smart TVs, gaming consoles, CLI tools, IoT devices, point-of-sale terminals.
 
+Unless you override endpoint paths, the OP serves these endpoints under `/oidc`: the actual default paths are `/oidc/device_authorization` and `/oidc/token`. The separate user-verification page is normally at `<issuer>/device` and is hosted by the embedding application.
+
 The most familiar example is signing into Netflix on a new TV: the screen displays a short code (`ABCD-EFGH`) and a URL (`netflix.com/tv`); you open that URL on your phone, type the code, and approve. The TV — which never saw your password — then receives an access token.
 
 ::: details Specs referenced on this page
@@ -149,7 +151,9 @@ Avoid it for browser-able clients (regular SPAs, native apps with custom URL sch
 
 ## See it run
 
-[`examples/31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) drives the full RFC 8628 round trip from a single binary: it stands up the OP, prints a boxed `user_code` panel + the `verification_uri_complete` shortcut, simulates browser approval after a few seconds, and polls until the OP issues an `access_token` + `id_token`.
+The command below runs from the root of the cloned provider repository. If you have not cloned it yet, follow the [first-login demo steps](/getting-started/start-here#first-login), which cover repository setup and a working OP/RP pair.
+
+[`examples/31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) drives the full RFC 8628 round trip from a single binary: it starts the OP, prints a `user_code` and `verification_uri_complete` shortcut, simulates browser approval after a few seconds, and polls until the OP issues an `access_token` and `id_token`.
 
 ```sh
 (cd examples/31-device-code-cli && GOWORK=off go run -tags example .)

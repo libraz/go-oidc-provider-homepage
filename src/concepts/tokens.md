@@ -101,7 +101,8 @@ A signed JWT defined by **OIDC Core 1.0 §2**. The RP verifies its signature aga
 | `auth_time` | When the user authenticated (vs. when the token was issued). | OIDC Core §2 |
 | `acr` | Authentication Context Class Reference — assurance level the auth method provided. | OIDC Core §2 / RFC 9470 |
 | `amr` | Authentication Methods References — `pwd`, `otp`, `mfa`, `hwk`, etc. | RFC 8176 |
-| `at_hash`, `c_hash` | Hashes of the access token and authorization code issued alongside, so the RP can tie the ID Token to them. | OIDC Core §3.1.3.6 |
+| `at_hash` | Hash of the accompanying access token, binding it to the ID Token. This OP includes it when it issues the ID Token at code redemption. | OIDC Core §3.1.3.6 |
+| `c_hash` | Hash of the accompanying authorization code. OIDC Core defines this for the Hybrid Flow; this OP also includes it in the ID Token returned at code redemption. | OIDC Core §3.3.2.10 |
 
 `auth_time`, `acr`, and `amr` describe the authentication behind the authorization that issued the token. A later login by the same user at the same client does not rewrite them on tokens already issued, and every refresh keeps the values of the chain's original authorization.
 
@@ -280,7 +281,7 @@ curl -H "Authorization: Bearer <access_token>" https://op.example.com/oidc/useri
 
 For most apps, ID Token claims are enough. UserInfo is for the cases where you need freshness. Behind the scenes, the library verifies the access token and consults the configured OP-side revocation state, so a token revoked between login and the UserInfo call is rejected even though its JWT signature may still be valid.
 
-Before using any UserInfo claim, the RP must check that the response's `sub` exactly matches the `sub` in the ID Token. OIDC Core §5.3.4 requires the RP to discard the UserInfo response if they differ. For a signed UserInfo JWT, verify its signature and claims as well.
+Before using any UserInfo claim, the RP must check that the response's `sub` exactly matches the `sub` in the ID Token. OIDC Core §5.3.2 requires the RP to discard the UserInfo response if they differ. For a signed UserInfo JWT, verify its signature and claims as well.
 :::
 
 ## Configuration knobs

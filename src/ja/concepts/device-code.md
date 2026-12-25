@@ -8,6 +8,8 @@ pageClass: pg-concepts-device-code
 
 device-authorization grant — 通称「device code」「device flow」 — は、**ブラウザを動かせない**、または **パスワードを打つのが現実的でない** クライアントのための grant です。スマート TV、ゲーム機、CLI ツール、IoT 機器、POS 端末などが該当します。
 
+エンドポイントのパスを変更しない場合、OP は `/oidc` の下にエンドポイントを公開します。既定の実際のパスは `/oidc/device_authorization` と `/oidc/token` です。別のユーザ検証ページは通常 `<issuer>/device` にあり、組み込み側がホストします。
+
 一番身近な例は、新しい TV で Netflix にサインインするときの手順です。TV 画面に短いコード（`ABCD-EFGH`）と URL（`netflix.com/tv`）が表示され、ユーザはスマホでその URL を開いてコードを入力し、承認します。TV はパスワードを一度も見ないままアクセストークンを受け取ります。
 
 ::: details このページで触れる仕様
@@ -149,7 +151,9 @@ device flow を選ぶのは、デバイス側に以下のいずれかの制約�
 
 ## 動かしてみる
 
-[`examples/31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) は単一バイナリで RFC 8628 の往復を実演します。OP を立ち上げ、`user_code` パネルと `verification_uri_complete` のショートカットを表示し、数秒後にブラウザ承認をシミュレートして、OP が `access_token` + `id_token` を発行するまでポーリングします。
+次のコマンドは clone した本体リポジトリのルートから実行します。まだ取得していない場合は、リポジトリの準備と OP・RP の動作確認を説明する[最初のログインの手順](/ja/getting-started/start-here#first-login)を参照してください。
+
+[`examples/31-device-code-cli`](https://github.com/libraz/go-oidc-provider/tree/main/examples/31-device-code-cli) は単一バイナリで RFC 8628 の往復を実演します。OP を起動し、`user_code` と、それを埋め込んだ URL（`verification_uri_complete`）を表示します。数秒後にブラウザ承認をシミュレートし、OP が `access_token` と `id_token` を発行するまでポーリングします。
 
 ```sh
 (cd examples/31-device-code-cli && GOWORK=off go run -tags example .)

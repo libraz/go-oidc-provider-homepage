@@ -81,12 +81,12 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `grant_types_supported` | Grant types the OP accepts at `/token`: `authorization_code`, `refresh_token`, `client_credentials`, … |
 | `response_types_supported` | Response types the authorization endpoint accepts. Browser-capable configurations advertise only `code` (the OIDC Core "code flow"). A client-credentials-only OP emits an empty array because no authorization endpoint is mounted. |
 | `response_modes_supported` | How the authorization endpoint returns the result: `query`, `form_post`, plus `query.jwt`, `fragment.jwt`, `form_post.jwt`, `jwt` when JARM is enabled. Under FAPI 2.0 Message Signing only the JWT modes are listed. Absent without the `authorization_code` grant. |
-| `authorization_response_iss_parameter_supported` | Always `true`: every authorization response carries `iss` (RFC 9207). |
+| `authorization_response_iss_parameter_supported` | `true` with the authorization endpoint (RFC 9207). Omitted when the endpoint is absent. |
 | `id_token_signing_alg_values_supported` | JWS algorithms used to sign ID Tokens. The library publishes the one algorithm the OP signs with: `ES256` by default, `RS256` after `op.WithSigningAlgorithm(op.AlgRS256)`. |
-| `request_parameter_supported` / `request_uri_parameter_supported` | `true` only when JAR is enabled; otherwise `false`. |
-| `request_object_signing_alg_values_supported` | JWS algorithms accepted on JAR `request=` parameters: `RS256`, `PS256`, `ES256`, `EdDSA`. FAPI profiles narrow it to `PS256`, `ES256`, `EdDSA`. Present only when JAR is enabled. |
+| `request_parameter_supported` / `request_uri_parameter_supported` | With JAR, an authorization endpoint enables both flags. A CIBA-only configuration with JAR accepts `request` but leaves the URI flag false. |
+| `request_object_signing_alg_values_supported` | When an endpoint accepts signed request objects, it lists `RS256`, `PS256`, `ES256` and `EdDSA`. FAPI profiles exclude `RS256`. |
 | `token_endpoint_auth_methods_supported` | How clients authenticate at `/token`. The default list includes `client_secret_basic`, `client_secret_post`, `private_key_jwt`, and `none`; FAPI profiles narrow it. The introspection and revocation auth-method lists intentionally omit `none`, because those endpoints require a confidential caller. With `feature.MTLS` enabled the lists also contain `tls_client_auth` and `self_signed_tls_client_auth`. mTLS endpoint metadata is advertised separately via `mtls_endpoint_aliases`. |
-| `code_challenge_methods_supported` | PKCE transformations. The library advertises **only** `S256`. |
+| `code_challenge_methods_supported` | Present with the authorization endpoint. The only PKCE method is `S256`. |
 | `subject_types_supported` | `public` and (when `op.WithPairwiseSubject(...)` is wired) `pairwise`. |
 | `claims_supported` | Claims the OP can return. Omitted unless you pass `op.WithClaimsSupported(...)`, because the library cannot know what your user store holds. |
 | `scopes_supported` | Public scopes: the standard OIDC scopes plus every scope registered with `op.WithScope(...)` as public. Private scopes are not listed. |
@@ -96,7 +96,7 @@ The table lists the fields a beginner will meet first. The library emits each on
 | `claims_parameter_supported` | Defaults to `true`; pass `op.WithClaimsParameterDisabled()` to stop advertising and honoring OIDC §5.5 `claims` requests. Absent without the `authorization_code` grant. |
 | `authorization_details_types_supported` | The RFC 9396 `type` values accepted in `authorization_details`. Present only when `op.WithAuthorizationDetailTypes(...)` is wired. |
 | `grant_management_endpoint` | The grant management endpoint URL. Present only when `op.WithGrantManagement(...)` is wired. |
-| `grant_management_actions_supported` | The grant management actions the OP accepts (`create` / `replace` / `merge` / `query` / `revoke`). Present with `grant_management_endpoint`. |
+| `grant_management_actions_supported` | With grant management enabled, `query` and `revoke` apply to the management endpoint. Only configurations with an authorization endpoint can also advertise `create`, `replace` and `merge`. |
 | `grant_management_action_required` | Emitted as `true` only when `WithGrantManagement(op.GrantManagement{..., ActionRequired: true})` — an authorization request must then carry `grant_management_action`. |
 | `introspection_endpoint_auth_signing_alg_values_supported` | JWS algorithms accepted on a `client_assertion` at `/introspect`. Present when the introspection feature is wired and the endpoint's auth-method list contains an assertion-based method (`private_key_jwt`). |
 | `revocation_endpoint_auth_signing_alg_values_supported` | JWS algorithms accepted on a `client_assertion` at `/revoke`. Present when the revocation feature is wired and the endpoint's auth-method list contains an assertion-based method (`private_key_jwt`). |
@@ -107,8 +107,8 @@ The table lists the fields a beginner will meet first. The library emits each on
 
 When `op.WithProtectedResources(...)` is wired, the OP additionally serves RFC 9728 protected-resource metadata at `/.well-known/oauth-protected-resource` (one document per registered resource) — a separate well-known document, not a field on `openid-configuration`.
 
-::: details `_supported` fields are advertisements, not policy
-A `_supported` list is what the OP **will accept** — not what every client must use. A client may use a subset. The OP rejects anything outside the list.
+::: details Can my client request every scope listed here?
+Discovery describes the provider. A client registered for `orders.read` still needs permission to request `orders.write`, even if both appear in `scopes_supported`. Conversely, an internal scope can be available to a particular client without being published.
 :::
 
 ## How clients use it

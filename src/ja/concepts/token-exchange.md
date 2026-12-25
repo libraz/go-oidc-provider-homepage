@@ -8,12 +8,14 @@ pageClass: pg-concepts-token-exchange
 
 現代のマイクロサービス構成では、**ユーザの代理として他のサービスを呼ぶ** 場面がほぼ必ずあります。frontend がトークンを取り、service A がそれを受け取り、service A が service B を呼ぶ。service A はユーザのトークンをそのまま使うべきか、新しく取り直すべきか、両方を組み合わせるべきか? RFC 8693 はこのトークン交換の通信路上の形式を定義します。
 
+既定の設定では、OP は `/oidc/token` で交換を受け付けます。以下の `/token` はこのエンドポイントを指しています。エンドポイントを独自に設定した場合はパスが変わります。
+
 仕様は 2 つの意図を区別します。
 
 - **Impersonation(なりすまし)** — service A はユーザだけを名乗るトークンを得て、**ユーザ本人として** 使う。service B からは `sub=alice` に見え、下流の監査ログには Alice 単独の操作として記録される。
-- **Delegation(委譲)** — service A は `sub` が Alice のままで、**`act` claim** に `{sub: service-a}` が入ったトークンを得る。Alice の権限が service A 経由で行使されていることが記録される。service B からは `sub=alice, act={sub: service-a}` に見えて、連鎖に依存するポリシー判定（「service A は Alice の振込を実行してよいが、リクエスト元が Alice 自身からの場合に限る」）が可能になる。
+- **委譲（delegation）** — サービス A は `sub=alice`、`act={sub: service-a}` というトークンを取得します。サービス B は、サービス A が Alice の代理で操作してよいかを判定できます。入れ子の `act` に残る過去の代理人は履歴であり、アクセス判定には使いません（[RFC 8693 §4.1](https://www.rfc-editor.org/rfc/rfc8693.html#section-4.1)）。
 
-近年の脅威モデルでは委譲のほうが望ましいとされています。監査の連鎖が途切れず、失効を中継 service 単位で当てられ、最小権限の境界が subject 全体に広がらず actor 単位で絞り込めるためです。**本ライブラリは、交換を実行した主体を必ず記録します。** `act` の付かないトークンができるのは自己交換だけです。自己交換とは、呼び出し元の client が `subject_token` の発行先 client と同じ場合です（自分のトークンを別の audience 向けに絞る場合など）。
+クライアントが自分に発行されたトークンを、より狭い scope のトークンと交換する場合を考えます。`actor_token` を指定しなければ、OP は既存の `act` の履歴を引き継ぎます。もともと `act` がなければ、交換後も付きません。
 
 ::: details このページで触れる仕様
 - [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693) — OAuth 2.0 Token Exchange
@@ -131,7 +133,9 @@ Token exchange が **必要** な場合:
 
 ## 動かしてみる
 
-[`examples/33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) は frontend → service-a → service-b の連鎖を実演します。frontend が認可コードフローでユーザトークンを取得し、service-a が `actor_token` なしでそれを `act={sub: service-a}`・`aud=service-b` のトークンに交換し、service-b のリソースサーバ側 verifier が `act.sub` をたどって、`act` を持つトークンのみを受理します。`service-a` には `GrantTypes` に token-exchange の URN、`Resources` に両方の audience が登録されています。交換にはこの登録が必要です。
+次のコマンドは clone した本体リポジトリのルートから実行します。まだ取得していない場合は、リポジトリの準備と OP・RP の動作確認を説明する[最初のログインの手順](/ja/getting-started/start-here#first-login)を参照してください。
+
+[`examples/33-token-exchange-delegation`](https://github.com/libraz/go-oidc-provider/tree/main/examples/33-token-exchange-delegation) では、フロントエンドが認可コードフローでユーザのアクセストークンを取得します。`service-a` は `/oidc/token` でこれを `actor_token` なしで交換し、`https://api.service-b.example` 宛てのトークンを取得します。サービス B は最も外側の `act.sub` が `service-a` であることを確認します。交換元の `service-a` には、`GrantTypes` にトークン交換の URN、`Resources` に両方の宛先を登録してあります。
 
 ```sh
 (cd examples/33-token-exchange-delegation && GOWORK=off go run -tags example .)

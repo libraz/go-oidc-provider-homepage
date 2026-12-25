@@ -20,7 +20,7 @@ A **session** is the OP-side state that says "this browser was authenticated by 
 - The session lives **on the OP**, not in the cookie.
 - The cookie is just an encrypted pointer to the session row.
 - "Logout" = delete the row. Optional fan-out tells RPs about it.
-- Deleting only the cookie in the browser leaves the row on the OP. Deleting only the row leaves a cookie that points at nothing, so the user's next request finds no session and signs in again. That sign-in replaces the cookie; `/auth` clears a session cookie only when it cannot read it or when it does not match its session.
+- Deleting the browser cookie leaves the session row on the OP. If the row is deleted or expires, `/auth` treats the user as signed out and leaves the cookie in place. The next sign-in replaces it.
 :::
 
 ## How this library encodes the session
@@ -37,7 +37,11 @@ The OP keeps a row in `store.SessionStore` with:
 | `ChooserGroupID` | Multi-account chooser group. Multiple sessions in one browser share this. |
 | `ExpiresAt`, `CreatedAt`, `UpdatedAt` | Lifecycle timestamps. |
 
-The cookie that points at this row is `__Host-oidc_session` (defined in `internal/cookie/profile.go`). Its encrypted payload holds the chooser-group ID, the current session ID, and the time the cookie was written; the session's lifetime is enforced against the stored row, so a replayed cookie cannot extend it. The library uses five cookies in total:
+The encrypted `__Host-oidc_session` cookie holds the chooser-group ID, the current session ID and the time the OP wrote the cookie. The OP checks expiry against the stored row.
+
+When `/auth` looks up the session, it clears the cookie only if it cannot decode it or the chooser-group ID differs from the one on the session row. An old tab may still send the ID of a session that has ended. Leaving that cookie alone prevents a late response from erasing a new cookie issued to another tab.
+
+The OP defines five cookies in `internal/cookie/profile.go`.
 
 | Cookie | Purpose | Scheme |
 |---|---|---|
@@ -65,7 +69,7 @@ When a browser arrives at `/auth` with a live session, the OP decides per reques
 | A `LoginFlow` rule or the `Decider` demands another step | The chain runs from the session's subject, so `Primary` is not repeated. |
 | None of the above | The session serves the request, and tokens carry its `auth_time`, `acr`, and `amr`. |
 
-With `prompt=none`, any row that would need a user interface returns an error instead. Picking a stale or weaker session in the account chooser prompts for re-authentication rather than failing the request.
+With `prompt=none`, the OP cannot show a login, step-up or consent screen, so it returns an error when one would be needed: `login_required` if there is no usable session or `max_age` requires fresh authentication, `interaction_required` if the session does not meet the requested `acr`, and `consent_required` if the user has not approved the requested access. If none of those conditions applies, the OP can issue a code silently. `prompt=none` cannot be combined with another `prompt` value.
 
 ## Logout taxonomy
 
@@ -177,7 +181,7 @@ A SPA is a relying party that holds its own tokens. The OP session cookie, `__Ho
 | Approach | How it works | Constraint |
 |---|---|---|
 | Refresh token | The SPA calls `/token` with `grant_type=refresh_token`. No cookie and no OP page are involved. | The chain's lifetime and rotation rules apply; see [Refresh tokens](/concepts/refresh-tokens). When the refresh fails, treat the user as signed out. |
-| `prompt=none` in a hidden iframe | The SPA sends an authorization request that must not show UI; a live OP session answers with a code, otherwise the OP answers `login_required`. | The browser has to send the OP's session cookie from inside the frame. The cookie is `SameSite=Lax`, so this works only when the SPA and the OP are same-site; in a cross-site frame the cookie is withheld and the answer is always `login_required`. |
+| `prompt=none` in a hidden iframe | The SPA sends an authorization request that must not show UI. A usable session and already-approved access can return a code; missing login, unmet authentication requirements or consent return their corresponding `*_required` error. | The browser has to send the OP's session cookie from inside the frame. The cookie is `SameSite=Lax`, so this works only when the SPA and the OP are same-site; in a cross-site frame the cookie is withheld, so the OP returns `login_required`. |
 
 Prefer the refresh token. It does not depend on third-party cookie policy, and it does not consult the OP session at all.
 

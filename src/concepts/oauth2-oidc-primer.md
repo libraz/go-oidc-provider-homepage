@@ -6,17 +6,20 @@ pageClass: pg-concepts-oauth2-oidc-primer
 
 # OAuth 2.0 / OpenID Connect — a from-scratch primer
 
-To someone new to authentication and authorization, the standards look like alphabet soup: OAuth, OIDC, JWT, OP, RP, RS, PAR, JAR, JARM, DPoP, mTLS, PKCE, FAPI. There are **only three roles**, though, and almost every standard refines the same flow between them.
+Alice opens her order history in a shopping app. The app needs to know who signed in, and the orders API needs to know which orders the app may read. OpenID Connect answers the first question. OAuth 2.0 lets the app request permission to call the API.
 
 ::: details Acronym cheat sheet (open me first)
-**The three roles**
-- **OP** (OpenID Provider) — the server that authenticates users and issues tokens. `go-oidc-provider` is this. Also called **AS** (Authorization Server) in pure-OAuth contexts.
-- **RP** (Relying Party) — the client app that uses the OP to log users in. Also called **Client**.
-- **RS** (Resource Server) — the API that accepts the access token and returns data.
+**The people and software roles**
+- **Resource owner** — the person who can grant access to the resource. In Alice's case, Alice owns the orders in her account.
+- **OP** (OpenID Provider) — the server that authenticates Alice and issues tokens. `go-oidc-provider` is an OP. In OAuth-only terminology, it is an **AS** (Authorization Server).
+- **RP** (Relying Party) — the shop application that asks the OP to sign Alice in. It is the OAuth **client**.
+- **RS** (Resource Server) — the orders API that receives an access token and decides whether it permits the requested operation.
+
+The OP, RP and RS are three software roles. A deployment can combine roles in one program. The resource owner is the person using it.
 
 **Tokens and crypto**
-- **JWT** (JSON Web Token, RFC 7519) — `header.payload.signature` JSON, base64url-encoded. Self-describing, signature-verifiable.
-- **JWS** (JSON Web Signature, RFC 7515) — the signing scheme JWTs use.
+- **JWT** (JSON Web Token, RFC 7519) — a set of claims carried in a JWS or JWE. A common signed compact form is `header.payload.signature`.
+- **JWS** (JSON Web Signature, RFC 7515) — a format for integrity-protected data, including signed JWTs.
 - **JWE** (JSON Web Encryption, RFC 7516) — encrypted variant; outer envelope wraps an inner JWS.
 - **JWK** / **JWKS** (RFC 7517) — JSON Web Key / Key **Set**. The OP's public keys, fetched from `/jwks`. See [JOSE basics](/concepts/jose-basics).
 - **PKCE** (RFC 7636) — proof of possession on the authorization code; stops code-interception attacks. Pronounced "pixie."
@@ -27,7 +30,7 @@ To someone new to authentication and authorization, the standards look like alph
 - **JARM** (OpenID FAPI) — JWT-Secured Authorization Response Mode. The authorize **response** is a signed JWT.
 - **DPoP** (RFC 9449) — Demonstrating Proof of Possession. Binds a token to a key the client holds, on every request.
 - **mTLS** (RFC 8705) — mutual TLS. Same idea as DPoP, but the binding is the client's TLS certificate.
-- **FAPI** (Financial-grade API) — the OpenID profile that pins all of the above into one set.
+- **FAPI** (Financial-grade API) — OpenID Foundation profiles that set security requirements for APIs. Requirements vary by profile.
 - **CIBA** — Client-Initiated Backchannel Authentication. Push-to-phone flow, no browser on the device.
 
 **Identity claims you'll see early**
@@ -52,12 +55,12 @@ To someone new to authentication and authorization, the standards look like alph
 - [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0.html)
 :::
 
-## The three roles
+## Three software roles and the resource owner {#the-three-roles}
 
 <figure class="fig">
-  <div class="fig-head">Login is delegated; the API only checks a token</div>
+  <div class="fig-head">The app delegates sign-in; the API checks access</div>
   <svg class="fig-svg" role="img" aria-labelledby="primer-roles-title" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg">
-    <title id="primer-roles-title">The three OAuth and OIDC roles. The Relying Party delegates login to the OpenID Provider and receives tokens back; it then calls the Resource Server with a Bearer access token, which the Resource Server validates against the provider's keys.</title>
+    <title id="primer-roles-title">The three software roles in OAuth and OIDC. The human resource owner grants access through the Relying Party. The RP delegates login to the OpenID Provider, then calls the Resource Server with an access token that the RS validates against the expected issuer, audience, lifetime and signature, or checks through introspection.</title>
     <!-- arches above the row: delegate (inner), tokens back (outer) -->
     <path class="fg-edge" d="M208,152 V104 H432 V152" marker-end="url(#fg-a)"/>
     <text class="fg-s" x="320" y="94" text-anchor="middle">delegate the login</text>
@@ -80,57 +83,57 @@ To someone new to authentication and authorization, the standards look like alph
     <text class="fg-s" x="672" y="228">returns the data</text>
     <!-- arches below the row: signature check (inner), Bearer call (outer) -->
     <path class="fg-edge fg-edge--muted" d="M720,248 V320 H480 V248" marker-end="url(#fg-am)"/>
-    <text class="fg-s" x="600" y="286" text-anchor="middle">check the signature</text>
+    <text class="fg-s" x="600" y="286" text-anchor="middle">validate the token</text>
     <text class="fg-mxs" x="600" y="308" text-anchor="middle">/jwks · /introspect</text>
     <path class="fg-edge" d="M96,248 V376 H864 V248" marker-end="url(#fg-a)"/>
     <text class="fg-m" x="480" y="366" text-anchor="middle">Authorization: Bearer &lt;access_token&gt;</text>
   </svg>
-  <figcaption class="fig-note">The Resource Server never sees a credential — only a token, and only for as long as that token lives. That is the whole point of delegating: your API trusts the provider's signature instead of holding the user's password.</figcaption>
+  <figcaption class="fig-note">The Resource Server receives an access token instead of Alice's password. It validates the token and checks whether its scope or other authorization details permit the requested operation. A valid signature alone does not grant permission to every API route.</figcaption>
 </figure>
 
-The diagram above shows who is responsible for what. The login steps themselves (redirect to `/auth`, code exchange, token retrieval) are in the [authorization code + PKCE flow](#authorization-code-pkce) below.
+The arrow shows a Bearer request. With DPoP or mTLS sender constraint, the RP also sends the matching proof or uses the bound client certificate. The diagram above shows who is responsible for what. The login steps themselves (redirect to `/auth`, code exchange, token retrieval) are in the [authorization code + PKCE flow](#authorization-code-pkce) below.
 
 ::: tip One program, two roles
-A backend-for-frontend can be both the **RP** (it logs users in) and the **RS** (it serves APIs that the SPA calls with the access token).
+A backend-for-frontend can be both the **RP** (it logs users in) and the **RS** (it serves APIs that the SPA calls with the access token). If one program performs both, it still has to validate the token as the API.
 :::
 
 ## OAuth 2.0 vs OpenID Connect
 
-OAuth 2.0 is **delegated authorization**: "Alice's app gets permission to read Alice's data on Service X." It does not tell the app **who Alice is**. An access token only represents the granted authorization, and the authorization server decides whether it is opaque or self-contained.
+OAuth 2.0 lets Alice, the **resource owner**, authorize the shop, the **client**, to access a protected resource. It is the access token that carries the authorization to the orders API. OAuth by itself does not give the shop a standardized identity result for Alice. The token can be opaque or self-contained, depending on the authorization server.
 
-OpenID Connect (OIDC) is **OAuth 2.0 plus identity**. Alongside the access token, the OP issues an **ID Token**, a signed JWT saying "this token was issued for user `sub=alice123`, audience `client_id=myapp`, at this time, and these claims about her are true." OIDC also adds the `/userinfo` endpoint, a [discovery document](/concepts/discovery), RP-Initiated Logout, and Back-Channel Logout notifications.
+OpenID Connect (OIDC) adds a standard sign-in result to OAuth. The OP issues a signed **ID Token** to the shop. Its `sub` identifies the authenticated user, while its `aud` contains the shop's `client_id`, because the RP is the intended recipient. The access token serves a different purpose and goes to the orders API. OIDC also defines the `/userinfo` endpoint and a [discovery document](/concepts/discovery).
 
 ::: details JWT — what's that?
-A **signed compact JWT** (JSON Web Token, RFC 7519) is a string of three base64url-encoded parts joined by dots: `header.payload.signature`. The header and payload are JSON; the signature is what lets a receiver verify the issuer cryptographically using a public key. An encrypted JWT uses compact JWE serialization with five parts and can carry a signed JWT inside it.
+A **signed compact JWS** often used as a JWT has three base64url-encoded parts joined by dots: `header.payload.signature`. The header and payload are JSON, and the signature can be checked with the issuer's public key. A JWT can also use other serializations. An encrypted compact JWE has five parts and can wrap a signed JWT.
 
-In OIDC, **ID Tokens are always JWTs**. Access tokens issued by `go-oidc-provider` are JWTs by default and become opaque tokens if you opt in. Anyone who can read JSON and check a signature can read the default format.
+In OIDC, **ID Tokens are always JWTs**. Access tokens issued by `go-oidc-provider` are JWTs by default and become opaque tokens if you opt in. An access token is a credential. A Bearer token can be used by whoever holds it, so keep it secret and send it only to its intended resource server. A DPoP or mTLS-bound token also requires the matching proof or certificate.
 :::
 
 ::: details Opaque vs JWT — quick refresher
 - **Opaque token**: a random string that means nothing to whoever holds it. To learn what it grants, the receiver calls the issuer's introspection endpoint (RFC 7662), which looks the token up.
-- **JWT**: the contents are encoded in the token and a signature lets the receiver verify it offline.
+- **JWT**. The API can verify the signature locally. It must also check the token type, issuer, audience, expiry and permissions for the operation.
 
-The trade-off: an opaque token costs a round trip to the OP on every check but can be revoked at once. A JWT is checked locally but stays valid until it expires, unless the receiver also checks for revocation. See [tokens](/concepts/tokens) for how this library splits the difference.
+Introspection can reflect a revocation as soon as the OP records it. Caching an active result delays that check. An API validating a JWT offline needs a separate revocation check to notice a revoked token before it expires. See [Token validation](/concepts/tokens).
 :::
 
 ::: details So when do I use which?
 - Pure OAuth 2.0: an API that just needs to say "this token is allowed to call `POST /things`." Common for service-to-service.
 - OIDC: anything where a human logs in and the app needs to say "hello, Alice." Almost every web/mobile app login is OIDC.
 
-`go-oidc-provider` defaults to OIDC (the `openid` scope is required) but flips to pure OAuth 2.0 with `op.WithOpenIDScopeOptional()`.
+`go-oidc-provider` requires the `openid` scope by default. `op.WithOpenIDScopeOptional()` also lets clients make OAuth requests without it. A request that still includes `openid` remains an OIDC request and receives an ID Token.
 :::
 
-## The four token types you'll meet
+## The authorization code and three tokens {#the-four-token-types-you-ll-meet}
 
-| Token | Lifetime | What it is | Where it goes |
+| Item | Lifetime | What it is | Where it goes |
 |---|---|---|---|
-| **Authorization code** | Seconds (default 60s) | Single-use opaque string. | Server-to-server: RP → OP `/token`. |
-| **Access token** | Minutes (default 5 min) | The thing you put on `Authorization: Bearer …` to call APIs. JWT or opaque. | RP → RS. |
+| **Authorization code** | Seconds (default 60s) | A one-time credential that the RP exchanges for tokens. | Browser redirects it to the RP, then the RP sends it to OP `/token`. |
+| **Access token** | Minutes (default 5 min) | Sent to an API as `Authorization: Bearer …` when no sender constraint is used. JWT or opaque. | RP → RS. |
 | **Refresh token** | Days–weeks (30d default) | Long-lived; lets the RP get a new access token without re-authenticating. | RP → OP `/token`. |
 | **ID Token** | Minutes (default 10 min) | Signed JWT proving who the user is. *Never* sent to APIs. | OP → RP, consumed inside the RP. |
 
 ::: warning Don't put ID Tokens on Bearer
-A common beginner mistake is sending the ID Token to your API. An ID Token's audience is the RP, not the RS, and passing it as a Bearer token exposes RP-oriented claims (such as the email address) to every API the user touches. The API should validate the **access token**, either through introspection (RFC 7662) or as a self-contained JWT (RFC 9068).
+A common beginner mistake is sending the ID Token to an API. It is addressed to the RP, so an API that accepts it has failed to check the intended audience and may expose claims that belong at the RP. The API should use the **access token**, with a DPoP proof or client certificate too when the token is sender-constrained. With a JWT, check its signature, expected issuer and audience, expiry, and authorization claims. With introspection (RFC 7662), check that the response identifies an active token for this API, then enforce the required permission.
 
 ```http
 # Wrong: the ID Token the OP issued to the RP is sent to the API
@@ -206,7 +209,7 @@ The PKCE part (`code_challenge` on the redirect to `/auth`, `code_verifier` on `
 | **[Scope](/concepts/scopes-and-claims)** | Space-separated list of permissions, e.g. `openid profile email`. The user consents to these. |
 | **[Claim](/concepts/scopes-and-claims)** | A field inside a token, e.g. `sub`, `email`, `email_verified`. |
 | **[Consent](/concepts/consent)** | The "this app wants to read your email" screen. The OP records the answer and skips the screen on later logins for the same scopes. |
-| **Audience (`aud`)** | Who the token is for. ID Tokens have `aud = client_id`; access tokens have `aud = resource server`. |
+| **Audience (`aud`)** | The token's intended recipient. An ID Token names the RP's `client_id`; an access token names the API or other recipient that should accept it. |
 | **[Issuer](/concepts/issuer) (`iss`)** | The OP that signed the token. RP and RS both check it against the value they expect. |
 | **[JWKS](/concepts/jose-basics)** | JSON Web Key Set, the OP's public keys, fetched from `/jwks`. RPs use it to verify ID Tokens. |
 | **[Discovery document](/concepts/discovery)** | `/.well-known/openid-configuration`, a JSON catalog of the OP's endpoints, scopes, algorithms and features. |

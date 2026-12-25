@@ -8,6 +8,8 @@ pageClass: pg-concepts-client-credentials
 
 `grant_type=client_credentials` は **サービス間** grant です — エンドユーザ、ブラウザ、同意はありません。confidential なバックエンドがトークンエンドポイントで **自分自身として** 認証し、別のバックエンドを呼ぶためのアクセストークンを得ます。バッチ、内部 API、デーモンが対象です。人が関わる場面では[認可コード + PKCE](./authorization-code-pkce)を使います。
 
+既定の設定では、トークンエンドポイントは `/oidc/token` です。プロトコルの説明では `/token` のようにエンドポイント名で記載しています。
+
 ::: details このページで触れる仕様
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework（§4.4 client credentials）
 - [RFC 7521](https://datatracker.ietf.org/doc/html/rfc7521) — Assertion Framework for OAuth 2.0
@@ -131,7 +133,7 @@ op.WithStaticClients(op.ConfidentialClient{
 - `aud` — リクエストが指定した `resource`（RFC 8707）。指定がなければ OP の issuer。詳細は下記
 - `client_id` — 要求元クライアント
 - `sub = client_id` — RFC 9068 §2.2 は `sub` がクライアントアプリケーションに対応することを SHOULD としています。本ライブラリはクライアント自身を subject にします
-- `scope` — 付与された scope。リクエストに `scope` が無ければ、クライアントに登録された scope のうち `openid` を除くすべて
+- `scope` — 付与された scope。リクエストに `scope` が無ければ、登録済み scope のうち `openid` と code flow 専用の `offline_access` を除くすべて
 
 `op.WithFeature(feature.MTLS)` または DPoP が設定され、クライアントが送信者制約を提示した場合、トークンには加えて RFC 7800 の `cnf` (Confirmation) claim が入り、鍵または証明書に結び付けられます。
 
@@ -172,7 +174,9 @@ public クライアントと grant 未登録のクライアントに同じコー
 
 ## 動作確認
 
-[`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) は、サービス間通信専用の OP（`op.WithGrants(grant.ClientCredentials)`）に `client_secret_basic` のクライアントを 1 つ置いた例です。起動時に表示される `curl` コマンドでトークンを取得できます。
+次のコマンドは clone した本体リポジトリのルートから実行します。まだ取得していない場合は、リポジトリの準備と OP・RP の動作確認を説明する[最初のログインの手順](/ja/getting-started/start-here#first-login)を参照してください。
+
+[`examples/05-client-credentials`](https://github.com/libraz/go-oidc-provider/tree/main/examples/05-client-credentials) は `client_secret_basic` クライアントを 1 つ持つ、サービス間通信用の OP（`op.WithGrants(grant.ClientCredentials)`）を起動します。表示される `/oidc/token` 宛ての `curl` コマンドを実行すると、アクセストークンの応答を確認できます。
 
 ```sh
 (cd examples/05-client-credentials && GOWORK=off go run -tags example .)

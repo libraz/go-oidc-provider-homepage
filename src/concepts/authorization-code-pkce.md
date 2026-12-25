@@ -6,9 +6,9 @@ pageClass: pg-concepts-authorization-code-pkce
 
 # Authorization Code + PKCE
 
-The flow every web app, mobile app, SPA, and desktop app uses to log a human in. The RP sends the browser to the OP, the user signs in and consents there, and the RP trades the one-time `code` that comes back for tokens at `/token`.
+Use this flow when a web app, mobile app, SPA, or desktop app needs to sign a person in through an OP. For example, a payroll app can send an employee to the company OP, then use the returned ID Token to establish its own session. The RP sends the browser to the OP, the user signs in and consents there, and the RP trades the one-time `code` that comes back for tokens at `/token`.
 
-PKCE (Proof Key for Code Exchange, RFC 7636) ties that code to the client that started the flow. This library requires it for public and native clients, and for every client under the `OAuth21` (the default when no profile is declared), `FAPI2Baseline`, and `FAPI2MessageSigning` profiles. A public client that omits `code_challenge` gets `invalid_request` at `/auth`, because it cannot authenticate at `/token` and the verifier is its only proof of identity. Confidential clients may skip PKCE only when the deployment declares `op.WithProfile(profile.OIDCCore)` for legacy relying parties; new integrations should send `S256` everywhere.
+PKCE (Proof Key for Code Exchange, RFC 7636) binds the authorization code to a secret verifier held by the RP that started the flow. It proves possession of that verifier at `/token`; it does not identify the user or replace client authentication. This library requires PKCE for public and native clients, and for every client under the `OAuth21` (the default when no profile is declared), `FAPI2Baseline`, and `FAPI2MessageSigning` profiles. A public client that omits `code_challenge` gets `invalid_request` at `/auth`, because it cannot authenticate at `/token`. A confidential client may omit PKCE only under `op.WithProfile(profile.OIDCCore)`, for compatibility with older relying parties. New integrations should send `S256` for every client.
 
 ::: details Specs referenced on this page
 - [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) — OAuth 2.0 Authorization Framework (§5.2 error codes)
@@ -20,7 +20,7 @@ PKCE (Proof Key for Code Exchange, RFC 7636) ties that code to the client that s
 
 ::: details New to the vocabulary?
 - **Authorization code** — a one-time, opaque string the OP hands to the RP via a browser redirect. The RP swaps it at `/token` for the actual tokens.
-- **PKCE** ("pixie") — a small extra dance with `code_verifier` / `code_challenge` that proves "the client redeeming this code is the same one that started the flow." Stops a malicious app from stealing a redirected code. Walked through in detail below.
+- **PKCE** ("pixie") — the RP keeps a random `code_verifier` and sends its hash, the `code_challenge`, in the authorization request. At `/token`, the verifier proves that the code was redeemed by a party that started the flow. It does not prove who the user is.
 - **`state`** — a random opaque value the RP sends with the authorize request and re-checks on the callback; CSRF defence for the redirect.
 - **`nonce`** — a random opaque value bound into the ID Token; replay defence at the RP.
 :::
@@ -156,7 +156,7 @@ Pages on this site write the authorization endpoint as `/auth`, the library defa
 | `code` | `/auth` response | Single-use. Valid for 60 seconds; RFC 6749 §4.1.2 recommends a 10-minute maximum. |
 | `code_verifier` | `/token` | The pre-image of `code_challenge`. The OP recomputes the SHA-256. |
 | `grant_type=authorization_code` | `/token` | Selects this grant. |
-| Client auth | `/token` | One of `client_secret_basic`, `client_secret_post`, `private_key_jwt`, or `none` (PKCE-only). mTLS sender constraint is separate from token-endpoint client authentication. |
+| Client authentication | `/token` | Depending on client registration and profile, `client_secret_basic`, `client_secret_post`, `private_key_jwt`, `tls_client_auth`, `self_signed_tls_client_auth`, or `none` (public client). PKCE is separate. Under `feature.MTLS`, the certificate can authenticate the client and bind its access token. |
 
 ::: details `state` vs `nonce` — what's the difference?
 Both are random opaque values, both defend against replay-style attacks, but they protect different legs of the flow:
@@ -176,7 +176,7 @@ Use both when your RP validates an ID Token. OIDC makes `nonce` mandatory for re
 :::
 
 ::: details `redirect_uri` — strict exact-match, and why
-The `redirect_uri` on `/auth` is checked **byte-for-byte** against the client's registered list — no tail-slash normalisation, no path-prefix matches, no wildcards. That strictness is on purpose: open-redirect bugs and "any subpath of `https://app.example.com/`" patterns are a well-trodden way to leak codes to attacker-controlled URLs. RFC 9700 §2.1 requires exact match, and this library enforces it. At `/token`, the RP must repeat the *same* `redirect_uri` it sent on `/auth`; a mismatch returns `invalid_grant`.
+The `redirect_uri` on `/auth` must match a registered value. The library compares the scheme, host, path, query and fragment exactly, with one loopback exception: public clients and clients registered as native may use a different port on an HTTP loopback callback, such as `http://127.0.0.1:49152/callback`. This lets a native app bind an available local port at runtime. Other redirects do not get prefix or wildcard matching. At `/token`, the RP repeats the actual `redirect_uri` it sent on `/auth`, including the port; a mismatch returns `invalid_grant`.
 :::
 
 ::: details `response_type=code` — what's that?
@@ -186,11 +186,11 @@ The `redirect_uri` on `/auth` is checked **byte-for-byte** against the client's 
 ::: details PAR — what's that, and when do I need it?
 **PAR** (Pushed Authorization Requests, RFC 9126) lets the RP POST the authorize parameters to a server-side `/par` endpoint *first*, get back a short-lived `request_uri`, then redirect the browser with just `?client_id=...&request_uri=...`. The benefits:
 
-- The full request never appears in browser history, server logs, or referrer headers.
+- The authorization parameters stay out of the browser URL, browser history and referrer headers. Server logging can still expose a PAR request body if the deployment logs it.
 - Tampering at the user-agent boundary is moot — only the `request_uri` is exposed there.
 - Required by the FAPI 2.0 Security Profile. Also recommended for authorization-code clients outside FAPI.
 
-Wire it via `op.WithFeature(feature.PAR)` and the discovery document advertises `pushed_authorization_request_endpoint`.
+Wire it via `op.WithFeature(feature.PAR)`. When a profile requires PAR, as FAPI 2.0 Baseline does, a direct `/auth` request is rejected even if it contains a signed JAR object. The discovery document advertises `pushed_authorization_request_endpoint`.
 :::
 
 ## What PKCE prevents
@@ -237,7 +237,9 @@ This works even when the RP can't store a client secret (SPA / native).
 
 ## Run the flow yourself
 
-`examples/01-minimal` runs this exact flow in one process: an OP with a public client plus a small RP that generates `state`, `nonce`, and the PKCE pair, then verifies the ID Token. Start there, sign in as `demo` / `demo`, and read the redirect URLs in the browser. `examples/03-fapi2` is the same flow hardened with PAR, `private_key_jwt` client authentication, and a DPoP-bound access token under `FAPI2Baseline`. The [OFCS results](/compliance/ofcs) include the FAPI 2.0 Security Profile Final and Message Signing Final plans.
+The [first-login demo steps](/getting-started/start-here#first-login) explain how to clone the provider repository and start its paired OP and RP. From that repository's root, run [`examples/01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) to try this flow: the OP serves `/oidc/auth` and `/oidc/token`, and a small RP generates `state`, `nonce`, and the PKCE pair before verifying the ID Token. Open `http://127.0.0.1:9090/`, sign in as `demo` / `demo`, approve consent, then inspect the verified claims at `/me`.
+
+[`examples/03-fapi2`](https://github.com/libraz/go-oidc-provider/tree/main/examples/03-fapi2) shows the same user-facing flow hardened with PAR, `private_key_jwt` client authentication, and a DPoP-bound access token under `FAPI2Baseline`. The [OFCS results](/compliance/ofcs) include the FAPI 2.0 Security Profile Final and Message Signing Final plans.
 
 ## Read next
 

@@ -81,12 +81,12 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `grant_types_supported` | `/token` で受け付ける grant 種別: `authorization_code`、`refresh_token`、`client_credentials`、… |
 | `response_types_supported` | 認可エンドポイントが受け付ける response type。ブラウザ認可を使う構成では `code` のみ（OIDC Core の "code flow"）を広告します。`client_credentials` だけの OP では認可エンドポイントを mount しないため、空配列になります。 |
 | `response_modes_supported` | 認可エンドポイントの応答方式: `query`、`form_post`、加えて JARM 有効時は `query.jwt`、`fragment.jwt`、`form_post.jwt`、`jwt`。FAPI 2.0 Message Signing では JWT のモードだけを列挙する。`authorization_code` grant がなければ出力しない。 |
-| `authorization_response_iss_parameter_supported` | 常に `true`。すべての認可応答に `iss` が付きます（RFC 9207）。 |
+| `authorization_response_iss_parameter_supported` | 認可エンドポイントがある場合は `true`（RFC 9207）、ない場合は省略します。 |
 | `id_token_signing_alg_values_supported` | ID トークンの署名に使う JWS アルゴリズム。本ライブラリは OP が署名に使う 1 つのアルゴリズムだけを公開します。既定は `ES256`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定した場合は `RS256` です。 |
-| `request_parameter_supported` / `request_uri_parameter_supported` | JAR を有効にした場合だけ `true`。それ以外は `false`。 |
-| `request_object_signing_alg_values_supported` | JAR の `request=` パラメータで受理する JWS アルゴリズム: `RS256`、`PS256`、`ES256`、`EdDSA`。FAPI profile では `PS256`、`ES256`、`EdDSA` に絞られます。JAR を有効にした場合のみ出力。 |
+| `request_parameter_supported` / `request_uri_parameter_supported` | JAR が有効で認可エンドポイントがあれば、両方とも `true` です。CIBA だけで JAR を使う場合は `request` を受け付け、URI の項目は `false` になります。 |
+| `request_object_signing_alg_values_supported` | 署名付きリクエストオブジェクトを受け付ける構成では `RS256`、`PS256`、`ES256`、`EdDSA` を掲載します。FAPI では `RS256` を除きます。 |
 | `token_endpoint_auth_methods_supported` | クライアントが `/token` で認証する方式。既定のリストには `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`none` が含まれ、FAPI profile では絞り込まれます。introspection と revocation の auth method リストからは、confidential caller を必須とするため `none` が意図的に除かれます。`feature.MTLS` を有効にすると、リストには `tls_client_auth` と `self_signed_tls_client_auth` も加わります。mTLS エンドポイントの metadata は `mtls_endpoint_aliases` で別に広告します。 |
-| `code_challenge_methods_supported` | PKCE 変換。本ライブラリが広告するのは **`S256` のみ**。 |
+| `code_challenge_methods_supported` | 認可エンドポイントがある場合に掲載します。PKCE の方式は `S256` のみです。 |
 | `subject_types_supported` | `public` と、`op.WithPairwiseSubject(...)` を組み込んだ場合は `pairwise`。 |
 | `claims_supported` | OP が返せる claim。`op.WithClaimsSupported(...)` を渡さない限り出力されません。ユーザストアの中身はライブラリには分からないためです。 |
 | `scopes_supported` | public な scope。標準の OIDC scope と、`op.WithScope(...)` で public として登録した scope です。private な scope は載りません。 |
@@ -96,7 +96,7 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 | `claims_parameter_supported` | 既定は `true`。OIDC §5.5 の `claims` request を広告・処理しない場合は `op.WithClaimsParameterDisabled()` を渡す。`authorization_code` grant がなければ出力しない。 |
 | `authorization_details_types_supported` | `authorization_details` で受理する RFC 9396 の `type` 値。`op.WithAuthorizationDetailTypes(...)` を組み込んだときのみ出現。 |
 | `grant_management_endpoint` | grant management エンドポイントの URL。`op.WithGrantManagement(...)` を組み込んだときのみ出現。 |
-| `grant_management_actions_supported` | OP が受理する grant management アクション（`create` / `replace` / `merge` / `query` / `revoke`）。`grant_management_endpoint` と一緒に出現。 |
+| `grant_management_actions_supported` | grant 管理を有効にすると、管理エンドポイントの操作として `query` と `revoke` が載ります。`create`、`replace`、`merge` が載るのは認可エンドポイントがある場合です。 |
 | `grant_management_action_required` | `WithGrantManagement(op.GrantManagement{..., ActionRequired: true})` のときのみ `true` として出力。認可リクエストは `grant_management_action` を必ず含める必要がある。 |
 | `introspection_endpoint_auth_signing_alg_values_supported` | `/introspect` の `client_assertion` で受け付ける JWS アルゴリズム。introspection 機能を組み込み、そのエンドポイントの認証方式に assertion 系の方式（`private_key_jwt`）が含まれる場合のみ出力。 |
 | `revocation_endpoint_auth_signing_alg_values_supported` | `/revoke` の `client_assertion` で受け付ける JWS アルゴリズム。revocation 機能を組み込み、そのエンドポイントの認証方式に assertion 系の方式（`private_key_jwt`）が含まれる場合のみ出力。 |
@@ -107,8 +107,8 @@ discovery がなければ、すべての RP が OP のエンドポイント URL�
 
 `op.WithProtectedResources(...)` を組み込むと、OP はさらに RFC 9728 protected-resource metadata を `/.well-known/oauth-protected-resource` で配信します。登録リソースごとに 1 つの文書があり、`openid-configuration` のフィールドではなく独立した well-known 文書です。
 
-::: details `_supported` は広告であってポリシーではない
-`_supported` のリストは、OP が **受け付ける** ものであって、すべてのクライアントがそれらを使う必要があるわけではありません。クライアントは部分集合を選んでよく、OP はリストにないものを拒否します。
+::: details 掲載されている scope はどのクライアントでも使えますか？
+Discovery 文書が示すのは OP 全体の機能です。`scopes_supported` に `orders.read` と `orders.write` が載っていても、読み取りだけを許可されたクライアントが書き込み権限を得ることはできません。一方、公開していない内部用の scope を特定のクライアントにだけ許可することもできます。
 :::
 
 ## クライアント側での使い方

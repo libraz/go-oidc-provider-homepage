@@ -101,7 +101,8 @@ OIDC では **ID トークンは常に JWT** です。本ライブラリのア�
 | `auth_time` | ユーザが認証した時刻（発行時刻ではなく）。 | OIDC Core §2 |
 | `acr` | Authentication Context Class Reference — 認証手段の保証水準。 | OIDC Core §2 / RFC 9470 |
 | `amr` | Authentication Methods References — `pwd`、`otp`、`mfa`、`hwk` 等。 | RFC 8176 |
-| `at_hash` / `c_hash` | 同時に発行したアクセストークンと認可コードのハッシュ。RP が ID トークンをそれらに結び付けて検証できる。 | OIDC Core §3.1.3.6 |
+| `at_hash` | 同時に発行する access token のハッシュ。ID トークンと結び付けて検証できるようにします。本ライブラリは認可コード交換時に ID トークンを発行するとき、これを含めます。 | OIDC Core §3.1.3.6 |
+| `c_hash` | 同時に発行する認可コードのハッシュ。OIDC Core では Hybrid Flow のために定義されています。本ライブラリは認可コード交換時に返す ID トークンにも含めます。 | OIDC Core §3.3.2.10 |
 
 `auth_time`・`acr`・`amr` は、そのトークンを発行した認可の背後にある認証を表します。同じユーザが同じクライアントで後からログインしても、すでに発行されたトークンの値は書き換わりません。リフレッシュでも、連鎖の元になった認可の値が引き継がれます。
 
@@ -282,7 +283,7 @@ curl -H "Authorization: Bearer <access_token>" https://op.example.com/oidc/useri
 
 ほとんどのアプリは ID トークン claim で足ります。UserInfo は最新性が必要なときに使ってください。実装上は、ライブラリがアクセストークンを検証して設定された OP 側の失効状態を確認するので、ログインから UserInfo 呼び出しまでの間に失効したトークンは、JWT の署名が通っていても拒否されます。
 
-UserInfo の claim を使う前に、RP はレスポンスの `sub` が ID トークンの `sub` と完全一致することを確認しなければなりません。OIDC Core §5.3.4 は、不一致なら UserInfo レスポンスを使用しないよう求めています。署名付き UserInfo JWT の場合は、署名と claim も検証します。
+UserInfo の claim を使う前に、RP はレスポンスの `sub` が ID トークンの `sub` と完全一致することを確認しなければなりません。OIDC Core §5.3.2 は、不一致なら UserInfo レスポンスを破棄するよう求めています。署名付き UserInfo JWT の場合は、署名と claim も検証します。
 :::
 
 ## 設定オプション

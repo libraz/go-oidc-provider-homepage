@@ -6,17 +6,20 @@ pageClass: pg-concepts-oauth2-oidc-primer
 
 # OAuth 2.0 / OpenID Connect 入門
 
-認証・認可に初めて触れる方には、関連する規格が略語の羅列に見えるかもしれません。OAuth、OIDC、JWT、OP、RP、RS、PAR、JAR、JARM、DPoP、mTLS、PKCE、FAPI…。ただ、押さえるべき **役割は 3 つだけ** で、ほとんどの規格はこの 3 者の間の同じ処理を少しずつ強化したものです。
+Alice がネットショップで自分の注文履歴を開きます。ショップは誰がログインしたかを確認し、注文 API はアプリにどの注文を読み取る権限があるかを確認します。ログインした人をアプリに伝える仕組みが OpenID Connect、API へのアクセス権をアプリに与える仕組みが OAuth 2.0 です。
 
 ::: details 略号の早見表（まずここを開いてください）
-**3 つの役割**
-- **OP**(OpenID Provider) — ユーザを認証してトークンを発行するサーバ。`go-oidc-provider` はここに該当します。純粋 OAuth 文脈では **AS**(Authorization Server)とも呼ばれます。
-- **RP**(Relying Party) — OP を使ってユーザをログインさせるクライアントアプリ。OAuth の文脈では **client** とも呼ばれます。
-- **RS**(Resource Server) — アクセストークンを受け取ってデータを返す API。
+**人とソフトウェアの役割**
+- **リソースオーナー（resource owner）** — データへのアクセスを許可できる人です。この例では購入者の Alice です。
+- **OP（OpenID Provider）** — Alice を認証し、トークンを発行します。`go-oidc-provider` はこの役割を担います。OAuth では認可サーバ（AS）にあたります。
+- **RP（Relying Party）** — OP にログインを依頼するネットショップのアプリです。OAuth ではクライアントと呼びます。
+- **RS（Resource Server）** — アクセストークンを受け取り、要求された操作を許可するか判断します。この例では注文 API です。
+
+OP、RP、RS はそれぞれの役割を表します。1 つのプログラムで複数の役割を担うこともできます。
 
 **トークンと暗号**
-- **JWT**(JSON Web Token、RFC 7519) — `header.payload.signature` を `.` でつないだ base64url 文字列。中身を読め、署名も検証できます。
-- **JWS**(JSON Web Signature、RFC 7515) — JWT が使う署名方式。
+- **JWT**(JSON Web Token、RFC 7519) — JWS または JWE に載せる claim の集合です。署名付き compact 形式の代表例は `header.payload.signature` です。
+- **JWS**(JSON Web Signature、RFC 7515) — 署名などで完全性を保護したデータの形式です。署名付き JWT にも使います。
 - **JWE**(JSON Web Encryption、RFC 7516) — 暗号化版。外側の入れ物が内側の JWS を包みます。
 - **JWK** / **JWKS**(RFC 7517) — JSON Web Key / Key **Set**。OP の公開鍵集合で `/jwks` から取得します。詳しくは [JOSE 基礎](/ja/concepts/jose-basics) を参照してください。
 - **PKCE**(RFC 7636) — 認可コードに対する所持証明。認可コードを横取りされてもトークンに交換されないようにします。発音は「ピクシー」。
@@ -27,7 +30,7 @@ pageClass: pg-concepts-oauth2-oidc-primer
 - **JARM**(OpenID FAPI) — JWT-Secured Authorization Response Mode。authorize **応答** を署名 JWT にします。
 - **DPoP**(RFC 9449) — Demonstrating Proof of Possession。クライアントが保持する鍵にトークンをリクエストごとに結びつけます。
 - **mTLS**(RFC 8705) — mutual TLS。考え方は DPoP と同じで、結びつける先がクライアントの TLS 証明書になります。
-- **FAPI**(Financial-grade API) — 上記をまとめて固定する OpenID プロファイル。
+- **FAPI**(Financial-grade API) — API のセキュリティ要件を定める OpenID Foundation のプロファイル群です。要件はプロファイルごとに異なります。
 - **CIBA** — Client-Initiated Backchannel Authentication。ブラウザを持たないデバイスから、ユーザのスマートフォンなどへ認証要求を送るバックチャネル認証。
 
 **早めに出てくる claim**
@@ -52,12 +55,12 @@ pageClass: pg-concepts-oauth2-oidc-primer
 - [FAPI 2.0 Security Profile](https://openid.net/specs/fapi-security-profile-2_0.html)
 :::
 
-## 3 つの役割
+## 利用者と 3 つのソフトウェアの役割 {#_3-つの役割}
 
 <figure class="fig">
-  <div class="fig-head">ログインは委譲し、API はトークンを確認するだけ</div>
+  <div class="fig-head">アプリがサインインを委譲し、API が権限を確認する</div>
   <svg class="fig-svg" role="img" aria-labelledby="primer-roles-title" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg">
-    <title id="primer-roles-title">OAuth と OIDC の 3 つの役割を示した図。RP は OP にログインを委譲してトークンを受け取り、Bearer アクセストークンで RS を呼び出します。RS はそのトークンを OP の鍵で検証します。</title>
+    <title id="primer-roles-title">OAuth と OIDC の 3 つのソフトウェア上の役割を示した図。resource owner の Alice が RP を使い、RP は OP にサインインを委ねます。RP は access token で RS を呼び、RS は token の署名や issuer、audience、有効期限を確認するか、introspection を使います。</title>
     <!-- arches above the row: delegate (inner), tokens back (outer) -->
     <path class="fg-edge" d="M208,152 V104 H432 V152" marker-end="url(#fg-a)"/>
     <text class="fg-s" x="320" y="94" text-anchor="middle">ログインを委譲</text>
@@ -80,15 +83,15 @@ pageClass: pg-concepts-oauth2-oidc-primer
     <text class="fg-s" x="672" y="228">データを返す</text>
     <!-- arches below the row: signature check (inner), Bearer call (outer) -->
     <path class="fg-edge fg-edge--muted" d="M720,248 V320 H480 V248" marker-end="url(#fg-am)"/>
-    <text class="fg-s" x="600" y="286" text-anchor="middle">署名を確認</text>
+    <text class="fg-s" x="600" y="286" text-anchor="middle">token を検証</text>
     <text class="fg-mxs" x="600" y="308" text-anchor="middle">/jwks · /introspect</text>
     <path class="fg-edge" d="M96,248 V376 H864 V248" marker-end="url(#fg-a)"/>
     <text class="fg-m" x="480" y="366" text-anchor="middle">Authorization: Bearer &lt;access_token&gt;</text>
   </svg>
-  <figcaption class="fig-note">RS は認証情報そのものを受け取らず、有効期限のあるトークンだけを受け取ります。委譲の要点はここにあり、API はユーザのパスワードを預かる代わりに OP の署名を信頼します。</figcaption>
+  <figcaption class="fig-note">API は Alice のパスワードではなく access token を受け取ります。token を検証したあと、scope や authorization details が対象の操作を許可するかも確認します。署名が正しいだけで API のすべての操作を許可するわけではありません。</figcaption>
 </figure>
 
-上の図は「誰が何を担当しているか」を示しています。ログインの実際のステップ（`/auth` への redirect、認可コードの交換、トークンの取得）は、後段の [認可コード + PKCE](#authorization-code-pkce) で説明します。
+図の矢印は Bearer token を使う例です。DPoP または mTLS の送信者制約を使う場合は、RP から対応する proof も送り、結び付いた client certificate を使います。図は「誰が何を担当するか」を示しています。ログインの手順（`/auth` への redirect、認可コードの交換、トークンの取得）は、後段の [認可コード + PKCE](#authorization-code-pkce) で説明します。
 
 ::: tip 1 つのプログラムが 2 つの役割を持つこともある
 たとえば Backend for Frontend は、ユーザをログインさせる **RP** であると同時に、SPA からアクセストークン付きで呼ばれる API を持つ **RS** でもあります。
@@ -96,45 +99,43 @@ pageClass: pg-concepts-oauth2-oidc-primer
 
 ## OAuth 2.0 と OpenID Connect の違い
 
-OAuth 2.0 は **認可の委譲** を担う規格です。「Alice のアプリが、サービス X 上の Alice のデータを読む許可をもらう」ための仕組みで、アプリに **Alice が誰なのか** は伝えません。アクセストークンは認可を表すだけで、opaque にするか JWT などの自己完結型にするかは認可サーバが決めます。
+OAuth 2.0 では、Alice がショップのアプリに自分の注文履歴を読む権限を与えます。アプリはアクセストークンを注文 API に提示し、API はその権限を確かめます。OAuth 2.0 には、誰がログインしたかをアプリに伝える標準の仕組みがありません。
 
-OpenID Connect（OIDC）は **OAuth 2.0 + 認証結果** を扱う規格です。OP はアクセストークンに加えて **ID トークン**（署名付き JWT）を発行し、「このトークンはユーザ `sub=alice123` 向けに、audience `client_id=myapp` で、この時刻に発行された。Alice について次の claim は真である」と表明します。
-
-OIDC はさらに、`/userinfo` エンドポイント、[discovery 文書](/ja/concepts/discovery)、RP-Initiated Logout、Back-Channel Logout 通知を追加します。
+OpenID Connect（OIDC）では、OP が認証結果を署名付きの **ID トークン** でアプリに伝えます。`sub` は認証されたユーザを識別し、`aud` には受け取り先のアプリの `client_id` が入ります。アプリは必要に応じて `/userinfo` からユーザ情報を取得できます。各エンドポイントの URL は [Discovery 文書](/ja/concepts/discovery)で確認できます。
 
 ::: details JWT とは
-**署名付き compact JWT**（JSON Web Token、RFC 7519）は、3 つの base64url エンコード部分を `.` で繋いだ文字列です（`header.payload.signature`）。header と payload は JSON で、signature は受け手が公開鍵で発行者を暗号学的に検証するための部分です。暗号化された JWT は 5 つの部分を持つ compact JWE で、署名済み JWT をその中に包むこともできます。
+署名付き compact JWS は JWT によく使われる形式で、base64url で表した 3 部分を `.` でつなぎます（`header.payload.signature`）。header と payload は JSON で、署名は発行者の公開鍵で検証します。JWT はほかの形式でも表現できます。5 部分の compact JWE で暗号化し、署名済み JWT を内側に含める場合もあります。
 
-OIDC では **ID トークンは常に JWT** です。本ライブラリのアクセストークンも既定では JWT で、必要なら opaque 形式に切り替えられます。JSON を読めて署名を検証できれば、既定の形式は読めます。
+OIDC では **ID トークンは常に JWT** です。本ライブラリのアクセストークンも既定では JWT で、必要なら opaque 形式に切り替えられます。access token は credential です。Bearer token は持っている人が使えるため、秘密として扱い、意図したリソースサーバにだけ送ってください。DPoP や mTLS に結び付いた token には、対応する proof や証明書も必要です。
 :::
 
 ::: details Opaque と JWT の違い
 - **Opaque token**: 受け手にとっては意味のないランダム文字列。何を許可するかを知るには、発行元の introspection エンドポイント（RFC 7662）に問い合わせてトークンを引いてもらいます。
-- **JWT**: 中身がトークンにエンコードされていて、署名を検証するだけで（オフラインで）受け手が中身を信用できます。
+- **JWT**。API は手元で署名を検証できます。さらにトークン種別、発行者、宛先、有効期限、操作に必要な権限も確認します。
 
-判断軸は次のとおりです。opaque token は確認のたびに OP へ問い合わせが必要ですが、すぐに失効させられます。JWT は手元で検証できますが、受け手が失効も確認しない限り、期限が切れるまで有効なままです。本ライブラリがこの両者をどう折衷しているかは [ID トークン / アクセストークン / userinfo](/ja/concepts/tokens) を参照してください。
+introspection では OP に記録された失効を確認できます。ただし、有効という応答をキャッシュしている間は、その後の失効に気づけません。JWT を手元で検証する場合、有効期限が切れる前に失効を検知するには別途確認が必要です。[トークンの検証](/ja/concepts/tokens)で詳しく説明します。
 :::
 
 ::: details どちらを使えばいい？
 - 純粋な OAuth 2.0: 「このトークンは `POST /things` を呼べる」だけが言えれば良い API。サービス間通信でよく使われます。
 - OIDC: 人間がログインして、アプリが「こんにちは Alice」と言いたいケース。Web・モバイルのログインはほぼすべて OIDC です。
 
-`go-oidc-provider` は既定で OIDC（`openid` scope 必須）として動作し、`op.WithOpenIDScopeOptional()` で純粋 OAuth 2.0 にも切り替えられます。
+`go-oidc-provider` は既定で `openid` scope を必須にします。`op.WithOpenIDScopeOptional()` を指定すると、この scope を含まない OAuth 要求も受け付けます。`openid` を含む要求は引き続き OIDC として処理され、ID トークンが発行されます。
 :::
 
-## 出てくる 4 種類のトークン
+## 認可コードと 3 種類のトークン {#出てくる-4-種類のトークン}
 
-| トークン | 寿命 | 何のためのもの | 行き先 |
+| 種類 | 寿命 | 何のためのもの | 行き先 |
 |---|---|---|---|
-| **認可コード** | 数十秒（既定 60 秒） | 1 回限りの不透明な文字列。 | サーバ間通信: RP → OP `/token`。 |
-| **アクセストークン** | 数分（既定 5 分） | API を呼ぶときの `Authorization: Bearer …` に乗せる。JWT または opaque。 | RP → RS。 |
+| **認可コード** | 数十秒（既定 60 秒） | RP がトークンと交換できる使い捨てのコード。 | ブラウザ経由で RP に届き、RP が OP の `/token` に送る。 |
+| **アクセストークン** | 数分（既定 5 分） | 送信者制約を使わない場合、`Authorization: Bearer …` に載せて API を呼ぶ。JWT または opaque。 | RP → RS。 |
 | **リフレッシュトークン** | 数日〜数週間（既定 30 日） | 長寿命。再認証なしに新しいアクセストークンを取得するために使う。 | RP → OP `/token`。 |
 | **ID トークン** | 数分（既定 10 分） | ユーザが誰かを証明する署名付き JWT。**API には送らない**。 | OP → RP、RP 内で消費。 |
 
-::: warning ID トークンを Bearer に乗せない
-よくある落とし穴です。ID トークンの audience は RP であって RS ではありません。API に `Authorization: Bearer` で送ると通ってしまうことがありますが、誤りです。RP 向けの claim（email など）を、ユーザが触れるすべての API にさらすことになります。
+::: warning API に送るのはアクセストークン
+ID トークンの宛先はログインを依頼したアプリです。注文 API の呼び出しにはアクセストークンを使います。送信者制約がある場合は、対応する DPoP proof またはクライアント証明書も必要です。
 
-**API には、アクセストークンを使ってください。** RFC 7662 の introspection、または RFC 9068 の self-contained JWT として検証します。
+API は JWT の署名、発行者、宛先、有効期限を検証します。introspection（RFC 7662）を使う場合は、応答でトークンが有効であり、自分宛てであることを確かめます。どちらの場合も、要求された操作に必要な権限を確認します。
 
 ```http
 # NG: OP が RP に発行した ID トークンを API に渡している
@@ -207,10 +208,10 @@ PKCE の部分（`/auth` への redirect に付く `code_challenge` と、`POST 
 
 | 用語 | 意味 |
 |---|---|
-| **[scope](/ja/concepts/scopes-and-claims)** | 半角スペース区切りの権限リスト（例: `openid profile email`）。ユーザがこれに同意します。 |
+| **[scope](/ja/concepts/scopes-and-claims)** | 半角スペース区切りで示す権限や標準 claim の要求（例: `openid profile email`）。 |
 | **[claim](/ja/concepts/scopes-and-claims)** | トークン内のフィールド（`sub`、`email`、`email_verified` など）。 |
 | **[同意](/ja/concepts/consent)** | 「このアプリはあなたのメールアドレスを受け取りたいと言っています」とユーザに確認する画面、またはその結果。OP が記録し、同じ scope の次回ログインでは画面を省略します。 |
-| **audience（`aud`）** | トークンの宛先。ID トークンは `aud = client_id`、アクセストークンは `aud = resource server` です。 |
+| **audience（`aud`）** | token の受け手。ID トークンは RP の `client_id` を示し、access token は受け入れる API などを示します。 |
 | **[issuer](/ja/concepts/issuer)（`iss`）** | トークンに署名した OP。RP も RS も、自分が期待する値と一致するか確認します。 |
 | **[JWKS](/ja/concepts/jose-basics)** | JSON Web Key Set。OP の公開鍵集合で、`/jwks` から取得します。RP は ID トークンの検証に使います。 |
 | **[Discovery 文書](/ja/concepts/discovery)** | `/.well-known/openid-configuration`。OP のエンドポイント、scope、アルゴリズム、機能をまとめた JSON のカタログ。 |
