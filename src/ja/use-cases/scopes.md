@@ -26,7 +26,7 @@ OIDC Core 1.0 §3.1.2.1 では `openid` が OIDC リクエストを示し、§5.
 
 ## 分離の宣言
 
-`op.PublicScope(name, label)` と `op.InternalScope(name)` は `Scope` 値を返すコンストラクタです。`op.WithScope` に 1 つずつ渡します:
+`op.PublicScope(name, label)` と `op.InternalScope(name)` は `Scope` 値を返すコンストラクタです。scope 名に使えるのは、空白、二重引用符、バックスラッシュを除く印字可能な ASCII 文字で、それ以外は `op.New` が拒否します。`op.WithScope` に 1 つずつ渡します:
 
 ```go
 op.WithScope(op.PublicScope("billing.read", "請求データの閲覧")),

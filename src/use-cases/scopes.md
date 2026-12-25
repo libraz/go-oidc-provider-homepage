@@ -26,7 +26,7 @@ OIDC Core 1.0 §3.1.2.1 uses `openid` to identify an OIDC request, while §5.4 m
 
 ## The split
 
-`op.PublicScope(name, label)` and `op.InternalScope(name)` are constructors that return a `Scope` value. Pass each to `op.WithScope`:
+`op.PublicScope(name, label)` and `op.InternalScope(name)` are constructors that return a `Scope` value. A scope name is printable ASCII without a space, a double quote or a backslash; `op.New` refuses any other. Pass each to `op.WithScope`:
 
 ```go
 op.WithScope(op.PublicScope("billing.read", "Read your billing data")),

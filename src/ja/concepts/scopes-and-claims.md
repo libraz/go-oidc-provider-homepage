@@ -119,7 +119,7 @@ OIDC Core §5.4 は `profile`、`email`、`address`、`phone` に対応するユ
   <figcaption class="fig-note">scope は要求であって保証ではありません。OP が許可するのは、クライアントが登録した範囲・ユーザが同意した範囲・claim ソースが実際に返せる値の重なりです。この表に載っている claim でも応答に含まれないことがあります。</figcaption>
 </figure>
 
-ユーザ claim を ID トークンに載せたい RP は、OIDC Core §5.5 の `claims` パラメータで明示的に要求する必要があります。scope を許可しただけでは `/userinfo` 側に載ります。
+ユーザ claim を ID トークンに載せたい RP は、OIDC Core §5.5 の `claims` パラメータで明示的に要求する必要があります。OP が `op.WithIDTokenScopeClaims` でその scope の claim を ID トークンに載せている場合は不要です。claim には、scope を通じて、または同意画面での名指しで、ユーザの同意が必要です（ファーストパーティの自動同意はこれを代行します）。scope を許可しただけでは `/userinfo` 側に載ります。
 
 `op.WithIDTokenScopeClaims("profile", "email")` は、指定した scope についてこの既定を変えます。それらの scope の claim が、`authorization_code`、`refresh_token`、`device_code`、CIBA の各 grant の ID トークンにも書き込まれます。OIDC Core §5.4 から意図的に外れる設定で、アクセストークンがリソースサーバに結び付いているために `/userinfo` を呼べない SPA を想定しています。custom scope も指定できますが、ID トークンが予約している claim（`iss`、`sub`、`aud`、`iat`、`exp`、`auth_time`、`nonce`、`acr`、`amr`、`azp`、`at_hash`、`c_hash`、`sid`）を `Claims` に含むものは `op.New` が拒否します。[ユースケース: scope](/ja/use-cases/scopes#scope-の-claim-を-id-token-に載せる)を参照してください。
 

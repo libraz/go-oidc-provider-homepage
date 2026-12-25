@@ -83,7 +83,9 @@ op.New(
 )
 ```
 
-`claims_parameter_supported` defaults to `true`. Pass `op.WithClaimsParameterDisabled()` to remove the advertisement and ignore valid `claims` payloads. Scope-derived claims continue to work; malformed JSON is still rejected at the request boundary. `WithClaimsSupported` only fills the discovery `claims_supported` list (omitted when unset); it does not restrict which claims the OP can release.
+`claims_parameter_supported` defaults to `true`. Pass `op.WithClaimsParameterDisabled()` to remove the advertisement and ignore valid `claims` payloads. Scope-derived claims continue to work; malformed JSON is still rejected at the request boundary. `WithClaimsSupported` only fills the discovery `claims_supported` list (omitted when unset).
+
+What the OP releases about the user is decided by consent: a user claim named in the request needs an approved scope that releases it, or an approval by name. The consent page lists every requested user claim that no requested scope releases, except one that belongs only to scopes the client may not request, which is dropped, and approving the page approves them all. Claims the OP issues itself, such as `acr` and `auth_time`, need no consent and are not listed; a first-party client (`WithFirstPartyClients`) can get the approval without a page.
 
 The discovery document then advertises:
 
@@ -112,15 +114,15 @@ After the flow:
 
 | Place | Outcome |
 |---|---|
-| `id_token` | `email` is included if the user store has it; if not, the OP omits it without failing the request |
-| `/userinfo` response | `locale` is included on a best-effort basis (voluntary) |
+| `id_token` | `email` is included if the user approved it on the consent page and the user store has it; if not, the OP omits it without failing the request |
+| `/userinfo` response | `locale` is included if the user approved it and the user store has it (voluntary) |
 
 ## Essential vs voluntary
 
 For ordinary claims (anything other than `acr`), `essential` communicates importance to the authorization experience. OIDC Core 1.0 §5.5.1 says the OP must not generate an error merely because an essential claim cannot be returned, unless a claim-specific rule says otherwise. This library omits an unavailable ordinary claim.
 
-- `{"essential": true}` — the OP looks the claim up and includes it if the value exists; if the user store doesn't carry the claim, the OP silently omits it, exactly as it would for a voluntary request. There is no error code and no re-prompt tied to a missing ordinary claim.
-- `{"essential": false}` or `null` — the OP includes the claim **if it has it**; otherwise silently omits.
+- `{"essential": true}` — the OP includes the claim if the user consented to it and the value exists and meets any `value` or `values` the request sets; otherwise it silently omits it, exactly as it would for a voluntary request. At `/userinfo`, a claim that a granted scope releases is returned whatever `value` or `values` say. There is no error code and no re-prompt tied to a missing ordinary claim.
+- `{"essential": false}` or `null` — the same rules apply; the claim is only marked as less important.
 
 The one claim where `essential` has real teeth is `acr`. An essential `acr` request (`{"id_token":{"acr":{"essential":true,"values":[...]}}}`) that the current session's authentication context doesn't satisfy forces re-authentication — `interaction_required` under `prompt=none`, or an interactive login redirect otherwise — via the RFC 9470 step-up path. See [MFA / step-up](/use-cases/mfa-step-up) for that mechanism.
 
@@ -131,9 +133,10 @@ The one claim where `essential` has real teeth is `acr`. An essential `acr` requ
 - `value` requires the candidate claim to be JSON-equal to that one value.
 - `values` requires the candidate claim to be JSON-equal to at least one member of the list; it is membership, not a range.
 - When both are present, both constraints must pass.
-- Numbers compare by exact numeric value across `json.Number` and the Go integer types a user store may return (`int`, `int64`, `uint64`, and the other sized integer types). Integral values above 2^53 are compared as integers rather than through `float64`, so adjacent large integers cannot become equal through rounding; a floating-point store value uses its actual floating-point value. Strings and booleans use their ordinary JSON equality.
+- The user's claim is compared by its JSON, whatever Go type the user store returns, so a `[]string` or a type with its own `MarshalJSON` matches too.
+- Numbers written as integers that fit a signed 64-bit integer compare exactly, across `json.Number` and the Go integer types, so adjacent values above 2^53 cannot become equal through rounding. Other numbers, and an integer against a floating-point store value, compare as `float64`.
 
-If the candidate does not satisfy the constraint, the requested claim is omitted under the normal best-effort projection rules.
+If the candidate does not satisfy the constraint, the requested claim is omitted without an error.
 
 ## `updated_at`
 
@@ -165,6 +168,8 @@ Two consequences follow for a user who authorizes the same client twice:
 
 - Tokens from the first authorization keep releasing exactly what the first request asked for. A later authorization that asks for more claims, or fewer, does not change them.
 - An authorization served silently (`prompt=none`, or a cached grant that covers the request) without a `claims` parameter releases only the scope-derived claims. It does not inherit a `claims` request from an earlier authorization on the same grant. Send `claims` again on each authorization that needs it.
+
+With `prompt=none`, a claim the grant does not cover is left out without an error, also an essential one, unless first-party auto-consent (`WithFirstPartyClients`) applies and approves it. A claim that belongs to a scope of this OP is left out for a client that may request none of the scopes that release it.
 
 A refresh rotation carries the request of the token it replaces. A bring-your-own store that does not persist the per-authorization fields (see `AuthorizationRecorded` on `store.AuthorizationCode`, `store.RefreshToken` and `store.OpaqueAccessToken`) falls back to the request last stored on the grant.
 

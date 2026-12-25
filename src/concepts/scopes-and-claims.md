@@ -119,7 +119,7 @@ The map alone does not say *where* a released claim shows up. In the ordinary sc
   <figcaption class="fig-note">A scope is a request, not a guarantee. The OP grants the intersection of what the client registered, what the user consented to, and what your claim source can actually produce — so a claim listed here can still be absent from the response.</figcaption>
 </figure>
 
-An RP that wants a user claim inside the ID Token instead has to ask for it explicitly with the OIDC Core §5.5 `claims` parameter; a scope grant alone puts it at `/userinfo`.
+An RP that wants a user claim inside the ID Token instead has to ask for it explicitly with the OIDC Core §5.5 `claims` parameter, unless the OP puts the claims of that scope there with `op.WithIDTokenScopeClaims`. The user has to consent to the claim, through a scope or by name on the consent page (first-party auto-consent does it for them); a scope grant alone puts it at `/userinfo`.
 
 `op.WithIDTokenScopeClaims("profile", "email")` changes that default for the scopes you name: their claims are written into the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants as well. It is a deliberate deviation from OIDC Core §5.4, meant for a SPA whose access token is bound to a resource server and therefore cannot call `/userinfo`. A custom scope can be listed too, but `op.New` rejects one whose `Claims` contain a claim the ID Token reserves (`iss`, `sub`, `aud`, `iat`, `exp`, `auth_time`, `nonce`, `acr`, `amr`, `azp`, `at_hash`, `c_hash`, `sid`). See [Use case: Scopes](/use-cases/scopes#put-a-scopes-claims-in-the-id-token).
 

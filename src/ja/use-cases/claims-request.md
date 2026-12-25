@@ -83,7 +83,9 @@ op.New(
 )
 ```
 
-`claims_parameter_supported` の既定は `true` です。`op.WithClaimsParameterDisabled()` を渡すと、この広告を止め、正しい形式の `claims` payload を無視します。scope から導出する claim は変わらず、壊れた JSON はリクエスト境界で拒否されます。`WithClaimsSupported` が埋めるのは discovery の `claims_supported` だけです（未指定なら省略）。OP が開示できる claim を制限するものではありません。
+`claims_parameter_supported` の既定は `true` です。`op.WithClaimsParameterDisabled()` を渡すと、この広告を止め、正しい形式の `claims` payload を無視します。scope から導出する claim は変わらず、壊れた JSON はリクエスト境界で拒否されます。`WithClaimsSupported` が埋めるのは discovery の `claims_supported` だけです（未指定なら省略）。
+
+ユーザについて OP が何を開示するかは、同意で決まります。リクエストが名指ししたユーザ claim には、それを開示する scope の承認か、名指しの承認が必要です。同意画面には、要求された scope のどれも開示しない claim がすべて並び、画面を承認するとまとめて承認したことになります。ただし、そのクライアントが要求できない scope だけに属する claim は、並べずに落とします。`acr` や `auth_time` のように OP 自身が発行する claim には同意が不要で、画面にも並びません。ファーストパーティクライアント（`WithFirstPartyClients`）は、画面なしで承認を得られることがあります。
 
 discovery 文書はこう公開します:
 
@@ -112,15 +114,15 @@ curl -G --data-urlencode "claims=$CLAIMS" \
 
 | 場所 | 結果 |
 |---|---|
-| `id_token` | ユーザストアに値があれば `email` を含む。なければリクエストを失敗させずに省略する |
-| `/userinfo` レスポンス | `locale` を best-effort で含める（voluntary） |
+| `id_token` | ユーザが同意画面で承認し、ユーザストアに値があれば `email` を含む。そうでなければリクエストを失敗させずに省略する |
+| `/userinfo` レスポンス | ユーザが承認し、ユーザストアに値があれば `locale` を含む（voluntary） |
 
 ## Essential と voluntary
 
 通常の claim（`acr` 以外）では、`essential` は認可時にその値が重要であることを示します。OIDC Core 1.0 §5.5.1 は、claim 固有の規則がない限り、essential な claim を返せないことだけを理由に OP がエラーを生成してはならないと定めています。本ライブラリは値のない通常の claim を省略します。
 
-- `{"essential": true}` — OP は claim を検索し、値があれば含めます。ユーザストアにその claim がなければ、voluntary リクエストと全く同じように黙って省略します。存在しない通常の claim に紐づくエラーコードや再プロンプトはありません。
-- `{"essential": false}` または `null` — OP は claim を **持っていれば** 含めます。なければ何も告知せず省略します。
+- `{"essential": true}` — ユーザがその claim に同意していて、値があり、リクエストが指定した `value` や `values` を満たすなら、OP は claim を含めます。そうでなければ、voluntary リクエストと全く同じように黙って省略します。`/userinfo` では、許可済みの scope が開示する claim は、`value` や `values` の指定にかかわらず返します。存在しない通常の claim に紐づくエラーコードや再プロンプトはありません。
+- `{"essential": false}` または `null` — 規則は同じです。重要度が低いと示すだけです。
 
 `essential` が実際に効くのは `acr` だけです。essential な `acr` リクエスト（`{"id_token":{"acr":{"essential":true,"values":[...]}}}`）を現在のセッションの認証コンテキストが満たせない場合、OP は再認証を強制します。`prompt=none` では `interaction_required`、それ以外では対話的なログインへのリダイレクトになり、これは RFC 9470 のステップアップ経路によるものです。詳細は [MFA / ステップアップ](/ja/use-cases/mfa-step-up) を参照してください。
 
@@ -131,9 +133,10 @@ curl -G --data-urlencode "claims=$CLAIMS" \
 - `value` は候補の claim がその 1 つの値と JSON 的に等しいことを要求します。
 - `values` は候補の claim がリストのいずれか 1 つと JSON 的に等しいことを要求します。範囲指定ではなく membership です。
 - 両方を指定した場合は、両方の制約を満たさなければなりません。
-- 数値は、`json.Number` とユーザストアが返す Go の整数型（`int`、`int64`、`uint64`、その他の sized integer type）の間でも、正確な数値として比較します。2^53 を超える整数値は `float64` へ変換せず整数として比較するため、隣り合う大きな整数が丸めで同じ値になることはありません。store が浮動小数点値を返した場合は、その浮動小数点値そのものを比較します。文字列と boolean は通常の JSON equality で比較します。
+- ユーザの claim は、ユーザストアが返す Go の型によらず、JSON にした値で比較します。そのため `[]string` や、独自の `MarshalJSON` を持つ型も一致します。
+- 符号付き 64 bit 整数に収まる整数で書かれた数値は、`json.Number` と Go の整数型の間でも正確に比較します。2^53 を超える隣り合う値が、丸めで同じになることはありません。それ以外の数値や、整数とストアの浮動小数点値との比較には `float64` を使います。
 
-候補が制約を満たさなければ、通常の best-effort 投影ルールに従って、その claim を省略します。
+候補が制約を満たさなければ、エラーにせず、その claim を省略します。
 
 ## `updated_at`
 
@@ -165,6 +168,8 @@ curl -G --data-urlencode "claims=$CLAIMS" \
 
 - 1 回目の認可で得たトークンは、1 回目のリクエストが求めた claim をそのまま開示し続けます。あとから claim を増やす認可や減らす認可があっても、変わりません。
 - サイレントに処理した認可（`prompt=none`、またはリクエストを満たすキャッシュ済み grant）で `claims` パラメータがない場合、開示するのは scope 由来の claim だけです。同じ grant 上の過去の認可が持っていた `claims` リクエストは引き継ぎません。必要な認可のたびに `claims` を送り直してください。
+
+`prompt=none` では、grant がカバーしない claim は、essential であってもエラーにせず省きます。例外は、ファーストパーティの自動同意（`WithFirstPartyClients`）が適用されて承認される場合です。この OP の scope に属する claim は、それを開示する scope を 1 つも要求できないクライアントには返しません。
 
 リフレッシュのローテーションは、置き換える側のトークンが持つリクエストを引き継ぎます。認可ごとのフィールドを永続化しない自前ストア（`store.AuthorizationCode`、`store.RefreshToken`、`store.OpaqueAccessToken` の `AuthorizationRecorded` を参照）は、grant に最後に保存されたリクエストにフォールバックします。
 
