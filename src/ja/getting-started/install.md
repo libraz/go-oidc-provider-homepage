@@ -6,18 +6,18 @@ description: Go モジュールに go-oidc-provider を追加する。
 # インストール
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.5.0
+go get github.com/libraz/go-oidc-provider@v1.6.0
 ```
 
 SQL / Redis / DynamoDB のストアアダプタサブモジュールを使う場合は、同じタグに揃えてください:
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.5.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.5.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.6.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.6.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.6.0
 ```
 
-本モジュールは **Go 1.26.0 以上**を要求します（`go.mod` は `go 1.26.0` を宣言）。リリースは `toolchain go1.27.3` に固定してビルド・テストしています。プロジェクト CI と同じ TLS / 依存関係のセキュリティ基準に揃えたい場合は、この toolchain 以上を使ってください。
+本モジュールは **Go 1.26.0 以上**を要求します（`go.mod` は `go 1.26.0` を宣言）。リリースは `toolchain go1.27.5` に固定してビルド・テストしています。この指定は利用者のビルドには及びません。標準ライブラリの最新のセキュリティ修正が入った Go 1.26.12、1.27.5、またはそれ以降でビルドしてください。
 
 ## パッケージとサブモジュール
 
@@ -36,13 +36,15 @@ SQL、Redis、DynamoDB のアダプタは Go サブモジュールとして公�
 
 ## 安定性
 
-v1.5.0 は既定値を変え、同じ役割を複数の名前で持っていたオプションを 1 つにまとめています。どの構成でも、更新前に [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストを確認してください。旧名と新しい名前の対応と、`op.New` が拒否するようになった構成がまとめてあります。
+バージョン番号の付け方は Semantic Versioning に沿っていますが、1 点だけ違います。マイナーリリースに、安定 API の破壊的変更が入ることがあります。[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) はその項目に **BREAKING** と付けて対処方法を示すので、新しいマイナーバージョンに移る前に該当の節を読んでください。
+
+v1.6.0 で削除された公開シンボルはありませんが、v1.5.0 で通っていた設定、リクエスト、保存済みのレコード、独自ストアが拒否されることがあります。デプロイの前に、v1.6.0 の節の冒頭にある更新手順を順に確認してください。デプロイ前の準備、独自ストア、設定、クライアント開発者から見える変化、運用の順に並んでいます。
 
 SQL アダプタを使っている場合は、新しいリリースを動かす前に、`Store.Migrations()` の migration ファイル（説明は [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)）を適用してください。適用は migration ツールで行うか、デプロイのジョブから `Store.Migrate(ctx)` を 1 回呼びます。`Migrate` は同じファイルを順に適用し、golang-migrate 互換のバージョンテーブルに進捗を記録します。`Store.Schema()` は現行の完全なスキーマを返す参照用です。設定が使うテーブルに必要な列がなければ `op.New` が起動を拒否します。
 
-godoc が `Experimental:` で始まるシンボルは、マイナーリリース間の互換性保証の対象外です。現在の一覧は生成済みの [experimental API の一覧](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。現在の対象は Grant Management（`op.GrantManagementAction` と `op.WithGrantManagement`）、Client ID Metadata Document（`op.WithClientIDMetadataDocuments`）、JWT bearer grant と token exchange の ID-JAG プロファイル、Shared Signals で配信する RISC のイベント型（`op.AccountDisabled` など）です。いずれも、通信形式がまだ変わり得るドラフト段階の仕様に従っているためです。
+godoc が `Experimental:` で始まるシンボルは、安定 API ではありません。現在の一覧は生成済みの [experimental API の一覧](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) にあります。現在の対象は Grant Management（`op.GrantManagementAction` と `op.WithGrantManagement`）、Client ID Metadata Document（`op.WithClientIDMetadataDocuments`）、JWT bearer grant と token exchange の ID-JAG プロファイル、Shared Signals で配信する RISC のイベント型（`op.AccountDisabled` など）です。いずれも、通信形式がまだ変わり得るドラフト段階の仕様に従っているためです。
 
-それ以外はすべて SemVer の保証の対象です。ログインとインタラクションの面（`op.LoginFlow`、`op.WithLoginFlow`、`op.WithInteractions`、`op.WithUI` と `op.HTMLUI`・`op.SPAUI`・`op.DriverUI`、`op/interaction` パッケージ）と、DynamoDB アダプタ（`op/storeadapter/dynamodb`）も含まれます。
+それ以外はすべて安定 API です。ログインとインタラクションの面（`op.LoginFlow`、`op.WithLoginFlow`、`op.WithInteractions`、`op.WithUI` と `op.HTMLUI`・`op.SPAUI`・`op.DriverUI`、`op/interaction` パッケージ）と、DynamoDB アダプタ（`op/storeadapter/dynamodb`）も含まれます。
 
 ## 次へ
 

@@ -240,20 +240,19 @@ handler, _ := op.New(
 ## インストール
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.5.0
+go get github.com/libraz/go-oidc-provider@v1.6.0
 ```
 
 ::: info 更新時の注意
-v1.5.0 は安定 API を変更しています。
+v1.6.0 は安定 API の挙動を変更しています。公開シンボルの削除はないのでコードはそのままコンパイルできますが、`op.New`、各エンドポイント、ストアの契約が拒否するものは増えています。
 
-- `op.WithProfile` を指定しない OP は PKCE を必須にします。PKCE を送れないクライアントを受け入れるには `op.WithProfile(profile.OIDCCore)` を指定します。
-- ユーザストアはログインフローか `op.WithUserStore` で渡します。
-- interaction の UI は `op.WithUI` 1 つで選びます。
-- 同じ役割を複数の名前で持っていたオプションは 1 つにまとめました。
-- 起動はするものの安全でない構成は `op.New` が拒否します。32 バイト未満の静的クライアントシークレットなどが該当します。
-- ログインと interaction の API（`op.LoginFlow`、`op.WithUI`、`op/interaction`）は、このリリースから互換性の約束の対象になりました。
+- SQL アダプタでは、新しいバイナリを起動する前に migration `000007_v1.6.0` の適用が必要です。MySQL は 8.0.20 以降で、`sql_mode` が厳格モードでなければなりません。
+- SQL で device code または CIBA の grant を使う場合は、`Store.GC` を定期的に実行してください。期限切れの行はこの処理が削除します。
+- 独自のストアには新しい規則が加わりました。`op/store/contract` のテストスイートで確認してください。
+- 信頼するプロキシの範囲に `0.0.0.0/0` を指定するなど、v1.5.0 で通った設定を `op.New` が拒否することがあります。本番の設定を、先にテスト環境で起動してみてください。
+- `op.StepRedirect` が加わりました。[上流のプロバイダでサインインさせる](/ja/use-cases/upstream-login)ためのログインステップです。
 
-旧名と新しい名前の対応は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.5.0 冒頭にあるチェックリストにまとめています。godoc で `Experimental:` と記されたシンボルは、マイナーリリースでも変更される可能性があります。
+更新の手順は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.6.0 冒頭に、作業する順で並べてあります。マイナーリリースには安定 API の破壊的変更が入ることもあり、CHANGELOG はその項目に **BREAKING** と付けて対処方法を示します。godoc で `Experimental:` と記されたシンボルは安定 API ではありません。
 :::
 
 ## ライセンスと関連情報

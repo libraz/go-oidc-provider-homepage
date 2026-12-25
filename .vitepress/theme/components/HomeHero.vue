@@ -22,7 +22,7 @@ const copy = computed(() =>
         secondaryWhy: { text: 'go-oidc-provider とは', link: '/ja/why' },
         trust: [
           'FAPI 2.0 FINAL',
-          'OFCS 201 PASSED / 全 259 モジュール · 9 プラン',
+          'OFCS 202 PASSED / 全 262 モジュール · 9 プラン',
           'APACHE-2.0',
           'GO ≥ 1.26'
         ],
@@ -42,7 +42,7 @@ const copy = computed(() =>
         secondaryWhy: { text: 'Why this library', link: '/why' },
         trust: [
           'FAPI 2.0 FINAL',
-          'OFCS 201 PASSED / 259 MODULES · 9 PLANS',
+          'OFCS 202 PASSED / 262 MODULES · 9 PLANS',
           'APACHE-2.0',
           'GO ≥ 1.26'
         ],

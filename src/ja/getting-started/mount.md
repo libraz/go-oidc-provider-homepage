@@ -181,21 +181,32 @@ OP は TLS 終端 ingress の背後で動く想定です。`op.WithTrustedProxie
 
 未設定の間、OP は `X-Forwarded-For`、`X-Forwarded-Proto`、`X-Forwarded-Host` を無視し、監査・リスク判定・レート判定にはピアアドレスを使います。これらのヘッダを持つリクエストが最初に届いた時点で、設定済みのロガーに警告を Provider ごとに 1 回だけ出力します。
 
-プロキシ側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`feature.MTLS` を有効にしていないと `op.New` が `op.WithMTLSProxy` を拒否します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。
+プロキシ側でクライアント TLS を終端し、RFC 8705 の証明書結び付けアクセストークン用に証明書をヘッダ転送する場合は、`op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})` をあわせて指定します。`feature.MTLS` を有効にしていないと `op.New` が `op.WithMTLSProxy` を拒否します。`TrustedProxies` が空なら `op.WithTrustedProxies` の範囲を使います。適用される範囲に `0.0.0.0/0`、`::/0`、IPv6 のゾーン付きアドレスが含まれる場合や、`HeaderName` がヘッダ名として正しくない場合も、`op.New` は `op.WithMTLSProxy` を拒否します。
 :::
 
 ## 安全に停止する
 
-`/end_session` は OP のセッションを消した時点でブラウザに応答し、RP への Back-Channel Logout トークンの送信はバックグラウンドで行います。リクエストの処理経路はこの送信を待たないため、`http.Server.Shutdown` の直後にプロセスを終了すると、送信待ちのログアウト通知が失われることがあります。リスナがリクエストの受け付けを止めたあとで、`Provider.Shutdown` を呼んでください。
+`/end_session` は OP のセッションを消した時点でブラウザに応答し、RP への Back-Channel Logout トークンの送信はバックグラウンドで行います。リクエストの処理経路はこの送信を待ちません。再送された認可コードのトークンを失効させるといった後始末は、そのリクエストの中で動きます。ただし HTTP/2 のクライアントが切断したり、`http.TimeoutHandler` が時間切れにしたりすると、`http.Server.Shutdown` はそのリクエストを待たなくなります。`http.Server.Shutdown` の直後にプロセスを終了すると、どちらの処理も失われることがあります。
+
+先に HTTP サーバを止め、次に provider の処理が終わるのを待ってください。context は呼び出しごとに分けます。共有すると、最初の呼び出しが時間を使い切ることがあるためです。`Provider.Shutdown` には 90 秒以上を与え、ストアを閉じるのは両方が nil を返したときだけにします。
 
 ```go
 srv := &http.Server{Addr: ":8080", Handler: mux}
 // ... SIGTERM を受けたら:
-_ = srv.Shutdown(ctx)       // 受け付けを止め、処理中のリクエストを終える
-_ = provider.Shutdown(ctx)  // back-channel logout の送信待ちを完了させる
+httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancelHTTP()
+httpErr := srv.Shutdown(httpCtx) // 受け付けを止め、処理中のリクエストを終える
+
+opCtx, cancelOP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelOP()
+opErr := provider.Shutdown(opCtx) // 後始末と back-channel logout の送信を待つ
+
+if httpErr == nil && opErr == nil {
+	_ = db.Close() // ストアが使うデータベース
+}
 ```
 
-`Provider.Shutdown` は、送信待ちが空になれば `nil` を、時間切れなら context の error を返します。`/end_session` を公開しない provider に呼んでも問題ありません。upstream の例は `examples/internal/serve` がこの処理を行います。
+`Provider.Shutdown` は、処理がすべて終われば `nil` を、時間切れなら context の error を返します。後始末はどの provider にもあるので、`/end_session` を公開しない provider でも必ず呼んでください。upstream の例は `examples/internal/serve` がこの処理を行います。
 
 ## 次へ
 

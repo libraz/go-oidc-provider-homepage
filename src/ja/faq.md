@@ -383,7 +383,7 @@ OFCS は複数の判定を記録し、素通しで合格といえるのは `PASS
 
 ### バージョンを固定すべき？
 
-固定してください。本番の依存は `go.mod` で固定し、更新前に [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) を読んでください。`op.New` と同梱ストレージアダプタだけの構成なら通常そのまま更新できます。独自のストアやその他の拡張を組み込んでいる場合は、現在の移行案内を確認してください。`Experimental:` マーカー付き API は通常のマイナーリリース例外です。
+固定してください。本番の依存は `go.mod` で固定し、更新前に [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) を読んでください。マイナーリリースには安定 API の破壊的変更が入ることがあり、それまで通っていた設定や入力が拒否されることもあります。CHANGELOG は該当する項目に **BREAKING** と付けています。更新するときは、そのリリースの節の冒頭にある更新手順を順に確認してください。SQL アダプタでは新しいバイナリを起動する前に migration が必要な場合があり、独自のストアは `op/store/contract` のテストスイートで確認します。`Experimental:` マーカー付き API は安定 API ではありません。
 
 <div id="errors" class="faq-anchor"></div>
 

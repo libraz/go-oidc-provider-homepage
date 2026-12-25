@@ -5,10 +5,10 @@ import { generateLlmsTxt, type LlmsLocale, llmsDevPlugin } from './llms'
 
 const siteUrl = 'https://go-oidc-provider.libraz.net'
 const githubUrl = 'https://github.com/libraz/go-oidc-provider'
-const docsVersion = '1.5.0'
+const docsVersion = '1.6.0'
 const docsVersionTag = `v${docsVersion}`
 const changelogUrl = `${githubUrl}/blob/main/CHANGELOG.md`
-const releaseNotesUrl = `${changelogUrl}#v140--2026-10-23`
+const releaseNotesUrl = `${changelogUrl}#v160--2026-12-25`
 
 /** Per-locale structured data and social-card copy. */
 type Locale = 'en' | 'ja'

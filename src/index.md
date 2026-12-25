@@ -240,20 +240,19 @@ handler, _ := op.New(
 ## Install
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.5.0
+go get github.com/libraz/go-oidc-provider@v1.6.0
 ```
 
 ::: info Upgrading
-v1.5.0 changes the stable surface.
+v1.6.0 changes how the stable surface behaves. No exported symbol is removed, so your code compiles unchanged, but `op.New`, the endpoints and the store contract refuse more.
 
-- An OP without `op.WithProfile` requires PKCE. `op.WithProfile(profile.OIDCCore)` admits clients that cannot send it.
-- The user store is passed through the login flow or `op.WithUserStore`.
-- The interaction UI is chosen through one `op.WithUI`.
-- Options that did the same job under several names are folded into one.
-- `op.New` refuses configurations that would start but not be safe, such as a static client secret shorter than 32 bytes.
-- The login and interaction surface (`op.LoginFlow`, `op.WithUI`, `op/interaction`) is covered by the compatibility promise from this release on.
+- The SQL adapter needs migration `000007_v1.6.0` before the new binary starts. On MySQL it needs 8.0.20 or later and a strict `sql_mode`.
+- On SQL with the device-code or CIBA grant, `Store.GC` has to run on a schedule: it is what deletes their expired rows.
+- Custom stores have new rules to pass; run the suites in `op/store/contract`.
+- `op.New` refuses settings that v1.5.0 accepted, such as a trusted proxy range of `0.0.0.0/0`. Start the production configuration in a test environment first.
+- `op.StepRedirect` is new: a login step that [signs users in through an upstream provider](/use-cases/upstream-login).
 
-The checklist at the top of the v1.5.0 entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) maps each old name to its replacement. Symbols marked `Experimental:` in godoc may change in any minor release.
+The upgrade list at the top of the v1.6.0 entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) gives the steps in the order to act. A minor release may also break the stable API; the changelog marks each case **BREAKING** and says what to do. Symbols marked `Experimental:` in godoc are not stable.
 :::
 
 ## License & related

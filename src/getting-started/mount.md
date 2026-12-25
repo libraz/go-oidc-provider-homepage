@@ -181,21 +181,32 @@ The OP expects to run behind a TLS-terminating ingress. Use `op.WithTrustedProxi
 
 Without it the OP ignores `X-Forwarded-For`, `X-Forwarded-Proto`, and `X-Forwarded-Host` and uses the peer address for audit, risk, and rate decisions. The first request that carries one of those headers logs a single warning per provider on the configured logger.
 
-If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, enable `feature.MTLS` and add `op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})`; `op.New` refuses `op.WithMTLSProxy` without `feature.MTLS`. An empty `TrustedProxies` falls back to the `op.WithTrustedProxies` ranges.
+If the proxy also terminates client TLS and forwards the certificate in a header for RFC 8705 certificate-bound access tokens, enable `feature.MTLS` and add `op.WithMTLSProxy(op.MTLSProxy{HeaderName: headerName, TrustedProxies: cidrs})`; `op.New` refuses `op.WithMTLSProxy` without `feature.MTLS`. An empty `TrustedProxies` falls back to the `op.WithTrustedProxies` ranges. `op.New` refuses `op.WithMTLSProxy` when the list that applies holds `0.0.0.0/0`, `::/0` or an address with an IPv6 zone, or when `HeaderName` is not a valid header name.
 :::
 
 ## Shut down gracefully
 
-`/end_session` answers the browser as soon as the OP session is gone, then delivers Back-Channel Logout tokens to the relying parties in the background. Nothing on the request path waits for that delivery, so a process that exits right after `http.Server.Shutdown` can drop queued logout notices. Call `Provider.Shutdown` after the listener has stopped accepting requests:
+`/end_session` answers the browser as soon as the OP session is gone, then delivers Back-Channel Logout tokens to the relying parties in the background. Nothing on the request path waits for that delivery. A clean-up such as revoking the tokens of a replayed code runs in its request, but `http.Server.Shutdown` stops waiting for that request once an HTTP/2 client has left or `http.TimeoutHandler` has fired. A process that exits right after `http.Server.Shutdown` can lose both.
+
+Stop the HTTP server first and drain the provider second. Give each call a context of its own, because the first call can use up a shared one; allow `Provider.Shutdown` at least 90 seconds; and close the store only when both returned nil:
 
 ```go
 srv := &http.Server{Addr: ":8080", Handler: mux}
 // ... on SIGTERM:
-_ = srv.Shutdown(ctx)       // stop accepting, finish in-flight requests
-_ = provider.Shutdown(ctx)  // wait for queued back-channel logout delivery
+httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancelHTTP()
+httpErr := srv.Shutdown(httpCtx) // stop accepting, finish in-flight requests
+
+opCtx, cancelOP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelOP()
+opErr := provider.Shutdown(opCtx) // wait for clean-ups and back-channel logout delivery
+
+if httpErr == nil && opErr == nil {
+	_ = db.Close() // the database behind the store
+}
 ```
 
-`Provider.Shutdown` returns `nil` when the queue drained and the context's error when it ran out of time. It is safe to call on a provider that never mounts `/end_session`. The upstream examples do this through `examples/internal/serve`.
+`Provider.Shutdown` returns `nil` when the work is done and the context's error when it ran out of time. Call it on every provider, also one that never mounts `/end_session`, because the clean-ups exist there too. The upstream examples do this through `examples/internal/serve`.
 
 ## Next
 

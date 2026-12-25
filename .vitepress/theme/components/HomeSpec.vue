@@ -92,7 +92,7 @@ const rows = computed<Row[]>(() =>
         {
           key: 'CONFORMANCE',
           parts: [
-            { text: 'OFCS 201 PASSED / 全 259 モジュール · 9 プラン · strict release blocker 0' }
+            { text: 'OFCS 202 PASSED / 全 262 モジュール · 9 プラン · strict release blocker 0' }
           ],
           link: '/ja/compliance/ofcs'
         }
@@ -177,7 +177,7 @@ const rows = computed<Row[]>(() =>
         },
         {
           key: 'CONFORMANCE',
-          parts: [{ text: 'OFCS 201 PASSED / 259 MODULES · 9 plans · 0 strict release blockers' }],
+          parts: [{ text: 'OFCS 202 PASSED / 262 MODULES · 9 plans · 0 strict release blockers' }],
           link: '/compliance/ofcs'
         }
       ]

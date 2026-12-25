@@ -6,18 +6,18 @@ description: Adding go-oidc-provider to a Go module.
 # Install
 
 ```sh
-go get github.com/libraz/go-oidc-provider@v1.5.0
+go get github.com/libraz/go-oidc-provider@v1.6.0
 ```
 
 If you use the SQL, Redis, or DynamoDB adapter sub-modules, pin them to the same tag:
 
 ```sh
-go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.5.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.5.0
-go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.5.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/sql@v1.6.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/redis@v1.6.0
+go get github.com/libraz/go-oidc-provider/op/storeadapter/dynamodb@v1.6.0
 ```
 
-The module needs **Go 1.26.0 or newer** (the `go.mod` directive is `go 1.26.0`). The release itself is built and tested with the pinned `toolchain go1.27.3`. Use that toolchain or newer if you want the same TLS and dependency security baseline the project CI runs on.
+The module needs **Go 1.26.0 or newer** (the `go.mod` directive is `go 1.26.0`). The release itself is built and tested with the pinned `toolchain go1.27.5`. That line does not bind your build: use Go 1.26.12, 1.27.5 or later, which carry the standard library's current security fixes.
 
 ## Packages and sub-modules
 
@@ -36,13 +36,15 @@ The SQL, Redis, and DynamoDB adapters are published as Go sub-modules. You only 
 
 ## Stability
 
-v1.5.0 changes defaults and folds options that did the same job under several names, so every deployment works through the checklist at the top of its entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before upgrading. The checklist maps each old name to its replacement and lists the configurations `op.New` now refuses.
+Versions are numbered as in Semantic Versioning, with one difference: a minor release may contain breaking changes to the stable API. [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) marks each of them **BREAKING** and says what to do, so read its entry before you move to a new minor version.
+
+v1.6.0 removes no exported symbol, but it refuses configurations, requests, stored records and custom stores that v1.5.0 accepted. Work through the upgrade list at the top of its entry before you deploy. The list is in the order to act: before deploying, custom stores, configuration, what client developers see, operations.
 
 A deployment on the SQL adapter applies the migration files from `Store.Migrations()` (explained in [`MIGRATIONS.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/MIGRATIONS.md)) before it runs a new release. Either apply them with your migration tool, or call `Store.Migrate(ctx)` once from a deploy job: it applies the same files in order and records its progress in a golang-migrate-compatible version table. `Store.Schema()` returns the complete current schema for reference. Also, `op.New` refuses to start when a table the configuration uses lacks a column the adapter needs.
 
-Symbols marked `Experimental:` in godoc are exempt from the minor-release compatibility promise. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list: Grant Management (`op.GrantManagementAction` and `op.WithGrantManagement`), Client ID Metadata Documents (`op.WithClientIDMetadataDocuments`), the ID-JAG profile of the JWT bearer grant and of token exchange, and the RISC event types delivered through Shared Signals (`op.AccountDisabled` and its siblings). Each follows a draft specification whose wire format may still change.
+Symbols marked `Experimental:` in godoc are not stable. The generated [experimental API manifest](https://github.com/libraz/go-oidc-provider/blob/main/api/experimental.txt) is the current list: Grant Management (`op.GrantManagementAction` and `op.WithGrantManagement`), Client ID Metadata Documents (`op.WithClientIDMetadataDocuments`), the ID-JAG profile of the JWT bearer grant and of token exchange, and the RISC event types delivered through Shared Signals (`op.AccountDisabled` and its siblings). Each follows a draft specification whose wire format may still change.
 
-Everything else is under the SemVer promise, including the login and interaction surface (`op.LoginFlow`, `op.WithLoginFlow`, `op.WithInteractions`, `op.WithUI` with `op.HTMLUI`, `op.SPAUI` and `op.DriverUI`, and the `op/interaction` package) and the DynamoDB adapter (`op/storeadapter/dynamodb`).
+Everything else is stable, including the login and interaction surface (`op.LoginFlow`, `op.WithLoginFlow`, `op.WithInteractions`, `op.WithUI` with `op.HTMLUI`, `op.SPAUI` and `op.DriverUI`, and the `op/interaction` package) and the DynamoDB adapter (`op/storeadapter/dynamodb`).
 
 ## Next
 

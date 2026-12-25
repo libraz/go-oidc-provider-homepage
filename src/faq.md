@@ -381,7 +381,7 @@ No. The project pays no OpenID Foundation membership and holds no formal certifi
 
 ### Should I pin a tag?
 
-Yes. Pin production dependencies in `go.mod` and read the [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before an upgrade. Configurations using `op.New` with bundled storage adapters generally upgrade unchanged; BYO stores and other extensions need a review of the current migration guidance. APIs marked `Experimental:` remain the ordinary minor-release exemption.
+Yes. Pin production dependencies in `go.mod` and read the [CHANGELOG](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) before an upgrade. A minor release may contain breaking changes to the stable API, and it can refuse configuration or input that was accepted before; the changelog marks each case **BREAKING**. Work through the upgrade list at the top of the release's entry. The SQL adapter can need a migration before the new binary starts, and BYO stores run the suite in `op/store/contract`. APIs marked `Experimental:` are not stable.
 
 <div id="errors" class="faq-anchor"></div>
 
