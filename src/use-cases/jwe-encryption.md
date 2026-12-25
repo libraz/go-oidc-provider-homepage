@@ -137,7 +137,7 @@ A key registered in `WithKeyset` (signing, `use=sig`) MUST NOT also appear in `W
 |---|---|
 | `KeyID` | The `kid` advertised on JWKS and inspected on inbound JWE. Unique within the keyset. |
 | `PrivateKey` | `*rsa.PrivateKey` (≥ 2048 bit) or `*ecdsa.PrivateKey` (P-256 / P-384 / P-521). Other shapes rejected at `op.New`. |
-| `Algorithm` | Optional explicit `alg` (e.g. `ECDH-ES+A256KW`). When empty: RSA → `RSA-OAEP-256`, ECDSA → `ECDH-ES`. |
+| `Algorithm` | Optional explicit `alg` (e.g. `ECDH-ES+A256KW`). When set, the key decrypts only that algorithm. When empty, it accepts every algorithm that fits the key and that `op.WithSupportedEncryptionAlgs` permits: `RSA-OAEP-256` for RSA, and by default three `ECDH-ES` variants for ECDSA. The JWKS entry has an `alg` only when one algorithm is left; relying parties read `request_object_encryption_alg_values_supported`. |
 | `NotAfter` | Optional retirement deadline, enforced as a hard cutoff. On or after it the OP refuses to decrypt JWE addressed to this kid **and drops the public half from JWKS**, so an RP is never pointed at a recipient key the OP will no longer accept. |
 
 `EncryptionKeyset` is **inbound-only**. No entry is an active outbound encryption key: outbound JWE responses are encrypted to a `use=enc` key selected from the client's JWKS. The entries are ordered decryption candidates and are published as `use=enc` keys. With a `kid`, the OP selects the matching live entry. Without a `kid`, it filters live entries to the key family required by the protected `alg` and tries them in slice order (RFC 7516 §4.1.6). If the filtered set exceeds `op.MaxKidlessEncryptionTrialKeys` (default: 4), the OP refuses decryption rather than truncating the set; `op.New` emits a construction warning for an oversized family. Require RPs to include `kid` when a family is larger than that limit.
@@ -154,7 +154,7 @@ The OP encrypts an outbound response **only when** the client's metadata names a
 |---|---|
 | id_token | `id_token_encrypted_response_alg`, `id_token_encrypted_response_enc` |
 | userinfo (JWT) | `userinfo_encrypted_response_alg`, `userinfo_encrypted_response_enc` |
-| request_object (inbound, JAR / PAR) | none: the OP advertises `request_object_encryption_alg_values_supported` and decrypts what the client sends |
+| request_object (inbound, JAR / PAR) | optional `request_object_encryption_alg`, `request_object_encryption_enc`: refused when no key of the OP decrypts the algorithm, and left out of the registration when the OP takes no request objects. The OP advertises `request_object_encryption_alg_values_supported` and decrypts any algorithm in that list, whatever the client registered |
 | authorization (JARM) | `authorization_encrypted_response_alg`, `authorization_encrypted_response_enc` |
 | introspection (RFC 9701) | `introspection_encrypted_response_alg`, `introspection_encrypted_response_enc` |
 
@@ -166,7 +166,7 @@ JWT Secured Authorization Response Mode (OpenID Foundation FAPI WG). Instead of 
 RFC 9701 ("OAuth 2.0 JWT Response for Introspection"). The classic `/introspect` endpoint (RFC 7662) returns a plain JSON document; RFC 9701 lets the resource server ask for a signed (and optionally encrypted) JWT instead. Useful when the RS wants a non-repudiable record of "the AS told me this token belonged to alice at this time", or when the introspection response itself crosses a trust boundary.
 :::
 
-Registration checks these values against the same allow-list the runtime uses, so what `/register` admits is what the OP can later encrypt with.
+Registration checks these values against the same allow-list the runtime uses, so what `/register` admits is what the OP can later encrypt with. A member for a response that discovery does not advertise is refused with `invalid_client_metadata`.
 
 ::: warning Half-pair registrations are rejected
 DCR rejects asymmetric submissions like `id_token_encrypted_response_alg=RSA-OAEP-256` without `id_token_encrypted_response_enc` with `invalid_client_metadata` at registration. Both empty is admit (the client opts out of encryption for that response type); both populated is admit; only one populated is reject. This stops the failure mode where registration succeeds but the first encrypted response fails at runtime.
@@ -186,7 +186,7 @@ Without `op.WithEncryptionKeyset`, request-object encryption fields are absent a
 
 ## userinfo signing — always on
 
-Independent of the encryption keyset, `userinfo_signing_alg_values_supported` always publishes the OP's signing algorithm: `["ES256"]`, or `["RS256"]` after `op.WithSigningAlgorithm(op.AlgRS256)`. The JWT-shape userinfo path is always available via `Accept: application/jwt`. RPs that want signed userinfo do not need to register encryption metadata.
+Independent of the encryption keyset, `userinfo_signing_alg_values_supported` always publishes the OP's signing algorithm: `["ES256"]`, or `["RS256"]` after `op.WithSigningAlgorithm(op.AlgRS256)`. The JWT-shape userinfo path is always available via `Accept: application/jwt`. RPs that want signed userinfo do not need to register encryption metadata. A client that registers `userinfo_signed_response_alg` with the OP's signing algorithm always gets the JWT, whatever its `Accept` header says.
 
 The signed JWT always carries the OP's `iss` and the client's `aud`, and a claim source cannot supply `iss`, `aud` or another reserved JWT claim name.
 

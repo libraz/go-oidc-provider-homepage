@@ -136,7 +136,7 @@ provider, err := op.New(
 |---|---|
 | `KeyID` | JWKS で広告し、inbound JWE で照合する `kid`。keyset 内で unique |
 | `PrivateKey` | `*rsa.PrivateKey`（2048 bit 以上）または `*ecdsa.PrivateKey`（P-256 / P-384 / P-521）。それ以外は `op.New` で拒否 |
-| `Algorithm` | 任意の明示 `alg`（`ECDH-ES+A256KW` 等）。空のとき: RSA → `RSA-OAEP-256`、ECDSA → `ECDH-ES` |
+| `Algorithm` | 任意の明示 `alg`（`ECDH-ES+A256KW` 等）。指定すると、その鍵が復号するのはその `alg` だけになる。空のときは、鍵に合い、`op.WithSupportedEncryptionAlgs` が許すすべての `alg` を受け付ける（RSA は `RSA-OAEP-256`、ECDSA は既定で `ECDH-ES` 系の 3 種）。JWKS のエントリが `alg` を持つのは、候補が 1 つに絞られるときだけ。RP は `request_object_encryption_alg_values_supported` を参照する |
 | `NotAfter` | 任意の退役期限。この時刻以降は厳格に適用され、OP はこの kid 宛の JWE を復号せず、**public 半も JWKS から落とす**。OP がもう受け付けない鍵へ RP を誘導しないため |
 
 `EncryptionKeyset` は **inbound 専用**です。どの entry も outbound 暗号化のアクティブ鍵にはなりません。outbound JWE 応答はクライアントの JWKS から選んだ `use=enc` 鍵で暗号化します。entry は復号候補の順序で並び、`use=enc` 鍵として公開されます。`kid` があれば OP は一致する live entry を選びます。`kid` がなければ、保護ヘッダの `alg` が要求する鍵ファミリに候補を絞り、スライス順に試します（RFC 7516 §4.1.6）。絞り込み後の候補が `op.MaxKidlessEncryptionTrialKeys`（既定値 4）を超える場合、OP は候補を切り詰めず復号を拒否します。`op.New` はファミリが大きすぎる構成に対して構築時 warning を出します。その上限を超えるファミリを使う場合は、RP に `kid` を必ず含めさせてください。
@@ -153,7 +153,7 @@ OP は **クライアントメタデータがその応答型に対する暗号�
 |---|---|
 | id_token | `id_token_encrypted_response_alg`、`id_token_encrypted_response_enc` |
 | userinfo（JWT） | `userinfo_encrypted_response_alg`、`userinfo_encrypted_response_enc` |
-| request_object（inbound、JAR / PAR） | なし。OP が `request_object_encryption_alg_values_supported` を広告し、クライアントが送ってきたものを復号する |
+| request_object（inbound、JAR / PAR） | 任意の `request_object_encryption_alg`、`request_object_encryption_enc`。OP のどの鍵でも復号できない `alg` は拒否し、OP が request object を受け付けないときは登録内容から省く。OP は `request_object_encryption_alg_values_supported` を広告し、クライアントの登録内容にかかわらず、そこに載る `alg` をすべて復号する |
 | authorization（JARM） | `authorization_encrypted_response_alg`、`authorization_encrypted_response_enc` |
 | introspection（RFC 9701） | `introspection_encrypted_response_alg`、`introspection_encrypted_response_enc` |
 
@@ -165,7 +165,7 @@ JWT Secured Authorization Response Mode（OpenID Foundation FAPI WG）の略。r
 RFC 9701（"OAuth 2.0 JWT Response for Introspection"）。通常の `/introspect`（RFC 7662）は plain な JSON を返しますが、RFC 9701 ではリソースサーバが代わりに署名済（必要なら暗号化済）の JWT を要求できます。リソースサーバが「AS は alice のトークンだとこの時刻に言った」という否認不能な記録を保持したい場合や、introspection 応答自体が信頼境界をまたぐ場合に有用です。
 :::
 
-登録時の検証は実行時と同じ許可リストを使います。そのため、`/register` が受け付けた値は、後で OP が実際に暗号化に使える値です。
+登録時の検証は実行時と同じ許可リストを使います。そのため、`/register` が受け付けた値は、後で OP が実際に暗号化に使える値です。discovery が広告していない応答に対するメンバーは、`invalid_client_metadata` で拒否します。
 
 ::: warning 半ペア登録は拒否
 DCR は `id_token_encrypted_response_alg=RSA-OAEP-256` を `id_token_encrypted_response_enc` 無しで提出するような非対称な指定を、登録時点で `invalid_client_metadata` として拒否します。両方空 = OK(このクライアントはその応答型で暗号化を使わない)、両方値あり = OK、片方だけ = 拒否。「登録は通るが最初の暗号化応答が実行時に失敗する」失敗モードを塞ぎます。
@@ -206,7 +206,7 @@ discovery は `op.WithSupportedEncryptionAlgs` による narrowing 後の、実�
 
 ## userinfo 署名 — 常時有効
 
-暗号化鍵集合とは独立に、`userinfo_signing_alg_values_supported` は、常に OP の署名アルゴリズムを公開します。既定では `["ES256"]`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定した場合は `["RS256"]` です。JWT 形式の userinfo パスは `Accept: application/jwt` で常に利用可能です。署名付き userinfo を望む RP は暗号化メタデータを登録する必要がありません。
+暗号化鍵集合とは独立に、`userinfo_signing_alg_values_supported` は、常に OP の署名アルゴリズムを公開します。既定では `["ES256"]`、`op.WithSigningAlgorithm(op.AlgRS256)` を指定した場合は `["RS256"]` です。JWT 形式の userinfo パスは `Accept: application/jwt` で常に利用可能です。署名付き userinfo を望む RP は暗号化メタデータを登録する必要がありません。`userinfo_signed_response_alg` に OP の署名アルゴリズムを登録したクライアントには、`Accept` ヘッダの内容にかかわらず、常に JWT を返します。
 
 署名付き JWT には OP の `iss` とクライアントの `aud` が必ず入り、claim ソースが `iss`、`aud` などの予約済み JWT claim 名を供給することはできません。
 
