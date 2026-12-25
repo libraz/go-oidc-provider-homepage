@@ -62,7 +62,7 @@ Activating the option:
 - Gives every client that opts in a pairwise `sub` in the ID Token, at `/userinfo` and in introspection, for every grant type that records a grant (authorization code, device code, CIBA, token exchange). The internal user id is never exposed. A custom grant gets the pairwise `sub` at `/userinfo` only if its handler records the grant.
 
 ::: warning Salt requirements
-The salt MUST be at least 32 bytes / 256 bits. Embedders SHOULD pull it from a KMS / Vault / Secrets Manager. A salt baked into the source tree or a `.env` file is treated as low-trust. Re-using the salt across deployments is intentional, since pairwise sub values are deterministic across processes that share the salt. **Rotating the salt changes the `sub` of every user at every pairwise client.** The library does not detect a changed salt at start-up (the construction-time gate guards the subject *mode*, see below), so treat the salt as immutable for the life of the issuer.
+The salt MUST be at least 32 bytes / 256 bits. Embedders SHOULD pull it from a KMS / Vault / Secrets Manager. A salt baked into the source tree or a `.env` file is treated as low-trust. Re-using the salt across deployments is intentional, since pairwise sub values are deterministic across processes that share the salt. **Rotating the salt changes the `sub` of every user at every pairwise client.** Treat the salt as immutable for the life of the issuer. The OP records a one-way fingerprint of it in the store's `MetadataStore`, and `op.New` refuses any other salt with `ErrSubjectModeMismatch` (a store without a `MetadataStore` only gets a warning in the log). When you upgrade from v1.5.0, the first start of v1.6.0 records the salt it is given, so start it with the one v1.5.0 used.
 :::
 
 ## How sub is derived
@@ -82,7 +82,7 @@ A high-entropy secret (≥ 256 bits) shared across every replica of the OP. It i
 :::
 
 ::: details Subject mode — what's that?
-"Public", "pairwise" or "custom" (a generator supplied with `op.WithSubjectGenerator`). The OP records the active mode in its metadata substore (under `store.SubjectModeKey`, next to the `__op_init` sentinel) at first construction, and every later boot must match. Switching strategies on a non-empty store would silently re-key every issued grant, breaking refresh-token rotation and introspection consistency, so a mismatch fails `op.New` with `ErrSubjectModeMismatch`. A store without a metadata substore skips the check and logs a warning.
+"Public", "pairwise" or "custom" (a generator supplied with `op.WithSubjectGenerator`). The OP records the active mode in its metadata substore (under `store.SubjectModeKey`, next to the `__op_init` sentinel) at first construction, and every later boot must match. Switching strategies on a non-empty store would give users another `sub` and end their refresh tokens, so a mismatch fails `op.New` with `ErrSubjectModeMismatch`. The salt's fingerprint is checked in the same way. A store without a metadata substore skips both checks and logs a warning.
 :::
 
 ::: info Reusing the generator outside the OP
@@ -94,7 +94,7 @@ When `WithPairwiseSubject` is enabled, issuance still decides per client: `subje
 Where `sector` is a lower-cased hostname without port:
 
 1. The host of the client's `sector_identifier_uri` (when registered).
-2. **Or** the host of the client's single registered redirect URI (when `sector_identifier_uri` is empty).
+2. **Or**, when `sector_identifier_uri` is empty, the one host of the client's redirect URIs, which must all be `https`. A native app with a private-use scheme or a loopback redirect, and a client without redirect URIs, needs a `sector_identifier_uri`.
 
 A client whose redirect URIs span several hosts and that has no `sector_identifier_uri` has no resolvable sector. Registration (and a static seed at `op.New`) rejects it; a record that reaches the store another way fails at issuance with `server_error`. Operators MUST require `sector_identifier_uri` for clients that span hosts.
 
@@ -143,7 +143,7 @@ A client whose redirect URIs span several hosts and that has no `sector_identifi
 
 Deriving `sub` needs only the host of `sector_identifier_uri`, a plain URL parse. The fetch happens once, at registration, to prove the RP controls the sector. The OP downloads the document and confirms every redirect URI of the client is listed in it.
 
-- The fetch is HTTPS-only, refuses redirects, rejects RFC 1918, loopback and link-local addresses, and caps the body at 64 KiB and the request at 5 seconds.
+- The fetch is HTTPS-only, refuses redirects, rejects private, loopback, link-local and other special-purpose addresses, and caps the body at 64 KiB and the request at 5 seconds.
 - The document must be a single JSON array of strings with no trailing bytes.
 - A successful fetch is cached for 24 hours; a failure is cached for 5 seconds so a burst of registrations cannot become a burst of outbound requests.
 - If the document's content changes after the cache entry expires, registration fails with `invalid_client_metadata` (`sector_identifier_uri document changed since last fetch`) instead of silently widening the trusted set.
@@ -152,15 +152,15 @@ This binds the sector to a published manifest the OP can audit.
 
 ## Mid-life switching is rejected
 
-`op.New` fails with `ErrSubjectModeMismatch` if you switch between subject strategies on a populated store. Switching from `public` to `pairwise` (or the reverse) without a migration would silently re-key every issued grant: every refresh-token rotation would re-issue with a new `sub`, and every introspection would return a different identifier than the one in the original token.
+`op.New` fails with `ErrSubjectModeMismatch` if you switch between subject strategies, or change the salt, on a populated store. The change would give every affected user a new `sub`: relying parties would no longer recognise them, and `/token` would refuse every refresh token whose `sub` changed.
 
 The gate also consults the `__op_init` sentinel, which every successful construction writes. A re-used store whose subject-mode marker was wiped (manual cleanup, truncate) therefore still rejects a switch to a non-public mode on the next `op.New`.
 
-The gate compares modes, not salts. If you genuinely need to switch strategy or salt, plan a maintenance window: migrate every issued grant (rebind through your own subject-mapping table), then start the OP under the new strategy. The alternative is to provision a new issuer.
+The gate compares the mode and the salt. To change either, set up a new issuer with its own store and migrate the relying parties. Two issuers with different salts cannot share one store.
 
 ## Per-client opt-in via DCR
 
-With `op.WithPairwiseSubject` enabled, the dynamic-registration mount accepts `"subject_type": "pairwise"` in inbound RFC 7591 metadata. Without the option, registration rejects pairwise with `invalid_client_metadata`.
+With `op.WithPairwiseSubject` enabled, the dynamic-registration mount accepts `"subject_type": "pairwise"` in inbound RFC 7591 metadata. Without the option, registration rejects pairwise with `invalid_client_metadata`. A registration update (`PUT /register/{client_id}`) may not change `subject_type` or the sector host: it is refused, because it would change the `sub` of every user. `op.SyncStaticClients` does not refuse such a change to a static client.
 
 ```sh
 curl -s -X POST \
@@ -174,7 +174,7 @@ curl -s -X POST \
   https://op.example.com/oidc/register
 ```
 
-For statically provisioned clients, set `SubjectType: "pairwise"` on the `op.PublicClient` / `op.ConfidentialClient` seed. Without `op.WithPairwiseSubject`, `op.New` rejects a static `pairwise` client. The typed seeds have no `sector_identifier_uri` field, so a static pairwise client must use a single redirect host; clients that span hosts register through DCR.
+For statically provisioned clients, set `SubjectType: "pairwise"` on the `op.PublicClient` / `op.ConfidentialClient` seed. Without `op.WithPairwiseSubject`, `op.New` rejects a static `pairwise` client. Set `SectorIdentifierURI` on the seed when its redirect URIs span hosts, are not `https`, or are absent (device code or CIBA only). `op.New` checks the form of the value and does not fetch the document. To add the field to an existing client and keep its subjects, name the host they were derived from, and run `op.SyncStaticClients` first.
 
 ## What pairwise does *not* do
 
@@ -184,7 +184,7 @@ For statically provisioned clients, set `SubjectType: "pairwise"` on the `op.Pub
 ::: details Cross-RP correlation — what's that?
 When two RPs separately observe an authenticated user and compare notes, they can ask "are these the same person?". The most direct signal is `sub` — if both RPs see `sub=abc123` for their user, they know it is the same person at the OP. Pairwise removes this signal; each RP sees a different opaque identifier. RPs can still attempt correlation via email, phone, IP address, login timestamp, or browser fingerprint — pairwise only closes the OP-handed-them-the-key channel.
 :::
-- **Does not work without `sector_identifier_uri`** for multi-host clients. Registration and `op.New` refuse them, so you find out at setup rather than seeing drift in production.
+- **Does not work without `sector_identifier_uri`** for clients whose redirect URIs span hosts, are not `https`, or are absent. Registration and `op.New` refuse them, so you find out at setup rather than seeing drift in production.
 
 ## See it run
 

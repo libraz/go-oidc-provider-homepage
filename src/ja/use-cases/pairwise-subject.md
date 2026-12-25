@@ -62,7 +62,7 @@ provider, err := op.New(
 - opt-in したクライアントには、grant を記録するすべての grant type（認可コード、device code、CIBA、token exchange）で、ID Token、`/userinfo`、introspection のいずれにも pairwise の `sub` が出る。内部のユーザ ID は露出しない。custom grant の場合、`/userinfo` で pairwise の `sub` が出るのは、ハンドラが grant を記録したときだけ
 
 ::: warning Salt の要件
-salt は 32 byte / 256 bit 以上必須です。組み込み側は KMS / Vault / Secrets Manager から引き出すべきです。ソースツリーや `.env` に焼き込まれた salt は low-trust 扱いです。deployment 間で同じ salt を使うのは意図的です。同じ salt を共有するプロセス間で pairwise sub を決定的に再計算できるためです。ただし **salt を変えると、pairwise を使うすべてのクライアントで、全ユーザの `sub` が変わります**。本ライブラリは起動時に salt の変更を検出しません（構築時の gate が守るのは後述の subject *mode* です）。issuer が存続する間、salt は変更しない前提で扱ってください。
+salt は 32 byte / 256 bit 以上必須です。組み込み側は KMS / Vault / Secrets Manager から引き出すべきです。ソースツリーや `.env` に焼き込まれた salt は low-trust 扱いです。deployment 間で同じ salt を使うのは意図的です。同じ salt を共有するプロセス間で pairwise sub を決定的に再計算できるためです。ただし **salt を変えると、pairwise を使うすべてのクライアントで、全ユーザの `sub` が変わります**。issuer が存続する間、salt は変更しない前提で扱ってください。OP は salt の一方向の fingerprint をストアの `MetadataStore` に記録し、別の salt が渡されると `op.New` が `ErrSubjectModeMismatch` で拒否します（`MetadataStore` を持たないストアでは、ログに警告を出すだけです）。v1.5.0 から更新する場合、v1.6.0 の最初の起動が、渡された salt を記録します。必ず v1.5.0 で使っていた salt で起動してください。
 :::
 
 ## sub の導出
@@ -82,7 +82,7 @@ OP の全レプリカで共有する高エントロピな秘密値（256 bit 以
 :::
 
 ::: details subject mode とは
-「public」「pairwise」「custom」（`op.WithSubjectGenerator` で渡す generator）のいずれかです。OP は最初の構築時に、アクティブな mode をメタデータサブストアに記録します（`__op_init` sentinel と並ぶ `store.SubjectModeKey`）。以降の起動はすべて一致する必要があります。非空のストア上で戦略を切り替えると、発行済みの grant が気付かれずに別の鍵で再計算され、リフレッシュトークンのローテーションや introspection の一貫性が壊れます。そのため、不一致なら `op.New` が `ErrSubjectModeMismatch` で失敗します。メタデータサブストアを持たないストアでは検査を省略し、警告を出します。
+「public」「pairwise」「custom」（`op.WithSubjectGenerator` で渡す generator）のいずれかです。OP は最初の構築時に、アクティブな mode をメタデータサブストアに記録します（`__op_init` sentinel と並ぶ `store.SubjectModeKey`）。以降の起動はすべて一致する必要があります。非空のストア上で戦略を切り替えると、ユーザの `sub` が変わり、リフレッシュトークンも使えなくなります。そのため、不一致なら `op.New` が `ErrSubjectModeMismatch` で失敗します。salt の fingerprint も同じように検査します。メタデータサブストアを持たないストアでは、どちらの検査も省略し、警告を出します。
 :::
 
 ::: info OP の外で同じ導出を使う
@@ -94,7 +94,7 @@ OP の全レプリカで共有する高エントロピな秘密値（256 bit 以
 `sector` は、小文字化したポートなしのホスト名で、次のとおり決まります。
 
 1. クライアントの `sector_identifier_uri` のホスト（登録時）
-2. **または** クライアントが登録した単一 redirect URI のホスト（`sector_identifier_uri` が空のとき）
+2. **または**、`sector_identifier_uri` が空のときは、クライアントの redirect URI に共通する 1 つのホスト。redirect URI はすべて `https` でなければなりません。private-use scheme や loopback の redirect を使う native アプリと、redirect URI を持たないクライアントには、`sector_identifier_uri` が必要です
 
 redirect URI が複数のホストにまたがり、`sector_identifier_uri` を持たないクライアントは、sector を解決できません。登録（static seed なら `op.New`）の時点で拒否します。別の経路でストアに入ったレコードは、発行時に `server_error` で失敗します。複数ホストにまたがるクライアントには `sector_identifier_uri` を必須にしてください。
 
@@ -143,7 +143,7 @@ redirect URI が複数のホストにまたがり、`sector_identifier_uri` を�
 
 `sub` の導出に必要なのは `sector_identifier_uri` のホストだけで、これは単なる URL のパースです。取得（fetch）が走るのは登録時の 1 回だけで、RP がその sector を管理していることを確かめるためです。OP は文書を取得し、クライアントの全 redirect URI が文書に載っていることを確認します。
 
-- 取得は HTTPS のみで、リダイレクトは拒否します。RFC 1918、loopback、link-local のアドレスも拒否し、body は 64 KiB、リクエストは 5 秒を上限とします。
+- 取得は HTTPS のみで、リダイレクトは拒否します。private、loopback、link-local などの特殊用途のアドレスも拒否し、body は 64 KiB、リクエストは 5 秒を上限とします。
 - 文書は文字列の JSON 配列 1 つで、末尾に余分な byte があってはいけません。
 - 取得に成功すると 24 時間キャッシュします。失敗は 5 秒だけキャッシュし、登録が集中しても外部へのリクエストが集中しないようにします。
 - キャッシュが切れたあとで文書の内容が変わっていた場合、登録は `invalid_client_metadata`（`sector_identifier_uri document changed since last fetch`）で失敗します。信頼する範囲が黙って広がることはありません。
@@ -152,15 +152,15 @@ redirect URI が複数のホストにまたがり、`sector_identifier_uri` を�
 
 ## 途中切替は拒否
 
-grant が入っているストアで subject 戦略を切り替えると、`op.New` は `ErrSubjectModeMismatch` で失敗します。`public` から `pairwise` へ（またはその逆に）移行なしで切り替えると、発行済みの grant の `sub` がすべて気付かれずに変わります。refresh-token rotation のたびに新しい `sub` で再発行され、introspection も元のトークンと異なる識別子を返すことになります。
+grant が入っているストアで subject 戦略を切り替えるか salt を変えると、`op.New` は `ErrSubjectModeMismatch` で失敗します。変更を許すと、対象となるユーザ全員の `sub` が変わるためです。RP は同じユーザだと認識できなくなり、`/token` は `sub` が変わったリフレッシュトークンをすべて拒否します。
 
 検査は `__op_init` sentinel（構築が成功するたびに書き込まれます）も参照します。そのため、subject mode のマーカーが手作業で消された（cleanup、TRUNCATE）ストアを再利用しても、次の `op.New` で non-public mode への切り替えは拒否されます。
 
-検査が比較するのは mode であり、salt ではありません。戦略や salt を本当に切り替える必要があるなら、メンテナンスウィンドウを取り、発行済みの grant をすべて移行（自前の subject-mapping テーブルで再マッピング）してから、新しい戦略で OP を起動してください。別の方法として、issuer を新しく用意することもできます。
+検査が比較するのは mode と salt の両方です。どちらかを変えるには、専用のストアを持つ新しい issuer を用意し、RP を移行してください。salt の異なる 2 つの issuer は、1 つのストアを共有できません。
 
 ## DCR 経由のクライアント単位有効化
 
-`op.WithPairwiseSubject` 有効化後、dynamic-registration mount は inbound RFC 7591 メタデータの `"subject_type": "pairwise"` を受理します。オプション無しの場合、登録は pairwise を `invalid_client_metadata` で拒否します。
+`op.WithPairwiseSubject` 有効化後、dynamic-registration mount は inbound RFC 7591 メタデータの `"subject_type": "pairwise"` を受理します。オプション無しの場合、登録は pairwise を `invalid_client_metadata` で拒否します。登録の更新（`PUT /register/{client_id}`）では、`subject_type` も sector のホストも変えられません。全ユーザの `sub` が変わってしまうため、OP が拒否します。`op.SyncStaticClients` は、静的クライアントに対するこうした変更を拒否しません。
 
 ```sh
 curl -s -X POST \
@@ -174,7 +174,7 @@ curl -s -X POST \
   https://op.example.com/oidc/register
 ```
 
-静的に登録するクライアントの場合は、`op.PublicClient` / `op.ConfidentialClient` seed に `SubjectType: "pairwise"` を設定します。`op.WithPairwiseSubject` がないと、static の `pairwise` クライアントは `op.New` が拒否します。型付き seed には `sector_identifier_uri` のフィールドがないので、static の pairwise クライアントは redirect のホストが 1 つに限られます。複数ホストにまたがるクライアントは DCR で登録してください。
+静的に登録するクライアントの場合は、`op.PublicClient` / `op.ConfidentialClient` seed に `SubjectType: "pairwise"` を設定します。`op.WithPairwiseSubject` がないと、static の `pairwise` クライアントは `op.New` が拒否します。redirect URI が複数のホストにまたがる、`https` でない、または 1 つもない（device code や CIBA だけを使う）場合は、seed に `SectorIdentifierURI` を設定します。`op.New` は値の形式だけを検査し、文書は取得しません。既存のクライアントにこのフィールドを加えて subject を保つには、これまでの導出に使われていたホストを指定し、先に `op.SyncStaticClients` を実行してください。
 
 ## pairwise が **しない** こと
 
@@ -184,7 +184,7 @@ curl -s -X POST \
 ::: details cross-RP correlation とは
 2 つの RP が独立に認証済ユーザを観測し、情報を突き合わせて「同じ人物か」を判定する行為です。最も直接的なシグナルが `sub` で、両 RP が `sub=abc123` を見ていれば OP の側で同一人物だと分かってしまいます。pairwise はこのシグナルを取り除き、各 RP に異なる不透明識別子を見せます。RP は依然として email、電話番号、IP、ログイン時刻、ブラウザ fingerprint で相関を試みられますが、pairwise は「OP が直接鍵を渡すチャネル」だけを塞ぎます。
 :::
-- **multi-host クライアントには `sector_identifier_uri` 必須**。登録と `op.New` が拒否するので、本番でずれる前にセットアップの時点で気付けます
+- **redirect URI が複数のホストにまたがる、`https` でない、または 1 つもないクライアントには `sector_identifier_uri` が必須**。登録と `op.New` が拒否するので、本番でずれる前にセットアップの時点で気付けます
 
 ## 動かしてみる
 
