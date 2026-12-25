@@ -111,8 +111,8 @@ for _, def := range audit.Catalog() {
 
 `startup.profile` は OP instance の監査ストリームの起点です。`op.New` が設定を検証し、provider を返す前に 1 回だけ発火します。extras は次の 2 群で構成されます。
 
-- **宣言値** — `profiles` / `features` / `grants`。`profiles` は宣言順の小文字の識別子（`oauth21`、`oidc-core`、`fapi2-baseline`、`fapi2-message-signing`、`fapi-ciba`）です。`op.WithProfile` を指定しない場合は `["oauth21"]` になります。
-- **解決後のポリシー** — `signing_alg`（`ES256` または `RS256`）、PKCE、PAR、nonce と state-or-nonce、送信者制約、client authentication、token TTL、token format、リフレッシュの猶予期間とローテーション、DPoP nonce、JAR、署名付き backchannel request、JARM、署名付き introspection、および 2 つの `insecure_*_for_dev` フラグ。
+- **宣言値** — `profiles` / `features` / `grants`。`profiles` は宣言順の小文字の識別子（`oauth21`、`oidc-core`、`fapi2-baseline`、`fapi2-message-signing`、`fapi-ciba`）です。`op.WithProfile` を指定しない場合は `["oauth21"]` になります。`features` には `shared_signals` と `client_id_metadata_document` も入ります。
+- **解決後のポリシー** — `signing_alg`（`ES256` または `RS256`）、PKCE、PAR、nonce と state-or-nonce、送信者制約、client authentication、token TTL、token format、リフレッシュの猶予期間とローテーション、DPoP nonce、JAR、署名付き backchannel request、JARM、署名付き introspection、`access_token_revocation`、`https_redirect_required`、および 2 つの `insecure_*_for_dev` フラグ。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
@@ -165,12 +165,14 @@ login/MFA イベントは `aal`、`acr`、`amr_values` を持ちません。
 
 ### 同意
 
-`audit.ConsentGranted` と `audit.ConsentGrantedFirstParty` は同意画面とファーストパーティの自動同意経路から発火します。その他の consent 定数は **予約** です。追加 scope の同意も通常の `consent.granted` として記録され、既存 grant の再利用にはイベントがなく、grant の取り下げには Grant Management の `grant_management.revoked` を使います。
+`audit.ConsentGranted` と `audit.ConsentGrantedFirstParty` は同意画面とファーストパーティの自動同意経路から発火します。`*Dropped` の 2 つは、grant がサイズの上限に達し、古いものから削られたことを示します。その他の consent 定数は **予約** です。追加 scope の同意も通常の `consent.granted` として記録され、既存 grant の再利用にはイベントがなく、grant の取り下げには Grant Management の `grant_management.revoked` を使います。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
 | `audit.ConsentGranted` | ユーザが同意画面で同意した | info | [ガイド: 同意](/ja/concepts/consent) |
 | `audit.ConsentGrantedFirstParty` | ファーストパーティの自動同意を適用した（同意画面なし） | info | [ユースケース: ファーストパーティ同意スキップ](/ja/use-cases/first-party) |
+| `audit.ConsentDetailsDropped`（`consent.details_dropped`） | grant の `authorization_details` が 256 KiB を超え、古い要素から削られた。extras は `grant_id` と `dropped` | warn | [ガイド: 同意](/ja/concepts/consent) |
+| `audit.ConsentClaimsDropped`（`consent.claims_dropped`） | grant が承認済みとして持つ claim 名が 16 KiB を超え、古いものから削られた。extras は `grant_id` と `dropped` | warn | [ガイド: 同意](/ja/concepts/consent) |
 | `audit.ConsentGrantedDelta` | **予約** — 追加 scope は通常の `audit.ConsentGranted` として発火 | info | [ガイド: 同意](/ja/concepts/consent) |
 | `audit.ConsentSkippedExisting` | **予約** — 保存済み同意の再利用は発火しない | info | [ガイド: 同意](/ja/concepts/consent) |
 | `audit.ConsentRevoked` | **予約** — Grant Management の取り下げは `audit.GrantManagementRevoked` を発火 | info | [ガイド: 同意](/ja/concepts/consent) |
@@ -192,12 +194,14 @@ login/MFA イベントは `aal`、`acr`、`amr_values` を持ちません。
 | `audit.CodeReplayDetected` | 認可コードが二度提示された — chain を失効させる | alert | [ガイド: 認可コード + PKCE](/ja/concepts/authorization-code-pkce) |
 | `audit.TokenIssued` | grant に対する最初の refresh token を永続化した（すべての access token 発行を数えるイベントではない） | info | [ガイド: トークン](/ja/concepts/tokens) |
 | `audit.TokenRefreshed` | リフレッシュトークンをローテーションし、そのローテーションが永続化された。並行する提示にコミット時に負けた refresh やロールバックした refresh では記録されない | info | [ガイド: リフレッシュトークン](/ja/concepts/refresh-tokens) |
-| `audit.TokenRevoked` | `/revoke` がトークンを失効させた。対象 grant の subject がすでに存在しないため `/token` が引き換えを拒否したときにも、warn レベルで記録される | info | [ガイド: トークン](/ja/concepts/tokens) |
-| `audit.TokenRevokeFailed` | 失効処理がサブストアの障害を観測。RFC 7009 §2.2 により、通信路上の応答は 200 のまま | alert | [ガイド: トークン](/ja/concepts/tokens) |
+| `audit.TokenRevoked` | `/revoke` がトークンを失効させた。対象 grant の subject がすでに存在しないため `/token` が引き換えを拒否し、配下をすべて失効させたときにも、warn レベルで記録される。そこでストアが失敗した場合は `token.revoke_failed` だけが発火する | info | [ガイド: トークン](/ja/concepts/tokens) |
+| `audit.TokenRevokeFailed` | 失効処理、またはその前の lookup が失敗した。`/revoke` は RFC 7009 §2.2 により 200 を返す。`/token` では、再送された認可コード、削除済みユーザの grant や承認、いったん保存したあとに拒否または 500 で応答したリクエストのトークンについて発火する | alert | [ガイド: トークン](/ja/concepts/tokens) |
+| `audit.TokenPairwiseSectorUnproven`（`token.pairwise_sector_unproven`） | 現在の登録の検査なら拒否される pairwise クライアントが保存されていて、トークンを受け取った。クライアントとプロセスの組ごとに 1 回で、`sector` が入る | warn | [ユースケース: Pairwise subject](/ja/use-cases/pairwise-subject) |
 | `audit.RefreshReplayDetected` | リフレッシュトークンがローテーション猶予を超過して提示された — chain を失効させる | alert | [ガイド: リフレッシュトークン](/ja/concepts/refresh-tokens) |
 | `audit.RefreshChainRevokeFailed` | replay 検出時の連鎖失効でサブストアの障害を観測 | alert | [ガイド: リフレッシュトークン](/ja/concepts/refresh-tokens) |
 | `audit.RefreshGrantRevokeFailed` | refresh-rotation cascade で grant tombstone の書き込みが失敗 | alert | [ガイド: リフレッシュトークン](/ja/concepts/refresh-tokens) |
 | `audit.RefreshPriorAccessTokenRevokeFailed` | refresh rotation で直前の access token を失効できなかった。retry 可否も extras に入る | alert | [ガイド: リフレッシュトークン](/ja/concepts/refresh-tokens) |
+| `audit.RefreshSubjectChanged`（`refresh.subject_changed`） | クライアントの現在のメタデータでは `sub` が別の値になるため、refresh を拒否した。chain は有効なまま | warn | [ユースケース: Pairwise subject](/ja/use-cases/pairwise-subject) |
 
 `code_id` と `completion_id` は認可コード識別子から作る不可逆な fingerprint です。相関用の値であり、生の認可コードや内部識別子ではありません。`code.issued` は発行したコードごとに 1 回だけ発火します。
 
@@ -208,12 +212,23 @@ login/MFA イベントは `aal`、`acr`、`amr_values` を持ちません。
 - `code_id` — `code.*` で、認可コードの不可逆な fingerprint
 - `offline_access` — `token.issued` と `token.refreshed` で、bool。`offline_access` chain なら true
 - `ttl_bucket` — `token.issued` と `token.refreshed` で、どの refresh token 有効期間が適用されたか
-- `surface` — `token.revoked` では `jwt_access_token`、`opaque_access_token`、`refresh_chain`、`refresh_grant`（chain の起点を解決できず、`/revoke` が grant の refresh token の失効に切り替えた）。subject が存在しないため引き換えを拒否した場合は `subject_deprovisioned`。`token.revoke_failed` では障害を観測した段階で、たとえば `refresh_chain_walk`、`refresh_chain`、`refresh_grant`、`opaque_access_token_lookup`。token endpoint は連鎖失効の名前を前置し、`code_replay_jwt_access_tokens` のようになる
+- `surface` — `token.revoked` では `jwt_access_token`、`opaque_access_token`、`refresh_chain`、`refresh_grant`（chain の起点を解決できず、`/revoke` が grant の refresh token の失効に切り替えた）。subject が存在しないため引き換えを拒否した場合は `subject_deprovisioned`。使用済みにできなかった device code や CIBA リクエストについては、`token.revoke_failed` で `subject_deprovisioned_approval`。`token.revoke_failed` では障害を観測した段階で、たとえば `refresh_chain_walk`、`refresh_chain`、`refresh_grant`、`opaque_access_token_lookup`。token endpoint は連鎖失効の名前を前置し、`code_replay_jwt_access_tokens` のようになる
 - `jti` — JWT アクセストークンの `token.revoked` で
-- `reason` — `refresh.chain_revoke_failed` / `refresh.grant_revoke_failed` で、サブストアから返ったエラー文字列
-- `err` — `token.revoke_failed` で、サブストアから返ったエラー文字列
-- `failure_stage`、`retryable` — `refresh.prior_access_token_revoke_failed` の値
+- `reason` — `refresh.chain_revoke_failed` で、段階を示す 4 つの固定語のいずれか
+- `err` — `refresh.grant_revoke_failed` で、失効させる grant が見つからなかったことを示す `grant_unresolved`。ほかの値は入らない
+- `failure_stage`、`retryable` — ストアの失敗による失効のイベントで、失敗した段階と、やり直しで解決し得るか。warn レベルのイベントにはどちらも入らない。失効させる grant またはトークンの chain を特定できなかったことを示すためで、その原因がストアの失敗なら、同じリクエストの error レベルの `refresh.chain_revoke_failed` に出る
+
+エラーの文面はどのイベントにも入りません。文面は `op.WithLogger` のストリームにあります（[運用ログの一覧](/ja/reference/log-lines)）。
 :::
+
+### client credentials
+
+`/token` の `client_credentials` grant から、クライアントの認証が済んだあとに発火します。
+
+| event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
+|---|---|---|---|
+| `audit.ClientCredentialsGranted`（`client_credentials.granted`） | アクセストークンを発行した | info | [ユースケース: client_credentials](/ja/use-cases/client-credentials) |
+| `audit.ClientCredentialsRejected`（`client_credentials.rejected`） | リクエストを拒否した。通らなかった検査は `reason` に入る（`public_client`、`scope`、`resource`、`authorization_details`、`binding`、`issuance_fault`） | info | [ユースケース: client_credentials](/ja/use-cases/client-credentials) |
 
 ### セッション / ログアウト
 
@@ -234,6 +249,8 @@ login/MFA イベントは `aal`、`acr`、`amr_values` を持ちません。
 | `audit.LogoutBackChannelOverflow` | 上限付き通知先解決が overflow した | warn | [ユースケース: バックチャネルログアウト](/ja/use-cases/back-channel-logout) |
 | `audit.BCLNoSessionsForSubject` | session-bearing `/end_session` notice で grant 由来の RP 対象が 0 件（通知する RP がない） | info | [ユースケース: バックチャネルログアウト](/ja/use-cases/back-channel-logout) |
 
+ストアの失敗を示すイベント（`session.destroy_failed`、`logout.token_revoke_failed`、`logout.back_channel.failed`、`logout.back_channel.resolve_failed`、`logout.client_lookup_failed`）には、エラーの文面ではなく `failure_stage` と `retryable` が入ります。
+
 ::: details `bcl.no_sessions_for_subject` の意図
 このイベントは `Notice.SessionID` があり、grant ベースの audience 解決で RP 対象が 0 件になった場合だけ発火します。coordinator が `SessionStore` を辿った、または session が追い出されたことを意味しません。`SessionStore` が `/end_session` の snapshot 前に行を失うと、handler は detached fan-out を起動せず、このイベントも発火しません。grant 由来の対象 0 件は通常の no-op でも起きるため INFO レベルとし、SOC ツールは個別イベントではなく発生レートの上昇に対してアラートを張ります。設定された `WithSessionDurabilityPosture` の値は trigger / snapshot の喪失と対象 0 件を解釈する文脈として含まれます。
 :::
@@ -247,9 +264,10 @@ login/MFA イベントは `aal`、`acr`、`amr_values` を持ちません。
 | `audit.RateLimitExceeded` | レートリミッタがリクエストを拒否した — **組み込み側が発火** する語彙。本ライブラリは汎用の per-IP / per-endpoint HTTP throttle を実装しません | warn | — |
 | `audit.RateLimitBypassed` | bypass トークンを消費した（運用者による上書き） — **組み込み側が発火** する語彙。スコープは `audit.RateLimitExceeded` と同じ | warn | — |
 | `audit.PKCEViolation` | `/token` で `code_verifier` の検証に失敗した。extras には `endpoint` と `reason`（`verifier_mismatch`、`verifier_format`、`challenge_method_unsupported`）が入り、verifier そのものは入らない | warn | [ガイド: 認可コード + PKCE](/ja/concepts/authorization-code-pkce) |
-| `audit.RedirectURIMismatch` | `/authorize` に未登録の `redirect_uri` が来た、または `/token` に認可リクエストと異なる値が来た。extras には `endpoint` と受け取った `redirect_uri` が入る。`/token` の応答は汎用の `invalid_grant` のままなので、原因はこのイベントで確認する | warn | [ガイド: Redirect URI](/ja/concepts/redirect-uri) |
+| `audit.RedirectURIMismatch` | `/authorize`・`/par`・`/end_session` に OP が使わない redirect URI が来た、または `/token` に認可リクエストと異なる値が来た。extras には `endpoint`、受け取った `redirect_uri`、`/token` 以外では `registered` も入る。`/token` の応答は汎用の `invalid_grant` のままなので、原因はこのイベントで確認する | warn | [ガイド: Redirect URI](/ja/concepts/redirect-uri) |
 | `audit.AlgLegacyUsed` | **予約** — 旧 alg の telemetry を発火する OP パスはない | warn | [ガイド: JOSE 基礎](/ja/concepts/jose-basics) |
 | `audit.CORSPreflightAllowed` | CORS preflight が厳格な許可リストに合致した | info | [ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) |
+| `audit.CORSOriginRejected`（`cors.origin_rejected`） | 許可リストにない origin から CORS preflight が来て、403 を返した。extras は `origin`。preflight ではない実際のリクエストでは発火しない | warn | [ユースケース: SPA 向け CORS](/ja/use-cases/cors-spa) |
 | `audit.DPoPLooseMethodCaseAdmitted` | **条件付き** — loose method-case bridge を設定した verifier のみ発火。標準 `op.New` は strict | info | [ガイド: DPoP](/ja/concepts/dpop) |
 | `audit.KeyRetiredKidPresented` | リクエストが JWKS の猶予期間を過ぎた kid を提示 — verifier で拒否 | warn | [運用: 鍵ローテーション](/ja/operations/key-rotation) |
 
@@ -260,14 +278,23 @@ interaction driver が応答を commit する前に render に失敗した場合
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
 | `audit.InteractionRenderFailed` | interaction driver の render が応答 commit 前に失敗した。OP は汎用の `server_error` ページを返す | alert | [ユースケース: SPA / 対話画面のカスタマイズ](/ja/use-cases/spa-custom-interaction) |
+| `audit.InteractionCallbackRejected`（`interaction.callback_rejected`） | `op.StepRedirect` のコールバックを、`Redirector` に渡す前に拒否した。`reason` は `malformed`、`missing_binding`、`no_pending`、`kind_mismatch`、`state_mismatch`、`expired` のいずれか。クエリの値は記録しない | warn | [ユースケース: 上流のプロバイダでのサインイン](/ja/use-cases/upstream-login) |
 
-### introspection
+### 内部障害
 
-`/introspect` がクライアント認証を拒否したとき、または opaque access token / refresh token の store lookup が失敗したときに発火します。正常な inactive miss ではエラーイベントを発火しません。`NotFound` 以外の lookup 障害では、監査イベントで障害を把握しつつ、RFC 7662 の通信路上の応答は HTTP 200 と `{"active":false}` のままです。クライアント認証失敗は従来の標準エラー応答です。
+`endpoint.server_error` は、ストアが応答しない、署名に失敗したといった OP 内部の障害で、リクエストの結果が変わったことを示します。リクエストごとに 1 回発火し、より具体的なイベントが別に出る場合や、inactive の introspection や 200 の失効のように応答が正常に見える場合も発火します。すべてアラートの対象にしてください。Prometheus のカウンタはありません。
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
-| `audit.IntrospectionError` | `/introspect` がクライアント資格情報を拒否した、または opaque token store が `NotFound` 以外の障害を返した | warn / alert | [運用: 可観測性](/ja/operations/observability) |
+| `audit.EndpointServerError`（`endpoint.server_error`） | OP 内部の障害でリクエストの結果が変わった。extras は `endpoint`、`failure_stage`（失敗した段階）、`retryable`（クライアントが同じリクエストを送り直せるか） | alert | [運用: 可観測性](/ja/operations/observability) |
+
+### introspection
+
+`/introspect` がクライアント認証を拒否したとき、またはトークンの確認中にストアの lookup が失敗したときに発火します。対象はトークン自体、その grant、失効の記録、リフレッシュトークンの場合はそのユーザです。正常な inactive miss ではエラーイベントを発火しません。`NotFound` 以外の lookup 障害では、監査イベントで障害を把握しつつ、RFC 7662 の通信路上の応答は HTTP 200 と `{"active":false}` のままです。クライアント認証失敗は従来の標準エラー応答です。
+
+| event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
+|---|---|---|---|
+| `audit.IntrospectionError` | `/introspect` がクライアント資格情報を拒否した、またはトークンの確認中にストアが失敗した（`reason` は `store_unavailable` で、`failure_stage` と `retryable` も入る） | warn / alert | [運用: 可観測性](/ja/operations/observability) |
 
 ### クライアント認証
 
@@ -294,20 +321,22 @@ interaction driver が応答を commit する前に render に失敗した場合
 
 | event 定数 | 発火タイミング | 想定シビアリティ | 関連ページ |
 |---|---|---|---|
-| `audit.DCRIATConsumed` | Initial Access Token を消費した | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
-| `audit.DCRIATExpired` | TTL 超過の IAT を提示した | warn | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
-| `audit.DCRIATInvalid` | IAT の signature / format が不正 | warn | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| `audit.DCRIATConsumed` | 使い切った Initial Access Token が提示された。並行する登録に最後の 1 回を取られた場合は warn ではなく info | warn / info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| `audit.DCRIATExpired` | TTL 超過の IAT を提示した | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| `audit.DCRIATInvalid` | 未知の IAT が提示された | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCROpenRegistrationUsed` | open(IAT 不要)登録を受理した | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRClientRegistered` | 新規 client を作成した | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRClientMetadataRead` | RAT 持ちの GET on `/register/{client_id}` | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRClientMetadataUpdated` | RAT 持ちの PUT on `/register/{client_id}` | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRClientDeleted` | RAT 持ちの DELETE on `/register/{client_id}` | info | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
-| `audit.DCRRATInvalid` | Registration Access Token を拒否した | warn | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| `audit.DCRRATInvalid` | Registration Access Token を拒否した。`reason` は `client_not_found`、`non_dynamic_client`、`rat_missing`、`hash_mismatch` のいずれかで、応答はどれも同じ | warn | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRMetadataValidation` | メタデータペイロードがポリシー違反 | warn | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRCascadeRefreshRevokeFailed` | client 削除時に refresh-token 行の失効に失敗 | alert | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRCascadeGrantRevokeFailed` | client 削除時に grant の失効に失敗 | alert | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRCascadeAccessTokenRevokeFailed` | client 削除時に JWT access-token 行の失効に失敗 | alert | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 | `audit.DCRCascadeOpaqueAccessTokenRevokeFailed` | client 削除時に opaque access-token 行の失効に失敗 | alert | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| `audit.DCRCascadeSSFStreamDeleteFailed` | クライアントの Shared Signals ストリームを参照または削除できなかった。`retryable` が true なら DELETE は 500 を返し、クライアントは登録されたままなので、もう一度送る。false ならクライアントは削除済みで、ストリームが残っている可能性があるため、探して削除する | alert | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
+| `audit.DCRCascadeSubjectSnapshotFailed` | クライアントは削除したが、そのユーザを列挙できなかった。このため Back-Channel Logout が送られていないか、`OnClientDeletedSnapshot` が呼ばれていない | alert | [ユースケース: 動的クライアント登録](/ja/use-cases/dynamic-registration) |
 
 ### Device Code (RFC 8628)
 
@@ -324,8 +353,9 @@ interaction driver が応答を commit する前に render に失敗した場合
 | `audit.DeviceCodeTokenIssued` | 承認済 device authorization に対し `/token` がトークンを発行 | info | [ユースケース: Device Code](/ja/use-cases/device-code) |
 | `audit.DeviceCodeTokenRejected` | `/token` が device-code grant を拒否（`access_denied`、`expired_token` など） | warn | [ユースケース: Device Code](/ja/use-cases/device-code) |
 | `audit.DeviceCodeTokenSlowDown` | `/token` が `slow_down` を返し、サブストア上のポーリング間隔に 5 秒を加算 | warn | [ユースケース: Device Code](/ja/use-cases/device-code) |
+| `audit.DeviceCodePollAbuseLockout`（`device_code.poll_abuse.lockout`） | デバイスが間隔より速いポーリングを続けたため、レコードを拒否状態にした。extras は `strikes` と `max_strikes` | alert | [ユースケース: Device Code](/ja/use-cases/device-code) |
 | `audit.DeviceCodeRevoked` | `op/devicecodekit.Revoke` がレコードを拒否状態に遷移させた。ヘルパは device flow が確保した grant 配下で連鎖失効させる。extras には試行した面ごとの結果（`cascade_complete`、`revoked_access_tokens`、`grant_tombstone_written`、`revoked_opaque_access_tokens`、`refresh_token_cascade_complete`）が入り、任意の `Deps.Grants` を渡した場合は `grant_record_deleted` も入る | info | [ユースケース: Device Code](/ja/use-cases/device-code) |
-| `audit.DeviceCodePollObservationFailed` | ポーリングの `LastPolledAt` 永続化が失敗。判定自体は続行する（best-effort な観測） | warn | [ユースケース: Device Code](/ja/use-cases/device-code) |
+| `audit.DeviceCodePollObservationFailed` | ポーリングの `LastPolledAt` 永続化が失敗。判定自体は続行する（best-effort な観測） | alert | [ユースケース: Device Code](/ja/use-cases/device-code) |
 
 ### CIBA
 
@@ -342,7 +372,7 @@ interaction driver が応答を commit する前に render に失敗した場合
 | `audit.CIBATokenIssued` | 承認済 CIBA リクエストに対し `/token` がトークンを発行。引き換えは grant を記録するため、同じ scope への次回以降のリクエストは consent 画面を省略する | info | [ユースケース: CIBA](/ja/use-cases/ciba) |
 | `audit.CIBATokenRejected` | `/token` が CIBA grant を拒否（`access_denied`、`expired_token`、`authorization_pending`） | warn | [ユースケース: CIBA](/ja/use-cases/ciba) |
 | `audit.CIBATokenSlowDown` | `/token` が `slow_down` を返却。クライアントが交渉 interval より速くポーリングした | warn | [ユースケース: CIBA](/ja/use-cases/ciba) |
-| `audit.CIBAPollObservationFailed` | ポーリングの `LastPolledAt` 永続化が失敗。判定自体は続行する（best-effort な観測） | warn | [ユースケース: CIBA](/ja/use-cases/ciba) |
+| `audit.CIBAPollObservationFailed` | ポーリングの `LastPolledAt` 永続化が失敗。判定自体は続行する（best-effort な観測） | alert | [ユースケース: CIBA](/ja/use-cases/ciba) |
 
 ### Token Exchange (RFC 8693)
 
@@ -352,8 +382,8 @@ interaction driver が応答を commit する前に render に失敗した場合
 |---|---|---|---|
 | `audit.TokenExchangeRequested` | `/token` が RFC 8693 の試行を exchange handler に dispatch した。parse と構造検証より前 | info | [ガイド: Token Exchange](/ja/concepts/token-exchange) |
 | `audit.TokenExchangeGranted` | exchange を許可し、発行も成功した。トークンの発行後にだけ記録する | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
-| `audit.TokenExchangePolicyDenied` | 組み込み側の `TokenExchangePolicy` が拒否（deny）を返却 | warn | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
-| `audit.TokenExchangePolicyError` | ポリシーが拒否（deny）以外のエラーを返却（一過性のインフラ障害など） | warn | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
+| `audit.TokenExchangePolicyDenied` | 組み込み側の `TokenExchangePolicy` が拒否した。`error_code` にコード、`reason` にクライアントが受け取る `error_description` が入る。ID-JAG の拒否では `error_code` がなく、`reason` は `unknown_audience`、`denied`、`resource_not_granted` のいずれか | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
+| `audit.TokenExchangePolicyError` | ポリシーが拒否ではないエラー、またはコードが `server_error`、`temporarily_unavailable`、`configuration_error` の `*op.Error` を返した。このとき `cause` は `policy_failed`。判定結果にトークンへ入れられない値があった場合も発火し、`cause` がその値を示す（`extra_claims_unusable`、ID-JAG では `empty_client_id`、`client_id_unusable`、`email_unusable`、`scope_unusable`、`resource_not_requested`）。1 秒未満の有効期間はここに含まれず、`endpoint.server_error` になる。ID-JAG のポリシーが拒否に使えるのは `op.ErrIDJAGDenied` と `op.ErrIDJAGUnknownAudience` だけで、ほかのエラーはここに出る | alert | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeScopeInflationBlocked` | 要求 scope が subject_token の scope または client 許可リストを超えた | warn | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeAudienceBlocked` | 要求 audience がポリシーの許可リストの外だった | warn | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeTTLCapped` | 発行 TTL を（ハンドラの希望、subject_token の残り、グローバル上限）の最小値で切り詰めた | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
@@ -363,7 +393,7 @@ interaction driver が応答を commit する前に render に失敗した場合
 | `audit.TokenExchangeSubjectTokenExternal` | subject_token がローカルレジストリで解決できず、外部発行の opaque トークンとして扱った | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeActorTokenExternal` | actor_token がローカルレジストリで解決できず、外部発行の opaque トークンとして扱った | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeSubjectTokenInvalid` | subject_token の検証に失敗（signature / TTL / cnf 不一致） | warn | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
-| `audit.TokenExchangeSubjectTokenRegistryError` | レジストリの参照（lookup）が `NotFound` 以外の障害を観測。通信路上の応答は `invalid_grant` のまま | alert | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
+| `audit.TokenExchangeSubjectTokenRegistryError` | `subject_token` または `actor_token` の確認中に、ストアか subject generator が失敗した。クライアントには `500 server_error` を返す | alert | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeRefreshIssued` | exchange が refresh 発行を明示し（`IssueRefreshToken=op.PtrBool(true)`）、refresh token を発行した | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeSelfExchange` | `actor_token` なしで、subject_token の発行先が呼び出し client 自身（self-exchange。`act` claim は付かない） | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
 | `audit.TokenExchangeIDJAGIssued`（`token_exchange.idjag_issued`） | ID-JAG の token exchange に対して ID-JAG を発行した。応答の書き込み後に 1 回記録する。`extras` は `audience`、`aud_client_id`、`granted_scope`、`resource`、`ttl_seconds`、ID-JAG の `jti` | info | [ユースケース: トークン交換](/ja/use-cases/token-exchange) |
@@ -379,12 +409,12 @@ interaction driver が応答を commit する前に render に失敗した場合
 
 ### カスタム grant
 
-dispatcher は登録済みの custom handler に到達したすべての dispatch 試行について、成功と handler を呼ぶ前の gate 失敗を含め、入口で `custom_grant.requested` を発火します。未登録の `grant_type` は custom-grant dispatch の入口に到達する前に返るため、custom-grant の監査イベントは発火しません。失敗時は 1 つの失敗出口から `custom_grant.failed` を 1 回発火します。handler の panic は recover され、panic の情報を `extras` に含む同じ失敗イベント 1 回になります。
+dispatcher は登録済みの custom handler に到達したすべての dispatch 試行について、成功と handler を呼ぶ前の gate 失敗を含め、入口で `custom_grant.requested` を発火します。未登録の `grant_type` は custom-grant dispatch の入口に到達する前に返るため、custom-grant の監査イベントは発火しません。失敗時は 1 つの失敗出口から `custom_grant.failed` を 1 回発火します。handler の panic は recover され、スタックを `extras` に含む同じ失敗イベント 1 回になります。panic の値は入りません。
 
 | イベント | 意味 | レベル | 参照 |
 |---|---|---|---|
 | `audit.CustomGrantRequested` (`custom_grant.requested`) | 登録済み custom handler に到達したすべての dispatch 試行（handler 前の gate 失敗も含む） | info | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
-| `audit.CustomGrantFailed` (`custom_grant.failed`) | custom grant の dispatch または handler が失敗した。panic を recover した場合も、試行ごとに 1 回だけ発火します | warn | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
+| `audit.CustomGrantFailed` (`custom_grant.failed`) | custom grant の dispatch または handler が失敗した。panic を recover した場合も、試行ごとに 1 回だけ発火します。panic と、サーバエラーとして応答した handler error は error レベル、それ以外は info。handler の応答が使えない、または発行に失敗して OP が 500 を返す場合も info で、そちらは `audit.EndpointServerError` に出る | alert / info | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
 | `audit.CustomGrantRefreshDropped` (`custom_grant.refresh_dropped`) | ハンドラが `IssueRefreshToken` でリフレッシュトークン発行を求めたが、発行の条件を満たしていない。満たさなかった条件は `reason` に入る（`provider_grant_disabled`、`client_not_registered`、`empty_subject`、`empty_scope`、`multiple_resource_audience`）。アクセストークン応答自体は成功する | info | [ユースケース: カスタム grant](/ja/use-cases/custom-grant) |
 
 ### Grant management

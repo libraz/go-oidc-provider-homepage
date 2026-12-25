@@ -111,8 +111,8 @@ The catalog is regrouped by feature area. Each group opens with a short note on 
 
 `startup.profile` is the audit-stream anchor for an OP instance. It fires once after `op.New` has validated the configuration and before the provider is returned. Its extras cover two groups:
 
-- **Declared** — `profiles`, `features`, `grants`. `profiles` holds lowercase identifiers in declaration order: `oauth21`, `oidc-core`, `fapi2-baseline`, `fapi2-message-signing`, `fapi-ciba`. Without `op.WithProfile` it is `["oauth21"]`.
-- **Resolved policy** — `signing_alg` (`ES256` or `RS256`), PKCE, PAR, nonce and state-or-nonce, sender-constraint, client-authentication, token-TTL, token-format, refresh grace and rotation, DPoP nonce, JAR, signed backchannel request, JARM, signed introspection, and the two `insecure_*_for_dev` flags.
+- **Declared** — `profiles`, `features`, `grants`. `profiles` holds lowercase identifiers in declaration order: `oauth21`, `oidc-core`, `fapi2-baseline`, `fapi2-message-signing`, `fapi-ciba`. Without `op.WithProfile` it is `["oauth21"]`. `features` can also hold `shared_signals` and `client_id_metadata_document`.
+- **Resolved policy** — `signing_alg` (`ES256` or `RS256`), PKCE, PAR, nonce and state-or-nonce, sender-constraint, client-authentication, token-TTL, token-format, refresh grace and rotation, DPoP nonce, JAR, signed backchannel request, JARM, signed introspection, `access_token_revocation`, `https_redirect_required`, and the two `insecure_*_for_dev` flags.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
@@ -165,12 +165,14 @@ The catalog is regrouped by feature area. Each group opens with a short note on 
 
 ### Consent
 
-`audit.ConsentGranted` and `audit.ConsentGrantedFirstParty` are emitted by the consent prompt and first-party fast-path. The other consent constants are **Reserved**: incremental consent is recorded as ordinary `consent.granted`, reuse of an existing grant has no audit event, and grant withdrawal uses Grant Management's `grant_management.revoked`.
+`audit.ConsentGranted` and `audit.ConsentGrantedFirstParty` are emitted by the consent prompt and first-party fast-path. The two `*Dropped` events say that a grant reached a size limit and lost its oldest entries. The other consent constants are **Reserved**: incremental consent is recorded as ordinary `consent.granted`, reuse of an existing grant has no audit event, and grant withdrawal uses Grant Management's `grant_management.revoked`.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
 | `audit.ConsentGranted` | user clicked consent in the prompt | info | [Concepts: consent](/concepts/consent) |
 | `audit.ConsentGrantedFirstParty` | first-party auto-consent applied (no prompt) | info | [Use case: first-party consent](/use-cases/first-party) |
+| `audit.ConsentDetailsDropped` (`consent.details_dropped`) | a grant passed 256 KiB of `authorization_details` and lost its oldest elements; extras carry `grant_id` and `dropped` | warn | [Concepts: consent](/concepts/consent) |
+| `audit.ConsentClaimsDropped` (`consent.claims_dropped`) | the approved claim names of a grant passed 16 KiB and it lost its oldest ones; extras carry `grant_id` and `dropped` | warn | [Concepts: consent](/concepts/consent) |
 | `audit.ConsentGrantedDelta` | **Reserved** — incremental request is emitted as ordinary `audit.ConsentGranted` | info | [Concepts: consent](/concepts/consent) |
 | `audit.ConsentSkippedExisting` | **Reserved** — reuse of a stored consent is not emitted | info | [Concepts: consent](/concepts/consent) |
 | `audit.ConsentRevoked` | **Reserved** — Grant Management withdrawal emits `audit.GrantManagementRevoked` | info | [Concepts: consent](/concepts/consent) |
@@ -192,12 +194,14 @@ Fire from the authorize-code path and the token endpoint. The replay-detection e
 | `audit.CodeReplayDetected` | code presented twice — chain revoked | alert | [Concepts: authorization code + PKCE](/concepts/authorization-code-pkce) |
 | `audit.TokenIssued` | a first refresh token is persisted for a grant (the event is not a counter for every access token) | info | [Concepts: tokens](/concepts/tokens) |
 | `audit.TokenRefreshed` | refresh token rotated and the rotation is durable; a refresh that lost a concurrent presentation at commit, or rolled back, records nothing | info | [Concepts: refresh tokens](/concepts/refresh-tokens) |
-| `audit.TokenRevoked` | `/revoke` revoked a token; also recorded at warn level when `/token` refuses a redemption because the grant's subject no longer exists | info | [Concepts: tokens](/concepts/tokens) |
-| `audit.TokenRevokeFailed` | revocation attempt observed a substore fault; wire still 200 per RFC 7009 §2.2 | alert | [Concepts: tokens](/concepts/tokens) |
+| `audit.TokenRevoked` | `/revoke` revoked a token; also recorded at warn level when `/token` refuses a redemption because the grant's subject no longer exists and everything under it was revoked. When a store failed there, `token.revoke_failed` is raised alone | info | [Concepts: tokens](/concepts/tokens) |
+| `audit.TokenRevokeFailed` | a revocation, or the lookup before it, failed. `/revoke` still answers 200 per RFC 7009 §2.2; `/token` raises it for a replayed code, for the grant or approval of a deleted user, and for tokens it had stored for a request it then refused or answered with a 500 | alert | [Concepts: tokens](/concepts/tokens) |
+| `audit.TokenPairwiseSectorUnproven` (`token.pairwise_sector_unproven`) | a stored pairwise client that registration would refuse today got a token; once per client and process, with `sector` | warn | [Use case: pairwise subject](/use-cases/pairwise-subject) |
 | `audit.RefreshReplayDetected` | refresh token presented past rotation grace — chain revoked | alert | [Concepts: refresh tokens](/concepts/refresh-tokens) |
 | `audit.RefreshChainRevokeFailed` | cascade revoke from a replay observed a substore fault | alert | [Concepts: refresh tokens](/concepts/refresh-tokens) |
 | `audit.RefreshGrantRevokeFailed` | grant-tombstone write failed during refresh-rotation cascade | alert | [Concepts: refresh tokens](/concepts/refresh-tokens) |
 | `audit.RefreshPriorAccessTokenRevokeFailed` | refresh rotation could not revoke the prior access token; extras identify whether retry is possible | alert | [Concepts: refresh tokens](/concepts/refresh-tokens) |
+| `audit.RefreshSubjectChanged` (`refresh.subject_changed`) | a refresh was refused because the client's current metadata yields another `sub`; the chain stays valid | warn | [Use case: pairwise subject](/use-cases/pairwise-subject) |
 
 `code_id` and `completion_id` are irreversible fingerprints of the authorization-code identifier. They are correlation values, not raw authorization codes or internal identifiers. `code.issued` is emitted exactly once for each issued code.
 
@@ -208,12 +212,23 @@ Fire from the authorize-code path and the token endpoint. The replay-detection e
 - `code_id` — on `code.*`: irreversible fingerprint of the authorization code
 - `offline_access` — on `token.issued` and `token.refreshed`: bool; true on an `offline_access` chain
 - `ttl_bucket` — on `token.issued` and `token.refreshed`: which refresh-token lifetime applied
-- `surface` — on `token.revoked`: `jwt_access_token`, `opaque_access_token`, `refresh_chain`, or `refresh_grant` (the chain root could not be resolved, so `/revoke` fell back to revoking the grant's refresh tokens); `subject_deprovisioned` for a refused redemption. On `token.revoke_failed`: which step observed the fault, for example `refresh_chain_walk`, `refresh_chain`, `refresh_grant`, `opaque_access_token_lookup`; the token endpoint prefixes the cascade name, as in `code_replay_jwt_access_tokens`
+- `surface` — on `token.revoked`: `jwt_access_token`, `opaque_access_token`, `refresh_chain`, or `refresh_grant` (the chain root could not be resolved, so `/revoke` fell back to revoking the grant's refresh tokens); `subject_deprovisioned` for a refused redemption, and `subject_deprovisioned_approval` on `token.revoke_failed` for a device code or CIBA request that could not be used up. On `token.revoke_failed`: which step observed the fault, for example `refresh_chain_walk`, `refresh_chain`, `refresh_grant`, `opaque_access_token_lookup`; the token endpoint prefixes the cascade name, as in `code_replay_jwt_access_tokens`
 - `jti` — on `token.revoked` for a JWT access token
-- `reason` — on `refresh.chain_revoke_failed` / `refresh.grant_revoke_failed`: stringified error from the substore
-- `err` — on `token.revoke_failed`: stringified error from the substore
-- `failure_stage`, `retryable` — on `refresh.prior_access_token_revoke_failed`
+- `reason` — on `refresh.chain_revoke_failed`: one of four fixed words that name the step
+- `err` — on `refresh.grant_revoke_failed`: `grant_unresolved`, when the grant to revoke was not found; there is no other value
+- `failure_stage`, `retryable` — on an event for a revocation that failed in a store: which step failed, and whether trying again can help. A warn-level event has neither: it says that the grant or token chain to revoke was not resolved. If a store failure was the reason, an error-level `refresh.chain_revoke_failed` of the same request names it
+
+No event carries the text of an error; that is in the `op.WithLogger` stream ([Operational log lines](/reference/log-lines)).
 :::
+
+### Client credentials
+
+Fire from the `client_credentials` grant at `/token`, once the client is authenticated.
+
+| Event constant | When it fires | Severity hint | Linked doc |
+|---|---|---|---|
+| `audit.ClientCredentialsGranted` (`client_credentials.granted`) | an access token was issued | info | [Use case: client_credentials](/use-cases/client-credentials) |
+| `audit.ClientCredentialsRejected` (`client_credentials.rejected`) | the request was refused; `reason` names the check (`public_client`, `scope`, `resource`, `authorization_details`, `binding`, `issuance_fault`) | info | [Use case: client_credentials](/use-cases/client-credentials) |
 
 ### Sessions and logout
 
@@ -234,6 +249,8 @@ The session and logout rows below are emitted by the session manager, `/end_sess
 | `audit.LogoutBackChannelOverflow` | bounded target resolution overflowed | warn | [Use case: Back-Channel Logout](/use-cases/back-channel-logout) |
 | `audit.BCLNoSessionsForSubject` | a session-bearing `/end_session` notice resolved zero grant-derived RP targets (no RPs to notify) | info | [Use case: Back-Channel Logout](/use-cases/back-channel-logout) |
 
+The events for a store that failed (`session.destroy_failed`, `logout.token_revoke_failed`, `logout.back_channel.failed`, `logout.back_channel.resolve_failed` and `logout.client_lookup_failed`) carry `failure_stage` and `retryable`, not the text of the error.
+
 ::: details `bcl.no_sessions_for_subject` rationale
 This event is emitted only when `Notice.SessionID` is present and grant-based audience resolution returns zero RP targets; it does not mean that the coordinator walked `SessionStore` or that a session was evicted. If `SessionStore` loses the row before `/end_session` can snapshot it, the handler does not start detached fan-out and this event is not emitted. INFO-level by design: zero grant-derived targets can be an ordinary no-op, so SOC tooling should alert on elevated rates rather than per-event. The event includes the configured `WithSessionDurabilityPosture` as context for trigger/snapshot loss versus a no-target outcome.
 :::
@@ -247,9 +264,10 @@ The OP emits the PKCE, redirect-mismatch, CORS, DPoP (when the opt-in loose veri
 | `audit.RateLimitExceeded` | request rejected by rate limiter — **embedder-emitted** vocabulary; the library does not implement a generic per-IP / per-endpoint HTTP throttle | warn | — |
 | `audit.RateLimitBypassed` | rate-limit bypass token consumed (operator override) — **embedder-emitted** vocabulary; same scoping as `audit.RateLimitExceeded` | warn | — |
 | `audit.PKCEViolation` | a `code_verifier` failed at `/token`; extras carry `endpoint` and `reason` (`verifier_mismatch`, `verifier_format`, `challenge_method_unsupported`), never the verifier | warn | [Concepts: authorization code + PKCE](/concepts/authorization-code-pkce) |
-| `audit.RedirectURIMismatch` | `/authorize` received an unregistered `redirect_uri`, or `/token` received one that differs from the authorization request; extras carry `endpoint` and the presented `redirect_uri`. The `/token` answer stays a generic `invalid_grant`, so this event is where the cause shows | warn | [Concepts: redirect URI](/concepts/redirect-uri) |
+| `audit.RedirectURIMismatch` | `/authorize`, `/par` or `/end_session` received a redirect URI the OP does not use, or `/token` one that differs from the authorization request; extras carry `endpoint`, the presented `redirect_uri` and, except at `/token`, `registered`. The `/token` answer stays a generic `invalid_grant`, so this event is where the cause shows | warn | [Concepts: redirect URI](/concepts/redirect-uri) |
 | `audit.AlgLegacyUsed` | **Reserved** — no OP path emits a legacy-algorithm telemetry event | warn | [Concepts: JOSE basics](/concepts/jose-basics) |
 | `audit.CORSPreflightAllowed` | a CORS preflight matched the strict allow-list | info | [Use case: CORS for SPA](/use-cases/cors-spa) |
+| `audit.CORSOriginRejected` (`cors.origin_rejected`) | a CORS preflight came from an origin outside the allow-list and got 403; extras carry `origin`. An actual request from such an origin raises nothing | warn | [Use case: CORS for SPA](/use-cases/cors-spa) |
 | `audit.DPoPLooseMethodCaseAdmitted` | **Conditional** — emitted only by a verifier configured with the loose method-case bridge; the standard `op.New` path is strict | info | [Concepts: DPoP](/concepts/dpop) |
 | `audit.KeyRetiredKidPresented` | request presented a kid past the JWKS grace window — verifier rejected | warn | [Operations: key rotation](/operations/key-rotation) |
 
@@ -260,14 +278,23 @@ The OP emits a render-failure signal only when the interaction driver fails befo
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
 | `audit.InteractionRenderFailed` | the interaction driver's render failed before response commitment; the OP serves a generic `server_error` page | alert | [Use case: SPA custom interaction](/use-cases/spa-custom-interaction) |
+| `audit.InteractionCallbackRejected` (`interaction.callback_rejected`) | the callback of an `op.StepRedirect` was refused before it reached the `Redirector`; `reason` is `malformed`, `missing_binding`, `no_pending`, `kind_mismatch`, `state_mismatch` or `expired`. No query value is recorded | warn | [Use case: upstream sign-in](/use-cases/upstream-login) |
 
-### Introspection
+### Internal failures
 
-Fire from `/introspect` when client authentication rejects or an opaque access-token / refresh-token store lookup fails. A clean inactive miss emits no error event. For a non-`NotFound` lookup fault, the audit event surfaces the outage while the RFC 7662 wire response remains HTTP 200 with `{"active":false}`; client-authentication failures retain the canonical error response.
+`endpoint.server_error` says that a fault inside the OP, such as a store that did not answer or a signer that refused, changed the outcome of a request. It is raised once per request, also beside a more specific event and also when the answer looks normal (an inactive introspection, a 200 revocation). Alert on every one. It has no Prometheus counter.
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
-| `audit.IntrospectionError` | `/introspect` rejected inbound client credentials or observed a non-`NotFound` opaque token-store lookup fault | warn / alert | [Operations: observability](/operations/observability) |
+| `audit.EndpointServerError` (`endpoint.server_error`) | a fault inside the OP changed the outcome of a request; extras carry `endpoint`, `failure_stage` (the step that failed) and `retryable` (whether the client can send the request again) | alert | [Operations: observability](/operations/observability) |
+
+### Introspection
+
+Fire from `/introspect` when client authentication rejects or a store lookup fails while a token is checked: the token, its grant, its revocation record or, for a refresh token, its user. A clean inactive miss emits no error event. For a non-`NotFound` lookup fault, the audit event surfaces the outage while the RFC 7662 wire response remains HTTP 200 with `{"active":false}`; client-authentication failures retain the canonical error response.
+
+| Event constant | When it fires | Severity hint | Linked doc |
+|---|---|---|---|
+| `audit.IntrospectionError` | `/introspect` rejected inbound client credentials or a store failed while a token was checked (`reason` `store_unavailable`, with `failure_stage` and `retryable`) | warn / alert | [Operations: observability](/operations/observability) |
 
 ### Client authentication
 
@@ -294,20 +321,22 @@ Fire from `/register` and `/register/{client_id}`. RAT and IAT failure events ar
 
 | Event constant | When it fires | Severity hint | Linked doc |
 |---|---|---|---|
-| `audit.DCRIATConsumed` | Initial Access Token redeemed | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
-| `audit.DCRIATExpired` | IAT presented past TTL | warn | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
-| `audit.DCRIATInvalid` | IAT signature / format invalid | warn | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
+| `audit.DCRIATConsumed` | an Initial Access Token with no use left was presented; info instead of warn when a concurrent registration took the last use | warn / info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
+| `audit.DCRIATExpired` | IAT presented past TTL | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
+| `audit.DCRIATInvalid` | unknown IAT presented | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCROpenRegistrationUsed` | open (no-IAT) registration accepted | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRClientRegistered` | new client created | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRClientMetadataRead` | RAT-bearing GET against `/register/{client_id}` | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRClientMetadataUpdated` | RAT-bearing PUT against `/register/{client_id}` | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRClientDeleted` | RAT-bearing DELETE against `/register/{client_id}` | info | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
-| `audit.DCRRATInvalid` | Registration Access Token rejected | warn | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
+| `audit.DCRRATInvalid` | Registration Access Token rejected; `reason` is `client_not_found`, `non_dynamic_client`, `rat_missing` or `hash_mismatch`, and the response is the same for all four | warn | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRMetadataValidation` | metadata payload failed policy | warn | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRCascadeRefreshRevokeFailed` | client deletion could not revoke that client's refresh-token rows | alert | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRCascadeGrantRevokeFailed` | client deletion could not revoke that client's grants | alert | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRCascadeAccessTokenRevokeFailed` | client deletion could not revoke that client's JWT access-token rows | alert | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 | `audit.DCRCascadeOpaqueAccessTokenRevokeFailed` | client deletion could not revoke that client's opaque access-token rows | alert | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
+| `audit.DCRCascadeSSFStreamDeleteFailed` | the client's Shared Signals stream could not be looked up or deleted. With `retryable` true the DELETE answered 500 and the client is still registered, so send it again; with false the client is gone and a stream of it may be left, so look for one and delete it | alert | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
+| `audit.DCRCascadeSubjectSnapshotFailed` | the client was deleted but its users could not be listed, so its Back-Channel Logout was not sent or `OnClientDeletedSnapshot` was not called | alert | [Use case: Dynamic Client Registration](/use-cases/dynamic-registration) |
 
 ### Device Code (RFC 8628)
 
@@ -324,8 +353,9 @@ Fire from `/device_authorization`, the embedder's verification ceremony helpers 
 | `audit.DeviceCodeTokenIssued` | `/token` minted a token for an approved device authorization | info | [Use case: device code](/use-cases/device-code) |
 | `audit.DeviceCodeTokenRejected` | `/token` rejected the device-code grant (`access_denied`, `expired_token`, etc.) | warn | [Use case: device code](/use-cases/device-code) |
 | `audit.DeviceCodeTokenSlowDown` | `/token` returned `slow_down`; 5 seconds were added to the substore row's polling interval | warn | [Use case: device code](/use-cases/device-code) |
+| `audit.DeviceCodePollAbuseLockout` (`device_code.poll_abuse.lockout`) | a device kept polling faster than the interval and the record was denied; extras carry `strikes` and `max_strikes` | alert | [Use case: device code](/use-cases/device-code) |
 | `audit.DeviceCodeRevoked` | `op/devicecodekit.Revoke` flipped the row to denied; the helper cascades under the grant the device flow allocated; extras report each surface it attempted (`cascade_complete`, `revoked_access_tokens`, `grant_tombstone_written`, `revoked_opaque_access_tokens`, `refresh_token_cascade_complete`), and `grant_record_deleted` when the optional `Deps.Grants` is set | info | [Use case: device code](/use-cases/device-code) |
-| `audit.DeviceCodePollObservationFailed` | persisting the `LastPolledAt` stamp on a poll faulted; decision still proceeds (best-effort observability) | warn | [Use case: device code](/use-cases/device-code) |
+| `audit.DeviceCodePollObservationFailed` | persisting the `LastPolledAt` stamp on a poll faulted; decision still proceeds (best-effort observability) | alert | [Use case: device code](/use-cases/device-code) |
 
 ### CIBA
 
@@ -342,7 +372,7 @@ Fire from `/bc-authorize` and the token-endpoint CIBA grant. `ciba.poll_abuse.lo
 | `audit.CIBATokenIssued` | `/token` minted a token for an approved CIBA request; the redemption records a grant, so later requests for the same scopes skip the consent screen | info | [Use case: CIBA](/use-cases/ciba) |
 | `audit.CIBATokenRejected` | `/token` rejected the CIBA grant (`access_denied`, `expired_token`, `authorization_pending`) | warn | [Use case: CIBA](/use-cases/ciba) |
 | `audit.CIBATokenSlowDown` | `/token` returned `slow_down` because the client polled faster than the negotiated interval | warn | [Use case: CIBA](/use-cases/ciba) |
-| `audit.CIBAPollObservationFailed` | persisting the `LastPolledAt` stamp on a poll faulted; decision still proceeds (best-effort observability) | warn | [Use case: CIBA](/use-cases/ciba) |
+| `audit.CIBAPollObservationFailed` | persisting the `LastPolledAt` stamp on a poll faulted; decision still proceeds (best-effort observability) | alert | [Use case: CIBA](/use-cases/ciba) |
 
 ### Token Exchange (RFC 8693)
 
@@ -352,8 +382,8 @@ Fire from the in-tree `WithTokenExchangeGrant` handler. `requested` is emitted a
 |---|---|---|---|
 | `audit.TokenExchangeRequested` | `/token` dispatched an RFC 8693 attempt to the exchange handler, before parsing and structural validation | info | [Concepts: token exchange](/concepts/token-exchange) |
 | `audit.TokenExchangeGranted` | exchange admitted and issuance succeeded; recorded only after the tokens are minted | info | [Use case: token exchange](/use-cases/token-exchange) |
-| `audit.TokenExchangePolicyDenied` | the embedder-supplied `TokenExchangePolicy` returned a deny | warn | [Use case: token exchange](/use-cases/token-exchange) |
-| `audit.TokenExchangePolicyError` | the policy returned a non-deny error (transient infrastructure failure) | warn | [Use case: token exchange](/use-cases/token-exchange) |
+| `audit.TokenExchangePolicyDenied` | the embedder-supplied `TokenExchangePolicy` refused; `error_code` carries the code and `reason` the `error_description` the client gets. For a refused ID-JAG there is no `error_code`, and `reason` is `unknown_audience`, `denied` or `resource_not_granted` | info | [Use case: token exchange](/use-cases/token-exchange) |
+| `audit.TokenExchangePolicyError` | the policy returned an error that is not a refusal, or an `*op.Error` with `server_error`, `temporarily_unavailable` or `configuration_error`; `cause` is then `policy_failed`. Also raised for a decision with a value that cannot go into a token; `cause` then names it: `extra_claims_unusable`, or for ID-JAG `empty_client_id`, `client_id_unusable`, `email_unusable`, `scope_unusable` or `resource_not_requested`. A lifetime under one second is not among them: it raises `endpoint.server_error`. An ID-JAG policy refuses only with `op.ErrIDJAGDenied` and `op.ErrIDJAGUnknownAudience`; any other error is raised here | alert | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeScopeInflationBlocked` | requested scope exceeded the subject_token's scope or the client's allow-list | warn | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeAudienceBlocked` | requested audience was not in the policy's allow-list | warn | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeTTLCapped` | issued TTL was clipped against (handler request, subject_token remaining, global ceiling) | info | [Use case: token exchange](/use-cases/token-exchange) |
@@ -363,7 +393,7 @@ Fire from the in-tree `WithTokenExchangeGrant` handler. `requested` is emitted a
 | `audit.TokenExchangeSubjectTokenExternal` | subject_token did not resolve in the local registry; treated as opaque external | info | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeActorTokenExternal` | actor_token did not resolve in the local registry; treated as opaque external | info | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeSubjectTokenInvalid` | subject_token verification failed (signature / TTL / cnf mismatch) | warn | [Use case: token exchange](/use-cases/token-exchange) |
-| `audit.TokenExchangeSubjectTokenRegistryError` | registry lookup observed a non-`NotFound` fault (transient outage); wire stays `invalid_grant` | alert | [Use case: token exchange](/use-cases/token-exchange) |
+| `audit.TokenExchangeSubjectTokenRegistryError` | a store or the subject generator failed while the `subject_token` or `actor_token` was checked; the client gets `500 server_error` | alert | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeRefreshIssued` | exchange opted into refresh issuance (`IssueRefreshToken=op.PtrBool(true)`) and the refresh token was issued | info | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeSelfExchange` | no `actor_token` was sent and the subject_token was issued to the calling client itself (a self-exchange; no `act` claim is added) | info | [Use case: token exchange](/use-cases/token-exchange) |
 | `audit.TokenExchangeIDJAGIssued` (`token_exchange.idjag_issued`) | an ID-JAG was issued in answer to an ID-JAG token exchange, recorded once the response is written. `extras` carries `audience`, `aud_client_id`, `granted_scope`, `resource`, `ttl_seconds` and the ID-JAG `jti` | info | [Use case: token exchange](/use-cases/token-exchange) |
@@ -379,12 +409,12 @@ These events come from the `urn:ietf:params:oauth:grant-type:jwt-bearer` grant a
 
 ### Custom Grant
 
-The dispatcher emits `custom_grant.requested` at dispatch entry for every attempt that reaches a registered custom handler, including successes and attempts that fail a gate before the handler runs. An unknown or unregistered `grant_type` returns before custom-grant dispatch and emits no custom-grant audit event. The dispatcher emits one `custom_grant.failed` at the single failure exit; a handler panic is recovered and produces that same one failed event with panic details in `extras`.
+The dispatcher emits `custom_grant.requested` at dispatch entry for every attempt that reaches a registered custom handler, including successes and attempts that fail a gate before the handler runs. An unknown or unregistered `grant_type` returns before custom-grant dispatch and emits no custom-grant audit event. The dispatcher emits one `custom_grant.failed` at the single failure exit; a handler panic is recovered and produces that same one failed event with the stack in `extras`, without the panic value.
 
 | Event | Meaning | Level | See |
 |---|---|---|---|
 | `audit.CustomGrantRequested` (`custom_grant.requested`) | every dispatch attempt that reaches a registered custom handler, including pre-handler gate failures | info | [Use case: custom grant](/use-cases/custom-grant) |
-| `audit.CustomGrantFailed` (`custom_grant.failed`) | custom grant dispatch or handler failed; emitted once per failed attempt, including a recovered panic | warn | [Use case: custom grant](/use-cases/custom-grant) |
+| `audit.CustomGrantFailed` (`custom_grant.failed`) | custom grant dispatch or handler failed; emitted once per failed attempt, including a recovered panic. The level is error for a panic or a handler error answered as a server error, otherwise info, also when the OP answers 500 because the handler's response is unusable or issuance fails (`audit.EndpointServerError` reports those) | alert / info | [Use case: custom grant](/use-cases/custom-grant) |
 | `audit.CustomGrantRefreshDropped` (`custom_grant.refresh_dropped`) | handler asked for a refresh token with `IssueRefreshToken`, but a condition for one is not met; `reason` names it (`provider_grant_disabled`, `client_not_registered`, `empty_subject`, `empty_scope`, `multiple_resource_audience`); the access-token response still succeeds | info | [Use case: custom grant](/use-cases/custom-grant) |
 
 ### Grant management
