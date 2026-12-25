@@ -5,9 +5,26 @@ description: Go モジュールに go-oidc-provider を追加する。
 
 # インストール
 
+## Go モジュールに追加する
+
+`go version` で Go のバージョンを確認してください。本モジュールには Go 1.26.0 以上が必要です。
+
+アプリケーションの `go.mod` があるディレクトリでコマンドを実行します。既存の Go モジュールに追加する場合は、次のようにします。
+
 ```sh
 go get github.com/libraz/go-oidc-provider@v1.6.0
 ```
+
+新しいプロジェクトで使う場合は、先にディレクトリを作り、Go モジュールを初期化します。
+
+```sh
+mkdir my-oidc-provider
+cd my-oidc-provider
+go mod init example.com/my-oidc-provider
+go get github.com/libraz/go-oidc-provider@v1.6.0
+```
+
+`example.com/my-oidc-provider` は仮のモジュールパスです。モジュールを公開するときは、自分のリポジトリのパスに置き換えてください。
 
 SQL / Redis / DynamoDB のストアアダプタサブモジュールを使う場合は、同じタグに揃えてください:
 

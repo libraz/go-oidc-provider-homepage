@@ -6,7 +6,11 @@ pageClass: pg-getting-started-required-options
 
 # 必須オプション
 
-`op.New(...)` は構築時に不完全な設定を拒否します。そのため、安全でない OP が誤ってトラフィックを受け取ることはありません。必須オプションが複数欠けている場合は 1 つのエラーにまとめて報告し、各項目のセンチネルエラーには引き続き `errors.Is` で一致します。3 つのオプションは常に必須です。`authorization_code` grant を有効にしている場合は、さらに `WithCookieKeys` と `WithLoginFlow` の 2 つが必須になります。既定の grant 集合はこの grant を含みます。
+`op.New(...)` は、OP がリクエストを受け付ける前に設定を検証します。エラーが返った場合は handler が作られず、HTTP サーバも起動しません。最小構成の例では `log.Fatal(err)` が理由を表示してプログラムを終了します。
+
+必須オプションが複数欠けている場合、エラーにはすべての項目が含まれます。多くの場合は、表示されたメッセージを見て設定を直せます。Go コードで原因ごとに処理を分ける場合は、`errors.Is` でセンチネルエラーを判定できます。
+
+grant は、クライアントがトークンを要求する方法です。`authorization_code` はユーザがブラウザでサインインする方法で、`client_credentials` はマシン間通信に使います。3 つのオプションは常に必須です。`authorization_code` が有効な場合は、さらに `WithCookieKeys` と `WithLoginFlow` も必須になります。既定の grant 集合では `authorization_code` が有効です。
 
 <figure class="fig">
   <div class="fig-head">常に必須の 3 つと、認可コードグラントで加わる 2 つ</div>
@@ -28,8 +32,8 @@ pageClass: pg-getting-started-required-options
     <text class="fg-lbl fg-accent" x="32" y="192">authorization_code グラントを有効にすると、この 2 つも必須になる</text>
     <rect class="fg-box" x="32" y="208" width="428" height="96" rx="8"/>
     <text class="fg-m fg-accent" x="48" y="236">op.WithCookieKeys</text>
-    <text class="fg-s" x="48" y="260">session と CSRF cookie を</text>
-    <text class="fg-s" x="48" y="284">AES-256-GCM で暗号化する</text>
+    <text class="fg-s" x="48" y="260">session / interaction cookie の暗号化</text>
+    <text class="fg-s" x="48" y="284">CSRF cookie の HMAC 鍵導出</text>
     <rect class="fg-box" x="500" y="208" width="428" height="96" rx="8"/>
     <text class="fg-m fg-accent" x="516" y="236">op.WithLoginFlow</text>
     <text class="fg-s" x="516" y="260">ユーザのサインイン方法</text>
@@ -43,7 +47,7 @@ pageClass: pg-getting-started-required-options
 | [`op.WithIssuer`](#withissuer) | JWT の `iss` claim、discovery URL とエンドポイント URL、ログイン・ログアウト画面がリクエストを受け付ける origin を決めます。ここを誤ると下流の検査がすべて誤ります。 |
 | [`op.WithStore`](#withstore) | 認可コード、セッション、リフレッシュトークンの連鎖、リプレイ検出用の JTI 集合、クライアントの保存先です。ライブラリはストレージに依存しないので、ストアがなければ状態を置く先がありません。 |
 | [`op.WithKeyset`](#withkeyset) | ID トークン、JWT アクセストークン、JARM の署名鍵です。OP の署名アルゴリズムに合うアクティブな `crypto.Signer`（既定の `ES256` なら ECDSA P-256、`RS256` なら 2048 ビット以上の RSA）がなければ、ライブラリはトークンの発行を拒否します。 |
-| [`op.WithCookieKeys`](#withcookiekeys) | cookie の内容を AES-256-GCM で暗号化するための 32 バイトのランダム素材です。有効な grant に `authorization_code` が含まれる場合に必須です（既定の grant 集合は `authorization_code` と `refresh_token`）。`client_credentials` だけを提供する OP は、これなしでも起動できます。セッションと CSRF の cookie は署名だけでなく暗号化されます。 |
+| [`op.WithCookieKeys`](#withcookiekeys) | session と interaction cookie の暗号化、および CSRF cookie の HMAC 鍵導出に使う 32 バイトのランダム値です。有効な grant に `authorization_code` が含まれる場合に必須です（既定の grant 集合は `authorization_code` と `refresh_token`）。`client_credentials` だけを提供する OP は、これなしでも起動できます。 |
 | [`op.WithLoginFlow`](#withloginflow) | ユーザが本人であることを示す方法を決めます。有効な grant に `authorization_code` が含まれる場合に必須です。なければサインインできるユーザがいないため、最初の本番リクエストで失敗する代わりに `op.New` が起動を拒否します。 |
 
 ## `WithIssuer`
@@ -102,7 +106,7 @@ op.WithSigningAlgorithm(op.AlgRS256)
 `op.LoadSigningKey` と `op.LoadKeyset` は、PKCS#1 / PKCS#8 の RSA PEM と RSA の秘密鍵 JWK を読み込めます。アクティブな鍵がアルゴリズムと合わない場合、および署名鍵の公開鍵が `WithEncryptionKeyset` にも含まれている場合は、`op.New` が失敗します。署名鍵と暗号化鍵は別のものにしてください。`RS256` は `profile.FAPI2Baseline`、`profile.FAPI2MessageSigning`、`profile.FAPICIBA` とは併用できません。FAPI 2.0 Security Profile §5.4.1 が許可していないためです。稼働中の OP のアルゴリズムを変える手順は [署名アルゴリズムを切り替える](/ja/operations/key-rotation#署名アルゴリズムを切り替える) を参照してください。
 
 ::: warning アルゴリズム許可リスト
-OP が発行する JWT は、すべて 1 つのアルゴリズムで署名します。既定は `ES256` で、指定すれば `RS256` です。クライアントごとの選択はありません。client assertion、JAR request object、DPoP proof を検証する側では、各プロトコルが許す範囲で、閉じた許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）を使います。**`HS*` と `none` は構造的に存在しません。** 列挙型に値がなく、`internal/jose.ParseAlgorithm` はそれらの文字列に `ok=false` を返します。これにより RFC 7519 §6 と RFC 8725 §2.1 の alg confusion 攻撃を、実行時の `if` 文ではなく型で閉じています。
+OP が発行する JWT は、すべて 1 つのアルゴリズムで署名します。既定は `ES256` で、指定すれば `RS256` です。クライアントごとの選択はありません。client assertion と JAR request object の検証には、閉じた許可リスト（`RS256`、`PS256`、`ES256`、`EdDSA`）を使います。DPoP proof で受け付けるのは `ES256`、`EdDSA`、`PS256` です。プロトコルごとに許可リストが異なります。**`HS*` と `none` は構造的に存在しません。** 列挙型に値がなく、`internal/jose.ParseAlgorithm` はそれらの文字列に `ok=false` を返します。これにより RFC 7519 §6 と RFC 8725 §2.1 の alg confusion 攻撃を、実行時の `if` 文ではなく型で閉じています。
 :::
 
 ## `WithCookieKeys`
@@ -116,7 +120,7 @@ op.WithCookieKeys(key)
 op.WithCookieKeys(currentKey, previousKey)
 ```
 
-32 バイトの鍵が、セッションと CSRF の cookie を暗号化する AES-256-GCM の鍵になります。先頭の鍵で暗号化し、後続の鍵は復号の試行にだけ使うので、稼働中のユーザをサインアウトさせずに鍵を入れ替えられます。`op.New` がこのオプションを要求するのは、有効な grant に `authorization_code` が含まれる場合だけです。この grant は既定で有効なため、ほとんどの構成では必須ですが、`client_credentials` だけに絞った OP は cookie 鍵なしで起動できます。
+32 バイトの鍵で、セッションと interaction の cookie を AES-256-GCM で暗号化します。また、double-submit に使う CSRF cookie の HMAC 署名鍵もこの鍵から導出します。CSRF cookie 自体は暗号化しません。先頭の鍵で暗号化し、後続の鍵は復号の試行にだけ使うので、稼働中のユーザをサインアウトさせずに鍵を入れ替えられます。`op.New` がこのオプションを要求するのは、有効な grant に `authorization_code` が含まれる場合だけです。この grant は既定で有効なため、ほとんどの構成では必須ですが、`client_credentials` だけに絞った OP は cookie 鍵なしで起動できます。
 
 ::: warning cookie の方式は固定
 cookie は常に `__Host-` prefix（`Domain` なし、`Path=/`、`Secure`）を付けます。セッション cookie は `SameSite=Lax`、CSRF cookie は `SameSite=Strict` で、同意とログアウトの POST には double-submit トークンと Origin / Referer の検査が加わります。いずれも変更できません。ライブラリが動作する最低ラインです。

@@ -6,7 +6,11 @@ pageClass: pg-getting-started-minimal
 
 # 最小構成 OP
 
-OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore`、`WithKeyset` の 3 つが揃わないと起動を拒否します。既定の grant 集合には、ユーザをブラウザ経由で認可する `authorization_code` が含まれます。この grant を使うときは、ブラウザの cookie を暗号化する `WithCookieKeys` と、サインイン方法を決める `WithLoginFlow` も必要です。`client_credentials` だけを提供する OP なら、最初の 3 つで足ります。下のコードでは `WithLogger` も渡しています。`WithLogger` を渡さないと、リクエスト処理中のログと監査レコードは破棄され（保存されたパスワードハッシュが argon2id でない場合に一度だけ出る「`PrimaryPassword.LegacySchemes` を設定してください」という警告も、その 1 つです）、起動時にその旨の警告が出ます。セキュリティプロファイルは宣言していません。`WithProfile` なしで構築した OP は `profile.OAuth21` で動くため、すべての authorization-code request に PKCE が必要です（[セキュリティプロファイルの宣言](/ja/use-cases/security-profile) を参照）。
+このページでは、[インストール](/ja/getting-started/install)した Go モジュールで OpenID プロバイダ（OP）を起動し、アプリが接続先や公開鍵を取得できることを確認します。ログイン画面を先に試したい場合は、アプリも起動する[ログインデモ](/ja/getting-started/start-here#first-login)に進んでください。
+
+初めてなら下の **net/http** を選びます。発行元 URL、保存先、署名鍵の 3 つはどの OP にも必要です。この例ではブラウザでのログインに備えて、Cookie を保護する鍵とログイン方法も指定します。[必須オプション](/ja/getting-started/required-options)では、サービス間通信だけの場合に省ける設定も説明します。
+
+`op.New` がエラーを返した場合、HTTP サーバを起動する前に設定が拒否されています。この例では `log.Fatal(err)` が理由を表示してプログラムを終了します。メッセージにあるオプションを直してから、もう一度起動してください。
 
 <figure class="fig">
   <div class="fig-head">5 つの値を渡すと handler が 1 つ返る</div>
@@ -24,7 +28,8 @@ OP を起動する最短の手順です。`op.New` は `WithIssuer`、`WithStore
     <text class="fg-s" x="48" y="284">ES256 署名鍵</text>
     <rect class="fg-box" x="32" y="336" width="392" height="72" rx="8"/>
     <text class="fg-m" x="48" y="364">Cookie keys</text>
-    <text class="fg-s" x="48" y="388">AES-256-GCM による暗号化</text>
+    <text class="fg-s" x="48" y="384">session / interaction: AES-256-GCM</text>
+    <text class="fg-s" x="48" y="400">CSRF cookie: HMAC</text>
     <rect class="fg-box" x="32" y="440" width="392" height="72" rx="8"/>
     <text class="fg-m" x="48" y="468">Login flow</text>
     <text class="fg-s" x="48" y="492">ユーザのサインイン方法</text>
@@ -66,7 +71,10 @@ import (
 func main() {
   // 揮発性 ECDSA P-256 (ES256) — 本番では Vault / KMS の鍵に差し替えてください。
   // Keyset は {KeyID, Signer} のスライスです。
-  priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
   cookieKey := make([]byte, 32) // AES-256-GCM
   if _, err := rand.Read(cookieKey); err != nil {
     log.Fatal(err)
@@ -86,7 +94,7 @@ func main() {
   if err != nil {
     log.Fatal(err)
   }
-  log.Fatal(http.ListenAndServe(":8080", handler))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", handler))
 }
 ```
 
@@ -107,7 +115,10 @@ import (
 )
 
 func main() {
-  priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
   cookieKey := make([]byte, 32)
   if _, err := rand.Read(cookieKey); err != nil {
     log.Fatal(err)
@@ -130,7 +141,7 @@ func main() {
 
   r := chi.NewRouter()
   r.Mount("/", handler)
-  log.Fatal(http.ListenAndServe(":8080", r))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", r))
 }
 ```
 
@@ -151,7 +162,10 @@ import (
 )
 
 func main() {
-  priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
   cookieKey := make([]byte, 32)
   if _, err := rand.Read(cookieKey); err != nil {
     log.Fatal(err)
@@ -174,31 +188,45 @@ func main() {
 
   r := gin.New()
   r.Any("/*path", gin.WrapH(handler))
-  log.Fatal(http.ListenAndServe(":8080", r))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", r))
 }
 ```
 
 :::
 
+上のタブから 1 つだけ選び、コード全体をモジュールの `main.go` に保存します。そのディレクトリで依存パッケージを解決し、サーバを起動します。
+
+```sh
+go mod tidy
+go run .
+```
+
+ターミナルは開いたまま、ブラウザで次の URL を順に確認します。ローカルの HTTP 接続に関する警告が出ても、サーバが起動していれば確認を続けられます。
+
+1. `http://127.0.0.1:8080/.well-known/openid-configuration` を開きます。JSON の `issuer` が `http://127.0.0.1:8080` なら、アプリが OP の設定情報を取得できます。
+2. 同じ JSON の `jwks_uri`（この例では `http://127.0.0.1:8080/oidc/jwks`）を開きます。`keys` に `kid` が `k1` の公開鍵があれば成功です。
+
+この段階ではトップページにログイン画面はありません。次の手順に進む前に、ターミナルで Ctrl+C を押して停止してください。
+
 ::: tip 本番運用の注意
 - **鍵**: ここでは起動のたびに生成しています。本番では Vault / KMS から読み込み、再起動後もトークンが有効なままにします。
 - **ストア**: ここでは in-memory です。本番では `op/storeadapter/sql`、`op/storeadapter/dynamodb`、`composite` のいずれかを使います。Redis は `composite` 構成の揮発層で、単独のストアにはなりません。
-- **issuer**: 下の `curl` が動くよう、ここではループバックの `http` URL にしています。本番では公開する `https` URL にします。
+- **issuer**: ブラウザで確認できるよう、ここではループバックの `http` URL にしています。本番では公開する `https` URL にします。
 - **リスナ**: ここでは平文 HTTP です。前段に TLS 終端の ingress を置いてください。
-:::
-
-::: details この OP で今すぐ試せること
-1. `curl http://127.0.0.1:8080/.well-known/openid-configuration` で discovery ドキュメントを取得できます。パスを含まない issuer なら、mount prefix に関わらずホストのルート直下に公開されます。
-2. `curl http://127.0.0.1:8080/oidc/jwks` で ID トークンの検証に使う公開鍵を取得できます。既定の mount prefix は `/oidc` で、`op.WithMountPrefix("/")` を渡すとエンドポイントがルート直下に移ります。
-3. `/oidc/auth` は、クライアントを登録するまで何を送ってもエラーを返します。次の節でクライアントとユーザを 1 つずつ追加します。
 :::
 
 ## クライアントとユーザを 1 つずつ追加する
 
-RP（Relying Party）は、OP にユーザのサインインを依頼するアプリケーションです。OP は登録済みのクライアントからのリクエストしか受け付けません。RP を登録し、パスワード認証の対象になるユーザも用意します。
+RP（Relying Party）は、OP にユーザのサインインを依頼するアプリケーションです。上の例は OP を起動しますが、クライアントとユーザを登録していないため、ブラウザ認可は完了できません。以下は独立したプログラムではなく、上の `net/http` 例に加えるコードです。まず import ブロックに 2 つの import を追加します。
 
 ```go
-// 追加の import: "context", "github.com/libraz/go-oidc-provider/op/store"
+"context"
+"github.com/libraz/go-oidc-provider/op/store"
+```
+
+`st := inmem.New()` の後、`handler, err := op.New(...)` の前に、デモ用ユーザを追加します。
+
+```go
 hash, err := op.HashPassword("demo")
 if err != nil {
   log.Fatal(err)
@@ -207,26 +235,24 @@ st.PutUserWithPassword(context.Background(), &store.User{
   Subject: "demo-user",
   Claims:  map[string]any{"name": "Demo User", "email": "demo@example.com"},
 }, "demo", hash)
+```
 
-// 上のオプションと並べて op.New に渡す
+`op.New` 内の既存の `op.WithLoginFlow(...)` を、次の 2 つのオプションで置き換えます。
+
+```go
+op.WithLoginFlow(op.LoginFlow{
+  Primary: op.PrimaryPassword{Store: st.UserPasswords()},
+}),
 op.WithStaticClients(op.PublicClient{
   ID:           "demo-rp",
   RedirectURIs: []string{"http://127.0.0.1:9090/callback"},
   Scopes:       []string{"openid", "profile"},
-})
+}),
 ```
 
-`PutUserWithPassword` はハッシュをそのまま保存するため、平文のパスワードを渡すと一致しません。`op.HashPassword` でハッシュ化してください。`PublicClient` はシークレットを持たず PKCE に依存するので、RP は code challenge を送る必要があります。次の例には、それを行う RP が付属しています。
+`PutUserWithPassword` はハッシュをそのまま保存するため、平文のパスワードを渡すと一致しません。`op.HashPassword` でハッシュ化してください。`PublicClient` はシークレットを持たず PKCE に依存するので、RP は code challenge を送る必要があります。下の初回ログインデモでは、code challenge を送る RP を使います。
 
-## 付属の例の実行
-
-```sh
-git clone https://github.com/libraz/go-oidc-provider.git
-cd go-oidc-provider
-(cd examples/01-minimal && GOWORK=off go run -tags example .)
-```
-
-`01-minimal` は 1 つのプロセスで 2 つのリスナを起動します。`:8080` が OP、`:9090` が小さな RP です。`http://127.0.0.1:9090/` を開いてログインを選び、`demo` / `demo` でサインインして同意画面を承認すると、RP が検証済みの ID トークンの claim を表示します。鍵の生成（`examples/internal/devkeys`）とリスナの定型コード（`examples/internal/serve`）は別パッケージに出してあるので、`main.go` は `op.New` に集中できます。
+ブラウザログインを一通り試すには、OP と RP が対になった[初回ログインのデモ](/ja/getting-started/start-here#first-login)を使ってください。OP と RP が同時に起動し、デモ用クライアントとユーザが登録されます。サインイン後は、RP が検証した claim を確認できます。
 
 ## 次へ
 

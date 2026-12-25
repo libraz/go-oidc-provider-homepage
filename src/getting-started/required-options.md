@@ -6,7 +6,11 @@ pageClass: pg-getting-started-required-options
 
 # Required options
 
-`op.New(...)` rejects partial configurations at construction time, so an unsafe OP cannot take traffic by accident. When several required options are missing it reports all of them in one error, and `errors.Is` still matches each one's sentinel. Three options are always required. Two more join them whenever the `authorization_code` grant is enabled, and the default grant set enables it: `WithCookieKeys` and `WithLoginFlow`.
+`op.New(...)` checks the configuration before the OP can handle requests. If it returns an error, no handler is created and the HTTP server should not start; in the minimal example, `log.Fatal(err)` prints the reason and exits.
+
+When several required options are missing, the error names all of them. Most applications can use that message to fix their configuration. If your Go code needs to handle one cause specifically, `errors.Is` checks for its sentinel error.
+
+A grant is a way for a client to ask for tokens. `authorization_code` involves a user signing in through a browser, while `client_credentials` is for machine-to-machine requests. Three options are always required. Two more, `WithCookieKeys` and `WithLoginFlow`, are also required whenever `authorization_code` is enabled. It is enabled in the default grant set.
 
 <figure class="fig">
   <div class="fig-head">Three always, and two with the code grant</div>
@@ -28,8 +32,8 @@ pageClass: pg-getting-started-required-options
     <text class="fg-lbl fg-accent" x="32" y="192">and these two, once the authorization_code grant is enabled</text>
     <rect class="fg-box" x="32" y="208" width="428" height="96" rx="8"/>
     <text class="fg-m fg-accent" x="48" y="236">op.WithCookieKeys</text>
-    <text class="fg-s" x="48" y="260">AES-256-GCM sealing of the session</text>
-    <text class="fg-s" x="48" y="284">and CSRF cookies</text>
+    <text class="fg-s" x="48" y="260">session and interaction cookie encryption</text>
+    <text class="fg-s" x="48" y="284">CSRF cookie HMAC key derivation</text>
     <rect class="fg-box" x="500" y="208" width="428" height="96" rx="8"/>
     <text class="fg-m fg-accent" x="516" y="236">op.WithLoginFlow</text>
     <text class="fg-s" x="516" y="260">how a user signs in: a Primary step</text>
@@ -43,7 +47,7 @@ pageClass: pg-getting-started-required-options
 | [`op.WithIssuer`](#withissuer) | Defines the JWT `iss` claim, the discovery URL and the endpoint URLs, and the origin that login and logout pages accept requests from. Get this wrong and every downstream check is wrong. |
 | [`op.WithStore`](#withstore) | Holds authorization codes, sessions, refresh chains, JTI replay sets and clients. The library is storage-agnostic, so without a store it has nowhere to put state. |
 | [`op.WithKeyset`](#withkeyset) | The signing keys for ID tokens, JWT access tokens and JARM. The library refuses to mint tokens without an active `crypto.Signer` that matches the OP's signing algorithm: ECDSA P-256 for the default `ES256`, RSA of 2048 bits or more for `RS256`. |
-| [`op.WithCookieKeys`](#withcookiekeys) | 32 bytes of random material that key AES-256-GCM for the cookie payloads. Required when the enabled grants include `authorization_code` (the default grant set is `authorization_code` + `refresh_token`). An OP that serves only `client_credentials` can start without it. Session and CSRF cookies are encrypted, not just signed. |
+| [`op.WithCookieKeys`](#withcookiekeys) | 32 random bytes to encrypt session and interaction cookies and derive the HMAC key for CSRF cookies. Required when the enabled grants include `authorization_code` (the default grant set is `authorization_code` + `refresh_token`). An OP that serves only `client_credentials` can start without it. |
 | [`op.WithLoginFlow`](#withloginflow) | Says how a user proves who they are. Required when the grants include `authorization_code`: without it no user can sign in, and `op.New` refuses rather than failing on the first real request. |
 
 ## `WithIssuer`
@@ -102,7 +106,7 @@ op.WithSigningAlgorithm(op.AlgRS256)
 `op.LoadSigningKey` and `op.LoadKeyset` read RSA keys in PKCS#1 or PKCS#8 PEM, and private RSA JWKs. `op.New` fails if the active key does not match the algorithm, and it fails if a signing key's public key also appears in `WithEncryptionKeyset`: signing and encryption keys must be distinct. `RS256` cannot be combined with `profile.FAPI2Baseline`, `profile.FAPI2MessageSigning` or `profile.FAPICIBA`, because FAPI 2.0 Security Profile §5.4.1 does not allow it. To change the algorithm of a running OP, see [Switching the signing algorithm](/operations/key-rotation#switching-the-signing-algorithm).
 
 ::: warning Algorithm allow-list
-The OP signs all of its JWTs with one algorithm, `ES256` by default or `RS256` when you select it; there is no per-client choice. When it verifies client assertions, JAR request objects and DPoP proofs, it uses a closed allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`) wherever the protocol allows it. **`HS*` and `none` are structurally absent**: no enum value exists for them, and `internal/jose.ParseAlgorithm` returns `ok=false` for those strings. That closes the algorithm-confusion attacks of RFC 7519 §6 and RFC 8725 §2.1 in the type system instead of in runtime `if` statements.
+The OP signs all of its JWTs with one algorithm, `ES256` by default or `RS256` when you select it; there is no per-client choice. Client assertions and JAR request objects use the closed allow-list (`RS256`, `PS256`, `ES256`, `EdDSA`). DPoP proofs use `ES256`, `EdDSA` or `PS256`. Each protocol has its own list. **`HS*` and `none` are structurally absent**: no enum value exists for them, and `internal/jose.ParseAlgorithm` returns `ok=false` for those strings. That closes the algorithm-confusion attacks of RFC 7519 §6 and RFC 8725 §2.1 in the type system instead of in runtime `if` statements.
 :::
 
 ## `WithCookieKeys`
@@ -116,7 +120,7 @@ op.WithCookieKeys(key)
 op.WithCookieKeys(currentKey, previousKey)
 ```
 
-The 32 bytes key an AES-256-GCM cipher that encrypts the session and CSRF cookies. The first key encrypts; the remaining keys are tried for decryption only, so a rolling key swap does not sign active users out. `op.New` enforces this option only when the `authorization_code` grant is enabled. That grant is on by default, so most configurations need cookie keys, but an OP restricted to `client_credentials` starts without them.
+The 32-byte key encrypts the session and interaction cookies with AES-256-GCM. The OP derives HMAC signing keys from it for the double-submit CSRF cookies, which are not encrypted. The first key encrypts; the remaining keys are tried for decryption only, so a rolling key swap does not sign active users out. `op.New` enforces this option only when the `authorization_code` grant is enabled. That grant is on by default, so most configurations need cookie keys, but an OP restricted to `client_credentials` starts without them.
 
 ::: warning The cookie scheme is fixed
 Cookies always carry the `__Host-` prefix (no `Domain`, `Path=/`, `Secure`). The session cookie is `SameSite=Lax` and the CSRF cookies are `SameSite=Strict`, with a double-submit token plus an Origin / Referer check on the consent and logout POSTs. None of this is configurable; it is the minimum the library will run at.

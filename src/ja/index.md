@@ -9,7 +9,7 @@ pageClass: pg-index
 <figure class="fig">
   <div class="fig-head">プロバイダはアプリの中で動くハンドラ</div>
   <svg class="fig-svg" role="img" aria-labelledby="home-embed-title" viewBox="0 0 1440 472" xmlns="http://www.w3.org/2000/svg">
-    <title id="home-embed-title">クライアントは HTTPS で OpenID Provider を呼び出す。プロバイダは http.Handler で、Go アプリが自分のルータの /oidc 配下にマウントする。discovery・JWKS・認可・トークン・userinfo・ログアウトのエンドポイントは常に提供し、PAR・introspection・失効・登録・デバイス・CIBA は機能を有効にしたときに加わる。ストレージ・署名鍵・ログインフローには op.New に渡したオプションを通してアクセスする。</title>
+    <title id="home-embed-title">クライアントは HTTPS で OpenID Provider を呼び出す。プロバイダは http.Handler で、Go アプリのルータに登録する。パスのない issuer では Discovery 文書はルート直下にあり、ほかのエンドポイントは既定で /oidc 配下にある。discovery・JWKS・認可・トークン・userinfo・ログアウトのエンドポイントは既定の構成で提供し、PAR・introspection・失効・登録・デバイス・CIBA は機能を有効にしたときに加わる。ストレージ・署名鍵・ログインフローには op.New に渡したオプションを通してアクセスする。</title>
     <!-- 1440-wide viewBox: the landing column is ~1.6x a docs column, so this keeps the docs type scale at full width -->
     <text class="fg-lbl" x="32" y="52">クライアント</text>
     <rect class="fg-box" x="32" y="72" width="304" height="96" rx="8"/>
@@ -34,9 +34,9 @@ pageClass: pg-index
     <!-- provider -->
     <rect class="fg-box fg-box--accent" x="432" y="72" width="576" height="352" rx="8"/>
     <text class="fg-t fg-accent" x="448" y="100">op.New(…)</text>
-    <text class="fg-mxs fg-dim" x="448" y="124">/oidc にマウントする http.Handler</text>
+    <text class="fg-mxs fg-dim" x="448" y="124">ルータに登録する http.Handler</text>
     <path class="fg-rule" d="M448,144 H992"/>
-    <text class="fg-lbl" x="448" y="176">常設</text>
+    <text class="fg-lbl" x="448" y="176">既定の構成</text>
     <text class="fg-m" x="448" y="204">/auth</text>
     <text class="fg-m" x="592" y="204">/jwks</text>
     <text class="fg-m" x="448" y="228">/token</text>
@@ -71,19 +71,24 @@ pageClass: pg-index
     <text class="fg-mxs fg-accent" x="1088" y="380">WithLoginFlow</text>
     <text class="fg-xs fg-faint" x="1088" y="404">password · TOTP · passkey</text>
   </svg>
-  <figcaption class="fig-note">別のサーバを立てるわけではなく、net/http・chi・gin など任意のルータにマウントします。ストレージ・鍵・ログインはアプリ側の部品で、プロバイダはそれを呼び出します。ログとメトリクスも同じく <code>WithLogger</code> と <code>WithPrometheus</code> で渡します。</figcaption>
+  <figcaption class="fig-note">別のサーバを立てるわけではなく、net/http・chi・gin など任意のルータにマウントします。ストレージ・鍵・ログインはアプリ側の部品で、プロバイダはそれを呼び出します。ログとメトリクスも同じく <code>WithLogger</code> と <code>WithPrometheus</code> で渡します。issuer にパスがない場合、Discovery 文書はホストのルート直下で取得できます。図のほかのパスには既定で <code>/oidc</code> が付きます。</figcaption>
 </figure>
 
 ## 代表的なユースケース
 
-代表的な構成を 5 つ挙げます。いずれも本ライブラリのリポジトリに動作する実例があります。
+最初の例では、手元で OP を起動して Discovery 文書を取得します。続く例はパートナー連携、サービス間通信、ログイン画面のカスタマイズ、ストレージの共有です。誰がログインし、誰の権限で API を呼ぶかは[ユースケースの比較](/ja/use-cases/)で確認できます。
 
 ### 1. 最小構成の OP を立ち上げる
+
+[インストール](/ja/getting-started/install)を済ませた Go モジュールで、次のコードを `main.go` に保存し、`go mod tidy`、`go run .` の順に実行します。`http://127.0.0.1:8080/.well-known/openid-configuration` を開くと、アプリが使えるエンドポイントを確認できます。ブラウザでログインするには、クライアントとユーザを登録済みの[ログインデモ](/ja/getting-started/start-here#first-login)を使ってください。
 
 ```go
 package main
 
 import (
+  "crypto/ecdsa"
+  "crypto/elliptic"
+  "crypto/rand"
   "log"
   "log/slog"
   "net/http"
@@ -93,12 +98,20 @@ import (
 )
 
 func main() {
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
+  cookieKey := make([]byte, 32)
+  if _, err := rand.Read(cookieKey); err != nil {
+    log.Fatal(err)
+  }
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
     op.WithLogger(slog.Default()), // 未指定だと、リクエスト時の警告は捨てられる
     op.WithStore(st),
-    op.WithKeyset(myKeyset),     // クイックスタート: 揮発鍵の生成例あり
+    op.WithKeyset(op.Keyset{{KeyID: "demo", Signer: priv}}),
     op.WithCookieKeys(cookieKey), // 32 バイト — AES-256-GCM
     op.WithLoginFlow(op.LoginFlow{
       Primary: op.PrimaryPassword{Store: st.UserPasswords()},
@@ -107,11 +120,13 @@ func main() {
   if err != nil {
     log.Fatal(err)
   }
-  log.Fatal(http.ListenAndServe(":8080", handler))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", handler))
 }
 ```
 
-> [`examples/01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) と [クイックスタート](/ja/getting-started/minimal) を参照。
+> [`examples/01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) と [最小構成の OP](/ja/getting-started/minimal) を参照。
+
+以下の例 2〜5 は設定の抜粋です。鍵の準備やエラー処理などを省いています。実行するときは各節のリンク先にあるサンプルを使ってください。
 
 ### 2. 本ライブラリの FAPI 2.0 Baseline プロファイルで OP を動かす
 
@@ -140,7 +155,7 @@ handler, _ := op.New(
 `op.WithProfile(profile.FAPI2Baseline)` は、FAPI 2.0 Security Profile（Final）を OP 全体に適用します。
 
 - すべての認可リクエストは PKCE 付きで PAR を通ります。
-- アクセストークンは送信者制約付きです。既定は DPoP で、`feature.MTLS` を有効にすると mTLS も使えます。
+- アクセストークンには送信者制約が付きます。DPoP も mTLS も設定しなければ、プロファイルが DPoP を有効にします。両方使う場合は両方を明示的に有効にします。
 - クライアント認証は `private_key_jwt` か mTLS に限られ、client assertion の `aud` は issuer です。
 - リフレッシュトークンはローテーションせず、アクセストークンの有効期間は最長 10 分です。
 
@@ -246,10 +261,10 @@ go get github.com/libraz/go-oidc-provider@v1.6.0
 ::: info 更新時の注意
 v1.6.0 は安定 API の挙動を変更しています。公開シンボルの削除はないのでコードはそのままコンパイルできますが、`op.New`、各エンドポイント、ストアの契約が拒否するものは増えています。
 
-- SQL アダプタでは、新しいバイナリを起動する前に migration `000007_v1.6.0` の適用が必要です。MySQL は 8.0.20 以降で、`sql_mode` が厳格モードでなければなりません。
+- SQL アダプタでは、新しいバイナリを起動する前に migration `000007_v1.6.0` を適用してください。MySQL は 8.0.20 以降で、`sql_mode` が厳格モードである必要があります。pgx で PostgreSQL に接続する場合は、更新前に[接続設定を確認してください](/ja/use-cases/sql-store#postgres-pgx)。
 - SQL で device code または CIBA の grant を使う場合は、`Store.GC` を定期的に実行してください。期限切れの行はこの処理が削除します。
 - 独自のストアには新しい規則が加わりました。`op/store/contract` のテストスイートで確認してください。
-- 信頼するプロキシの範囲に `0.0.0.0/0` を指定するなど、v1.5.0 で通った設定を `op.New` が拒否することがあります。本番の設定を、先にテスト環境で起動してみてください。
+- デプロイ前に、信頼するプロキシの範囲を確認してください。`op.WithMTLSProxy` がクライアント証明書の転送元として信頼する範囲に `0.0.0.0/0` や `::/0` が含まれると、`op.New` は起動を拒否します。`op.WithMTLSProxy` を使わず、`op.WithTrustedProxies` だけを設定した場合は、起動時に警告が出ます。
 - `op.StepRedirect` が加わりました。[上流のプロバイダでサインインさせる](/ja/use-cases/upstream-login)ためのログインステップです。
 
 更新の手順は、[`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) の v1.6.0 冒頭に、作業する順で並べてあります。マイナーリリースには安定 API の破壊的変更が入ることもあり、CHANGELOG はその項目に **BREAKING** と付けて対処方法を示します。godoc で `Experimental:` と記されたシンボルは安定 API ではありません。

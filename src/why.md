@@ -1,6 +1,6 @@
 ---
 title: Why go-oidc-provider
-description: The pain points this library solves vs. rolling your own OIDC OP, vs. patching a heavyweight IdP into a Go service.
+description: When a Go service needs to provide company login, what go-oidc-provider supplies, and when an existing OIDC provider calls for a client instead.
 pageClass: pg-why
 ---
 
@@ -22,7 +22,13 @@ You're writing a Go service. You need to **be** an OpenID Connect Provider — i
 |---|---|---|
 | **1. Roll your own**<br>(`go-jose` + a JWT lib) | Full control of the surface | Every CVE class is yours — algorithm confusion, redirect URI mismatch, PKCE downgrade, refresh-token reuse, cookie scope, CSRF on the consent post, … |
 | **2. Front a heavyweight IdP** | Operationally rich | The IdP owns the user table, the templates, the upgrade cadence. **Your Go service becomes an embedder of *their* product.** |
-| **3. `go-oidc-provider`** | Library owns the protocol | You bring user accounts, storage, and UI |
+| **3. Use `go-oidc-provider` in your Go service** | OIDC protocol handling, login flow, and working built-in HTML pages | You connect your user source and own account lifecycle and product-specific login policy |
+
+::: tip Are you building the provider or using one?
+Use this package when a Go service needs to be the OpenID Provider (OP). For example, a company can run one Go login service for its employee directory; payroll, admin, and internal apps then sign in through it as Relying Parties (RPs). APIs that accept those apps' access tokens act as Resource Servers (RSs). The provider service connects its user source and login policy to this library.
+
+If you are building an app that only needs to sign in with a company provider that already exists, your app is an RP. Use an OIDC client library in that app; this package is for the service that issues tokens. The [OAuth 2.0 / OIDC primer](/concepts/oauth2-oidc-primer) explains the roles.
+:::
 
 The rest of this page walks through what hurts when you pick option 1 or 2, and what the library does about each.
 
@@ -37,14 +43,14 @@ The rest of this page walks through what hurts when you pick option 1 or 2, and 
     <!-- your application -->
     <rect class="fg-box" x="32" y="56" width="272" height="96" rx="8"/>
     <text class="fg-t" x="48" y="84">Your application</text>
-    <text class="fg-s" x="48" y="108">users · screens · storage</text>
-    <text class="fg-mxs" x="48" y="132">LoginFlow · Store</text>
+    <text class="fg-s" x="48" y="108">account lifecycle · policy</text>
+    <text class="fg-mxs" x="48" y="132">user source · enrollment</text>
     <path class="fg-edge" d="M304,104 H344" marker-end="url(#fg-a)"/>
     <!-- the library -->
     <rect class="fg-box fg-box--accent" x="344" y="56" width="272" height="96" rx="8"/>
     <text class="fg-t fg-accent" x="360" y="84">go-oidc-provider</text>
-    <text class="fg-s" x="360" y="108">the OIDC / OAuth ceremony</text>
-    <text class="fg-mxs" x="360" y="132">/auth · /token · /jwks</text>
+    <text class="fg-s" x="360" y="108">protocol · tokens · login flow</text>
+    <text class="fg-mxs" x="360" y="132">built-in HTML pages · /oidc/*</text>
     <path class="fg-edge" d="M616,104 H656" marker-end="url(#fg-a)"/>
     <!-- the consuming application -->
     <rect class="fg-box" x="656" y="56" width="272" height="96" rx="8"/>
@@ -52,13 +58,13 @@ The rest of this page walks through what hurts when you pick option 1 or 2, and 
     <text class="fg-s" x="672" y="108">the consuming application</text>
     <text class="fg-s" x="672" y="132">verifies tokens it receives</text>
   </svg>
-  <figcaption class="fig-note">The library never asks for your user table, your login screen, or your database. It asks for interfaces, which is the difference between a library and a product you have to migrate onto.</figcaption>
+  <figcaption class="fig-note">The library connects to a user store through interfaces, so you can keep your directory or database. Its built-in HTML pages let you try a browser login without writing templates; customize the pages or use a SPA when the product needs its own UI.</figcaption>
 </figure>
 
 Where the line falls:
 
 - **The library owns** token issuance, signing, PKCE, CSRF, and the consent and logout ceremonies.
-- **You own** user lookup, password verification, screens, storage, and mounting the handler on your router.
+- **You own** account enrollment and recovery, the user source and authentication policy, and mounting the handler on your router. The bundled HTML driver can render the login and consent flow; you can replace it with templates or a SPA for your product.
 - **Neither side can switch an unsafe legacy mode back on.** Those modes are not exposed as options at all, and bundles such as FAPI are pinned by a profile.
 
 ## Pain points, answered
@@ -227,16 +233,17 @@ router.Handle("/", provider)
 router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 ```
 
-## What this library is not
+## What this library does not manage
 
 ::: warning Out of scope on purpose
-- **Not an IdP.** It does not store users or send email. You bring the user model: a store that returns the user record and its stored password hash, which the password step verifies. Password, passkey, TOTP, email OTP and recovery-code steps are included; a factor the library does not ship plugs in as an `op.ExternalStep`.
+- **Not a turnkey user-management product.** This library is an OpenID Provider: it handles protocol endpoints and can render the sign-in and consent interaction. It does not enroll users, reset passwords, deliver email, or own your directory. Connect a `store.UserStore` or use a password step with a user-password store; the step verifies the stored hash. Password, passkey, TOTP, email OTP, and recovery-code steps are included, and an additional factor can plug in as an `op.ExternalStep`.
 - **Not a generic OAuth2 framework.** It targets OpenID Connect Core 1.0 and the FAPI 2.0 family. Pure-OAuth2 builds are supported via `op.WithOpenIDScopeOptional`, but the library is opinionated toward OIDC.
-- **Not a UI kit.** The default HTML driver exists so the OP boots without configuration; production embedders ship their own templates or a SPA.
+- **Not a visual design system.** The built-in HTML driver provides working, unstyled login, consent, and account chooser pages when you do not configure a UI. You can keep that surface while prototyping, then supply templates or a SPA to match your product.
 :::
 
 ## Next
 
 - [Concepts: OAuth 2.0 / OIDC primer](/concepts/oauth2-oidc-primer) — read this first if "client_credentials" or "authorization_code + PKCE" are unfamiliar.
-- [Quick Start](/getting-started/install) — get a minimal OP running in 30 lines of Go.
+- [First login demo](/getting-started/start-here#first-login) — clone the provider repository, run an OP and RP together, and complete a browser sign-in.
+- [Quick Start](/getting-started/install) — configure the smallest OP.
 - [Use cases](/use-cases/) — production-shaped examples, each linked to a build-tagged file in `examples/`.

@@ -1,6 +1,6 @@
 ---
 title: go-oidc-provider とは
-description: OIDC OP を自作するか、既製の IdP を Go サービスに組み合わせるか。それぞれの難しさと、このライブラリの立ち位置。
+description: Go サービスで社内ログインを提供するときに本ライブラリが担うことと、既存の OIDC Provider を使う場合に必要なもの。
 pageClass: pg-why
 ---
 
@@ -22,7 +22,13 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
 |---|---|---|
 | **1. 自作する**<br>（`go-jose` + JWT ライブラリ） | 挙動を細かく制御できる | 脆弱性リスクを自分で抱える。例: 署名アルゴリズム混同、redirect URI の部分一致、PKCE ダウングレード、リフレッシュトークン再利用、cookie の適用範囲ミス、同意 POST の CSRF |
 | **2. 既製の IdP を前段に置く** | 運用機能が豊富 | ユーザテーブル、画面テンプレート、アップグレードの都合を IdP 側に合わせる必要がある。自分の Go サービスが、外部プロダクトの組み込み先になりやすい。 |
-| **3. `go-oidc-provider`** | プロトコルの責務はライブラリが持つ | ユーザアカウント・ストレージ・UI は自分で持ち込む |
+| **3. Go サービスに `go-oidc-provider` を組み込む** | OIDC プロトコル、ログインフロー、動作する組み込み HTML ページ | ユーザ情報の接続、アカウントのライフサイクル、製品固有のログイン方針は自分で決める |
+
+::: tip Provider を作るのか、既存 Provider を使うのか
+Go サービスが OpenID Provider（OP）になる場合に、本パッケージを使います。たとえば会社が社員ディレクトリにつなぐ Go 製ログインサービスを 1 つ運用し、給与・管理・社内アプリがそこへサインインします。各アプリは Relying Party（RP）、そのアプリのアクセストークンを受け付ける API は Resource Server（RS）です。ログインサービス側でユーザ情報と認証方針を本ライブラリに接続します。
+
+すでにある会社の Provider で自分のアプリにサインインさせたいだけなら、そのアプリは RP です。トークンを発行するサービス向けの本パッケージではなく、アプリ内で OIDC client library を使います。[OAuth 2.0 / OIDC 入門](/ja/concepts/oauth2-oidc-primer)で役割を確認できます。
+:::
 
 以降では、選択肢 1 や 2 でつまずきやすい点と、このライブラリがそれぞれにどう答えるかを見ていきます。
 
@@ -37,14 +43,14 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
     <!-- your application -->
     <rect class="fg-box" x="32" y="56" width="272" height="96" rx="8"/>
     <text class="fg-t" x="48" y="84">組み込み側のアプリ</text>
-    <text class="fg-s" x="48" y="108">ユーザ · 画面 · 保存先</text>
-    <text class="fg-mxs" x="48" y="132">LoginFlow · Store</text>
+    <text class="fg-s" x="48" y="108">アカウント運用 · 方針</text>
+    <text class="fg-mxs" x="48" y="132">ユーザ情報 · 登録</text>
     <path class="fg-edge" d="M304,104 H344" marker-end="url(#fg-a)"/>
     <!-- the library -->
     <rect class="fg-box fg-box--accent" x="344" y="56" width="272" height="96" rx="8"/>
     <text class="fg-t fg-accent" x="360" y="84">go-oidc-provider</text>
-    <text class="fg-s" x="360" y="108">OIDC / OAuth の手続き</text>
-    <text class="fg-mxs" x="360" y="132">/auth · /token · /jwks</text>
+    <text class="fg-s" x="360" y="108">プロトコル · トークン · ログインフロー</text>
+    <text class="fg-mxs" x="360" y="132">組み込み HTML ページ · /oidc/*</text>
     <path class="fg-edge" d="M616,104 H656" marker-end="url(#fg-a)"/>
     <!-- the consuming application -->
     <rect class="fg-box" x="656" y="56" width="272" height="96" rx="8"/>
@@ -52,13 +58,13 @@ Go でサービスを書いていると、自前で OpenID Connect Provider を�
     <text class="fg-s" x="672" y="108">利用するアプリケーション</text>
     <text class="fg-s" x="672" y="132">渡されたトークンを検証する</text>
   </svg>
-  <figcaption class="fig-note">本ライブラリはユーザテーブルもログイン画面もデータベースも要求しません。要求するのはインタフェースです。移行を強いる製品と、組み込むライブラリの違いはここにあります。</figcaption>
+  <figcaption class="fig-note">本ライブラリは user store をインタフェース経由で利用するため、既存のディレクトリやデータベースを維持できます。テンプレートを書かずに組み込み HTML ページでブラウザログインを試せます。製品独自の UI が必要なら、テンプレートや SPA に差し替えられます。</figcaption>
 </figure>
 
 境界の引き方は次の 3 点です。
 
 - **ライブラリの担当**: トークン発行、署名、PKCE、CSRF、同意とログアウトの手続き。
-- **組み込み側の担当**: ユーザ検索、パスワード検証、画面、保存先、ルータへのマウント。
+- **組み込み側の担当**: アカウント登録・復旧、ユーザ情報と認証方針、ルータへのマウント。組み込み HTML ドライバがログインと同意の流れを表示します。製品の UI に合わせてテンプレートや SPA に置き換えることもできます。
 - **危険な古い方式はどちらの側からも有効化できません。** 公開オプションとして用意しておらず、FAPI などのまとまった設定はプロファイルで固定されます。
 
 ## つまずきやすい点への答え
@@ -227,16 +233,17 @@ router.Handle("/", provider)
 router.Handle("/metrics", promhttp.HandlerFor(reg, promhttp.HandlerOpts{}))
 ```
 
-## このライブラリではないもの
+## このライブラリが管理しないもの
 
 ::: warning 意図的に対象外
-- **IdP ではありません。** ユーザを保存することも、メールを送信することもありません。ユーザモデルは組み込み側の責務で、ユーザの記録と保存済みのパスワードハッシュを返す store を用意すると、パスワードのステップがそれを検証します。パスワード、パスキー、TOTP、メール OTP、リカバリーコードのステップは同梱しています。同梱していない要素は `op.ExternalStep` として差し込みます。
+- **ユーザ管理製品ではありません。** 本ライブラリは OpenID Provider であり、プロトコルのエンドポイントとログイン・同意の画面を扱います。ユーザ登録、パスワード再設定、メール配信、ディレクトリ管理は行いません。`store.UserStore` を接続するか、パスワードステップにユーザ・パスワードストアを渡します。パスワードステップは保存済みハッシュを検証します。パスワード、パスキー、TOTP、メール OTP、リカバリーコードのステップは同梱しており、追加の要素は `op.ExternalStep` として接続できます。
 - **汎用 OAuth 2.0 フレームワークではありません。** OpenID Connect Core 1.0 と FAPI 2.0 系列を主な対象にしています。OAuth 2.0 単体の構成は `op.WithOpenIDScopeOptional` で表現できますが、設計は OIDC 寄りに寄せています。
-- **UI キットではありません。** 標準の HTML ドライバは無設定でも OP を起動できるよう同梱しているだけで、本番運用する組み込み側は独自テンプレートか SPA を持ち込む前提です。
+- **画面デザインシステムではありません。** UI を設定しない場合も、組み込み HTML ドライバが動作するログイン・同意・アカウント選択ページを表示します。試作中はそのまま使えます。製品のデザインに合わせる場合は、テンプレートか SPA を指定します。
 :::
 
 ## 次に読むもの
 
 - [OAuth 2.0 / OIDC 入門](/ja/concepts/oauth2-oidc-primer) — 「client_credentials」や「authorization_code + PKCE」が初耳なら、まずここから。
-- [クイックスタート](/ja/getting-started/install) — 30 行で最小 OP を立ち上げます。
+- [最初のログインを試す](/ja/getting-started/start-here#first-login) — 本体リポジトリを clone し、OP と RP を起動してブラウザログインを試します。
+- [クイックスタート](/ja/getting-started/install) — 最小構成の OP を設定します。
 - [ユースケース](/ja/use-cases/) — `examples/` のビルドタグ付きファイルにリンクした、本番に近い構成例です。

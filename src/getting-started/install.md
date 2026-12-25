@@ -5,9 +5,26 @@ description: Adding go-oidc-provider to a Go module.
 
 # Install
 
+## Add the module to your project
+
+Check your Go version with `go version`. This module requires Go 1.26.0 or newer.
+
+Use the directory that contains your application's `go.mod`. If the project already has a Go module, run:
+
 ```sh
 go get github.com/libraz/go-oidc-provider@v1.6.0
 ```
+
+For a new project, create a directory and initialize its module first:
+
+```sh
+mkdir my-oidc-provider
+cd my-oidc-provider
+go mod init example.com/my-oidc-provider
+go get github.com/libraz/go-oidc-provider@v1.6.0
+```
+
+`example.com/my-oidc-provider` is a placeholder module path. Replace it with your repository path when you publish the module.
 
 If you use the SQL, Redis, or DynamoDB adapter sub-modules, pin them to the same tag:
 

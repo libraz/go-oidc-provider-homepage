@@ -9,7 +9,7 @@ pageClass: pg-index
 <figure class="fig">
   <div class="fig-head">The provider is a handler inside your application</div>
   <svg class="fig-svg" role="img" aria-labelledby="home-embed-title" viewBox="0 0 1440 472" xmlns="http://www.w3.org/2000/svg">
-    <title id="home-embed-title">Clients call the OpenID Provider over HTTPS. The provider is an http.Handler that your Go application mounts under /oidc on its own router. It always serves discovery, JWKS, authorization, token, userinfo and logout endpoints, adds PAR, introspection, revocation, registration, device and CIBA endpoints when those features are enabled, and reaches storage, signing keys and the login flow through the options you pass to op.New.</title>
+    <title id="home-embed-title">Clients call the OpenID Provider over HTTPS. The provider is an http.Handler that your Go application mounts on its router. With a pathless issuer, discovery sits at the host root and the other endpoints default to /oidc. The default configuration serves discovery, JWKS, authorization, token, userinfo and logout endpoints, adds PAR, introspection, revocation, registration, device and CIBA endpoints when those features are enabled, and reaches storage, signing keys and the login flow through the options you pass to op.New.</title>
     <!-- 1440-wide viewBox: the landing column is ~1.6x a docs column, so this keeps the docs type scale at full width -->
     <text class="fg-lbl" x="32" y="52">clients</text>
     <rect class="fg-box" x="32" y="72" width="304" height="96" rx="8"/>
@@ -34,9 +34,9 @@ pageClass: pg-index
     <!-- provider -->
     <rect class="fg-box fg-box--accent" x="432" y="72" width="576" height="352" rx="8"/>
     <text class="fg-t fg-accent" x="448" y="100">op.New(…)</text>
-    <text class="fg-mxs fg-dim" x="448" y="124">http.Handler mounted at /oidc</text>
+    <text class="fg-mxs fg-dim" x="448" y="124">http.Handler on the application router</text>
     <path class="fg-rule" d="M448,144 H992"/>
-    <text class="fg-lbl" x="448" y="176">always</text>
+    <text class="fg-lbl" x="448" y="176">default configuration</text>
     <text class="fg-m" x="448" y="204">/auth</text>
     <text class="fg-m" x="592" y="204">/jwks</text>
     <text class="fg-m" x="448" y="228">/token</text>
@@ -71,19 +71,24 @@ pageClass: pg-index
     <text class="fg-mxs fg-accent" x="1088" y="380">WithLoginFlow</text>
     <text class="fg-xs fg-faint" x="1088" y="404">password · TOTP · passkey</text>
   </svg>
-  <figcaption class="fig-note">Nothing runs as a separate server — the handler mounts on net/http, chi, gin or any other router. Storage, keys and sign-in are parts of your application that the provider calls. Logging and metrics hook in the same way, through <code>WithLogger</code> and <code>WithPrometheus</code>.</figcaption>
+  <figcaption class="fig-note">Nothing runs as a separate server — the handler mounts on net/http, chi, gin or any other router. Storage, keys and sign-in are parts of your application that the provider calls. Logging and metrics hook in the same way, through <code>WithLogger</code> and <code>WithPrometheus</code>. For an issuer without a path, discovery sits at the host root. The other paths shown here use the default <code>/oidc</code> prefix.</figcaption>
 </figure>
 
 ## Standard use cases
 
-Five typical configurations. Each one links to a runnable example in the upstream repository.
+Start with local discovery, then choose a configuration for partner access, machine-to-machine calls, a custom sign-in screen or shared storage. [Compare use cases](/use-cases/) to see who signs in and whose permissions each flow uses.
 
 ### 1. Stand up the smallest possible OP
+
+After [installation](/getting-started/install), save this as `main.go` in your Go module. Run `go mod tidy`, then `go run .`. Open `http://127.0.0.1:8080/.well-known/openid-configuration` to see the endpoints your app can use. For browser sign-in, try the [login demo](/getting-started/start-here#first-login), which includes a client and a user.
 
 ```go
 package main
 
 import (
+  "crypto/ecdsa"
+  "crypto/elliptic"
+  "crypto/rand"
   "log"
   "log/slog"
   "net/http"
@@ -93,12 +98,20 @@ import (
 )
 
 func main() {
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
+  cookieKey := make([]byte, 32)
+  if _, err := rand.Read(cookieKey); err != nil {
+    log.Fatal(err)
+  }
   st := inmem.New()
   handler, err := op.New(
-    op.WithIssuer("https://op.example.com"),
+    op.WithIssuer("http://127.0.0.1:8080"),
     op.WithLogger(slog.Default()), // without it, request-time warnings are discarded
     op.WithStore(st),
-    op.WithKeyset(myKeyset),    // see Quick Start: ephemeral key generation
+    op.WithKeyset(op.Keyset{{KeyID: "demo", Signer: priv}}),
     op.WithCookieKeys(cookieKey), // 32 bytes — AES-256-GCM
     op.WithLoginFlow(op.LoginFlow{
       Primary: op.PrimaryPassword{Store: st.UserPasswords()},
@@ -107,11 +120,13 @@ func main() {
   if err != nil {
     log.Fatal(err)
   }
-  log.Fatal(http.ListenAndServe(":8080", handler))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", handler))
 }
 ```
 
-> See [`examples/01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) and [Quick Start](/getting-started/minimal).
+> See [`examples/01-minimal`](https://github.com/libraz/go-oidc-provider/tree/main/examples/01-minimal) and [Minimal OP](/getting-started/minimal).
+
+Examples 2–5 show configuration excerpts. They omit setup such as key generation and error handling. Follow the links in each section for runnable examples.
 
 ### 2. Run the library's FAPI 2.0 Baseline profile
 
@@ -140,7 +155,7 @@ handler, _ := op.New(
 `op.WithProfile(profile.FAPI2Baseline)` applies the FAPI 2.0 Security Profile (Final) to the whole OP.
 
 - Every authorization request goes through PAR, with PKCE.
-- Access tokens are sender-constrained: DPoP by default, mTLS as well once you enable `feature.MTLS`.
+- Access tokens are sender-constrained. The profile enables DPoP if neither DPoP nor mTLS is configured. To support both, enable both features explicitly.
 - Clients authenticate with `private_key_jwt` or mTLS, and a client assertion's `aud` is the issuer.
 - Refresh tokens do not rotate, and access tokens live at most 10 minutes.
 
@@ -246,10 +261,10 @@ go get github.com/libraz/go-oidc-provider@v1.6.0
 ::: info Upgrading
 v1.6.0 changes how the stable surface behaves. No exported symbol is removed, so your code compiles unchanged, but `op.New`, the endpoints and the store contract refuse more.
 
-- The SQL adapter needs migration `000007_v1.6.0` before the new binary starts. On MySQL it needs 8.0.20 or later and a strict `sql_mode`.
+- Apply SQL migration `000007_v1.6.0` before starting the new binary. MySQL requires 8.0.20 or later and a strict `sql_mode`. If you use PostgreSQL with pgx, [check the connection settings](/use-cases/sql-store#postgres-pgx) before upgrading.
 - On SQL with the device-code or CIBA grant, `Store.GC` has to run on a schedule: it is what deletes their expired rows.
 - Custom stores have new rules to pass; run the suites in `op/store/contract`.
-- `op.New` refuses settings that v1.5.0 accepted, such as a trusted proxy range of `0.0.0.0/0`. Start the production configuration in a test environment first.
+- Check the proxy addresses before deploying. `op.New` rejects `0.0.0.0/0` and `::/0` in the list that `op.WithMTLSProxy` uses to trust forwarded client certificates. With `op.WithTrustedProxies` alone, these ranges trigger a startup warning.
 - `op.StepRedirect` is new: a login step that [signs users in through an upstream provider](/use-cases/upstream-login).
 
 The upgrade list at the top of the v1.6.0 entry in [`CHANGELOG.md`](https://github.com/libraz/go-oidc-provider/blob/main/CHANGELOG.md) gives the steps in the order to act. A minor release may also break the stable API; the changelog marks each case **BREAKING** and says what to do. Symbols marked `Experimental:` in godoc are not stable.

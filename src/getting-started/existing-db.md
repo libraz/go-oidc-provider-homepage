@@ -6,16 +6,16 @@ pageClass: pg-getting-started-existing-db
 
 # Integrate with an existing database
 
-You have an application with a users table and a database, and you want it to sign users in as an OpenID Provider. The OP keeps its own records (clients, codes, tokens, sessions) in tables it creates, and reads your users through three methods. Your users table is never moved or replaced.
+Suppose your staff portal already holds employee accounts and you want employees to use them in a new timesheet app. Add an OpenID Provider (OP) to the portal. It reads your existing users table through three methods. Apply the SQL migrations to create separate tables for clients, authorization codes, tokens and sessions.
 
 ## 1. Give each user a subject
 
-Every user needs an opaque identifier that is assigned once and never reused. It becomes the `sub` claim, and every relying party keys its local account on it. An email address, a username or an auto-increment id does not qualify.
+Give each user a permanent opaque identifier such as a random UUID. By default this becomes the ID token’s `sub` claim. The relying party (RP) identifies an account by the pair of issuer (`iss`) and subject (`sub`). Never reassign a former employee’s identifier. Email addresses and usernames can change, and sequential row IDs can reveal user counts and may be reused.
 
 Check the subject column against this list:
 
 - At most 255 characters. The OP's own `subject` columns are `VARCHAR(255)`.
-- Compared byte for byte, case-sensitively. The OP's columns use `utf8mb4_0900_bin` on MySQL, so `"Alice"`, `"alice"` and `"alice "` are three subjects.
+- Compared byte for byte, case-sensitively. The OP's columns use `utf8mb4_0900_bin` on MySQL, so `"Alice"` and `"alice"` are different subjects.
 - No white space at either end, no NUL byte, and valid UTF-8. The OP refuses a subject that breaks one of these rules or the length limit.
 - Unique across the table.
 - Never reused for another person and never reassigned.
@@ -28,7 +28,7 @@ Where the OP reads users from depends on what you pass:
 |---|---|---|
 | `op.PrimaryPassword{Store: ...}` | login and claims, both from that store | your users table holds the passwords (the usual case) |
 | `op.WithUserStore(...)` | claims from that store | claims live elsewhere, or sign-in is not by password |
-| the SQL adapter's own `Users()` (table `oidc_users`) | login and claims from the OP's table | you have no users table of your own |
+| `op.PrimaryPassword{Store: st.UserPasswords()}` with the SQL adapter’s `oidc_users` table | login and claims from the OP's table | you have no users table of your own |
 
 ## 2. Write the user store
 

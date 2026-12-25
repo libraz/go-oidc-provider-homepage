@@ -6,7 +6,11 @@ pageClass: pg-getting-started-minimal
 
 # Minimal OP
 
-This is the shortest path to a running OP. `op.New` refuses to start unless it gets three values: `WithIssuer`, `WithStore` and `WithKeyset`. The default grant set includes `authorization_code`, the grant that sends a user through a browser, and that grant needs two more: `WithCookieKeys` to seal the browser cookies and `WithLoginFlow` to say how users sign in. An OP that serves only `client_credentials` needs the first three alone. The snippets also set `WithLogger`, without which the OP discards its request-time logs and audit records (the one-time "stored password hash is not argon2id, set `PrimaryPassword.LegacySchemes`" warning is one of them) and warns about it at start-up. They declare no security profile: an OP built without `WithProfile` runs `profile.OAuth21`, so every authorization-code request needs PKCE (see [Declaring a security profile](/use-cases/security-profile)).
+Start an OpenID Provider (OP) in the Go module you prepared during [installation](/getting-started/install). You will check that apps can discover the endpoints and fetch the public keys. To try the sign-in screen first, use the [login demo](/getting-started/start-here#first-login), which also runs an app.
+
+Choose **net/http** below if you are starting from scratch. Every provider needs an issuer URL, a store and signing keys. This example also configures a cookie key and a login method for browser sign-in. [Required options](/getting-started/required-options) explains which settings you can omit for service-to-service calls.
+
+If `op.New` returns an error, the configuration was rejected before the HTTP server started. In these examples, `log.Fatal(err)` prints the error and exits the program. Fix the option named in the message, then run the program again.
 
 <figure class="fig">
   <div class="fig-head">Five values in, one handler out</div>
@@ -24,7 +28,8 @@ This is the shortest path to a running OP. `op.New` refuses to start unless it g
     <text class="fg-s" x="48" y="284">ES256 signing keys</text>
     <rect class="fg-box" x="32" y="336" width="392" height="72" rx="8"/>
     <text class="fg-m" x="48" y="364">Cookie keys</text>
-    <text class="fg-s" x="48" y="388">AES-256-GCM sealing</text>
+    <text class="fg-s" x="48" y="384">session / interaction: AES-256-GCM</text>
+    <text class="fg-s" x="48" y="400">CSRF cookie: HMAC</text>
     <rect class="fg-box" x="32" y="440" width="392" height="72" rx="8"/>
     <text class="fg-m" x="48" y="468">Login flow</text>
     <text class="fg-s" x="48" y="492">how a user signs in</text>
@@ -66,7 +71,10 @@ import (
 func main() {
   // Ephemeral ECDSA P-256 (ES256) — replace with a vault / KMS key in
   // production. The Keyset is a slice of {KeyID, Signer}.
-  priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
   cookieKey := make([]byte, 32) // AES-256-GCM
   if _, err := rand.Read(cookieKey); err != nil {
     log.Fatal(err)
@@ -86,7 +94,7 @@ func main() {
   if err != nil {
     log.Fatal(err)
   }
-  log.Fatal(http.ListenAndServe(":8080", handler))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", handler))
 }
 ```
 
@@ -107,7 +115,10 @@ import (
 )
 
 func main() {
-  priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
   cookieKey := make([]byte, 32)
   if _, err := rand.Read(cookieKey); err != nil {
     log.Fatal(err)
@@ -130,7 +141,7 @@ func main() {
 
   r := chi.NewRouter()
   r.Mount("/", handler)
-  log.Fatal(http.ListenAndServe(":8080", r))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", r))
 }
 ```
 
@@ -151,7 +162,10 @@ import (
 )
 
 func main() {
-  priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+  if err != nil {
+    log.Fatal(err)
+  }
   cookieKey := make([]byte, 32)
   if _, err := rand.Read(cookieKey); err != nil {
     log.Fatal(err)
@@ -174,31 +188,45 @@ func main() {
 
   r := gin.New()
   r.Any("/*path", gin.WrapH(handler))
-  log.Fatal(http.ListenAndServe(":8080", r))
+  log.Fatal(http.ListenAndServe("127.0.0.1:8080", r))
 }
 ```
 
 :::
 
+Save the entire contents of one tab as `main.go` in your module. From that directory, resolve the dependencies and start the server.
+
+```sh
+go mod tidy
+go run .
+```
+
+Leave the terminal running and check these URLs in your browser. A warning about local HTTP is expected when the server starts.
+
+1. Open `http://127.0.0.1:8080/.well-known/openid-configuration`. Look for `issuer` set to `http://127.0.0.1:8080` in the JSON. An app can now retrieve the provider configuration.
+2. Open the value of `jwks_uri` in that JSON (`http://127.0.0.1:8080/oidc/jwks` here). Check that `keys` contains a public key with `kid` set to `k1`.
+
+There is no sign-in screen at the root URL. Press Ctrl+C in the terminal to stop the server before continuing.
+
 ::: tip Production caveats
 - **Keys**: generated at start-up here. Load them from a vault or KMS in production, so tokens survive a restart.
 - **Store**: in memory here. Use `op/storeadapter/sql`, `op/storeadapter/dynamodb` or `composite` in production. Redis is the volatile tier of a `composite` deployment, not a store on its own.
-- **Issuer**: a loopback `http` URL here so the `curl` commands below work. Use the public `https` URL in production.
+- **Issuer**: a loopback `http` URL here for the browser checks above. Use the public `https` URL in production.
 - **Listener**: plain HTTP here. Put a TLS-terminating ingress in front.
-:::
-
-::: details What you can try right now
-1. `curl http://127.0.0.1:8080/.well-known/openid-configuration` returns the discovery document. For an issuer without a path it sits at the host root, whatever the mount prefix is.
-2. `curl http://127.0.0.1:8080/oidc/jwks` returns the public keys that verify ID tokens. The default mount prefix is `/oidc`; `op.WithMountPrefix("/")` moves the endpoints to the root.
-3. `/oidc/auth` answers every request with an error until a client is registered. The next section adds one client and one user.
 :::
 
 ## Add one client and one user
 
-A relying party (RP) is an application that asks the OP to sign users in. The OP only accepts requests from clients it knows, so register the RP and give the password step someone to authenticate:
+A relying party (RP) is an application that asks the OP to sign users in. The example above starts an OP but has no registered client or user, so a browser authorization request cannot complete. The snippets below are overlays for the `net/http` example above, not a separate program. Add the two imports to its import block:
 
 ```go
-// extra imports: "context", "github.com/libraz/go-oidc-provider/op/store"
+"context"
+"github.com/libraz/go-oidc-provider/op/store"
+```
+
+After `st := inmem.New()` and before `handler, err := op.New(...)`, add a demo user:
+
+```go
 hash, err := op.HashPassword("demo")
 if err != nil {
   log.Fatal(err)
@@ -207,26 +235,24 @@ st.PutUserWithPassword(context.Background(), &store.User{
   Subject: "demo-user",
   Claims:  map[string]any{"name": "Demo User", "email": "demo@example.com"},
 }, "demo", hash)
+```
 
-// pass to op.New alongside the options above
+Replace the existing `op.WithLoginFlow(...)` option inside `op.New` with both options below.
+
+```go
+op.WithLoginFlow(op.LoginFlow{
+  Primary: op.PrimaryPassword{Store: st.UserPasswords()},
+}),
 op.WithStaticClients(op.PublicClient{
   ID:           "demo-rp",
   RedirectURIs: []string{"http://127.0.0.1:9090/callback"},
   Scopes:       []string{"openid", "profile"},
-})
+}),
 ```
 
-`PutUserWithPassword` stores the hash as given, so a plaintext password would never match; hash it with `op.HashPassword`. A `PublicClient` has no secret and relies on PKCE, so the RP must send a code challenge. The upstream example below ships an RP that does.
+`PutUserWithPassword` stores the hash as given, so a plaintext password would never match; hash it with `op.HashPassword`. A `PublicClient` has no secret and relies on PKCE, so the RP must send a code challenge. The paired demo linked below includes an RP that sends one.
 
-## Run the upstream example
-
-```sh
-git clone https://github.com/libraz/go-oidc-provider.git
-cd go-oidc-provider
-(cd examples/01-minimal && GOWORK=off go run -tags example .)
-```
-
-`01-minimal` starts two listeners in one process: the OP on `:8080` and a small RP on `:9090`. Open `http://127.0.0.1:9090/`, choose to log in, sign in as `demo` / `demo`, approve the consent screen, and the RP shows the verified ID token claims. The example keeps key generation (`examples/internal/devkeys`) and listener boilerplate (`examples/internal/serve`) out of `main.go`, so the file stays focused on `op.New`.
+For a complete browser sign-in, try the paired [first-login demo](/getting-started/start-here#first-login). It starts an OP and an RP together, registers the demo client and user, and shows the claims the RP verifies after you sign in.
 
 ## Next
 

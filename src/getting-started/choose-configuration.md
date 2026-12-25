@@ -6,17 +6,17 @@ pageClass: pg-getting-started-choose-configuration
 
 # Choose a configuration
 
-Seven deployment shapes cover most OPs. Answer the questions to narrow them to one, or scan the cards, then read the guide linked from the card that matches yours. Every value on a card is the choice that shape needs, not the only one the library allows.
+Where will your app handle tokens? A timesheet app whose Go server receives tokens needs a different client type from one that handles them entirely in browser JavaScript. Answer the questions below or compare the seven cards, then open the guide closest to your situation.
 
 <ConfigWizard />
 
-The default set is the 13 tables a code-flow OP with password login reads; [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md#which-tables-a-configuration-reads) lists them, and the other tables an option adds. Apply every migration file whichever shape you pick. A table that no feature of your configuration writes to stays empty. A bundled `oidc_users` table is needed only when you pass the adapter's own user store, and your own users table (the usual case, see [Integrate with an existing database](/getting-started/existing-db)) needs none.
+**If you use the SQL store**, the default set is the 13 tables a code-flow OP with password login reads; [`TABLES.md`](https://github.com/libraz/go-oidc-provider/blob/main/op/storeadapter/sql/schema/TABLES.md#which-tables-a-configuration-reads) lists them, and the other tables an option adds. Apply every migration file whichever shape you pick. A table that no feature of your configuration writes to stays empty. A bundled `oidc_users` table is needed only when you pass the adapter's own user store, and your own users table (the usual case, see [Integrate with an existing database](/getting-started/existing-db)) needs none.
 
 ## Reading the card fields
 
 - **Client type** is the seed passed to `op.WithStaticClients`. The seed fixes the token-endpoint authentication method, so `op.PublicClient` means `none` with PKCE, `op.ConfidentialClient` a client secret, and the private-key and certificate seeds an asymmetric method. Dynamic registration and an admin API create the same kinds of client at run time ([Client onboarding](/use-cases/client-onboarding)).
-- **Profile** is one per OP, not per client. `profile.OAuth21` is what an OP gets without `op.WithProfile`; it requires PKCE and nothing else. A FAPI profile narrows client authentication to asymmetric methods for every client, so public clients and shared-secret clients cannot share an OP with it. Run a SPA and a FAPI API as two OPs, or leave the FAPI profile out.
-- **Consent** is shown unless a static client is listed in `op.WithFirstPartyClients`. The list accepts only statically seeded clients and is refused together with a FAPI 2.0 profile.
+- **Profile** is one per OP, not per client. `profile.OAuth21` is what an OP gets without `op.WithProfile`; it requires PKCE for the authorization code flow. A FAPI profile narrows client authentication to asymmetric methods for every client, so public clients and shared-secret clients cannot share an OP with it. Run a SPA and a FAPI API as two OPs, or leave the FAPI profile out.
+- **Consent** normally appears on first use. The provider may skip the prompt when an earlier approval covers the request. To skip consent for your own apps, list statically registered clients in `op.WithFirstPartyClients`. This option is incompatible with FAPI 2.0 profiles.
 - **Sender constraint** binds a token to a key or certificate. A FAPI profile requires one; the other shapes run on bearer tokens unless you enable `feature.DPoP` or `feature.MTLS`. [Sender constraint](/concepts/sender-constraint) compares the two.
 - **Subject type** is `public` unless `op.WithPairwiseSubject` is set and the client asks for `pairwise`. The mode is fixed once grants exist, so decide it before launch.
 

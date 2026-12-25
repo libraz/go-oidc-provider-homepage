@@ -16,8 +16,9 @@ const copy = computed(() =>
           { text: 'http.Handler', mono: true },
           { text: ' に組み込める OpenID Connect Provider。' }
         ] as Part[],
-        sub: 'net/http、chi、gin など任意のルータで動作。PAR · JAR · DPoP · mTLS を内蔵し、PKCE は既定で必須。安全でない構成は op.New の時点で止まります。FAPI 2.0 Final の Baseline / Message Signing に対応。',
-        primary: { text: 'クイックスタート', link: '/ja/getting-started/install' },
+        sub: '社内ポータルと勤怠アプリで、同じ社員アカウントを使えるようにします。まずは手元でログインを試し、その後で自社のユーザデータベースに接続できます。',
+        codeComment: '鍵の生成処理は省略しています。',
+        primary: { text: 'クイックスタート', link: '/ja/getting-started/start-here' },
         secondaryGh: { text: 'GitHub で見る', link: 'https://github.com/libraz/go-oidc-provider' },
         secondaryWhy: { text: 'go-oidc-provider とは', link: '/ja/why' },
         trust: [
@@ -26,7 +27,7 @@ const copy = computed(() =>
           'APACHE-2.0',
           'GO ≥ 1.26'
         ],
-        codeLabel: 'main.go',
+        codeLabel: 'main.go の抜粋',
         codeLang: 'GO'
       }
     : {
@@ -36,8 +37,9 @@ const copy = computed(() =>
           { text: 'http.Handler', mono: true },
           { text: '.' }
         ] as Part[],
-        sub: 'Works with net/http, chi, gin, or any router. PAR · JAR · DPoP · mTLS built in, PKCE required by default, and unsafe configurations fail at op.New. Targets FAPI 2.0 Final Baseline & Message Signing.',
-        primary: { text: 'Quick Start', link: '/getting-started/install' },
+        sub: 'Let employees sign in to the staff portal and the timesheet app with the same account. Try a local sign-in first, then connect your own user database.',
+        codeComment: 'Key generation omitted.',
+        primary: { text: 'Quick Start', link: '/getting-started/start-here' },
         secondaryGh: { text: 'View on GitHub', link: 'https://github.com/libraz/go-oidc-provider' },
         secondaryWhy: { text: 'Why this library', link: '/why' },
         trust: [
@@ -46,7 +48,7 @@ const copy = computed(() =>
           'APACHE-2.0',
           'GO ≥ 1.26'
         ],
-        codeLabel: 'main.go',
+        codeLabel: 'main.go excerpt',
         codeLang: 'GO'
       }
 )
@@ -79,27 +81,26 @@ const copy = computed(() =>
         </div>
         <p class="op-hero-trust">{{ copy.trust.join('  ·  ') }}</p>
       </div>
-      <aside class="op-hero-code" aria-label="Example: mount as http.Handler">
+      <aside class="op-hero-code" :aria-label="copy.codeLabel">
         <header class="op-hero-code-bar">
           <span class="op-hero-code-label">{{ copy.codeLabel }}</span>
           <span class="op-hero-code-lang">{{ copy.codeLang }}</span>
         </header>
         <pre
           class="op-hero-code-body"
-        ><code><span class="tk-c">// Mount an OIDC Provider on any http.Handler.</span>
+        ><code><span class="tk-c">// {{ copy.codeComment }}</span>
 store := inmem.<span class="tk-fn">New</span>()
 handler, err := op.<span class="tk-fn">New</span>(
-    op.<span class="tk-fn">WithIssuer</span>(<span class="tk-s">"https://op.example.com"</span>),
+    op.<span class="tk-fn">WithIssuer</span>(<span class="tk-s">"http://127.0.0.1:8080"</span>),
     op.<span class="tk-fn">WithStore</span>(store),
     op.<span class="tk-fn">WithKeyset</span>(keys),
     op.<span class="tk-fn">WithCookieKeys</span>(cookieKey),
     op.<span class="tk-fn">WithLoginFlow</span>(op.LoginFlow{
         Primary: op.PrimaryPassword{Store: store.UserPasswords()},
     }),
-    op.<span class="tk-fn">WithProfile</span>(profile.FAPI2Baseline),
 )
-if err != nil { panic(err) }
-http.<span class="tk-fn">ListenAndServe</span>(<span class="tk-s">":8080"</span>, handler)</code></pre>
+if err != nil { log.Fatal(err) }
+log.Fatal(http.<span class="tk-fn">ListenAndServe</span>(<span class="tk-s">"127.0.0.1:8080"</span>, handler))</code></pre>
       </aside>
     </div>
   </section>
