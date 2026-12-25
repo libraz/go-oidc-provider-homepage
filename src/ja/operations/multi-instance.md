@@ -138,14 +138,27 @@ session は永続（SQL）にも揮発（永続化無しの Redis）にも置け
 
 ## 正常停止と切り離されたログアウト配送
 
-RP-Initiated Logout は、ブラウザへの応答後も Back-Channel Logout 配送を実行していることがあります。HTTP サーバを先に止め、その後 provider を drain します。
+応答を返した後も、処理が残ることがあります。Back-Channel Logout の配送、Shared Signals の push worker、クライアントが切断した後にリクエストが済ませる後始末（再利用された認可コードから発行したトークンの失効など）です。HTTP サーバを先に止め、その後 provider を drain します。context は呼び出しごとに別のものを渡し、`Provider.Shutdown` には 90 秒以上を与え、両方が nil を返したときだけストアを閉じてください。
 
 ```go
-srv.Shutdown(ctx)      // 受付を停止
-provider.Shutdown(ctx) // detached fan-out を drain
+httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancelHTTP()
+httpErr := srv.Shutdown(httpCtx) // 受付を停止
+
+opCtx, cancelOP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelOP()
+opErr := provider.Shutdown(opCtx) // その後 provider を drain
+
+if httpErr == nil && opErr == nil {
+  _ = db.Close() // ストアを使う処理はもう残っていない
+} else {
+  log.Printf("shutdown incomplete: http=%v op=%v", httpErr, opErr)
+}
 ```
 
-`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限し、`BackchannelLogout.Timeout` は各 RP リクエストを別々に制限します（既定 5 秒）。どちらも `WithBackchannelLogout` に渡す値のフィールドです。`Provider.Shutdown(ctx)` は実行中の fan-out が完了するまで待ちますが、provider がリクエストを受け付けるのを止めるわけではありません。HTTP サーバを先に止めるのはそのためです。drain 中も全レプリカで共有セッション／grant ストアを使って対象解決を一貫させてください。
+2 つ目の context は、最初の呼び出しが戻ってから作ります。1 つを共有すると、provider に必要な時間を HTTP サーバが使い切ることがあります。オーケストレータの終了猶予は、両方の合計より長くしてください。
+
+`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限し、`BackchannelLogout.Timeout` は各 RP リクエストを別々に制限します（既定 5 秒）。どちらも `WithBackchannelLogout` に渡す値のフィールドです。`FanOutBudget` を延ばす場合は、その差を 90 秒に加えます。`Provider.Shutdown(ctx)` は、実行中の fan-out と後始末、それらの監査レコードが完了するまで待ちますが、provider がリクエストを受け付けるのを止めるわけではありません。HTTP サーバを先に止めるのはそのためです。drain 中も全レプリカで共有セッション／grant ストアを使って対象解決を一貫させてください。
 
 ## Cookie 鍵の一貫性
 

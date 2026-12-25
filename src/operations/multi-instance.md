@@ -140,14 +140,27 @@ A login in progress (`/interaction/{uid}`) keeps its state in the `store.Interac
 
 ## Graceful shutdown and detached logout
 
-RP-initiated logout may leave Back-Channel Logout deliveries running after the browser response. Stop the HTTP server before draining the provider:
+Work can outlast a response: Back-Channel Logout deliveries, the Shared Signals push worker, and clean-ups a request owes after its client has left, such as revoking the tokens of a replayed code. Stop the HTTP server first and drain the provider second. Give each call a context of its own, allow `Provider.Shutdown` at least 90 seconds, and close the store only when both returned nil:
 
 ```go
-srv.Shutdown(ctx)      // stop accepting
-provider.Shutdown(ctx) // then drain detached fan-out
+httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 30*time.Second)
+defer cancelHTTP()
+httpErr := srv.Shutdown(httpCtx) // stop accepting
+
+opCtx, cancelOP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelOP()
+opErr := provider.Shutdown(opCtx) // then drain the provider
+
+if httpErr == nil && opErr == nil {
+  _ = db.Close() // nothing uses the store any more
+} else {
+  log.Printf("shutdown incomplete: http=%v op=%v", httpErr, opErr)
+}
 ```
 
-`BackchannelLogout.FanOutBudget` bounds one whole detached fan-out (30 seconds by default), while `BackchannelLogout.Timeout` bounds each RP request independently (5 seconds by default); both are fields of the value passed to `WithBackchannelLogout`. `Provider.Shutdown(ctx)` waits for fan-outs already in flight and does not stop the provider from serving, which is why the HTTP server stops first. Use the shared session and grant stores on every replica so target resolution is consistent during the drain.
+Create the second context after the first call has returned; with a shared one, the server can use up the time the provider needs. Set the orchestrator's termination grace period above the sum of both.
+
+`BackchannelLogout.FanOutBudget` bounds one whole detached fan-out (30 seconds by default), while `BackchannelLogout.Timeout` bounds each RP request independently (5 seconds by default); both are fields of the value passed to `WithBackchannelLogout`. If you raise `FanOutBudget`, add the difference to the 90 seconds. `Provider.Shutdown(ctx)` waits for fan-outs, clean-ups and their audit records already in flight and does not stop the provider from serving, which is why the HTTP server stops first. Use the shared session and grant stores on every replica so target resolution is consistent during the drain.
 
 ## Cookie key consistency
 

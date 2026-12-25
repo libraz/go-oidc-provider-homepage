@@ -14,8 +14,9 @@ Every user needs an opaque identifier that is assigned once and never reused. It
 
 Check the subject column against this list:
 
-- At most 255 bytes. The OP's own `subject` columns are `VARCHAR(255)`.
-- Compared byte for byte, case-sensitively. The OP's columns use `utf8mb4_bin` on MySQL, so `Alice` and `alice` are two subjects.
+- At most 255 characters. The OP's own `subject` columns are `VARCHAR(255)`.
+- Compared byte for byte, case-sensitively. The OP's columns use `utf8mb4_0900_bin` on MySQL, so `"Alice"`, `"alice"` and `"alice "` are three subjects.
+- No white space at either end, no NUL byte, and valid UTF-8. The OP refuses a subject that breaks one of these rules or the length limit.
 - Unique across the table.
 - Never reused for another person and never reassigned.
 
@@ -101,6 +102,8 @@ go func() {
 ```
 
 [Schedule retention GC](/use-cases/sql-store#schedule-retention-gc) covers a sweep driven by your own scheduler instead.
+
+At exit, stop the HTTP server, call `provider.Shutdown` with its own 90 second context, end `RunGC` and wait for it to return, and close the database last, only when the HTTP server's `Shutdown` and `provider.Shutdown` both returned nil. [Graceful shutdown](/operations/multi-instance#graceful-shutdown-and-detached-logout) has the code.
 
 ## 4. Construct the provider
 

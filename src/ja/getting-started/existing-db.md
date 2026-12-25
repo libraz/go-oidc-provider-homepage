@@ -14,8 +14,9 @@ users テーブルとデータベースを持つアプリケーションを、Op
 
 subject の列は、次の条件で確認してください。
 
-- 255 バイト以内。OP 自身の `subject` 列は `VARCHAR(255)` です。
-- バイト単位で、大文字小文字を区別して比較される。OP の列は MySQL で `utf8mb4_bin` を使うため、`Alice` と `alice` は別の subject です。
+- 255 文字以内。OP 自身の `subject` 列は `VARCHAR(255)` です。
+- バイト単位で、大文字小文字を区別して比較される。OP の列は MySQL で `utf8mb4_0900_bin` を使うため、`"Alice"`、`"alice"`、`"alice "` は 3 つの別の subject です。
+- 先頭と末尾に空白がなく、NUL バイトを含まず、UTF-8 として正しい。これらの条件か長さの上限を満たさない subject を、OP は拒否します。
 - テーブル内で一意。
 - 別の人に再利用せず、付け替えもしない。
 
@@ -101,6 +102,8 @@ go func() {
 ```
 
 自前のスケジューラから sweep を呼ぶ方法は [retention GC をスケジュールする](/ja/use-cases/sql-store#schedule-retention-gc) にあります。
+
+終了時は、HTTP サーバを止め、専用の 90 秒の context で `provider.Shutdown` を呼び、`RunGC` を終わらせて戻るのを待ちます。DB を閉じるのは最後で、HTTP サーバの `Shutdown` と `provider.Shutdown` がどちらも nil を返した場合だけにしてください。コードは [正常停止](/ja/operations/multi-instance#正常停止と切り離されたログアウト配送) にあります。
 
 ## 4. プロバイダを構築する
 
