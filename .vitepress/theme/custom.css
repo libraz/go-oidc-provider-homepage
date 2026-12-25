@@ -1,8 +1,8 @@
 /* Site stylesheet — a barrel over the layers in ./styles.
  *
  * Order matters: tokens define the vocabulary everything else reads, the
- * reading surface comes next, then the figure layer and the shared
- * components that sit on top of it, then the landing page, which is
+ * header and the reading surface come next, then the figure layer and the
+ * shared components that sit on top of it, then the landing page, which is
  * scoped to `.VPHome` and independent of the rest.
  *
  * pages.css is the exception to the layering: a small amount of layout
@@ -10,6 +10,7 @@
  */
 
 @import "./styles/tokens.css";
+@import "./styles/nav.css";
 @import "./styles/docs.css";
 @import "./styles/figures.css";
 @import "./styles/components.css";

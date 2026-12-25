@@ -1,0 +1,29 @@
+/* =========================================
+   Header
+
+   VitePress swaps the menu button for the full nav at 768px. The Japanese
+   nav beside a sidebar only fits from about 1680px, so the button and its
+   panel stay up to there. Below 768px the defaults already apply.
+   ========================================= */
+@media (min-width: 768px) and (max-width: 1679.98px) {
+  .VPNavBar .content-body > .menu,
+  .VPNavBar .content-body > .translations,
+  .VPNavBar .content-body > .appearance,
+  .VPNavBar .content-body > .social-links,
+  .VPNavBar .content-body > .extra {
+    display: none;
+  }
+
+  .VPNavBar .content-body > .hamburger {
+    display: flex;
+  }
+
+  .VPNav > .VPNavScreen.VPNavScreen {
+    display: block;
+  }
+
+  /* The fixed header is transparent over a sidebar; the open panel needs it solid. */
+  .VPNav > .VPNavBar.screen-open.screen-open {
+    background-color: var(--vp-nav-bg-color);
+  }
+}
