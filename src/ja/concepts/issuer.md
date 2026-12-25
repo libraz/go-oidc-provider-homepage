@@ -50,15 +50,15 @@ OIDC Discovery 1.0 §4 は、issuer 末尾のスラッシュを除いたうえ�
 
 `op.New` は構築時の検証パスで issuer を検査し、不正な値のまま起動せずエラーを返します。ルールは次のとおりです。
 
-- **空でない、parse 可能な URL であること**。空文字列、`url.Parse` が失敗する文字列は拒否されます。
-- **絶対 URL で、authority を持つこと**。`oidc.example.com`（scheme なし）も `https:///path`（host なし）も失敗します。
-- **query を持たないこと**。`?` を含む URL は拒否されます。discovery URL が不正になるためです。
-- **fragment を持たないこと**。`#` を含む URL は同じ理由で拒否されます。
+- **空でない、parse 可能な URL であること**。空文字列、`url.Parse` が失敗する文字列、正しい UTF-8 でない文字列は拒否されます。
+- **絶対 URL で、authority を持つこと**。`oidc.example.com`（scheme なし）も `https:///path`（host なし）も失敗します。userinfo を含むもの（`https://user@idp.example.com`）、ポートが空または 1〜65535 の範囲外のものも同じです。
+- **query を持たないこと**。`?` を含む URL は、後ろに何もなくても拒否されます。discovery URL が不正になるためです。
+- **fragment を持たないこと**。`#` を含む URL も、後ろに何もない場合を含めて、同じ理由で拒否されます。
 - **末尾スラッシュを持たないこと**。`https://idp.example.com/` も `https://idp.example.com/oidc/` も拒否されます。issuer は well-known の suffix と連結されるため、末尾スラッシュがあると同じ文書に対して非正規のもうひとつの綴りが生まれます。
 - **scheme は全て小文字であること**。`HTTPS://idp.example.com` も `HtTpS://idp.example.com` も拒否されます。検証は生入力に対して行うので、scheme を小文字化するパーサで揺れが隠れることはありません。
 - **host は全て小文字であること**。`https://IDP.example.com` も `https://IDP.EXAMPLE.COM/oidc` も拒否されます。`u.Host` は生の case を保持するので、authority の中に大文字があれば検査で落ちます。
 - **既定ポートを省略すること**。`https://idp.example.com:443`、`https://idp.example.com:443/oidc`、`http://127.0.0.1:80` は拒否されます。冗長な既定ポートは、ロードバランサが片側だけ正規化した瞬間に byte 一致を壊します。
-- **path が正規形であること**。`..` セグメント、`.` セグメント、重複スラッシュ（`https://idp.example.com/a/../b`、`https://idp.example.com/a/./b`、`https://idp.example.com//oidc`）は拒否されます。検証は `path.Clean` を通し、round-trip しないものは弾きます。
+- **path が正規形であること**。`..` セグメント、`.` セグメント、重複スラッシュ（`https://idp.example.com/a/../b`、`https://idp.example.com/a/./b`、`https://idp.example.com//oidc`）は拒否されます。検証は `path.Clean` を通し、round-trip しないものは弾きます。エスケープされたスラッシュ（`%2F`）、空白、制御文字、`` ? # { } % \ `` の各文字も、percent-encode の有無にかかわらず拒否します。非 ASCII 文字のように percent-encode が必要なそれ以外の文字を含む path は受け付けますが、起動時に正しい綴りを示す警告を出します。その下に公開されるエンドポイント URL は、URI として正しくありません。
 - **`https` であること**。唯一の例外は loopback の IP リテラル（`127.0.0.0/8` と `[::1]`）で、開発時の起動が TLS なしで済むよう plain `http` を許容します。テキストの `localhost` は例外に **含まれません**。DNS で解決される名前は乗っ取られる可能性があるためです（RFC 8252 §8.3）。`op.WithAllowLocalhostIssuerForDev()` を使うと、issuer の `localhost` を明示的に許可できます（`localhost` 上の `http` issuer、たとえば `http://localhost:8080` が条件です）。ローカルで passkey を扱う場合はこれが必要です。WebAuthn の Relying Party ID はドメインでなければならず、`127.0.0.1` の issuer には対にできる RP ID が存在しないからです。開発マシンの中だけで使ってください（redirect URI の `localhost` は別のオプション `op.WithAllowLocalhostRedirectURIs()` で、[redirect URI](/ja/concepts/redirect-uri) を参照してください）。このオプションで判定結果が変わるため、issuer の検証は `WithIssuer` の中ではなく `op.New` の検証パスで走り、オプションを渡す順序は結果に影響しません。
 
 これらのルールにより、`iss` は discovery 文書、発行する全トークン、認可応答の `iss` パラメータで byte 完全一致になります。RFC 9207 のミックスアップ防御で RP が比較するのはこの形です。
