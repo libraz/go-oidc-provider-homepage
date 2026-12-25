@@ -9,7 +9,9 @@ description: Customise consent with op.HTMLUI, locale bundles, or the JSON drive
 
 After the user authenticates, OIDC Core 1.0 §3.1.2.4 requires the OP to obtain an authorization decision before it releases information. One permitted way is an interactive dialogue in which **the user, not the RP, approves or denies the requested scopes** (`profile`, `email`, whatever the RP listed). Prior administrative consent or another established condition can also suffice. This page covers the library's interactive consent screen between login and the redirect back to the RP; [Consent](/concepts/consent) explains when the OP shows it and when it remembers an earlier answer.
 
-The bundled consent page works, but you will usually want your own logo, copy, privacy and terms links, and languages. Pick the lightest path that gets you there:
+The bundled consent page works, but you will usually want your own logo, copy, privacy and terms links, and languages. The built-in page names the client by `client_name`, or by its `client_id`. It shows no logo and no link to the client's homepage, privacy policy or terms, although OpenID Connect Dynamic Client Registration recommends showing each of them when a client registers it. To show them, render `Client.LogoURL`, `Client.PolicyURI` and `Client.TosURI` in your own template and allow the logo's origin in `Consent.ContentSecurityPolicy`. `LogoURL` is always empty for a client identified by a metadata document URL.
+
+Pick the lightest path that gets you there:
 
 | You want to change | Use | The OP keeps |
 |---|---|---|
@@ -51,7 +53,7 @@ See [i18n / locale negotiation](/use-cases/i18n) for the key catalogue and how t
 
 ## Path 2 — Custom consent template (server-rendered)
 
-When you want branded HTML but still want the OP to own state, CSRF, and consent persistence, pass `op.HTMLUI{Consent: ...}` to `op.WithUI`, with a parsed `*html/template.Template` inside an `op.PageTemplate`. The template receives `interaction.ConsentTemplateData`: `Client` (name, logo, policy and terms URLs), `Scopes` (each with `Name`, `Description`, `Required`), `StateRef`, `CSRFToken`, `ApprovedScopesField`, `SubmitMethod`, and `SubmitAction`.
+When you want branded HTML but still want the OP to own state, CSRF, and consent persistence, pass `op.HTMLUI{Consent: ...}` to `op.WithUI`, with a parsed `*html/template.Template` inside an `op.PageTemplate`. The template receives `interaction.ConsentTemplateData`: `Client` (name, logo, policy and terms URLs), `Scopes` (each with `Name`, `Description`, `Required`), `Claims`, `AuthorizationDetails`, `Locale`, `StateRef`, `CSRFToken`, `ApprovedScopesField`, `SubmitMethod`, and `SubmitAction`.
 
 ```go
 tmpl := template.Must(template.ParseFiles("consent.html"))
@@ -64,12 +66,14 @@ op.New(
 )
 ```
 
-The form your template renders must POST three values to `SubmitAction`: `state_ref`, `csrf_token`, and a field named `ApprovedScopesField` (`approved_scopes`) holding the approved scope names joined by spaces. A template that approves every requested scope with one button, as [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) does, posts all of them. Per-scope checkboxes need client-side script to build the joined value; the bundled screen has no decline button for the same reason. A required scope cannot be dropped: the OP answers 4xx when the submission omits one.
+A template must list every name in `Claims` and every element of `AuthorizationDetails`, and say that approving shares and grants them all: the OP records the approval whether or not the page showed them.
+
+The form your template renders must POST three values to `SubmitAction`: `state_ref`, `csrf_token`, and a field named `ApprovedScopesField` (`approved_scopes`) holding the approved scope names joined by spaces. A template that approves every requested scope with one button, as [`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) does, posts all of them. Per-scope checkboxes need client-side script to build the joined value; the bundled screen has no decline button for the same reason. A required scope cannot be dropped, and `openid` is always required when the request asks for it: a submission without one gets a 400 and can be corrected on the same page.
 
 `op.WithUI` may be called once and takes one mode, so `op.HTMLUI` and `op.SPAUI` are alternatives. `Login` and `Chooser` can sit in the same `op.HTMLUI` as `Consent`; a page you leave out keeps the built-in markup. To lay the template over a driver of your own, pass an `interaction.TemplateOverlayDriver` with that driver as `Inner` to `op.DriverUI` instead.
 
-::: warning One fixed language
-`ConsentTemplateData` carries no locale and no message bundle, so a custom template renders a single language. If you need several, choose the language in the template yourself, or use the JSON driver, whose prompts carry the resolved `locale`.
+::: warning Texts are yours
+`ConsentTemplateData` carries the resolved `Locale` but no message bundle. Choose the texts by `Locale` in the template yourself.
 :::
 
 ### CSP for a custom template
@@ -80,6 +84,7 @@ A non-empty value is normalized by `interaction.NormalizeCSP` when `op.New` runs
 
 - `form-action` is refused, because browsers apply it to redirect targets and it would block the cross-origin redirect that completes a successful consent.
 - `frame-ancestors` and `base-uri` must be exactly `'none'` when present; if you omit them, the OP appends them.
+- The policy must contain `default-src` or `script-src`; one with neither would allow every script.
 - A comma, a control character, or a non-ASCII byte is refused.
 
 A refused policy fails `op.New` with `interaction.ErrCSPNotPermitted`.
@@ -95,6 +100,7 @@ If you need to own the markup (custom layout, brand assets, framework-rendered c
   "type": "consent.scope",
   "data": {
     "scopes": [{"name": "openid", "description": "...", "required": true}, {"name": "email", "description": "...", "required": false}],
+    "claims": ["phone_number"],
     "client": {"client_id": "demo-spa", "name": "Demo", "logo_url": "", "client_uri": "", "policy_uri": "", "tos_uri": ""}
   },
   "state_ref": "...",
@@ -102,6 +108,8 @@ If you need to own the markup (custom layout, brand assets, framework-rendered c
   "locale": "ja"
 }
 ```
+
+`claims` and `authorization_details` are absent when the request has none to show. When they are present, show every name and every element, and say that approving shares and grants them all. `data` holds the values as the client sent them: replace the Unicode direction controls U+202A-U+202E and U+2066-U+2069 with U+FFFD before showing them, in Go with `interaction.DisplayText`. `JSON.parse` rounds an integer above 2^53, so let a detail type carry such a value as a string.
 
 The SPA POSTs `{ "state_ref": "...", "values": { "approved_scopes": "openid email" } }` back. A user who declines the whole request sends `DELETE` to the same interaction URL.
 

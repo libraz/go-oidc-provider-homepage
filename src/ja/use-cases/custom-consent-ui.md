@@ -9,7 +9,9 @@ description: op.HTMLUI、ロケール bundle、JSON ドライバで、provider �
 
 ユーザが認証を済ませたあと、OIDC Core 1.0 §3.1.2.4 は、情報を開示する前に OP が認可の判断を得ることを求めています。方法の 1 つが、要求された scope（`profile`、`email` など RP が挙げたもの）を **RP ではなくユーザ本人が** 許可または拒否する対話画面です。事前の管理者同意など、確立した別の条件で判断を示す方法も認められています。このページでは、ログインと RP へのリダイレクトの間でライブラリが表示する同意画面を扱います。OP がいつ同意画面を出し、いつ以前の答えを記憶しているかは [同意](/ja/concepts/consent) にあります。
 
-同梱の同意画面でも動きますが、実運用ではロゴ、文言、プライバシーポリシーや利用規約へのリンク、対応言語を自社のものに差し替えたくなります。必要な範囲に合わせて、いちばん軽い経路を選んでください。
+同梱の同意画面でも動きますが、実運用ではロゴ、文言、プライバシーポリシーや利用規約へのリンク、対応言語を自社のものに差し替えたくなります。組み込みの画面は、クライアントを `client_name`、なければ `client_id` で示します。ロゴも、クライアントのホームページ、プライバシーポリシー、利用規約へのリンクも表示しません。OpenID Connect Dynamic Client Registration は、クライアントが登録したこれらの表示を推奨しています。表示するには、自前のテンプレートで `Client.LogoURL`、`Client.PolicyURI`、`Client.TosURI` を描画し、ロゴの origin を `Consent.ContentSecurityPolicy` で許可してください。メタデータドキュメントの URL で識別されるクライアントでは、`LogoURL` は常に空です。
+
+必要な範囲に合わせて、いちばん軽い経路を選んでください。
 
 | 変えたいもの | 使うもの | OP が持ち続けるもの |
 |---|---|---|
@@ -51,7 +53,7 @@ scope の行は bundle のキーではありません。各行には、登録し
 
 ## 経路 2 — カスタム同意テンプレート（サーバ描画）
 
-ブランド付きの HTML を使いつつ、state、CSRF、同意の永続化は OP に任せたい場合は、parse 済みの `*html/template.Template` を `op.PageTemplate` に入れ、`op.HTMLUI{Consent: ...}` として `op.WithUI` に渡します。テンプレートには `interaction.ConsentTemplateData` が渡されます。参照できるのは `Client`（名前、ロゴ、ポリシーと利用規約の URL）、`Scopes`（各 scope の `Name`、`Description`、`Required`）、`StateRef`、`CSRFToken`、`ApprovedScopesField`、`SubmitMethod`、`SubmitAction` です。
+ブランド付きの HTML を使いつつ、state、CSRF、同意の永続化は OP に任せたい場合は、parse 済みの `*html/template.Template` を `op.PageTemplate` に入れ、`op.HTMLUI{Consent: ...}` として `op.WithUI` に渡します。テンプレートには `interaction.ConsentTemplateData` が渡されます。参照できるのは `Client`（名前、ロゴ、ポリシーと利用規約の URL）、`Scopes`（各 scope の `Name`、`Description`、`Required`）、`Claims`、`AuthorizationDetails`、`Locale`、`StateRef`、`CSRFToken`、`ApprovedScopesField`、`SubmitMethod`、`SubmitAction` です。
 
 ```go
 tmpl := template.Must(template.ParseFiles("consent.html"))
@@ -64,12 +66,14 @@ op.New(
 )
 ```
 
-テンプレートが描画するフォームは、`SubmitAction` に 3 つの値を POST しなければなりません。`state_ref`、`csrf_token`、そして `ApprovedScopesField`（`approved_scopes`）という名前のフィールドで、承認した scope 名をスペースで連結した値を入れます。[`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) のように、1 つのボタンで要求されたすべての scope を承認するテンプレートは、すべての scope 名を送ります。scope ごとのチェックボックスにするなら、連結した値を組み立てるクライアント側のスクリプトが必要です。同梱の画面に拒否ボタンがないのも同じ理由です。必須の scope は外せません。送信にそれが含まれていなければ、OP は 4xx で応答します。
+テンプレートは、`Claims` のすべての名前と `AuthorizationDetails` のすべての要素を一覧にし、承認すればすべてを共有・許可することになると示さなければなりません。OP は、画面に表示されたかどうかにかかわらず承認を記録します。
+
+テンプレートが描画するフォームは、`SubmitAction` に 3 つの値を POST しなければなりません。`state_ref`、`csrf_token`、そして `ApprovedScopesField`（`approved_scopes`）という名前のフィールドで、承認した scope 名をスペースで連結した値を入れます。[`examples/11-custom-consent-ui`](https://github.com/libraz/go-oidc-provider/tree/main/examples/11-custom-consent-ui) のように、1 つのボタンで要求されたすべての scope を承認するテンプレートは、すべての scope 名を送ります。scope ごとのチェックボックスにするなら、連結した値を組み立てるクライアント側のスクリプトが必要です。同梱の画面に拒否ボタンがないのも同じ理由です。必須の scope は外せません。`openid` は、要求に含まれていれば常に必須です。必須の scope を欠いた送信には 400 を返し、ユーザは同じ画面で直せます。
 
 `op.WithUI` は 1 回だけ呼べ、受け取るモードも 1 つなので、`op.HTMLUI` と `op.SPAUI` は択一です。`Login` と `Chooser` は `Consent` と同じ `op.HTMLUI` に並べられ、指定しない画面は組み込みのマークアップのままです。自前の driver の上にテンプレートを重ねたい場合は、代わりに `op.DriverUI` へ、その driver を `Inner` にした `interaction.TemplateOverlayDriver` を渡します。
 
-::: warning 言語は 1 つに固定される
-`ConsentTemplateData` にはロケールもメッセージ bundle も入っていないため、カスタムテンプレートは単一の言語でしか描画できません。複数の言語が要るなら、言語の選択をテンプレート側で行うか、解決済みの `locale` を prompt に載せる JSON ドライバを使ってください。
+::: warning 文言はテンプレート側で用意する
+`ConsentTemplateData` には解決済みの `Locale` が入りますが、メッセージ bundle は入りません。テンプレート側で `Locale` に応じて文言を選んでください。
 :::
 
 ### カスタムテンプレートの CSP
@@ -80,6 +84,7 @@ op.New(
 
 - `form-action` は拒否されます。ブラウザは `form-action` をリダイレクト先にも適用するため、同意の成功時に行われる cross-origin のリダイレクトが止まってしまうからです。
 - `frame-ancestors` と `base-uri` は、指定する場合は厳密に `'none'` でなければなりません。省略すれば OP が追加します。
+- ポリシーには `default-src` か `script-src` が必要です。どちらもないと、すべてのスクリプトを許すことになるためです。
 - カンマ、制御文字、非 ASCII のバイトは拒否されます。
 
 拒否されたポリシーは、`interaction.ErrCSPNotPermitted` で `op.New` を失敗させます。
@@ -95,6 +100,7 @@ script の許可は、信頼の判断です。ページには CSRF トークン�
   "type": "consent.scope",
   "data": {
     "scopes": [{"name": "openid", "description": "...", "required": true}, {"name": "email", "description": "...", "required": false}],
+    "claims": ["phone_number"],
     "client": {"client_id": "demo-spa", "name": "Demo", "logo_url": "", "client_uri": "", "policy_uri": "", "tos_uri": ""}
   },
   "state_ref": "...",
@@ -102,6 +108,8 @@ script の許可は、信頼の判断です。ページには CSRF トークン�
   "locale": "ja"
 }
 ```
+
+リクエストに表示すべきものがなければ、`claims` と `authorization_details` は省かれます。ある場合は、すべての名前と要素を表示し、承認すればすべてを共有・許可することになると示してください。`data` の値は、クライアントが送ってきたままです。表示する前に、Unicode の書字方向制御文字 U+202A〜U+202E と U+2066〜U+2069 を U+FFFD に置き換えてください。Go では `interaction.DisplayText` が使えます。`JSON.parse` は 2^53 を超える整数を丸めるので、そのような値は detail の type 側で文字列として定義してください。
 
 SPA は `{ "state_ref": "...", "values": { "approved_scopes": "openid email" } }` を POST で返します。リクエスト全体を拒否する場合は、同じ interaction の URL に `DELETE` を送ります。
 

@@ -53,7 +53,7 @@ provider, err := op.New(
 
 ルールに置いた `op.PrimaryPasskey` は、前のステップが特定したユーザの credential に対して assertion を検証します。`Primary` または、そこに置いた `StepOneOf` の中では、discoverable credential を使う passwordless の ceremony になります。
 
-1. プロンプトには新しい challenge と、空の `allow_credentials` が入ります。ブラウザは、その RP の resident credential から選ばせます。
+1. プロンプトには新しい challenge と、空の `allow_credentials` が入ります。ブラウザは、その RP の resident credential から選ばせます。`rp_id` と `user_verification` も入るので、両方を `navigator.credentials.get` に渡してください。`rp_id` がないと、親ドメインで登録した credential が見つかりません。
 2. 選ばれた credential の保存レコードが subject を指します。
 3. assertion の user handle は、その subject と一致しなければなりません。
 

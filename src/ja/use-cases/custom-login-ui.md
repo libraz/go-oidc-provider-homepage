@@ -68,9 +68,11 @@ op.New(
 
 factor 選択 prompt の `Type` は `interaction.PromptTypeChooseFactor`、`Data` は `interaction.FactorChoicePromptData` です。`Options` を描画し、選ばれた option の `Kind` をフォームのフィールド `interaction.FactorChoiceField`（`factor`）で送信します。`interaction.FactorOption` は `Label` キーと、prompt のロケールで解決された `LabelText` を持ちます。`FieldSpec.LabelText` も同様です。
 
+`IDTokenHintLocked`（`id_token_hint_locked`）が付いたパスワード prompt は、1 つのアカウントに固定されています。`UsernameHint`（`username_hint`）が空でなければ読み取り専用で表示し、空ならユーザに入力してもらいます。パスキーの prompt は `RPID`（`rp_id`）と `UserVerification`（`user_verification`）を持つことがあり、あればページから `navigator.credentials.get` に `rpId` と `userVerification` として渡します。クライアントやリクエストに由来する値は、表示する前にすべて `interaction.DisplayText` を通してください。JavaScript のページでは、同じ置き換えを自前で行います。
+
 ## すべてのログインページで共通の CSP
 
-`Login.ContentSecurityPolicy` の規則は [`PageTemplate.ContentSecurityPolicy`](/ja/use-cases/custom-consent-ui#カスタムテンプレートの-csp) と同じです。空ならライブラリの既定値で、サブリソースはすべてブロックされます。空でない値は `op.New` の実行時に検証されます。
+`Login.ContentSecurityPolicy` の規則は [`PageTemplate.ContentSecurityPolicy`](/ja/use-cases/custom-consent-ui#カスタムテンプレートの-csp) と同じです。空ならライブラリの既定値で、サブリソースはすべてブロックされます。空でない値は `op.New` の実行時に検証されます。`default-src` も `script-src` も持たないポリシーは拒否されます。
 
 このポリシーはすべてのログイン prompt で共通です。captcha のウィジェットを読み込むために `script-src` を緩めると、パスワードや TOTP のページも緩みます。指定するのはホストだけにし、`'unsafe-inline'` は使わないでください。ページには CSRF トークンと continuation の state が載っているためです。
 

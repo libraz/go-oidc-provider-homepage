@@ -379,8 +379,10 @@ The wire shapes come straight from `op/interaction`:
 A front end that skips the `form_post` case strands the flow: the RP never receives a response.
 
 ::: tip Consent step
-For `prompt.type === "consent.scope"`, read the scopes from `prompt.data.scopes` (each has `name`, `description`, `required`) and the client from `prompt.data.client`. The prompt also declares one text input, `approved_scopes`; the SPA submits `{ approved_scopes: "openid profile" }`, the approved scope names joined by spaces. Approving a subset is allowed; omitting a required scope is refused with a 4xx. To decline the whole request, send `DELETE` to the state URL (see [Cancel](#cancel)). See [Custom consent UI](/use-cases/custom-consent-ui).
+For `prompt.type === "consent.scope"`, read the scopes from `prompt.data.scopes` (each has `name`, `description`, `required`) and the client from `prompt.data.client`. The prompt also declares one text input, `approved_scopes`; the SPA submits `{ approved_scopes: "openid profile" }`, the approved scope names joined by spaces. Approving a subset is allowed; omitting a required scope, or a requested `openid`, is refused with a 400. Show every name in `prompt.data.claims` and every element of `prompt.data.authorization_details` too, and say that approving shares and grants them all. To decline the whole request, send `DELETE` to the state URL (see [Cancel](#cancel)). See [Custom consent UI](/use-cases/custom-consent-ui).
 :::
+
+For `auth.passkey`, pass `rp_id` and `user_verification` to the browser's call when they are present. For `auth.password`, when `id_token_hint_locked` is true, show a non-empty `username_hint` read-only; when it is empty, leave the field editable.
 
 ::: info Why send `X-CSRF-Token`?
 The OP sets an `HttpOnly` `__Host-oidc_csrf` cookie and copies the same value into each prompt as `csrf_token`. Because script cannot read the cookie, the prompt is the only way the SPA gets the value. The SPA's job is to copy `prompt.csrf_token` into the `X-CSRF-Token` header on each POST; the OP compares header and cookie (double-submit pattern). The SPA never generates or stores the token.

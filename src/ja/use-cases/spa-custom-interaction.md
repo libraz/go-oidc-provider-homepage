@@ -379,8 +379,10 @@ async function onSubmit() {
 `form_post` の分岐を省くと、フローが止まります。RP に応答が届きません。
 
 ::: tip 同意のステップ
-`prompt.type === "consent.scope"` のときは、scope を `prompt.data.scopes`（各要素は `name`、`description`、`required`）から、クライアントを `prompt.data.client` から読みます。prompt は、`approved_scopes` という text の入力を 1 つ宣言します。SPA は承認した scope 名をスペースで連結して、`{ approved_scopes: "openid profile" }` として送ります。一部だけの承認もできますが、必須の scope を外した送信は 4xx で拒否されます。リクエスト全体を拒否するときは、状態の URL に `DELETE` を送ります（[キャンセル](#キャンセル)を参照）。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) も参照してください。
+`prompt.type === "consent.scope"` のときは、scope を `prompt.data.scopes`（各要素は `name`、`description`、`required`）から、クライアントを `prompt.data.client` から読みます。prompt は、`approved_scopes` という text の入力を 1 つ宣言します。SPA は承認した scope 名をスペースで連結して、`{ approved_scopes: "openid profile" }` として送ります。一部だけの承認もできますが、必須の scope や、要求に含まれる `openid` を外した送信は 400 で拒否されます。`prompt.data.claims` のすべての名前と `prompt.data.authorization_details` のすべての要素も表示し、承認すればすべてを共有・許可することになると示してください。リクエスト全体を拒否するときは、状態の URL に `DELETE` を送ります（[キャンセル](#キャンセル)を参照）。[カスタム同意 UI](/ja/use-cases/custom-consent-ui) も参照してください。
 :::
+
+`auth.passkey` では、`rp_id` と `user_verification` があれば、ブラウザの呼び出しに渡します。`auth.password` で `id_token_hint_locked` が true のときは、`username_hint` が空でなければ読み取り専用で表示し、空なら入力欄を編集できるままにします。
 
 ::: info なぜ `X-CSRF-Token` を送るのか
 OP は `HttpOnly` の `__Host-oidc_csrf` cookie を設定し、同じ値を各 prompt の `csrf_token` にも入れます。script から cookie は読めないため、SPA が値を得る手段は prompt だけです。SPA の仕事は、POST のたびに `prompt.csrf_token` を `X-CSRF-Token` ヘッダにコピーすることです。OP はヘッダと cookie を照合します（double-submit パターン）。SPA がトークンを生成したり保存したりすることはありません。

@@ -53,7 +53,7 @@ A bare `Primary: passkeys` also runs the passwordless ceremony, without the choi
 
 Placed in a rule, `op.PrimaryPasskey` asserts against the credentials of a user an earlier step already identified. At `Primary`, or inside a `StepOneOf` there, it runs a passwordless ceremony with discoverable credentials:
 
-1. The prompt carries a fresh challenge and an empty `allow_credentials` list, so the browser offers any resident credential for the relying party.
+1. The prompt carries a fresh challenge and an empty `allow_credentials` list, so the browser offers any resident credential for the relying party. It also carries `rp_id` and `user_verification`; pass both to `navigator.credentials.get`, because a credential enrolled under a parent domain is not found without `rp_id`.
 2. The credential's stored record names the subject.
 3. The assertion's user handle must match that subject.
 

@@ -33,6 +33,7 @@ pageClass: pg-use-cases-custom-chooser-ui
 | フィールド | 用途 |
 |---|---|
 | `Accounts` | chooser group 内の有効なセッション（最後に使った順）。各要素は `SessionID`、`Subject`、`DisplayName`（ユーザの `name` claim。不明なら空）、`AuthTime` を持つ |
+| `Locale` | 解決済みのロケール。ページの `lang` 属性に使う |
 | `StateRef` | そのまま返す不透明な interaction state 参照 |
 | `CSRFToken` | POST 時に OP が検証するトークン |
 | `SessionIDField` | 選択アカウント用に OP が期待するフォームフィールド名 |

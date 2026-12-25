@@ -33,6 +33,7 @@ The template receives `interaction.ChooserTemplateData`:
 | Field | Purpose |
 |---|---|
 | `Accounts` | live sessions in the chooser group, most recently used first; each has `SessionID`, `Subject`, `DisplayName` (the user's `name` claim, empty when unknown), and `AuthTime` |
+| `Locale` | the resolved locale, for the page's `lang` attribute |
 | `StateRef` | opaque interaction state reference that must be echoed back |
 | `CSRFToken` | token the OP validates on POST |
 | `SessionIDField` | form field name expected by the OP for the chosen account |

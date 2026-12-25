@@ -68,9 +68,11 @@ A driver of your own (`op.DriverUI`) receives `interaction.Prompt` values and re
 
 The factor-choice prompt has `Type` `interaction.PromptTypeChooseFactor` and `Data` of type `interaction.FactorChoicePromptData`. Render its `Options` and submit the chosen option's `Kind` under the form field `interaction.FactorChoiceField` (`factor`). Each `interaction.FactorOption` has a `Label` key and a `LabelText` resolved in the prompt's locale; the same holds for `FieldSpec.LabelText`.
 
+A password prompt with `IDTokenHintLocked` (`id_token_hint_locked`) is fixed to one account: show a non-empty `UsernameHint` (`username_hint`) read-only, and let the user type the username when it is empty. A passkey prompt carries `RPID` (`rp_id`) and `UserVerification` (`user_verification`), which the page passes to `navigator.credentials.get` as `rpId` and `userVerification` when present. Pass every value from a client or a request through `interaction.DisplayText` before showing it; a page in JavaScript makes the same replacement itself.
+
 ## One CSP for every login page
 
-`Login.ContentSecurityPolicy` follows the rules of [`PageTemplate.ContentSecurityPolicy`](/use-cases/custom-consent-ui#csp-for-a-custom-template): empty keeps the library default, which blocks every subresource, and a non-empty value is validated when `op.New` runs.
+`Login.ContentSecurityPolicy` follows the rules of [`PageTemplate.ContentSecurityPolicy`](/use-cases/custom-consent-ui#csp-for-a-custom-template): empty keeps the library default, which blocks every subresource, and a non-empty value is validated when `op.New` runs. A policy without `default-src` and `script-src` is refused.
 
 The policy is shared by every login prompt. Loosening `script-src` so a captcha widget can load also loosens the password and TOTP pages. Name hosts only, and never `'unsafe-inline'`: the page holds the CSRF token and the continuation state.
 
