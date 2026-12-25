@@ -151,7 +151,7 @@ CIBA の `binding_message` は利用デバイスが `/bc-authorize` 時に送れ
 
 `binding_message` がないと、ユーザは OP の汎用プロンプトしか頼りになりません。「異常なアクティビティを検知しました。この通知を承認してください」のような phishing がはるかに通りやすくなります。仕様上は optional ですが、組み込み側の UX では **必須** として扱ってください。
 
-OP が受け付けるのは 50 文字までで、制御文字は拒否します（`400 invalid_binding_message`）。文字列は受け取ったとおりに転送し、HTML エスケープはしません。両方のデバイスで同じ文言を表示できるようにするためです。表示先に合わせたエスケープは組み込み側で行ってください。
+OP が受け付けるのは 50 文字までで、制御文字と、文字の向きを変える Unicode の制御文字は拒否します（`400 invalid_binding_message`）。文字列は受け取ったとおりに転送し、HTML エスケープはしません。両方のデバイスで同じ文言を表示できるようにするためです。表示先に合わせたエスケープは組み込み側で行ってください。
 
 ## 各エンドポイントの応答
 
@@ -162,7 +162,7 @@ OP が受け付けるのは 50 文字までで、制御文字は拒否します�
 | hint が解決できない（`op.ErrUnknownCIBAUser`） | `400 unknown_user_id` |
 | リゾルバがそれ以外のエラーを返した | `login_required` |
 | pairwise クライアントからの `id_token_hint` | `400 invalid_request` |
-| `binding_message` が長すぎる、または制御文字を含む | `400 invalid_binding_message` |
+| `binding_message` が長すぎる、または制御文字か文字の向きの制御文字を含む | `400 invalid_binding_message` |
 | `user_code` または `client_notification_token` が付いている | `400 invalid_request`（どちらも未対応） |
 | `requested_expiry` が正の整数でない、または `profile.FAPICIBA` 下で 10 分を超える | `400 invalid_request`（FAPI-CIBA 以外で `CIBAGrant.MaxRequestTTL` を超える値は切り詰められる） |
 | クライアントの JWKS を取得できない request object | `503` |

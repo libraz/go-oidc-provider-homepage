@@ -151,7 +151,7 @@ CIBA `binding_message` is a short string the consumption device sends with `/bc-
 
 Without `binding_message` the user has only the OP's generic prompt to go on, and a phishing flow ("we noticed unusual activity, please approve this notification") becomes much more plausible. Treat `binding_message` as mandatory in the embedder's UX even though the spec marks it optional.
 
-The OP accepts at most 50 characters and refuses control characters (`400 invalid_binding_message`). It forwards the string exactly as received and does not HTML-escape it, so both devices can show identical text; escape it for the rendering context yourself.
+The OP accepts at most 50 characters and refuses control characters and explicit Unicode direction controls (`400 invalid_binding_message`). It forwards the string exactly as received and does not HTML-escape it, so both devices can show identical text; escape it for the rendering context yourself.
 
 ## What the endpoints answer
 
@@ -162,7 +162,7 @@ The OP accepts at most 50 characters and refuses control characters (`400 invali
 | The hint does not resolve (`op.ErrUnknownCIBAUser`) | `400 unknown_user_id` |
 | The resolver returns any other error | `login_required` |
 | `id_token_hint` from a pairwise client | `400 invalid_request` |
-| `binding_message` too long or containing control characters | `400 invalid_binding_message` |
+| `binding_message` too long or containing control characters or direction controls | `400 invalid_binding_message` |
 | `user_code` or `client_notification_token` present | `400 invalid_request` (neither is supported) |
 | `requested_expiry` not a positive integer, or above 10 minutes under `profile.FAPICIBA` | `400 invalid_request` (outside FAPI-CIBA a value above `CIBAGrant.MaxRequestTTL` is clamped) |
 | Request object whose client JWKS cannot be fetched | `503` |

@@ -202,7 +202,7 @@ func handleApproval(w http.ResponseWriter, r *http.Request, st *inmem.Store) {
 }
 ```
 
-利用デバイスからの次の `/token` ポーリングは成功します。拒否した場合は `access_denied` を返します。`Approve` に渡す subject は `HintResolver` が返したものと同じで、かつユーザストアに存在している必要があります。トークンエンドポイントが、引き換えのたびに確認するためです。
+利用デバイスからの次の `/token` ポーリングは成功します。拒否した場合は `access_denied` を返します。`Approve` に渡す subject は `HintResolver` が返したものと同じで、かつユーザストアに存在している必要があります。トークンエンドポイントが、引き換えのたびに確認するためです。前後に空白がある、255 文字を超える、NUL バイトや不正な UTF-8 を含む subject を `HintResolver` が返すと、`login_required` になります。
 
 ## binding_message
 
@@ -216,9 +216,9 @@ curl -s -u pos-terminal:<secret> \
   https://op.example.com/oidc/bc-authorize
 ```
 
-OP は値を trim し、50 文字を超える値や制御文字を含む値は `400 invalid_binding_message` で拒否します。保存するのは HTML エスケープ済みの値ではなく、そのままの文字列です。認証デバイスの UI に表示するときにエスケープしてください。`/bc-authorize` に送る前にエスケープすると、`&`、`<`、`>`、`"`、`'` を含む取引の文言が、レジ側の表示と一致しなくなります。
+OP は値を trim し、50 文字を超える値、制御文字や文字の向きを変える Unicode の制御文字（U+202A〜U+202E、U+2066〜U+2069）を含む値は `400 invalid_binding_message` で拒否します。保存するのは HTML エスケープ済みの値ではなく、そのままの文字列です。認証デバイスの UI に表示するときにエスケープしてください。`/bc-authorize` に送る前にエスケープすると、`&`、`<`、`>`、`"`、`'` を含む取引の文言が、レジ側の表示と一致しなくなります。
 
-`scope` は必須で、`openid` を含める必要があります。`/bc-authorize` は、寛容なクライアントのために任意の Unicode 空白で分割しますが、タブや改行には頼らないでください。`/auth` と `/par` はスペース区切りしか受け付けません（`/oidc` にマウントした場合は `/oidc/auth` です）。
+`scope` は必須で、`openid` を含める必要があります。値の区切りは `/auth` や `/par` と同じくスペースだけで（`/oidc` にマウントした場合は `/oidc/auth` です）、タブや改行は `400 invalid_request` になります。`authorization_details` も、型を登録している OP では同じコードで拒否します。
 
 リクエストが成功すると、`auth_req_id`、`expires_in`、`interval` が返ります。`login_hint`、`id_token_hint`、`login_hint_token` は、ちょうど 1 つだけ指定します。
 
@@ -238,7 +238,7 @@ DPoP や mTLS を使う場合、`/bc-authorize` は DPoP 鍵の thumbprint と m
 
 ## CIBA id_token の `amr` と `acr`
 
-CIBA フローの最後に発行される id_token の `acr` には、認証デバイスが実際に満たした `acr` が入ります。これは、組み込み側のコールバックが `CIBARequestStore.Approve` の `acr` 引数に渡した値です。アクセストークンにも同じ `acr` が入ります（JWT 形式でも opaque 形式でも同じです）。要求された `acr_values` から決まるわけではなく、コールバックが `""` を渡せば空になります（比較できる ACR の語彙がない配備では、これが想定する使い方です）。**`amr` は入りません**。CIBA のリクエストレコードには、検証済みの認証手段の情報がないためです。OIDC Core §2 は `acr` と `amr` を別の claim として定義しています。CIBA の id_token から `amr` を読む RP は、claim が存在しないものとして扱ってください。
+CIBA フローの最後に発行される id_token の `acr` には、認証デバイスが実際に満たした `acr` が入ります。これは、組み込み側のコールバックが、承認するときに `acr` 引数に渡した値です。アクセストークンにも同じ `acr` が入ります（JWT 形式でも opaque 形式でも同じです）。要求された `acr_values` から決まるわけではなく、コールバックが `""` を渡せば空になります（比較できる ACR の語彙がない配備では、これが想定する使い方です）。`amr` が入るのは、コールバックが `store.CIBARequestStoreAuthContext` の `ApproveWithAuthContext` で承認したときです。インメモリ、SQL、DynamoDB の各アダプタが実装しています。`Approve` で承認した場合、`amr` は入りません。
 
 引き換えが済んだリクエストについては、そのクライアントとユーザの同意の記録（grant）も作られます。このためトークンは introspection や `/userinfo` で subject を解決でき（pairwise のクライアントなら pairwise の値）、同じスコープでの次の `/auth` は同意画面を省略できます。
 
@@ -251,10 +251,11 @@ CIBA フローの最後に発行される id_token の `acr` には、認証デ�
 - `RequiredAnyOf` = `[[DPoP, MTLS]]` — sender constraint 必須。mTLS が明示されていない場合は DPoP が既定選択される。DPoP には nonce source（`op.WithDPoPNonceSource`、[DPoP nonce](/ja/use-cases/dpop-nonce) を参照）も必要で、ないと `op.New` が拒否する
 - `MaxAccessTokenTTL` = 10 分
 - クライアント認証 = `private_key_jwt`。`feature.MTLS` があれば `tls_client_auth` と `self_signed_tls_client_auth` も使えます（`client_secret_basic` は拒否）。`/bc-authorize` と `/token` のどちらでも同じです。FAPI 2.0 プロファイルと違い、FAPI-CIBA はクライアントアサーションの `aud` を issuer に限定せず、refresh token は引き続きローテーションします。
+- 認可コードフローも提供する OP では、`S256` の PKCE が必須
 - `RequiresAccessTokenRevocation` = true
-- `/bc-authorize` の JAR 強制: `iss` / `aud` / `exp` / `nbf` / `iat` / `jti` をすべて必須にし、本ライブラリは `MaxRequestObjectAge` によりリクエストオブジェクトの `iat` からの経過時間にも 60 分の上限を適用します。これはライブラリの検証上限です。一方、FAPI-CIBA-ID1 §5.2.2 の 9 は署名付き認証リクエストの `nbf` / `exp` が示す有効期間を 60 分以内に制限します。この根拠は FAPI 2.0 Message Signing Final §5.6 ではありません。同仕様の同節は ID トークンの署名を扱います。FAPI 2.0 Baseline / Message Signing では `jti` は任意のままですが、FAPI-CIBA はより厳格な形を選びます。
+- `/bc-authorize` の JAR 強制: `iss` / `aud` / `exp` / `nbf` / `iat` / `jti` をすべて必須にします。`exp` は `nbf` から 60 分以内でなければならず（FAPI-CIBA-ID1 §5.2.2 の 9）、`iat` からの経過時間にも `MaxRequestObjectAge` で 60 分の上限を適用します。後者は本ライブラリの上限です。FAPI 2.0 Baseline / Message Signing では `jti` は任意のままですが、FAPI-CIBA はより厳格な形を選びます。
 - `requested_expiry > 600s` は、本ライブラリの FAPI-CIBA 設定では `invalid_request` になります。10 分の上限は旧 FAPI-CIBA-ID1 プロファイルとライブラリの制約によるもので、現行の FAPI 2.0 Security Profile の節番号ではありません。プロファイル無効時の CIBA では上限に丸めます。
-- `/bc-authorize` での、クライアント側に原因がある JAR の失敗（署名の不一致、未対応の alg、必須 claim の欠落、`request_uri` の取得失敗など）は、CIBA Core §13 に従って `400 invalid_request` になります。CIBA Core §13 には、`/auth` の `invalid_request_object` のような細かいコードがないためです。クライアントの鍵を取得する OP 側の障害（JWKS の過負荷や一時的な失敗）は、代わりに `503 server_error` です。
+- `/bc-authorize` での、クライアント側に原因がある JAR の失敗（署名の不一致、未対応の alg、必須 claim の欠落、`request_uri` の取得失敗など）は、CIBA Core §13 に従って `400 invalid_request` になります。CIBA Core §13 には、`/auth` の `invalid_request_object` のような細かいコードがないためです。クライアントの鍵を取得する OP 側の障害（JWKS の過負荷や一時的な失敗）は、代わりに `503 server_error` です。ストアが `jti` を記録できない場合は `500 server_error` で、同じ object を送り直せます。
 
 `op.WithACRValuesSupported(...)` が空でない場合、エンドポイントは要求された `acr_values` の各要素を公開済みの一覧と照合し、未知の値には `400 invalid_request` を返します。一覧が空なら、どの値もそのまま受け付けます。
 

@@ -205,7 +205,7 @@ func handleApproval(w http.ResponseWriter, r *http.Request, st *inmem.Store) {
 }
 ```
 
-The next `/token` poll from the consumption device succeeds, or returns `access_denied` after a deny. The subject you pass to `Approve` must be the one the `HintResolver` returned, and it must still exist in the user store: the token endpoint checks it on every redemption.
+The next `/token` poll from the consumption device succeeds, or returns `access_denied` after a deny. The subject you pass to `Approve` must be the one the `HintResolver` returned, and it must still exist in the user store: the token endpoint checks it on every redemption. A `HintResolver` that returns a subject with outer white space, over 255 characters, or with a NUL byte or invalid UTF-8 gets `login_required`.
 
 ## binding_message
 
@@ -219,9 +219,9 @@ curl -s -u pos-terminal:<secret> \
   https://op.example.com/oidc/bc-authorize
 ```
 
-The OP trims the value, rejects one longer than 50 characters or containing a control character with `400 invalid_binding_message`, and stores the raw text rather than an HTML-escaped copy. Escape it when you render it in the authentication-device UI. Do not pre-escape before sending it to `/bc-authorize`, or transaction text containing `&`, `<`, `>`, `"`, or `'` stops matching what the cashier saw.
+The OP trims the value, rejects one longer than 50 characters or containing a control character or an explicit Unicode direction control (U+202A–U+202E, U+2066–U+2069) with `400 invalid_binding_message`, and stores the raw text rather than an HTML-escaped copy. Escape it when you render it in the authentication-device UI. Do not pre-escape before sending it to `/bc-authorize`, or transaction text containing `&`, `<`, `>`, `"`, or `'` stops matching what the cashier saw.
 
-`scope` is required and must include `openid`. `/bc-authorize` splits it on any Unicode whitespace to tolerate lenient clients, but do not depend on tabs or newlines, because `/auth` and `/par` accept only the space-separated form (under an `/oidc` mount, `/oidc/auth`).
+`scope` is required and must include `openid`. Only a space separates its values, as at `/auth` and `/par` (under an `/oidc` mount, `/oidc/auth`); a tab or line break is `400 invalid_request`. `authorization_details` is refused with the same code when a type is registered.
 
 A successful request returns `auth_req_id`, `expires_in`, and `interval`. Exactly one of `login_hint`, `id_token_hint`, and `login_hint_token` must be present.
 
@@ -241,7 +241,7 @@ When DPoP or mTLS is used, `/bc-authorize` records the DPoP key thumbprint and/o
 
 ## `amr` and `acr` in the CIBA id_token
 
-The id_token issued at the end of a CIBA flow carries the `acr` that the authentication device actually satisfied, which is the `acr` argument your callback passes to `CIBARequestStore.Approve`. The access token carries the same `acr`, in JWT and opaque form alike. It is not taken from the requested `acr_values`, and it is empty when the callback passes `""` (the expected choice for a deployment with no comparable ACR vocabulary). **`amr` is never populated**, because the CIBA request record carries no verified authentication-method signal; OIDC Core §2 treats `acr` and `amr` as separate claims. An RP that reads `amr` from a CIBA id_token should treat it as absent.
+The id_token issued at the end of a CIBA flow carries the `acr` that the authentication device actually satisfied, which is the `acr` argument your callback passes when it approves the request. The access token carries the same `acr`, in JWT and opaque form alike. It is not taken from the requested `acr_values`, and it is empty when the callback passes `""` (the expected choice for a deployment with no comparable ACR vocabulary). `amr` is carried when the callback approves with `ApproveWithAuthContext` of `store.CIBARequestStoreAuthContext`, which the in-memory, SQL and DynamoDB adapters implement; with `Approve` it is absent.
 
 A redeemed request also records a consent grant for that client and subject. The tokens then resolve their subject at introspection and `/userinfo` (the pairwise value for a pairwise client), and a later `/auth` request for the same scopes can skip the consent screen.
 
@@ -254,10 +254,11 @@ A redeemed request also records a consent grant for that client and subject. The
 - `RequiredAnyOf` = `[[DPoP, MTLS]]` — sender constraint is mandatory; DPoP is selected by default unless the deployment explicitly enables mTLS. DPoP also needs a nonce source (`op.WithDPoPNonceSource`, see [DPoP nonce](/use-cases/dpop-nonce)); `op.New` refuses it otherwise.
 - `MaxAccessTokenTTL` = 10 min.
 - Client authentication = `private_key_jwt`, or with `feature.MTLS` `tls_client_auth` and `self_signed_tls_client_auth` (`client_secret_basic` rejected), at `/bc-authorize` and `/token` alike. Unlike the FAPI 2.0 profiles, FAPI-CIBA does not restrict a client assertion's `aud` to the issuer, and refresh tokens still rotate.
+- PKCE with `S256` is required when the OP also serves the authorization-code flow.
 - `RequiresAccessTokenRevocation` = true.
-- JAR enforcement on `/bc-authorize`: `iss` / `aud` / `exp` / `nbf` / `iat` / `jti` are all required; the library's `MaxRequestObjectAge` also caps the request object's `iat` age at 60 minutes. That is a library verification bound. Separately, FAPI-CIBA-ID1 §5.2.2 item 9 limits the signed authentication request's `nbf`/`exp` lifetime to 60 minutes; this is not FAPI 2.0 Message Signing Final §5.6, whose text covers ID-token signing. FAPI 2.0 Baseline and Message Signing keep `jti` optional; FAPI-CIBA opts into the stricter shape.
+- JAR enforcement on `/bc-authorize`: `iss` / `aud` / `exp` / `nbf` / `iat` / `jti` are all required, `exp` lies at most 60 minutes after `nbf` (FAPI-CIBA-ID1 §5.2.2 item 9), and `MaxRequestObjectAge` caps the age of `iat` at 60 minutes, which is a bound of this library. FAPI 2.0 Baseline and Message Signing keep `jti` optional; FAPI-CIBA opts into the stricter shape.
 - `requested_expiry > 600s` is a hard `invalid_request` under this library's FAPI-CIBA setting. The 10-minute ceiling comes from the historical FAPI-CIBA-ID1 profile and this library's constraints, not a section of the final FAPI 2.0 Security Profile. Vanilla CIBA keeps the silent-clamp posture.
-- Every client-attributable JAR failure at `/bc-authorize` (signature mismatch, unsupported alg, missing required claim, fetch failure on `request_uri`, …) maps to `400 invalid_request` per CIBA Core §13, which has no finer code than `/auth`'s `invalid_request_object`. A fault on the OP's side of fetching the client's keys (JWKS overloaded or temporarily failing) is `503 server_error` instead.
+- Every client-attributable JAR failure at `/bc-authorize` (signature mismatch, unsupported alg, missing required claim, fetch failure on `request_uri`, …) maps to `400 invalid_request` per CIBA Core §13, which has no finer code than `/auth`'s `invalid_request_object`. A fault on the OP's side of fetching the client's keys (JWKS overloaded or temporarily failing) is `503 server_error` instead. A store that cannot record the `jti` is `500 server_error`; the object can be sent again.
 
 When `op.WithACRValuesSupported(...)` is non-empty, the endpoint checks each requested `acr_values` entry against the published list and answers `400 invalid_request` for an unknown one. With an empty list, any value is accepted as is.
 
