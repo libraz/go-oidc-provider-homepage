@@ -8,7 +8,7 @@ pageClass: pg-use-cases-authorization-details
 
 Scopes are coarse: `scope=payments` says *this client may move money*, not *move €40 from IBAN X to IBAN Y once*. [RFC 9396](https://datatracker.ietf.org/doc/html/rfc9396) (Rich Authorization Requests, "RAR") adds an `authorization_details` parameter — a JSON array of typed objects — so the client can describe exactly what it is asking for, the OP can bind that description to the grant, and every token minted from the grant carries it.
 
-The library accepts `authorization_details` at `/auth`, `/par`, and `/token`, validates each element against a type you register, persists the granted details on the grant, and echoes them on JWT access tokens (RFC 9068 §2.2.3) and introspection (RFC 9396 §9). When mounted at `/oidc`, the authorization endpoint is `/oidc/auth`.
+The library accepts `authorization_details` at `/auth`, `/par`, and `/token`, validates each element against a type you register, persists the granted details on the grant, and returns them in the token response, in JWT access tokens (RFC 9068 §2.2.3) and from introspection (RFC 9396 §9). When mounted at `/oidc`, the authorization endpoint is `/oidc/auth`.
 
 Use RAR when the resource server must decide from structured facts such as amount, account, location, action, or datatype. Skip it as a way to mint more scope names: if `read:orders` or `payments:initiate` is precise enough, scopes are simpler and better supported by existing clients.
 
@@ -33,7 +33,7 @@ A type registered without a validator would accept arbitrary payloads under that
 <figure class="fig">
   <div class="fig-head">The OP checks the envelope; your code checks the contents</div>
   <svg class="fig-svg" role="img" aria-labelledby="uc-authzdetails-title" viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg">
-    <title id="uc-authzdetails-title">For one authorization_details element the OP checks the array shape and the type member; a validator you register checks every other member. The granted array is then echoed on the token response, inside a JWT access token, and from introspection.</title>
+    <title id="uc-authzdetails-title">For one authorization_details element the OP checks the array shape and the type member; a validator you register checks every other member. The granted elements meant for the token are then returned on the token response, inside a JWT access token, and from introspection.</title>
     <!-- one array element -->
     <text class="fg-lbl" x="32" y="40">one array element</text>
     <rect class="fg-box fg-box--sub" x="32" y="56" width="312" height="96" rx="8"/>
@@ -54,7 +54,7 @@ A type registered without a validator would accept arbitrary payloads under that
     <text class="fg-s" x="440" y="212">every other member — it is your vocabulary</text>
     <!-- echo -->
     <path class="fg-rule" d="M32,264 H928"/>
-    <text class="fg-lbl" x="32" y="296">once granted, the array is echoed in three places</text>
+    <text class="fg-lbl" x="32" y="296">once granted, the elements meant for the token appear in three places</text>
     <!-- echo 1 -->
     <rect class="fg-box" x="32" y="312" width="272" height="72" rx="8"/>
     <text class="fg-m" x="48" y="340">the token response</text>
@@ -73,7 +73,7 @@ A type registered without a validator would accept arbitrary payloads under that
 
 ## Wiring
 
-Register each type you accept with `op.WithAuthorizationDetailTypes`. This enables RAR: `authorization_details` becomes acceptable at the three endpoints, granted details are persisted and echoed, and discovery advertises `authorization_details_types_supported`. There is no separate feature flag; without registered types, the parameter is ignored as an unknown extension.
+Register each type you accept with `op.WithAuthorizationDetailTypes`. This enables RAR: `authorization_details` becomes acceptable at the three endpoints, granted details are persisted and returned, and discovery advertises `authorization_details_types_supported`. There is no separate feature flag; without registered types, the parameter is ignored as an unknown extension.
 
 ```go
 import (
@@ -108,7 +108,7 @@ op.New(
 )
 ```
 
-`Validate` receives the decoded element (`el["type"]` already equals the registered `Type`) and the authenticated `*store.Client` the request belongs to, so a validator can refuse a `location` the client is not entitled to. It MUST NOT mutate `el`. A non-nil return rejects the whole request with `invalid_authorization_details`.
+`Validate` receives the decoded element (`el["type"]` already equals the registered `Type`) and the authenticated `*store.Client` the request belongs to, so a validator can refuse a `location` the client is not entitled to. It MUST NOT mutate `el`. A non-nil return rejects the whole request with `invalid_authorization_details`. Under a FAPI profile the OP itself also requires every entry of `locations` to be a registered `Resources` value of the client.
 
 Each `Type` must be non-empty and unique; a duplicate is rejected at construction. Repeated calls append, so a base set can be layered with a deployment-specific overlay.
 
@@ -136,7 +136,7 @@ curl -G --data-urlencode "authorization_details=$DETAILS" \
   https://op.example.com/oidc/auth
 ```
 
-The same parameter is accepted on a [PAR](/use-cases/fapi2-baseline) push. Once the user has consented, the token response echoes what was granted:
+The same parameter is accepted on a [PAR](/use-cases/fapi2-baseline) push. Once the user has consented, the token response carries what was granted:
 
 ```json
 {
@@ -148,7 +148,9 @@ The same parameter is accepted on a [PAR](/use-cases/fapi2-baseline) push. Once 
 
 A JWT access token carries the same array as an `authorization_details` claim (RFC 9068 §2.2.3), and introspecting the token returns it in the introspection response (RFC 9396 §9), so a resource server reaches the granted details whether it parses the JWT itself or asks the OP.
 
-Every authorization code, refresh chain, and access token carries the details of the authorization that issued it. A later authorization by the same user and client never adds details to tokens that already exist, and a Grant Management `replace` can only take details away from opaque access tokens and refresh chains (see [Grant management](/use-cases/grant-management)).
+All three are filtered to the audience of the token. For a token issued for a `resource` they hold the elements whose `locations` name that resource, compared as a whole identifier, and the elements without `locations`. A token requested without `resource` carries every element. To keep the details meant for one resource server from another, the client names the resource in `locations` and requests each token with `resource`.
+
+Every authorization code, refresh chain, and access token takes its details from the authorization that issued it. A later authorization by the same user and client never adds details to tokens that already exist, and a Grant Management `replace` can only take details away from opaque access tokens and refresh chains (see [Grant management](/use-cases/grant-management)).
 
 ### At the token endpoint
 
@@ -157,22 +159,28 @@ Every authorization code, refresh chain, and access token carries the details of
 | Request | Effect of `authorization_details` |
 |---|---|
 | `authorization_code` or `refresh_token` | Narrows. Each requested element must deeply equal one the authorization granted, or the request fails with `invalid_authorization_details`. Omitted, the full granted set is kept. |
-| `client_credentials` | The validated elements go on the token as requested. There is no user and no consent record, so your `Validate` function is the only check on what the client may ask for. |
+| `client_credentials` | The validated elements go on the token as requested. There is no user and no consent record, so your `Validate` function is the only check on what the client may ask for (a FAPI profile adds the check of `locations`). |
+| device code, CIBA or jwt-bearer | Refused with `invalid_request`, at `/token` and at the device-authorization and backchannel-authentication endpoints, because these grants have no place to record the details. The device code, `auth_req_id` or assertion stays usable. |
 
 ## Reconsent and detail coverage
 
 The OP reuses an existing grant without showing consent only when every requested scope is already on it and every requested `authorization_details` element deeply equals an element already on it. A new element, or a changed value such as `amount: "100"` → `"999"`, sends the user back through consent, and the ordinary consent path then adds the element to the grant. `prompt=consent` forces consent even when both sets are covered. A first-party client's consent skip never applies to a request that carries `authorization_details`.
 
-The built-in consent step lists scopes only. It has no per-element display or approval: the user can untick scopes, but the requested details are persisted and echoed as a unit whatever they approve. A deployment that must show the terms (a payment amount, a payee) has to present them in its own consent UI, and `Validate` is the place to refuse an element outright.
+The built-in consent page shows every requested element, its `type` as a heading and the other members as JSON, and says that approving grants them all. There is no approval per element: the user can untick optional scopes, but the requested details are granted as a unit. A custom consent template, driver or SPA renders the `AuthorizationDetails` field (`authorization_details`) itself and says the same; see [Custom consent UI](/use-cases/custom-consent-ui). `Validate` is the place to refuse an element outright.
 
 ## Errors
 
 | Condition | Error |
 |---|---|
-| The value is oversize | `invalid_request` |
-| The value is not a JSON array of objects, or an element has no registered `type` | `invalid_authorization_details` |
+| The value is over 16 KiB | `invalid_request` |
+| The value holds invalid UTF-8, an escaped NUL, an escape for half of a surrogate pair (`\ud800`), or an unescaped control character below U+0020 other than tab, line feed and carriage return | `invalid_request` |
+| The value is not a JSON array of 1 to 32 objects, an object names one member twice, or an element has no registered `type` | `invalid_authorization_details` |
+| A number is neither a signed 64-bit integer nor a decimal that a float64 gives back unchanged. `12.34` passes, a decimal with 20 significant digits does not; send it as a string | `invalid_authorization_details` |
+| Under a FAPI profile, `locations` names a resource the client has not registered | `invalid_authorization_details` |
 | A registered type's `Validate` returns non-nil | `invalid_authorization_details` |
 | At `/token`, a requested element is not in the granted set | `invalid_authorization_details` |
+
+A grant holds at most 256 KiB of details. Past that the oldest elements are dropped and the audit event `consent.details_dropped` is raised, except that a Grant Management `merge` is refused with `invalid_request`.
 
 ## RAR vs the `claims` parameter
 

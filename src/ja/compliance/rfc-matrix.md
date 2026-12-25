@@ -116,7 +116,7 @@ pageClass: rfc-matrix-page pg-compliance-rfc-matrix
 - **RFC 8693** OAuth 2.0 Token Exchange：actor が subject と異なる場合は `act` チェーン必須で、subject_token 自身のチェーンを 5 段まで入れ子にして引き継ぐ。発行したトークンは subject_token の grant の配下に置かれ、grant を失効させると一緒に失効する。cnf はリクエストの DPoP / mTLS で再バインド。クライアントの登録 scope を超える `scope` は `invalid_scope` で拒否
 - **RFC 8707** Resource Indicators：組み込み grant は現在、多くの発行経路を単一 resource 値に絞る
 - **RFC 9068** JWT Profile for Access Tokens：§2.1 は RS256 対応を求めており、`op.WithSigningAlgorithm(op.AlgRS256)` で構築した OP はこれを満たします。また、検証側が `jti` を要求するのは失効戦略が `jti` を使う場合だけで、戦略が `None` なら §2.2 で必須の `jti` を持たないトークンも受け付けます
-- **RFC 9396** Rich Authorization Requests (`authorization_details`)：`/auth`、`/par`、`/token` で検証し、認可コード・リフレッシュチェーン・アクセストークンごとに永続化して、後からの認可で変わらないようにし、JWT アクセストークンと introspection に反映し、discovery で公開
+- **RFC 9396** Rich Authorization Requests (`authorization_details`)：`/auth`、`/par`、`/token` で検証し、認可コード・リフレッシュチェーン・アクセストークンごとに永続化して、後からの認可で変わらないようにし、トークンの resource に向けた要素をトークン応答・JWT アクセストークン・introspection で返し、discovery で公開
 - **RFC 9470** OAuth 2.0 Step Up Authentication Challenge：`op.StepUpChallenge` が組み込み側 RS の返す `WWW-Authenticate` challenge を組み立てる
 - **RFC 9700** OAuth 2.0 Security Best Current Practice：リソースサーバ / client 側要件は組み込み側の責務
 - **RFC 9701** JWT Response for OAuth 2.0 Token Introspection：client の `introspection_encrypted_response_alg` / `_enc` メタデータに応じて JWE で wrap
