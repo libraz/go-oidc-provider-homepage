@@ -129,7 +129,7 @@ device-code サブストア（`store.DeviceCodeStore`）は必須です。in-mem
 1. **ブランドと UX**: ページは既存のサインイン UI の隣に置くのが自然です。
 2. **不正対策**: レコード単位の総当たり制限、IP のレート制限、CAPTCHA、監査対応は、組み込み側の既存の不正対策に属します。
 
-既定の URI は `<issuer>/device` です。verification ページが別の場所にあるなら、`op.DeviceCodeGrant` の `VerificationURI: "https://acme.com/connect"` で上書きします（絶対 URL が必要です）。
+既定の URI は `<issuer>/device` です。verification ページが別の場所にあるなら、`op.DeviceCodeGrant` の `VerificationURI: "https://acme.com/connect"` で上書きします（`http` か `https` の絶対 URL が必要です）。
 
 `expires_in` と `interval` には専用のフィールド `DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` があります。`op.WithAccessTokenTTL` とは独立しています。アクセストークンを 30 秒や 60 秒にしている構成でも、ユーザがスマホに移ってコードを入力し、承認するまでの 10 分を確保できます。
 
@@ -169,7 +169,7 @@ device-code サブストア（`store.DeviceCodeStore`）は必須です。in-mem
 </figure>
 
 ::: warning user_code は総当たりされうる
-`user_code` は手で打てる長さでなければならないため、verification ページが試行回数を制限しないと推測されてしまいます。本ライブラリは [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) で、この制限を同梱しています。最初の手入力では、サーバ側の ceremony key（opaque な値）を渡して `VerifyUserCodeByAttemptKey` を呼び、認証と同意の後に `ApproveUserCode` を呼んでください。入力された `user_code` そのものを attempt key に使ってはいけません。
+`user_code` は手で打てる長さでなければならないため、verification ページが試行回数を制限しないと推測されてしまいます。本ライブラリは [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) で、この制限を同梱しています。最初の手入力では、サーバ側の ceremony key（opaque な値）を渡して `VerifyUserCodeByAttemptKey` を呼びます。続いて `PendingRequest` で得たリクエストの内容を表示し、認証と同意の後に `ApproveUserCodeWithAuthContext` を呼んでください。入力された `user_code` そのものを attempt key に使ってはいけません。
 :::
 
 ### 提出された user_code を検証する
@@ -179,7 +179,6 @@ import (
     "crypto/rand"
     "encoding/base64"
     "errors"
-    "time"
 
     "github.com/libraz/go-oidc-provider/op/devicecodekit"
 )
@@ -187,7 +186,8 @@ import (
 // deps は一度構築して保持し、すべての helper に同じ pointer を渡す。
 // Deps は mutex 付き既定 limiter を持つため、使用後にコピーしてはならない。
 deps := &devicecodekit.Deps{
-    DeviceCodes:  st.DeviceCodes(),
+    DeviceCodes: st.DeviceCodes(),
+    Clock:       clock,       // ストアの時計を固定している場合は同じ時計。期限の判定に使う
     AuditLogger: auditLogger, // 任意。helper の監査レコードを受け取る
 }
 
@@ -205,11 +205,12 @@ attemptKey := base64.RawURLEncoding.EncodeToString(rawAttemptKey[:])
 matched, err := devicecodekit.VerifyUserCodeByAttemptKey(ctx, deps, attemptKey, submittedUserCode)
 switch {
 case err == nil && matched:
-    // コード一致 — consent 画面へ進む
+    // コード一致。devicecodekit.PendingRequest(ctx, deps, submittedUserCode)
+    // がレコードを返すので、client と scope を consent 画面に表示する
 case errors.Is(err, devicecodekit.ErrAlreadyDecided):
     // レコードはすでに承認 / 拒否済。「使用済」と表示
 case errors.Is(err, devicecodekit.ErrUnknownDeviceCode), errors.Is(err, devicecodekit.ErrAttemptLocked):
-    // 不明 / malformed / 予算超過。どれかは表示しない
+    // 不明 / malformed / 期限切れ / 予算超過。どれかは表示しない
 case errors.Is(err, devicecodekit.ErrAttemptLimiterSaturated):
     // 組み込みの limiter が有効な key で満杯。この key への判定ではなく
     // 過負荷の合図なので、少し待って再試行するよう案内する
@@ -217,9 +218,11 @@ default:
     // 想定外 — log して汎用エラーを返す
 }
 
-// 認証済みユーザが要求された scope に同意した後:
+// 認証済みユーザが要求された scope に同意した後。authTime はユーザが
+// 認証した時刻で、time.Now() ではない。
 if matched {
-    err = devicecodekit.ApproveUserCode(ctx, deps, submittedUserCode, approvedSubject, time.Now())
+    err = devicecodekit.ApproveUserCodeWithAuthContext(ctx, deps, submittedUserCode, approvedSubject,
+        devicecodekit.AuthContext{ACR: acr, AMR: amr, AuthTime: authTime})
 }
 ```
 
@@ -235,14 +238,15 @@ if matched {
 
 ### 承認後
 
-ユーザの認証と同意が済んだら、ハンドラは同じ `*devicecodekit.Deps` のポインタで `ApproveUserCode` を呼び、レコードを **Approved** にします。ストアが遷移を受理した後に、`device_code.verification.approved` を記録します。
+ユーザの認証と同意が済んだら、ハンドラは同じ `*devicecodekit.Deps` のポインタで `ApproveUserCodeWithAuthContext` を呼び、レコードを **Approved** にします。ストアが遷移を受理した後に、`device_code.verification.approved` を記録します。この呼び出しは `acr`、`amr`、認証時刻を保存し、設定した値がトークンに入ります。`ACR` か `AMR` を設定していて、ストアが `store.DeviceCodeStoreAuthContext` を実装していなければ、`ErrAuthContextUnsupported` を返します。認証時刻しかないページでは `ApproveUserCode` を使えます。
 
 ```go
 // `deps` は VerifyUserCodeByAttemptKey に渡した retained pointer。
 // authTime はユーザが実際に認証した壁時計時刻。token endpoint が
 // id_token.auth_time に記録し（ゼロ値は claim を出さない）、
 // `RequireAuthTime` を登録したクライアントはこの値で可否を判定する。
-err := devicecodekit.ApproveUserCode(ctx, deps, submittedUserCode, approvedSubject, time.Now())
+err := devicecodekit.ApproveUserCodeWithAuthContext(ctx, deps, submittedUserCode, approvedSubject,
+    devicecodekit.AuthContext{ACR: acr, AMR: amr, AuthTime: authTime})
 ```
 
 デバイスからの次の `/token` ポーリングは成功します。
@@ -267,7 +271,7 @@ curl -s -d 'client_id=tv-app&scope=openid profile' \
 
 デバイスは `user_code` と `verification_uri` を表示します。QR コードを描画できるなら、`verification_uri_complete` を QR コードにするとユーザがコードを打たずに済みます。
 
-クライアントの `GrantTypes` に `urn:ietf:params:oauth:grant-type:device_code` がないと、このエンドポイントは `400 unauthorized_client` を返します。クライアントの登録済みスコープにない `scope` は `400 invalid_scope` です。`scope` を省略すると、クライアントの登録済みスコープすべてが使われます。
+クライアントの `GrantTypes` に `urn:ietf:params:oauth:grant-type:device_code` がないと、このエンドポイントは `400 unauthorized_client` を返します。クライアントの登録済みスコープにない `scope` は `400 invalid_scope` です。`scope` を省略すると、クライアントの登録済みスコープすべてが使われます。`authorization_details` は、型を登録している OP では `400 invalid_request` で拒否します。`verification_uri` のページには、その条件を表示する手段がないためです。
 
 ## RFC 8707 `resource=`
 
@@ -322,7 +326,7 @@ if err := devicecodekit.Revoke(ctx, deps, deviceCodeID, devicecodekit.DenyReason
 
 資格情報を実際に発行しているストアを渡してください。nil のフィールドに対応する失効はスキップされます。`Deps.RevocationStrategy` は `op.WithAccessTokenRevocationStrategy` と揃えます。既定の grant tombstone 方式では、`GrantRevocations` に tombstone を書き込みます（`GrantRevocations` が nil なら `AccessTokens` にフォールバックします）。tombstone が対象のトークンより長く残るよう、`Deps.AccessTokenTTL` は provider のアクセストークン TTL に合わせます。JTI レジストリ方式では `AccessTokens` が必須で、`None` 方式では JWT 用のバックエンドは不要です。選んだ方式の書き込み先がなければ、`Revoke` は `ErrMissingRevocationBackend` を返します。
 
-`Revoke` は、途中のストアが失敗しても残りのストアすべてを試し、すべて成功した後にだけ grant の記録を削除します。失敗があれば、まとめたエラーを返します。`device_code.revoked` の監査イベントには、`cascade_complete` と、試行したストアごとの件数またはフラグが入ります。
+device-code のストアが失敗すると、`Revoke` はすぐにそのエラーを返します。その後は、途中のトークンストアが失敗しても残りをすべて試し、すべて成功した後にだけ grant の記録を削除します。失敗があれば、まとめたエラーを返します。device-code のレコードが消えた後でも使えるので、承認からずっと後の「このテレビを解除」でもトークンを失効できます。その場合は `Deps.Grants` を設定してください。設定しないと、リフレッシュトークンや JWT アクセストークンを失効させたのに `ErrUnknownDeviceCode` を返すことがあります。`device_code.revoked` の監査イベントには、`cascade_complete` と、試行したストアごとの件数またはフラグが入ります。
 
 ## 動かしてみる
 
@@ -332,7 +336,7 @@ if err := devicecodekit.Revoke(ctx, deps, deviceCodeID, devicecodekit.DenyReason
 (cd examples/31-device-code-cli && GOWORK=off go run -tags example .)
 ```
 
-OP を起動し、枠付きの `user_code` パネルと `verification_uri_complete` ショートカットを表示します。数秒後にブラウザ承認をシミュレートし、access_token + id_token が発行されるまでポーリングします。ファイルは役割別に分割（`op.go` / `cli.go` / `device.go` / `probe.go`）。
+OP を起動し、枠付きの `user_code` パネルと `verification_uri_complete` ショートカットを表示し、完全な verification ページを配信します。数秒後に、シミュレートしたブラウザがそのページでサインインして承認し、デバイスは access_token + id_token が発行されるまでポーリングします。ファイルは役割別に分割（`op.go` / `cli.go` / `device.go` / `verification.go` / `probe.go`）。
 
 ## 続きはこちら
 

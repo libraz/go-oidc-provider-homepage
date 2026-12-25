@@ -129,7 +129,7 @@ If the configured store returns a nil `DeviceCodes()` substore, `op.New` fails w
 1. **Branding and UX**: the page belongs next to the rest of your sign-in UI.
 2. **Anti-abuse policy**: per-record brute-force limits, IP rate limiting, captcha, and audit triage belong with your existing fraud controls.
 
-The default URI is `<issuer>/device`; set `VerificationURI: "https://acme.com/connect"` in `op.DeviceCodeGrant` if your verification page lives elsewhere (it must be an absolute URL).
+The default URI is `<issuer>/device`; set `VerificationURI: "https://acme.com/connect"` in `op.DeviceCodeGrant` if your verification page lives elsewhere (it must be an absolute `http` or `https` URL).
 
 `expires_in` and `interval` have their own fields, `DeviceCodeGrant.TTL` and `DeviceCodeGrant.PollInterval`, independent of `op.WithAccessTokenTTL`. A deployment with 30- or 60-second access tokens can still give the user ten minutes to reach a phone, enter the code, and approve.
 
@@ -169,7 +169,7 @@ The default URI is `<issuer>/device`; set `VerificationURI: "https://acme.com/co
 </figure>
 
 ::: warning user_code is brute-forceable by design
-A `user_code` has to be short enough to type, so an attacker can guess it unless the verification page limits attempts. The library ships [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) so you do not have to build that limit yourself. For the first manual entry, **use `VerifyUserCodeByAttemptKey`** with an opaque server-side ceremony key, then call `ApproveUserCode` after authentication and consent. Never use the raw `user_code` as the attempt key.
+A `user_code` has to be short enough to type, so an attacker can guess it unless the verification page limits attempts. The library ships [`op/devicecodekit`](https://github.com/libraz/go-oidc-provider/tree/main/op/devicecodekit) so you do not have to build that limit yourself. For the first manual entry, **use `VerifyUserCodeByAttemptKey`** with an opaque server-side ceremony key, show the request with `PendingRequest`, then call `ApproveUserCodeWithAuthContext` after authentication and consent. Never use the raw `user_code` as the attempt key.
 :::
 
 ### Verifying a submitted user_code
@@ -179,7 +179,6 @@ import (
     "crypto/rand"
     "encoding/base64"
     "errors"
-    "time"
 
     "github.com/libraz/go-oidc-provider/op/devicecodekit"
 )
@@ -187,7 +186,8 @@ import (
 // Build deps once, retain it, and pass the same pointer to every helper.
 // Deps contains a mutex-backed default limiter; never copy it after use.
 deps := &devicecodekit.Deps{
-    DeviceCodes:  st.DeviceCodes(),
+    DeviceCodes: st.DeviceCodes(),
+    Clock:       clock,       // the clock of your store, if you pinned it; decides expiry
     AuditLogger: auditLogger, // optional; receives helper audit records
 }
 
@@ -205,11 +205,12 @@ attemptKey := base64.RawURLEncoding.EncodeToString(rawAttemptKey[:])
 matched, err := devicecodekit.VerifyUserCodeByAttemptKey(ctx, deps, attemptKey, submittedUserCode)
 switch {
 case err == nil && matched:
-    // Code matched — proceed to consent screen.
+    // Code matched. devicecodekit.PendingRequest(ctx, deps, submittedUserCode)
+    // returns the record: show its client and scopes on the consent screen.
 case errors.Is(err, devicecodekit.ErrAlreadyDecided):
     // The record was already approved or denied. Surface "already used".
 case errors.Is(err, devicecodekit.ErrUnknownDeviceCode), errors.Is(err, devicecodekit.ErrAttemptLocked):
-    // Unknown/malformed or over-budget entry. Do not reveal which.
+    // Unknown, malformed, expired or over-budget entry. Do not reveal which.
 case errors.Is(err, devicecodekit.ErrAttemptLimiterSaturated):
     // The built-in limiter is full of live keys: an overload signal, not a
     // verdict on this key. Ask the user to retry shortly.
@@ -217,9 +218,11 @@ default:
     // Unexpected — log and surface a generic error.
 }
 
-// After the authenticated user approves the requested scopes:
+// After the authenticated user approves the requested scopes. authTime is
+// when the user authenticated, not time.Now().
 if matched {
-    err = devicecodekit.ApproveUserCode(ctx, deps, submittedUserCode, approvedSubject, time.Now())
+    err = devicecodekit.ApproveUserCodeWithAuthContext(ctx, deps, submittedUserCode, approvedSubject,
+        devicecodekit.AuthContext{ACR: acr, AMR: amr, AuthTime: authTime})
 }
 ```
 
@@ -235,14 +238,15 @@ If the user pressed **deny** rather than mistyping, your handler calls `deviceco
 
 ### After approval
 
-Once the user has authenticated and consented, your handler calls `ApproveUserCode` with the same `*devicecodekit.Deps` pointer to move the record to **Approved**. It emits `device_code.verification.approved` after the store accepts the transition.
+Once the user has authenticated and consented, your handler calls `ApproveUserCodeWithAuthContext` with the same `*devicecodekit.Deps` pointer to move the record to **Approved**. It emits `device_code.verification.approved` after the store accepts the transition. The call records `acr`, `amr` and the authentication time, and the tokens carry those that are set. When `ACR` or `AMR` is set and the store lacks `store.DeviceCodeStoreAuthContext`, it returns `ErrAuthContextUnsupported`. `ApproveUserCode` remains for a page that has only the time.
 
 ```go
 // `deps` is the retained pointer passed to VerifyUserCodeByAttemptKey.
 // authTime is the wall-clock when the user actually authenticated; the
 // token endpoint stamps id_token.auth_time from it (omit-on-zero), and
 // clients with `RequireAuthTime` registered enforce it on the gate.
-err := devicecodekit.ApproveUserCode(ctx, deps, submittedUserCode, approvedSubject, time.Now())
+err := devicecodekit.ApproveUserCodeWithAuthContext(ctx, deps, submittedUserCode, approvedSubject,
+    devicecodekit.AuthContext{ACR: acr, AMR: amr, AuthTime: authTime})
 ```
 
 The next `/token` poll from the device succeeds.
@@ -267,7 +271,7 @@ curl -s -d 'client_id=tv-app&scope=openid profile' \
 
 The device shows the `user_code` and `verification_uri`. If it can render a QR code, encode `verification_uri_complete` so the user does not have to type the code at all.
 
-The client must list `urn:ietf:params:oauth:grant-type:device_code` in its `GrantTypes`, or this endpoint answers `400 unauthorized_client`. A `scope` outside the client's registered scopes gets `400 invalid_scope`; omitting `scope` uses the client's full registered set.
+The client must list `urn:ietf:params:oauth:grant-type:device_code` in its `GrantTypes`, or this endpoint answers `400 unauthorized_client`. A `scope` outside the client's registered scopes gets `400 invalid_scope`; omitting `scope` uses the client's full registered set. `authorization_details` is refused with `400 invalid_request` when a type is registered: the page behind `verification_uri` has no terms to show.
 
 ## RFC 8707 `resource=`
 
@@ -322,7 +326,7 @@ if err := devicecodekit.Revoke(ctx, deps, deviceCodeID, devicecodekit.DenyReason
 
 Wire each store that your deployment actually issues credentials into; a nil field skips that part of the cascade. `Deps.RevocationStrategy` must match `op.WithAccessTokenRevocationStrategy`; the default, grant tombstone, writes a tombstone through `GrantRevocations` (or falls back to `AccessTokens` when `GrantRevocations` is nil), and `Deps.AccessTokenTTL` should equal the provider's access-token TTL so the tombstone outlives the tokens it covers. With the JTI-registry strategy `AccessTokens` is required, and with the `None` strategy no JWT backend is needed. `Revoke` returns `ErrMissingRevocationBackend` when the selected strategy has nothing to write to.
 
-`Revoke` attempts every store even when an earlier one fails, deletes the grant record only after all of them succeed, and returns a joined error otherwise. The `device_code.revoked` audit event carries `cascade_complete` and a count or flag per store it attempted.
+`Revoke` returns the error at once when the device-code store fails. After that it attempts every token store even when an earlier one fails, deletes the grant record only after all of them succeed, and returns a joined error otherwise. It also works after the device-code record is gone, so "remove this TV" ends the tokens long after the approval. Set `Deps.Grants` for that: without it, `Revoke` may answer `ErrUnknownDeviceCode` although it revoked refresh tokens or JWT access tokens. The `device_code.revoked` audit event carries `cascade_complete` and a count or flag per store it attempted.
 
 ## See it run
 
@@ -332,7 +336,7 @@ Wire each store that your deployment actually issues credentials into; a nil fie
 (cd examples/31-device-code-cli && GOWORK=off go run -tags example .)
 ```
 
-The example boots the OP, prints a boxed `user_code` panel + `verification_uri_complete` shortcut, simulates browser approval after a few seconds, and polls until the OP issues an access_token + id_token. Files are split by role (`op.go` / `cli.go` / `device.go` / `probe.go`).
+The example boots the OP, prints a boxed `user_code` panel + `verification_uri_complete` shortcut, and serves a complete verification page. After a few seconds a simulated browser signs in on that page and approves, and the device polls until the OP issues an access_token + id_token. Files are split by role (`op.go` / `cli.go` / `device.go` / `verification.go` / `probe.go`).
 
 ## Read next
 
