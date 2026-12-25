@@ -287,7 +287,7 @@ Ceremony origins must be same-site with the issuer. An issuer sibling such as `l
 - `WithSigningAlgorithm`: Fixes what the active `WithKeyset` entry must be (ECDSA P-256 for `ES256`, an RSA key of 2048 bits or more for `RS256`) and what discovery and dynamic registration advertise. Keyset entries behind the active one may be of the other algorithm's key type while an OP moves between algorithms, provided each sets `NotAfter`. `AlgRS256` is refused under `profile.FAPI2Baseline`, `profile.FAPI2MessageSigning` and `profile.FAPICIBA`; any other value fails `op.New`. Callable once
 - `WithRefreshTokenOfflineTTL`: Default: inherits `WithRefreshTokenTTL` (zero value defers).
 - `WithDPoPNonceSource`: `op.NewInMemoryDPoPNonceSource` provides one.
-- `WithIDTokenScopeClaims`: Pass one or more of `profile`, `email`, `address`, `phone`, or a registered custom scope with non-empty `Claims`. The claims are written into the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants. A deliberate deviation from OIDC Core §5.4. See [Public / internal scopes](/use-cases/scopes#put-a-scopes-claims-in-the-id-token).
+- `WithIDTokenScopeClaims`: Pass one or more of `profile`, `email`, `address`, `phone`, or a registered custom scope with non-empty `Claims`. The claims are written into the ID Token of the `authorization_code`, `refresh_token`, `device_code` and CIBA grants. A deliberate deviation from OIDC Core §5.4. See [Public / internal scopes](/use-cases/scopes#put-a-scope-s-claims-in-the-id-token).
 
 `WithRefreshTokenTTL`, `WithRefreshTokenOfflineTTL`, `WithRefreshGracePeriod` and `WithStrictOfflineAccess` need the `refresh_token` grant, `WithPARTTL` needs PAR, and `WithIDTokenScopeClaims` needs the `authorization_code`, `refresh_token`, device code or CIBA grant (a custom grant does not count). `op.New` refuses them otherwise.
 
@@ -327,7 +327,7 @@ JWT access tokens issued from an authorization code or its refresh chain carry a
 
 See [Use case: pairwise subject](/use-cases/pairwise-subject).
 
-## Grants — Device Code, CIBA, Custom, Token Exchange
+## Grants — Device Code, CIBA, Custom, Token Exchange {#grants-device-code-ciba-custom-token-exchange}
 
 | Option | Value | Section | Default |
 |---|---|---|---|
@@ -351,7 +351,7 @@ The access token, refresh token and PAR lifetimes, and the lifetimes and poll in
 
 `DeviceCodeGrant.TTL` and `DeviceCodeGrant.PollInterval` are intentionally not derived from `WithAccessTokenTTL`; short-lived access tokens should not make a TV / CLI pairing ceremony expire before the user can reach the second screen. See [Use case: device code](/use-cases/device-code), [CIBA](/use-cases/ciba), [Custom grant](/use-cases/custom-grant), [Token exchange](/use-cases/token-exchange).
 
-## Authorization features — RAR, Grant Management, Protected Resource Metadata
+## Authorization features — RAR, Grant Management, Protected Resource Metadata {#authorization-features-rar-grant-management-protected-resource-metadata}
 
 | Option | Value | Section | Default |
 |---|---|---|---|

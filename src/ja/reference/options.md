@@ -20,7 +20,7 @@ pageClass: pg-reference-options
 | 層 | オプション | 参照先 |
 |---|---|---|
 | まずここから | `WithIssuer`、`WithStore`、`WithKeyset`。`authorization_code` が有効な間は `WithCookieKeys` と `WithLoginFlow`。続いて `WithProfile`。そのうえで多くの場合、`WithStaticClients`、`WithLogger`、`WithMountPrefix`、`WithTrustedProxies`、`WithUI`、`WithPrometheus`、`WithAuditLogger` | [必須と条件付き必須](#必須と条件付き必須)、[プロファイル / feature / grant](#プロファイル-feature-grant)、[クライアント / 登録](#クライアント-登録)、[観測](#観測) |
-| ユースケース別 | 追加する機能に合うセクションを選びます。サインイン、UI、トークン、discovery とエンドポイント、subject 戦略、追加 grant、RAR と Grant Management、JWE、mTLS とプロキシ | [認証 / LoginFlow](#認証-loginflow)、[UI](#ui)、[トークン](#トークン)、[Discovery / エンドポイント](#discovery-エンドポイント)、[subject 戦略](#subject-戦略)、[grant](#grant-device-code-ciba-custom-token-exchange)、[認可機能](#認可機能-rar-grant-management-protected-resource-metadata)、[暗号化（JWE）](#暗号化（jwe）)、[mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク) |
+| ユースケース別 | 追加する機能に合うセクションを選びます。サインイン、UI、トークン、discovery とエンドポイント、subject 戦略、追加 grant、RAR と Grant Management、JWE、mTLS とプロキシ | [認証 / LoginFlow](#認証-loginflow)、[UI](#ui)、[トークン](#トークン)、[Discovery / エンドポイント](#discovery-エンドポイント)、[subject 戦略](#subject-戦略)、[grant](#grant-device-code-ciba-custom-token-exchange)、[認可機能](#認可機能-rar-grant-management-protected-resource-metadata)、[暗号化（JWE）](#暗号化-jwe)、[mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク) |
 | ほとんど不要 | 開発・テスト用の切り替え（`WithAllowInsecureOutboundForDev`、`WithAllowLocalhostIssuerForDev`）とテスト用の注入（`WithClock`）。本番では有効にしません。`WithAllowPrivateNetwork` は別扱いで、プライベートネットワーク上の RP に届くためのネットワーク到達性の設定であり、本番でも正当に使います | [mTLS / プロキシ / ネットワーク](#mtls-プロキシ-ネットワーク)、[運用方針](#運用方針) |
 
 ## どのオプションが必要か
@@ -332,7 +332,7 @@ ceremony の origin は issuer と same-site でなければなりません。`l
 
 詳細は [ユースケース: Pairwise subject](/ja/use-cases/pairwise-subject)。
 
-## grant — Device Code / CIBA / カスタム grant / Token Exchange
+## grant — Device Code / CIBA / カスタム grant / Token Exchange {#grant-device-code-ciba-custom-token-exchange}
 
 | Option | 値 | セクション | 既定 |
 |---|---|---|---|
@@ -356,7 +356,7 @@ device-code・CIBA・token exchange の各 grant が発行する credential は�
 
 `DeviceCodeGrant.TTL` と `DeviceCodeGrant.PollInterval` は `WithAccessTokenTTL` から導出されません。アクセストークンを短命にしても、TV / CLI のペアリング手順までユーザがセカンドスクリーンに移る前に失効しないようにするためです。詳細は [Device Code](/ja/use-cases/device-code)、[CIBA](/ja/use-cases/ciba)、[カスタム grant](/ja/use-cases/custom-grant)、[トークン交換](/ja/use-cases/token-exchange)。
 
-## 認可機能 — RAR / Grant Management / Protected Resource Metadata
+## 認可機能 — RAR / Grant Management / Protected Resource Metadata {#認可機能-rar-grant-management-protected-resource-metadata}
 
 | オプション | 値 | 説明 | 既定 |
 |---|---|---|---|
