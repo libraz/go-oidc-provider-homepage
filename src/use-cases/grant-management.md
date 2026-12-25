@@ -71,7 +71,7 @@ Grant Management is an IETF draft, not a published RFC. The `op.GrantManagementA
 ::: details The five actions
 - **`create`** — start a brand-new grant. A `grant_id` MUST NOT accompany it; the OP mints one and returns it. Each `create` makes a separate grant, even for the same user and client.
 - **`replace`** — overwrite the referenced grant's scope and `authorization_details` with the new request's. Requires `grant_id`.
-- **`merge`** — union the referenced grant's scope and `authorization_details` with the new request's. Requires `grant_id`.
+- **`merge`** — union the referenced grant's scope and `authorization_details` with the new request's. Requires `grant_id`. A merge that would take the grant past 256 KiB of `authorization_details`, or past 16 KiB of approved claim names, is refused with `invalid_request` and changes nothing.
 - **`query`** — read the grant. `GET {grant_management_endpoint}/{grant_id}`.
 - **`revoke`** — delete the grant. `DELETE {grant_management_endpoint}/{grant_id}`.
 
@@ -164,7 +164,7 @@ A member is omitted when the grant holds nothing for it.
 | Outcome | Response |
 |---|---|
 | Revoked | `204 No Content`, and a `grant_management.revoked` audit event for the grant. A delete that races with another successful deletion also returns `204`. |
-| Grant does not exist, or belongs to another client | `404 invalid_request`, with no cascade attempted. |
+| Grant does not exist, or belongs to another client; also a `grant_id` over 255 characters, with a NUL byte or with invalid UTF-8 | `404 invalid_request`, with no cascade attempted. |
 | The grant store cannot say whether the grant exists | `500 server_error`, with no cascade. Retry. |
 | A cascade step fails | `500 server_error` and a `grant_management.revoke_failed` audit event. The grant record is kept, so it stays queryable and the delete can be retried. |
 | Public client | `401 invalid_client` |

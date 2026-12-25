@@ -71,7 +71,7 @@ Grant Management は公開済みの RFC ではなく IETF draft です。`op.Gra
 ::: details 5 つのアクション
 - **`create`** — 新規 grant を開始する。`grant_id` を伴ってはなりません。OP が採番して返します。同じユーザとクライアントでも、`create` のたびに別の grant ができます。
 - **`replace`** — 参照先の grant の scope と `authorization_details` を、新しいリクエストの内容で上書きする。`grant_id` が必須です。
-- **`merge`** — 参照先の grant の scope と `authorization_details` を、新しいリクエストの内容と和集合する。`grant_id` が必須です。
+- **`merge`** — 参照先の grant の scope と `authorization_details` を、新しいリクエストの内容と和集合する。`grant_id` が必須です。merge の結果、grant の `authorization_details` が 256 KiB を超える場合や、承認済みの claim 名が 16 KiB を超える場合は、`invalid_request` で拒否し、何も変更しません。
 - **`query`** — grant を読む。`GET {grant_management_endpoint}/{grant_id}`。
 - **`revoke`** — grant を削除する。`DELETE {grant_management_endpoint}/{grant_id}`。
 
@@ -164,7 +164,7 @@ grant にその項目の内容がなければ、メンバーごと省かれま�
 | 結果 | 応答 |
 |---|---|
 | 失効に成功 | `204 No Content`。その grant の `grant_management.revoked` 監査イベントを記録。別のリクエストが先に削除していた場合も `204` |
-| grant が存在しない、または別のクライアントのもの | `404 invalid_request`。連鎖失効は試みない |
+| grant が存在しない、または別のクライアントのもの。255 文字を超える、NUL バイトや不正な UTF-8 を含む `grant_id` も同じ | `404 invalid_request`。連鎖失効は試みない |
 | grant ストアが存在の有無を判断できない | `500 server_error`。連鎖失効は行わない。再試行する |
 | 連鎖失効の途中で失敗 | `500 server_error` と `grant_management.revoke_failed` の監査イベント。grant レコードは残るので、照会も再実行もできる |
 | public クライアント | `401 invalid_client` |
