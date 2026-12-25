@@ -8,7 +8,7 @@ pageClass: pg-compliance-ofcs-reproduce
 
 このページは、OpenID Foundation Conformance Suite（OFCS）を自分の環境でライブラリに対して実行するための runbook です。[OFCS 適合状況](/ja/compliance/ofcs)が「最新の実行で何が観測されたか」を記録するのに対し、本ページは「どう再現するか」と「各プランがどの `op.With...` オプションを使うか」を扱います。
 
-適合状況ページは、`2026-11-04T19:51:48Z` に core のコミット [`9e8d5153`](https://github.com/libraz/go-oidc-provider/commit/9e8d5153) で取得した run を要約しています。対象は OFCS `release-v5.3.4` です。JSON snapshot はローカルの gitignore 対象 artifact で、イメージの tag も digest も記録していません。再現に使う pin は、`conformance/docker-compose.yml` の既定である `release-v5.3.4` です。
+適合状況ページは、`2026-12-24T23:50:11Z` に core のコミット [`05529321`](https://github.com/libraz/go-oidc-provider/commit/05529321) で取得した run を要約しています。対象は OFCS `release-v5.3.6` です。JSON snapshot はローカルの gitignore 対象 artifact で、イメージの tag も digest も記録していません。再現に使う pin は、`conformance/docker-compose.yml` の既定である `release-v5.3.6` です。
 
 PASS / REVIEW / SKIPPED / WARNING の件数は [OFCS 適合状況](/ja/compliance/ofcs) にあります。自分の OP に同じプランを通すために必要な `op.With...` オプションは、このまま読み進めてください。
 
@@ -63,10 +63,10 @@ PASS / REVIEW / SKIPPED / WARNING の件数は [OFCS 適合状況](/ja/complianc
 
 - **Docker** + Compose v2(ハーネスは `docker compose` を呼び出します。`docker-compose` ではありません)
 - **OpenSSL**(`scripts/conformance.sh certs` の証明書生成に使用)
-- **Go 1.26 以降**。`go.mod` は toolchain を `go1.27.3` に固定しています。
+- **Go 1.26 以降**。`go.mod` は toolchain を `go1.27.5` に固定しています。
 - seed-plans / drive スクリプト用の `curl` と `python3`
 
-OFCS イメージは、[`conformance/docker-compose.yml`](https://github.com/libraz/go-oidc-provider/blob/main/conformance/docker-compose.yml) の既定 tag `release-v5.3.4` で OpenID Foundation の registry から pull します。OFCS の checkout や `mvn install` は不要です。
+OFCS イメージは、[`conformance/docker-compose.yml`](https://github.com/libraz/go-oidc-provider/blob/main/conformance/docker-compose.yml) の既定 tag `release-v5.3.6` で OpenID Foundation の registry から pull します。OFCS の checkout や `mvn install` は不要です。
 
 ## ワンコマンドでのクイックスタート
 
@@ -281,7 +281,7 @@ OFCS のテストロジックはリリース間で変わります（module の�
 
 ## 明示しておく制限事項
 
-- **プランスイートのバージョン。** 既定の pin は `release-v5.3.4` です。保持している snapshot のラベルは `v1.5.0` で、イメージの tag も digest も記録されていません。
+- **プランスイートのバージョン。** 既定の pin は `release-v5.3.6` です。保持している snapshot のラベルは `v1.6.0` で、イメージの tag も digest も記録されていません。
 - **ヘッドレス実行。** 実行スクリプトは OFCS の REST API をリバースエンジニアリングしたもので、OFCS 側にドキュメントはありません。
 - **本物の RP 証明書なし。** mTLS プラン枠は `conformance/certs/` の生成済み自己署名証明書を使っており、プランをインスタンス化できる程度に整えてあるだけです。本物の CA チェーン検証はしていません。
 - **OP インスタンス 1 個。** クロスインスタンスの挙動（共有ストアを介した 2 つの OP 間での token introspection 等）は OFCS ではなく `test/scenarios/` 配下の Spec Scenario Suite で検証しています。

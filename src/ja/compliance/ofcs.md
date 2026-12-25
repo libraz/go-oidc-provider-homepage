@@ -6,7 +6,7 @@ pageClass: pg-compliance-ofcs
 
 # OFCS 適合状況
 
-`go-oidc-provider` は [OpenID Foundation Conformance Suite (OFCS)][ofcs] に対して回帰検査されています。ハーネスはソースリポジトリの [`conformance/`][harness] に置かれており、9 つの OFCS プランを準備します。本ページのベースラインは、2026-11-04 にライブラリのコミット [`9e8d5153`](https://github.com/libraz/go-oidc-provider/commit/9e8d5153) で取得した run で、`cmd/op-demo` インスタンスに対して end-to-end で実行しました。
+`go-oidc-provider` は [OpenID Foundation Conformance Suite (OFCS)][ofcs] に対して回帰検査されています。ハーネスはソースリポジトリの [`conformance/`][harness] に置かれており、9 つの OFCS プランを準備します。本ページのベースラインは、2026-12-24 にライブラリのコミット [`05529321`](https://github.com/libraz/go-oidc-provider/commit/05529321) で取得した run で、`cmd/op-demo` インスタンスに対して end-to-end で実行しました。
 
 [ofcs]: https://gitlab.com/openid/conformance-suite
 [harness]: https://github.com/libraz/go-oidc-provider/tree/main/conformance
@@ -85,42 +85,42 @@ pageClass: pg-compliance-ofcs
 
 <div class="ofcs-summary">
   <div class="ofcs-headline">
-    <b>259 件中 201 件</b>
-    <span>の module が PASSED — 9 plan 合計の 77.6%</span>
+    <b>262 件中 202 件</b>
+    <span>の module が PASSED — 9 plan 合計の 77.1%</span>
   </div>
-  <div class="ofcs-scale"><span>0</span><span>259 module — run 全体</span></div>
+  <div class="ofcs-scale"><span>0</span><span>262 module — run 全体</span></div>
   <div class="ofcs-track">
-    <div class="ofcs-stack" role="img" aria-label="259 module のうち PASSED 201、REVIEW 38、SKIPPED 14、未判定 2、FAILED 4">
-      <i class="pass" style="flex:201"></i>
-      <i class="review" style="flex:38"></i>
-      <i class="skip" style="flex:14"></i>
+    <div class="ofcs-stack" role="img" aria-label="262 module のうち PASSED 202、REVIEW 39、SKIPPED 16、未判定 2、FAILED 3">
+      <i class="pass" style="flex:202"></i>
+      <i class="review" style="flex:39"></i>
+      <i class="skip" style="flex:16"></i>
       <i class="noverdict" style="flex:2"></i>
-      <i class="fail" style="flex:4"></i>
+      <i class="fail" style="flex:3"></i>
     </div>
   </div>
   <ul class="ofcs-legend">
-    <li><span class="ofcs-dot pass"></span>PASSED<b>201</b><em>77.6%</em></li>
-    <li><span class="ofcs-dot review"></span>REVIEW<b>38</b><em>14.7%</em></li>
-    <li><span class="ofcs-dot skip"></span>SKIPPED<b>14</b><em>5.4%</em></li>
+    <li><span class="ofcs-dot pass"></span>PASSED<b>202</b><em>77.1%</em></li>
+    <li><span class="ofcs-dot review"></span>REVIEW<b>39</b><em>14.9%</em></li>
+    <li><span class="ofcs-dot skip"></span>SKIPPED<b>16</b><em>6.1%</em></li>
     <li><span class="ofcs-dot noverdict"></span>未判定<b>2</b><em>0.8%</em></li>
-    <li><span class="ofcs-dot fail"></span>FAILED<b>4</b><em>1.5%</em></li>
+    <li><span class="ofcs-dot fail"></span>FAILED<b>3</b><em>1.1%</em></li>
     <li><span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>WARNING<b>0</b><em>0.0%</em></li>
   </ul>
-  <p class="ofcs-note">FAILED と未判定の module はすべてレビュー済みの release exclusion です — <a href="#failed-4-件の理由">原因は 5 つで、いずれも理由と期限を記録しています</a>。</p>
+  <p class="ofcs-note">FAILED と未判定の module はすべてレビュー済みの release exclusion です — <a href="#failed-3-件の理由">原因は 4 つで、いずれも理由と期限を記録しています</a>。</p>
   <div class="ofcs-meta">
-    <span><i>取得日時</i>2026-11-04T19:51:48Z</span>
-    <span><i>リポジトリ SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9e8d5153">9e8d5153</a></span>
-    <span><i>OFCS リリース</i>release-v5.3.4</span>
+    <span><i>取得日時</i>2026-12-24T23:50:11Z</span>
+    <span><i>リポジトリ SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/05529321">05529321</a></span>
+    <span><i>OFCS リリース</i>release-v5.3.6</span>
   </div>
 </div>
 
 ::: info スナップショットの状態
-上のバーは 9 plan 全体の raw 結果で、OFCS `release-v5.3.4` に対して実行したものです。JSON artifact は `conformance/baselines/` 配下のローカル・gitignore 対象ファイルです。`make conformance-release-verify` はこの run を blocker 0 と判定しました。raw failure はすべて `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと、未判定の module は証跡付きのエントリと、REVIEW と SKIPPED の module はレビュー済みのルールと照合されています。この判定は OIDC 認証ではありません。
+上のバーは 9 plan 全体の raw 結果で、OFCS `release-v5.3.6` に対して実行したものです。JSON artifact は `conformance/baselines/` 配下のローカル・gitignore 対象ファイルです。`make conformance-release-verify` はこの run を blocker 0 と判定しました。raw failure はすべて `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと、未判定の module は証跡付きのエントリと、REVIEW と SKIPPED の module はレビュー済みのルールと照合されています。この判定は OIDC 認証ではありません。
 :::
 
-### FAILED 4 件の理由
+### FAILED 3 件の理由
 
-FAILED と未判定の module は、すべて 5 つの原因のいずれかに帰着します。うち 2 つは OP の現在の設計判断で、1 つは suite が拒否する登録時の挙動、残る 2 つはヘッドレス実行の限界です。いずれも `conformance/release-exclusions.json` に担当者と期限付きで記録されています。
+FAILED と未判定の module は、すべて 4 つの原因のいずれかに帰着します。うち 2 つは OP の現在の設計判断で、残る 2 つはヘッドレス実行の限界です。いずれも `conformance/release-exclusions.json` に担当者と期限付きで記録されています。
 
 <div class="ofcs-causes">
   <div class="ofcs-cause">
@@ -134,17 +134,8 @@ FAILED と未判定の module は、すべて 5 つの原因のいずれかに�
   </div>
   <div class="ofcs-cause">
     <div class="ofcs-cause-main">
-      <strong>署名付き UserInfo 応答アルゴリズムの登録は拒否される</strong>
-      <p><code>oidcc-userinfo-rs256</code> は、UserInfo 暗号化なしで <code>userinfo_signed_response_alg=RS256</code> のクライアントを登録します。動的登録は <code>invalid_client_metadata</code> を返します。OP が署名付き UserInfo の形を返すのは、登録値ではなく <code>Accept: application/jwt</code> を付けたリクエストに対してだからで、module は assertion に到達しません。原因はアルゴリズムではありません。同じ登録は <code>ES256</code> でも拒否され、<code>op.WithSigningAlgorithm(op.AlgRS256)</code> で構築した OP は <code>RS256</code> の UserInfo を発行します。</p>
-    </div>
-    <div class="ofcs-plan-counts">
-      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
-    </div>
-  </div>
-  <div class="ofcs-cause">
-    <div class="ofcs-cause-main">
       <strong>back-channel logout は sid 単位ではなく subject 単位</strong>
-      <p>本 OP は <code>backchannel_logout_session_supported: false</code> を広告し、<code>sid</code> ではなく subject 単位でログアウトします。このメタデータは仕様上 optional ですが、この certification module は無条件に <code>true</code> を要求し、プラン残りも同じ assertion で中断します。<code>sid</code> 単位のセッションスコープログアウトは現在有効化しておらず、subject 単位は fail-secure 側の既定です。<a href="/ja/use-cases/back-channel-logout">バックチャネルログアウト</a></p>
+      <p>本 OP は <code>backchannel_logout_session_supported: false</code> を広告し、<code>sid</code> ではなく subject 単位でログアウトします。このメタデータは仕様上 optional ですが、discovery を検証する module は無条件に <code>true</code> を要求します。ログアウトの module は <code>backchannel_logout_session_required: true</code> のクライアントを登録しようとし、OP が <code>invalid_client_metadata</code> で拒否するため、登録の時点で止まります。<code>sid</code> 単位のセッションスコープログアウトは現在有効化しておらず、subject 単位は fail-secure 側の既定です。<a href="/ja/use-cases/back-channel-logout">バックチャネルログアウト</a></p>
     </div>
     <div class="ofcs-plan-counts">
       <span><span class="ofcs-dot fail"></span><b>2</b> FAILED</span>
@@ -178,18 +169,18 @@ FAILED と未判定の module は、すべて 5 つの原因のいずれかに�
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">oidcc-basic-certification-test-plan</span>
-      <span class="ofcs-plan-score"><b>30</b> / 35 PASSED</span>
+      <span class="ofcs-plan-score"><b>29</b> / 35 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="oidcc-basic-certification-test-plan、35 module のうち PASSED 30、REVIEW 3、SKIPPED 2">
-        <i class="pass" style="flex:30"></i>
-        <i class="review" style="flex:3"></i>
+      <div class="ofcs-stack" role="img" aria-label="oidcc-basic-certification-test-plan、35 module のうち PASSED 29、REVIEW 4、SKIPPED 2">
+        <i class="pass" style="flex:29"></i>
+        <i class="review" style="flex:4"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>30</b> PASSED</span>
-      <span><span class="ofcs-dot review"></span><b>3</b> REVIEW</span>
+      <span><span class="ofcs-dot pass"></span><b>29</b> PASSED</span>
+      <span><span class="ofcs-dot review"></span><b>4</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
   </div>
@@ -210,23 +201,23 @@ FAILED と未判定の module は、すべて 5 つの原因のいずれかに�
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">oidcc-dynamic-certification-test-plan</span>
-      <span class="ofcs-plan-score"><b>8</b> / 23 PASSED</span>
+      <span class="ofcs-plan-score"><b>9</b> / 23 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="oidcc-dynamic-certification-test-plan、23 module のうち PASSED 8、REVIEW 6、SKIPPED 5、未判定 2、FAILED 2">
-        <i class="pass" style="flex:8"></i>
+      <div class="ofcs-stack" role="img" aria-label="oidcc-dynamic-certification-test-plan、23 module のうち PASSED 9、REVIEW 6、SKIPPED 5、未判定 2、FAILED 1">
+        <i class="pass" style="flex:9"></i>
         <i class="review" style="flex:6"></i>
         <i class="skip" style="flex:5"></i>
         <i class="noverdict" style="flex:2"></i>
-        <i class="fail" style="flex:2"></i>
+        <i class="fail" style="flex:1"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>8</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>9</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>6</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>5</b> SKIPPED</span>
       <span><span class="ofcs-dot noverdict"></span><b>2</b> 未判定</span>
-      <span><span class="ofcs-dot fail"></span><b>2</b> FAILED</span>
+      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
     </span>
   </div>
   <div class="ofcs-plan">
@@ -280,52 +271,52 @@ FAILED と未判定の module は、すべて 5 つの原因のいずれかに�
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">fapi2-security-profile-final-test-plan</span>
-      <span class="ofcs-plan-score"><b>42</b> / 52 PASSED</span>
+      <span class="ofcs-plan-score"><b>42</b> / 53 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi2-security-profile-final-test-plan、52 module のうち PASSED 42、REVIEW 9、SKIPPED 1">
+      <div class="ofcs-stack" role="img" aria-label="fapi2-security-profile-final-test-plan、53 module のうち PASSED 42、REVIEW 9、SKIPPED 2">
         <i class="pass" style="flex:42"></i>
-        <i class="review" style="flex:9"></i>
-        <i class="skip" style="flex:1"></i>
-      </div>
-    </div>
-    <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>42</b> PASSED</span>
-      <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
-      <span><span class="ofcs-dot skip"></span><b>1</b> SKIPPED</span>
-    </span>
-  </div>
-  <div class="ofcs-plan">
-    <div class="ofcs-plan-head">
-      <span class="ofcs-plan-name">fapi2-message-signing-final-test-plan</span>
-      <span class="ofcs-plan-score"><b>55</b> / 66 PASSED</span>
-    </div>
-    <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi2-message-signing-final-test-plan、66 module のうち PASSED 55、REVIEW 9、SKIPPED 2">
-        <i class="pass" style="flex:55"></i>
         <i class="review" style="flex:9"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>55</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>42</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
   </div>
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
-      <span class="ofcs-plan-name">fapi-ciba-id1-test-plan</span>
-      <span class="ofcs-plan-score"><b>32</b> / 34 PASSED</span>
+      <span class="ofcs-plan-name">fapi2-message-signing-final-test-plan</span>
+      <span class="ofcs-plan-score"><b>55</b> / 67 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi-ciba-id1-test-plan、34 module のうち PASSED 32、SKIPPED 2">
-        <i class="pass" style="flex:32"></i>
+      <div class="ofcs-stack" role="img" aria-label="fapi2-message-signing-final-test-plan、67 module のうち PASSED 55、REVIEW 9、SKIPPED 3">
+        <i class="pass" style="flex:55"></i>
+        <i class="review" style="flex:9"></i>
+        <i class="skip" style="flex:3"></i>
+      </div>
+    </div>
+    <span class="ofcs-plan-counts">
+      <span><span class="ofcs-dot pass"></span><b>55</b> PASSED</span>
+      <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
+      <span><span class="ofcs-dot skip"></span><b>3</b> SKIPPED</span>
+    </span>
+  </div>
+  <div class="ofcs-plan">
+    <div class="ofcs-plan-head">
+      <span class="ofcs-plan-name">fapi-ciba-id1-test-plan</span>
+      <span class="ofcs-plan-score"><b>33</b> / 35 PASSED</span>
+    </div>
+    <div class="ofcs-track">
+      <div class="ofcs-stack" role="img" aria-label="fapi-ciba-id1-test-plan、35 module のうち PASSED 33、SKIPPED 2">
+        <i class="pass" style="flex:33"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>32</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>33</b> PASSED</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
   </div>
@@ -334,16 +325,16 @@ FAILED と未判定の module は、すべて 5 つの原因のいずれかに�
 ::: details 同じ snapshot を表で見る
 | Plan                                       | PASSED | REVIEW | SKIPPED | WARNING | FAILED | 未判定 | 合計 |
 |--------------------------------------------|-------:|-------:|--------:|--------:|-------:|-------:|------:|
-| `oidcc-basic-certification-test-plan`      |     30 |      3 |       2 |       0 |       0 |      0 |    35 |
-| `oidcc-config-certification-test-plan`     |      1 |      0 |       0 |       0 |      0 |      0 |     1 |
-| `oidcc-dynamic-certification-test-plan`    |      8 |      6 |       5 |       0 |  **2** |      2 |    23 |
-| `oidcc-formpost-basic-certification-test-plan` | 30 |      3 |       2 |       0 |       0 |      0 |    35 |
+| `oidcc-basic-certification-test-plan`      | 29 | 4 | 2 | 0 | 0 | 0 | 35 |
+| `oidcc-config-certification-test-plan`     | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `oidcc-dynamic-certification-test-plan`    | 9 | 6 | 5 | 0 | **1** | 2 | 23 |
+| `oidcc-formpost-basic-certification-test-plan` | 30 | 3 | 2 | 0 | 0 | 0 | 35 |
 | `oidcc-rp-initiated-logout-certification-test-plan` | 3 | 8 | 0 | 0 | 0 | 0 | 11 |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | 0 | 0 | 0 | 0 | **2** | 0 | 2 |
-| `fapi2-security-profile-final-test-plan`   |     42 |      9 |       1 |       0 |       0 |      0 |    52 |
-| `fapi2-message-signing-final-test-plan`    |     55 |      9 |       2 |       0 |       0 |      0 |    66 |
-| `fapi-ciba-id1-test-plan`                  |     32 |      0 |       2 |       0 |       0 |      0 |    34 |
-| **合計**                                  | **201**| **38** |  **14** |   **0** |  **4** |  **2** | **259** |
+| `fapi2-security-profile-final-test-plan`   | 42 | 9 | 2 | 0 | 0 | 0 | 53 |
+| `fapi2-message-signing-final-test-plan`    | 55 | 9 | 3 | 0 | 0 | 0 | 67 |
+| `fapi-ciba-id1-test-plan`                  | 33 | 0 | 2 | 0 | 0 | 0 | 35 |
+| **合計**                                  | **202** | **39** | **16** | **0** | **3** | **2** | **262** |
 :::
 
 ## 各テストプランが検証する範囲
@@ -408,9 +399,9 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 ### REVIEW / SKIPPED / WARNING / FAILED の意味
 
 - <span class="ofcs-dot review"></span>**REVIEW** — テストは実行されましたが、OP が描画したエラー画面や、ログイン画面が再表示されたかどうかなど、ハーネスからは見えない点を人間が確認する必要があります。スイートはスクリーンショットの提出段階で `WAITING` のまま待ち、OFCS の UI で誰かが「review 済み」にするまで進みません。ヘッドレス実行では `REVIEW` をそのまま記録します。失敗ではありません。
-- <span class="ofcs-dot skip"></span>**SKIPPED** — テストが依存する機能を、この OP が discovery やクライアントメタデータで宣言していないため、スイートが実行しません。例えば `RS256` 負例テストは、スイートが FAPI プランに登録するクライアント JWKS に `ES256` の鍵しかなく、負例に署名する RSA 鍵がないためスキップされます。失敗ではありません。
+- <span class="ofcs-dot skip"></span>**SKIPPED** — テストが依存する機能を、この OP が discovery で宣言していないか、プランのクライアントが備えていないため、スイートが実行しません。例えば `RS256` 負例テストは、スイートが FAPI プランに登録するクライアント JWKS に `ES256` の鍵しかなく、負例に署名する RSA 鍵がないためスキップされます。失敗ではありません。
 - <span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>**WARNING** — テストは終端の PASS に到達しましたが、advisory がログに残った状態です。現在の snapshot では **0 件** です。
-- <span class="ofcs-dot fail"></span>**FAILED** — module がスイートの期待する結果に到達しませんでした。この run の 4 件は、dynamic プランの 2 件（認可コードフロー専用のレスポンスタイプと、拒否される `userinfo_signed_response_alg` の登録）と、back-channel logout を意図的に subject 単位に留めていることによる 2 件です。いずれもレビュー済みの release exclusion で、明示的かつ期限内の記録がなければ release verifier は失敗します。
+- <span class="ofcs-dot fail"></span>**FAILED** — module がスイートの期待する結果に到達しませんでした。この run の 3 件は、dynamic プランの 1 件（認可コードフロー専用のレスポンスタイプ）と、back-channel logout を意図的に subject 単位に留めていることによる 2 件です。いずれもレビュー済みの release exclusion で、明示的かつ期限内の記録がなければ release verifier は失敗します。
 - <span class="ofcs-dot noverdict"></span>**未判定** — ハーネスが module を終端結果まで駆動できなかった状態です。1 件は module の途中で署名鍵のローテーションを要求します。もう 1 件は、OP の `request_uri` fetcher が証明書を信頼しないホストに request object を公開するため、OP は redirect 前に拒否し、スイートは来ないコールバックを待ち続けます。どちらも、実稼働中の suite に対する単体実行の証跡付きで、レビュー済みの release exclusion に記録しています。
 
 ::: details なぜ REVIEW を auto-pass しないか
@@ -419,14 +410,13 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 
 ## 現在 FAILED の module — 理由
 
-2 plan にまたがる 4 module です。各行は `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと対応しており、記録が欠けている、担当者がいない、期限切れのいずれかであれば `make conformance-release-verify` がリリースを止めます。
+2 plan にまたがる 3 module です。各行は `conformance/release-exclusions.json` のレビュー済み・期限付きエントリと対応しており、記録が欠けている、担当者がいない、期限切れのいずれかであれば `make conformance-release-verify` がリリースを止めます。
 
 | Module | Plan | 失敗する理由 |
 |---|---|---|
 | `oidcc-discovery-endpoint-verification` | `oidcc-dynamic` | dynamic プロファイルは `id_token` と `token id_token` のレスポンスタイプと implicit grant も要求するが、本 OP はこれらを実装していない。失敗するのは response types と grant types の条件。 |
-| `oidcc-userinfo-rs256` | `oidcc-dynamic` | UserInfo 暗号化なしで `userinfo_signed_response_alg=RS256` を登録しようとするが、動的クライアント登録が `invalid_client_metadata` を返すため assertion まで到達しない。原因はアルゴリズムではない。 |
 | `oidcc-backchannel-logout-discovery-endpoint-verification` | `oidcc-backchannel-rp-initiated-logout` | 本 OP は仕様上許容される `backchannel_logout_session_supported: false` を広告するが、この module がそれを認めないため。 |
-| `oidcc-backchannel-rp-initiated-logout` | `oidcc-backchannel-rp-initiated-logout` | 上の module から連鎖。プランがその assertion で中断するため、この module は実行に到達しない。 |
+| `oidcc-backchannel-rp-initiated-logout` | `oidcc-backchannel-rp-initiated-logout` | この module は `backchannel_logout_session_required: true` のクライアントを登録する。本 OP はセッション単位のログアウトに対応せず `invalid_client_metadata` を返すため、登録の時点で止まる。 |
 
 ## 現在未判定の module — 理由
 
@@ -439,12 +429,13 @@ CIBA プランは OpenID Connect Client-Initiated Backchannel Authentication gra
 
 ## 現在 REVIEW の module
 
-38 件はすべて、スイートが検証できるコールバックがない、または結果にかかわらず review 項目を記録するために、描画された画面を人間に見てほしいというケースです。OP が拒否または再プロンプトする場面では、拒否そのものをライブラリ側のテストで固定しています。
+39 件はすべて、スイートが検証できるコールバックがない、または結果にかかわらず review 項目を記録するために、描画された画面を人間に見てほしいというケースです。OP が拒否または再プロンプトする場面では、拒否そのものをライブラリ側のテストで固定しています。
 
 | Plan | Module | 人間の確認が要る理由 |
 |---|---|---|
-| `oidcc-basic`、`oidcc-formpost-basic`（各 3 件） | `oidcc-ensure-registered-redirect-uri` | 未登録の `redirect_uri` へはリダイレクトしてはならないため、結果はエラーページになる。 |
+| `oidcc-basic`（4 件）、`oidcc-formpost-basic`（3 件） | `oidcc-ensure-registered-redirect-uri` | 未登録の `redirect_uri` へはリダイレクトしてはならないため、結果はエラーページになる。 |
 | | `oidcc-max-age-1`、`oidcc-prompt-login` | セッションの再利用ではなく、ログイン画面が再び表示されたことを確認できるのは人間だけ。 |
+| | `oidcc-response-type-missing`（`oidcc-basic` のみ） | `response_type` のない認可リクエスト。OP はエラーをクライアントに返すが、module はエラーページのスクリーンショットも求める。スイートがその要求より先に module を終えることがあり、同じ OP でも別の run では `PASSED` になりうる。 |
 | `oidcc-dynamic`（6 件） | `oidcc-ensure-redirect-uri-in-authorization-request`、`oidcc-redirect-uri-query-added`、`oidcc-redirect-uri-query-mismatch` | 1 行目と同じ。リダイレクトせずに拒否する。 |
 | | `oidcc-registration-logo-uri`、`oidcc-registration-policy-uri`、`oidcc-registration-tos-uri` | 登録した URI が同意画面に出るかを人間に確認させる。表示されるかどうかは、組み込み側が用意する interaction driver で決まる。 |
 | `oidcc-rp-initiated-logout`（8 件） | `oidcc-rp-initiated-logout-*` | どれも OP 自身が描画する画面（ログアウト確認、不正な `id_token_hint` や未登録の `post_logout_redirect_uri` のエラーページ）で終わる。拒否したログアウトは RP へ戻してはならないため。 |
@@ -464,15 +455,16 @@ FAPI 2.0 の 9 module です（2 つのプランに同じ名前が並ぶため�
 
 ## 現在 SKIPPED の module — 理由
 
-14 件です。スキップは discovery とクライアント別メタデータの宣言から決まるため、ここに並ぶのは実行に失敗したテストではなく、意図して対応していない項目です。
+16 件です。スキップは discovery の宣言と、プランが用意するクライアントの構成から決まります。実行に失敗したテストではありません。
 
 | Module | Plan | 理由 |
 |---|---|---|
 | `fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails` | `fapi2-*` の両プラン | これらの module は、`RS256` 署名のクライアントアサーションや request object が拒否されることを検証する。スイートが FAPI プランに登録するクライアント JWKS には `ES256` の鍵しかなく、負例に署名する RSA 鍵がない。OP 側も FAPI プロファイルでは `RS256` での発行を拒否する。 |
 | `fapi2-security-profile-final-ensure-signed-request-object-with-RS256-fails` | `fapi2-message-signing-final` | 同様。対象は request object。（Message Signing プランは security-profile の module 名を流用している。） |
-| `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | 同様。対象は CIBA クライアントの request object。 |
+| `fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint` | `fapi2-*` の両プラン | TLS 証明書を提示するクライアントが必要。両プランは DPoP と `private_key_jwt` で実行するため、クライアントは証明書を持たない。mTLS を使う `fapi-ciba-id1` の対応する module は PASSED。 |
+| `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | 上の `RS256` の module と同様。対象は CIBA クライアントの request object。 |
 | `fapi-ciba-id1-ensure-client-assertion-signature-algorithm-in-token-endpoint-request-is-RS256-fails` | `fapi-ciba-id1` | 同様。対象は token エンドポイントのクライアントアサーション。 |
-| `oidcc-ensure-request-object-with-redirect-uri`、`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` | `oidcc-basic`、`oidcc-formpost-basic`（両方）、`oidcc-dynamic`（前者のみ） | 非 FAPI プランの request object 系 module。discovery が宣言する request object の対応状況からスイートがスキップする。OP は `alg=none` を受け付けない。署名付き request object は、JAR が必須の FAPI プランで実行している。 |
+| `oidcc-ensure-request-object-with-redirect-uri`、`oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` | `oidcc-basic`、`oidcc-formpost-basic`（両方）、`oidcc-dynamic`（前者のみ） | 非 FAPI プランの request object 系 module。未署名（`alg=none`）の request object を送る。discovery が宣言するのは署名アルゴリズムだけで、OP は `alg=none` を受け付けない。署名付き request object は、JAR が必須の FAPI プランで実行している。 |
 | `oidcc-request-uri-unsigned` | `oidcc-dynamic` | 同じ系統。`request_uri` の先が未署名の object である場合。 |
 | `oidcc-idtoken-unsigned` | `oidcc-dynamic` | 未署名の ID トークンを要求する。OP はすべての ID トークンに署名し、`none` を宣言していない。 |
 | `oidcc-registration-sector-bad`、`oidcc-registration-sector-uri` | `oidcc-dynamic` | `sector_identifier_uri` の module。pairwise サブジェクトは opt-in（`op.WithPairwiseSubject`）で、デモは dynamic プランを public サブジェクトで実行する。pairwise はライブラリ自身のテストと [`examples/34-pairwise-saas`](https://github.com/libraz/go-oidc-provider/tree/main/examples/34-pairwise-saas) で検証している。 |
@@ -511,7 +503,7 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 |---|---|
 | `conformance/README.md` | 運用 runbook |
 | `conformance/plans/*.json` | プランテンプレート（server / client / resource ブロック） |
-| `conformance/docker-compose.yml` | 現在の OFCS イメージ pin（`release-v5.3.4`）と JKS truststore の設定 |
+| `conformance/docker-compose.yml` | 現在の OFCS イメージ pin（`release-v5.3.6`）と JKS truststore の設定 |
 | `conformance/release-exclusions.json` | リリースゲートが受け入れる、レビュー済み・期限付きの例外 |
 | `scripts/conformance.sh` | `certs` / `ofcs-up` / `op-up` / `seed-plans` / `drive` / `batch` / `baseline` / `baseline-diff` / `release-verify` |
 | `tools/conformance/` | REST クライアント、ヘッドレス実行スクリプト、baseline と release-verify のロジック（Python） |
@@ -519,7 +511,7 @@ ls conformance/baselines/   # JSON スナップショットがここに着地
 
 ## 明示しておく制限事項
 
-- **プランスイートのバージョン。** 本ページの run は OFCS `release-v5.3.4` で実行しており、これは `docker-compose.yml` の現在の既定 pin でもあります。
+- **プランスイートのバージョン。** 本ページの run は OFCS `release-v5.3.6` で実行しており、これは `docker-compose.yml` の現在の既定 pin でもあります。
 - **ヘッドレス実行。** 実行スクリプトは OFCS の REST API をリバースエンジニアリングしたもので、OFCS 側にドキュメントはありません。
 - **本物の RP 証明書なし。** mTLS プラン枠は `conformance/certs/` の生成済み自己署名証明書を使っており、プランをインスタンス化できる程度に整えてあるだけです。本物の CA チェーン検証はしていません。
 - **OP インスタンス 1 個。** インスタンス間の挙動（例: ストアを共有する 2 つの OP をまたぐトークン introspection）は OFCS ではなく `test/scenarios` で検査します。

@@ -6,7 +6,7 @@ pageClass: pg-compliance-ofcs
 
 # OFCS conformance status
 
-`go-oidc-provider` is regressed against the [OpenID Foundation Conformance Suite (OFCS)][ofcs]. The harness lives in [`conformance/`][harness] in the source repo and scaffolds nine OFCS plans; the baseline below is the run captured on 2026-11-04 against the library at commit [`9e8d5153`](https://github.com/libraz/go-oidc-provider/commit/9e8d5153), executed end-to-end against a `cmd/op-demo` instance.
+`go-oidc-provider` is regressed against the [OpenID Foundation Conformance Suite (OFCS)][ofcs]. The harness lives in [`conformance/`][harness] in the source repo and scaffolds nine OFCS plans; the baseline below is the run captured on 2026-12-24 against the library at commit [`05529321`](https://github.com/libraz/go-oidc-provider/commit/05529321), executed end-to-end against a `cmd/op-demo` instance.
 
 [ofcs]: https://gitlab.com/openid/conformance-suite
 [harness]: https://github.com/libraz/go-oidc-provider/tree/main/conformance
@@ -85,42 +85,42 @@ The `fapi2-security-profile-final` and `fapi2-message-signing-final` plans are t
 
 <div class="ofcs-summary">
   <div class="ofcs-headline">
-    <b>201 of 259</b>
-    <span>modules PASSED across nine plans — 77.6% of the run</span>
+    <b>202 of 262</b>
+    <span>modules PASSED across nine plans — 77.1% of the run</span>
   </div>
-  <div class="ofcs-scale"><span>0</span><span>259 modules — every module in the run</span></div>
+  <div class="ofcs-scale"><span>0</span><span>262 modules — every module in the run</span></div>
   <div class="ofcs-track">
-    <div class="ofcs-stack" role="img" aria-label="259 modules: 201 PASSED, 38 REVIEW, 14 SKIPPED, 2 no verdict, 4 FAILED">
-      <i class="pass" style="flex:201"></i>
-      <i class="review" style="flex:38"></i>
-      <i class="skip" style="flex:14"></i>
+    <div class="ofcs-stack" role="img" aria-label="262 modules: 202 PASSED, 39 REVIEW, 16 SKIPPED, 2 no verdict, 3 FAILED">
+      <i class="pass" style="flex:202"></i>
+      <i class="review" style="flex:39"></i>
+      <i class="skip" style="flex:16"></i>
       <i class="noverdict" style="flex:2"></i>
-      <i class="fail" style="flex:4"></i>
+      <i class="fail" style="flex:3"></i>
     </div>
   </div>
   <ul class="ofcs-legend">
-    <li><span class="ofcs-dot pass"></span>PASSED<b>201</b><em>77.6%</em></li>
-    <li><span class="ofcs-dot review"></span>REVIEW<b>38</b><em>14.7%</em></li>
-    <li><span class="ofcs-dot skip"></span>SKIPPED<b>14</b><em>5.4%</em></li>
+    <li><span class="ofcs-dot pass"></span>PASSED<b>202</b><em>77.1%</em></li>
+    <li><span class="ofcs-dot review"></span>REVIEW<b>39</b><em>14.9%</em></li>
+    <li><span class="ofcs-dot skip"></span>SKIPPED<b>16</b><em>6.1%</em></li>
     <li><span class="ofcs-dot noverdict"></span>No verdict<b>2</b><em>0.8%</em></li>
-    <li><span class="ofcs-dot fail"></span>FAILED<b>4</b><em>1.5%</em></li>
+    <li><span class="ofcs-dot fail"></span>FAILED<b>3</b><em>1.1%</em></li>
     <li><span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>WARNING<b>0</b><em>0.0%</em></li>
   </ul>
-  <p class="ofcs-note">Every FAILED and no-verdict module is a reviewed release exclusion — <a href="#why-four-modules-failed">five causes, each recorded with a rationale and an expiry</a>.</p>
+  <p class="ofcs-note">Every FAILED and no-verdict module is a reviewed release exclusion — <a href="#why-three-modules-failed">four causes, each recorded with a rationale and an expiry</a>.</p>
   <div class="ofcs-meta">
-    <span><i>Captured</i>2026-11-04T19:51:48Z</span>
-    <span><i>Repository SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/9e8d5153">9e8d5153</a></span>
-    <span><i>OFCS release</i>release-v5.3.4</span>
+    <span><i>Captured</i>2026-12-24T23:50:11Z</span>
+    <span><i>Repository SHA</i><a href="https://github.com/libraz/go-oidc-provider/commit/05529321">05529321</a></span>
+    <span><i>OFCS release</i>release-v5.3.6</span>
   </div>
 </div>
 
 ::: info Snapshot status
-The bars are the raw outcome of all nine plans, run against OFCS `release-v5.3.4`. The JSON artifact is a local gitignored file under `conformance/baselines/`. `make conformance-release-verify` accepted the run with zero blockers: every raw failure has a reviewed, expiry-bound entry in `conformance/release-exclusions.json`, every no-verdict module has an entry with evidence, and every REVIEW or SKIPPED module falls under a reviewed rule. That gate result is not an OIDC certification.
+The bars are the raw outcome of all nine plans, run against OFCS `release-v5.3.6`. The JSON artifact is a local gitignored file under `conformance/baselines/`. `make conformance-release-verify` accepted the run with zero blockers: every raw failure has a reviewed, expiry-bound entry in `conformance/release-exclusions.json`, every no-verdict module has an entry with evidence, and every REVIEW or SKIPPED module falls under a reviewed rule. That gate result is not an OIDC certification.
 :::
 
-### Why four modules FAILED
+### Why three modules FAILED
 
-Every failing and no-verdict module traces back to one of five causes. Two are standing design decisions of the OP, one is a registration behaviour the suite rejects, and two are limits of driving the suite headlessly. Each one is listed with an owner and an expiry date in `conformance/release-exclusions.json`.
+Every failing and no-verdict module traces back to one of four causes. Two are standing design decisions of the OP, and two are limits of driving the suite headlessly. Each one is listed with an owner and an expiry date in `conformance/release-exclusions.json`.
 
 <div class="ofcs-causes">
   <div class="ofcs-cause">
@@ -134,17 +134,8 @@ Every failing and no-verdict module traces back to one of five causes. Two are s
   </div>
   <div class="ofcs-cause">
     <div class="ofcs-cause-main">
-      <strong>Registering a signed UserInfo response algorithm is refused</strong>
-      <p><code>oidcc-userinfo-rs256</code> registers a client with <code>userinfo_signed_response_alg=RS256</code> and no UserInfo encryption. Dynamic registration answers <code>invalid_client_metadata</code>, because the OP returns the signed UserInfo shape to a request carrying <code>Accept: application/jwt</code> rather than to a registration value, so the module never reaches its assertions. The algorithm is not the cause: the same registration is refused with <code>ES256</code>, and an OP built with <code>op.WithSigningAlgorithm(op.AlgRS256)</code> issues <code>RS256</code> UserInfo.</p>
-    </div>
-    <div class="ofcs-plan-counts">
-      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
-    </div>
-  </div>
-  <div class="ofcs-cause">
-    <div class="ofcs-cause-main">
       <strong>Back-channel logout is subject-scoped, not session-scoped</strong>
-      <p>The OP advertises <code>backchannel_logout_session_supported: false</code> and logs out by subject rather than by <code>sid</code>. That metadata is optional in the spec, but the certification module requires <code>true</code> unconditionally, and the rest of the plan aborts on the same assertion. Session-scoped <code>sid</code> logout is not currently enabled; subject-only logout is the fail-secure default. <a href="/use-cases/back-channel-logout">Back-channel logout</a></p>
+      <p>The OP advertises <code>backchannel_logout_session_supported: false</code> and logs out by subject rather than by <code>sid</code>. That metadata is optional in the spec, but the discovery module requires <code>true</code> unconditionally. The logout module registers a client with <code>backchannel_logout_session_required: true</code>, which the OP refuses with <code>invalid_client_metadata</code>, so it stops at registration. Session-scoped <code>sid</code> logout is not currently enabled; subject-only logout is the fail-secure default. <a href="/use-cases/back-channel-logout">Back-channel logout</a></p>
     </div>
     <div class="ofcs-plan-counts">
       <span><span class="ofcs-dot fail"></span><b>2</b> FAILED</span>
@@ -178,18 +169,18 @@ Each bar is one plan on its own scale: full width is that plan's own module coun
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">oidcc-basic-certification-test-plan</span>
-      <span class="ofcs-plan-score"><b>30</b> / 35 PASSED</span>
+      <span class="ofcs-plan-score"><b>29</b> / 35 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="oidcc-basic-certification-test-plan, 35 modules: 30 PASSED, 3 REVIEW, 2 SKIPPED">
-        <i class="pass" style="flex:30"></i>
-        <i class="review" style="flex:3"></i>
+      <div class="ofcs-stack" role="img" aria-label="oidcc-basic-certification-test-plan, 35 modules: 29 PASSED, 4 REVIEW, 2 SKIPPED">
+        <i class="pass" style="flex:29"></i>
+        <i class="review" style="flex:4"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>30</b> PASSED</span>
-      <span><span class="ofcs-dot review"></span><b>3</b> REVIEW</span>
+      <span><span class="ofcs-dot pass"></span><b>29</b> PASSED</span>
+      <span><span class="ofcs-dot review"></span><b>4</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
   </div>
@@ -210,23 +201,23 @@ Each bar is one plan on its own scale: full width is that plan's own module coun
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">oidcc-dynamic-certification-test-plan</span>
-      <span class="ofcs-plan-score"><b>8</b> / 23 PASSED</span>
+      <span class="ofcs-plan-score"><b>9</b> / 23 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="oidcc-dynamic-certification-test-plan, 23 modules: 8 PASSED, 6 REVIEW, 5 SKIPPED, 2 no verdict, 2 FAILED">
-        <i class="pass" style="flex:8"></i>
+      <div class="ofcs-stack" role="img" aria-label="oidcc-dynamic-certification-test-plan, 23 modules: 9 PASSED, 6 REVIEW, 5 SKIPPED, 2 no verdict, 1 FAILED">
+        <i class="pass" style="flex:9"></i>
         <i class="review" style="flex:6"></i>
         <i class="skip" style="flex:5"></i>
         <i class="noverdict" style="flex:2"></i>
-        <i class="fail" style="flex:2"></i>
+        <i class="fail" style="flex:1"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>8</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>9</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>6</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>5</b> SKIPPED</span>
       <span><span class="ofcs-dot noverdict"></span><b>2</b> no verdict</span>
-      <span><span class="ofcs-dot fail"></span><b>2</b> FAILED</span>
+      <span><span class="ofcs-dot fail"></span><b>1</b> FAILED</span>
     </span>
   </div>
   <div class="ofcs-plan">
@@ -280,52 +271,52 @@ Each bar is one plan on its own scale: full width is that plan's own module coun
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
       <span class="ofcs-plan-name">fapi2-security-profile-final-test-plan</span>
-      <span class="ofcs-plan-score"><b>42</b> / 52 PASSED</span>
+      <span class="ofcs-plan-score"><b>42</b> / 53 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi2-security-profile-final-test-plan, 52 modules: 42 PASSED, 9 REVIEW, 1 SKIPPED">
+      <div class="ofcs-stack" role="img" aria-label="fapi2-security-profile-final-test-plan, 53 modules: 42 PASSED, 9 REVIEW, 2 SKIPPED">
         <i class="pass" style="flex:42"></i>
-        <i class="review" style="flex:9"></i>
-        <i class="skip" style="flex:1"></i>
-      </div>
-    </div>
-    <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>42</b> PASSED</span>
-      <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
-      <span><span class="ofcs-dot skip"></span><b>1</b> SKIPPED</span>
-    </span>
-  </div>
-  <div class="ofcs-plan">
-    <div class="ofcs-plan-head">
-      <span class="ofcs-plan-name">fapi2-message-signing-final-test-plan</span>
-      <span class="ofcs-plan-score"><b>55</b> / 66 PASSED</span>
-    </div>
-    <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi2-message-signing-final-test-plan, 66 modules: 55 PASSED, 9 REVIEW, 2 SKIPPED">
-        <i class="pass" style="flex:55"></i>
         <i class="review" style="flex:9"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>55</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>42</b> PASSED</span>
       <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
   </div>
   <div class="ofcs-plan">
     <div class="ofcs-plan-head">
-      <span class="ofcs-plan-name">fapi-ciba-id1-test-plan</span>
-      <span class="ofcs-plan-score"><b>32</b> / 34 PASSED</span>
+      <span class="ofcs-plan-name">fapi2-message-signing-final-test-plan</span>
+      <span class="ofcs-plan-score"><b>55</b> / 67 PASSED</span>
     </div>
     <div class="ofcs-track">
-      <div class="ofcs-stack" role="img" aria-label="fapi-ciba-id1-test-plan, 34 modules: 32 PASSED, 2 SKIPPED">
-        <i class="pass" style="flex:32"></i>
+      <div class="ofcs-stack" role="img" aria-label="fapi2-message-signing-final-test-plan, 67 modules: 55 PASSED, 9 REVIEW, 3 SKIPPED">
+        <i class="pass" style="flex:55"></i>
+        <i class="review" style="flex:9"></i>
+        <i class="skip" style="flex:3"></i>
+      </div>
+    </div>
+    <span class="ofcs-plan-counts">
+      <span><span class="ofcs-dot pass"></span><b>55</b> PASSED</span>
+      <span><span class="ofcs-dot review"></span><b>9</b> REVIEW</span>
+      <span><span class="ofcs-dot skip"></span><b>3</b> SKIPPED</span>
+    </span>
+  </div>
+  <div class="ofcs-plan">
+    <div class="ofcs-plan-head">
+      <span class="ofcs-plan-name">fapi-ciba-id1-test-plan</span>
+      <span class="ofcs-plan-score"><b>33</b> / 35 PASSED</span>
+    </div>
+    <div class="ofcs-track">
+      <div class="ofcs-stack" role="img" aria-label="fapi-ciba-id1-test-plan, 35 modules: 33 PASSED, 2 SKIPPED">
+        <i class="pass" style="flex:33"></i>
         <i class="skip" style="flex:2"></i>
       </div>
     </div>
     <span class="ofcs-plan-counts">
-      <span><span class="ofcs-dot pass"></span><b>32</b> PASSED</span>
+      <span><span class="ofcs-dot pass"></span><b>33</b> PASSED</span>
       <span><span class="ofcs-dot skip"></span><b>2</b> SKIPPED</span>
     </span>
   </div>
@@ -334,16 +325,16 @@ Each bar is one plan on its own scale: full width is that plan's own module coun
 ::: details The same snapshot as a table
 | Plan                                       | PASSED | REVIEW | SKIPPED | WARNING | FAILED | No verdict | Total |
 |--------------------------------------------|-------:|-------:|--------:|--------:|-------:|-----------:|------:|
-| `oidcc-basic-certification-test-plan`      |     30 |      3 |       2 |       0 |       0 |          0 |    35 |
-| `oidcc-config-certification-test-plan`     |      1 |      0 |       0 |       0 |      0 |          0 |     1 |
-| `oidcc-dynamic-certification-test-plan`    |      8 |      6 |       5 |       0 |  **2** |          2 |    23 |
-| `oidcc-formpost-basic-certification-test-plan` | 30 |      3 |       2 |       0 |       0 |          0 |    35 |
+| `oidcc-basic-certification-test-plan`      | 29 | 4 | 2 | 0 | 0 | 0 | 35 |
+| `oidcc-config-certification-test-plan`     | 1 | 0 | 0 | 0 | 0 | 0 | 1 |
+| `oidcc-dynamic-certification-test-plan`    | 9 | 6 | 5 | 0 | **1** | 2 | 23 |
+| `oidcc-formpost-basic-certification-test-plan` | 30 | 3 | 2 | 0 | 0 | 0 | 35 |
 | `oidcc-rp-initiated-logout-certification-test-plan` | 3 | 8 | 0 | 0 | 0 | 0 | 11 |
 | `oidcc-backchannel-rp-initiated-logout-certification-test-plan` | 0 | 0 | 0 | 0 | **2** | 0 | 2 |
-| `fapi2-security-profile-final-test-plan`   |     42 |      9 |       1 |       0 |       0 |          0 |    52 |
-| `fapi2-message-signing-final-test-plan`    |     55 |      9 |       2 |       0 |       0 |          0 |    66 |
-| `fapi-ciba-id1-test-plan`                  |     32 |      0 |       2 |       0 |       0 |          0 |    34 |
-| **Total**                                  | **201**| **38** |  **14** |   **0** |  **4** |      **2** | **259** |
+| `fapi2-security-profile-final-test-plan`   | 42 | 9 | 2 | 0 | 0 | 0 | 53 |
+| `fapi2-message-signing-final-test-plan`    | 55 | 9 | 3 | 0 | 0 | 0 | 67 |
+| `fapi-ciba-id1-test-plan`                  | 33 | 0 | 2 | 0 | 0 | 0 | 35 |
+| **Total**                                  | **202** | **39** | **16** | **0** | **3** | **2** | **262** |
 :::
 
 ## What each test plan covers
@@ -408,9 +399,9 @@ The CIBA plan exercises the OpenID Connect Client-Initiated Backchannel Authenti
 ### How REVIEW, SKIPPED, WARNING, and FAILED categorize
 
 - <span class="ofcs-dot review"></span>**REVIEW** — the test ran, but a person has to confirm something the harness cannot see, such as the error page the OP rendered or whether a login screen appeared again. The suite uploads a screenshot placeholder and waits in `WAITING` until someone marks it reviewed in the OFCS UI; the headless runner records `REVIEW` as-is. Not a failure.
-- <span class="ofcs-dot skip"></span>**SKIPPED** — the test depends on something this OP does not advertise in discovery or per-client metadata, so the suite does not run it. For example, the `RS256` negative tests skip because the client JWKS the suite registers for the FAPI plans holds only an `ES256` key, so there is no RSA key to sign the negative case with. Not a failure.
+- <span class="ofcs-dot skip"></span>**SKIPPED** — the test depends on something this OP does not advertise in discovery, or that the client in the plan does not have, so the suite does not run it. For example, the `RS256` negative tests skip because the client JWKS the suite registers for the FAPI plans holds only an `ES256` key, so there is no RSA key to sign the negative case with. Not a failure.
 - <span class="ofcs-dot" style="background:var(--vp-c-divider)"></span>**WARNING** — the test reached a terminal PASS but logged an advisory. The current snapshot has **0 warnings**.
-- <span class="ofcs-dot fail"></span>**FAILED** — a module did not reach the result the suite expects. In this run, four failures are reviewed release exclusions: two from the dynamic plan (the authorization-code-only response types, and the refused `userinfo_signed_response_alg` registration) and two from the deliberately subject-scoped back-channel logout metadata. The release verifier fails unless each one is listed and unexpired.
+- <span class="ofcs-dot fail"></span>**FAILED** — a module did not reach the result the suite expects. In this run, three failures are reviewed release exclusions: one from the dynamic plan (the authorization-code-only response types) and two from the deliberately subject-scoped back-channel logout. The release verifier fails unless each one is listed and unexpired.
 - <span class="ofcs-dot noverdict"></span>**No verdict** — the harness could not drive the module to a terminal result. One needs a signing-key rotation in the middle of the module; the other publishes a request object at a host whose certificate the OP's `request_uri` fetcher does not trust, so the OP refuses before redirecting and the suite waits for a callback that never comes. Both are reviewed release exclusions with evidence from a standalone run.
 
 ::: details Why REVIEW modules are not auto-passed
@@ -419,14 +410,13 @@ The suite gates these modules on human judgment by design. A headless `cmd/op-de
 
 ## Modules currently FAILED — and why
 
-Four modules across two plans. Each row is a reviewed, expiry-bound entry in `conformance/release-exclusions.json`; `make conformance-release-verify` fails the release if any of them is missing, unowned, or past its expiry.
+Three modules across two plans. Each row is a reviewed, expiry-bound entry in `conformance/release-exclusions.json`; `make conformance-release-verify` fails the release if any of them is missing, unowned, or past its expiry.
 
 | Module | Plan | Why it fails |
 |---|---|---|
 | `oidcc-discovery-endpoint-verification` | `oidcc-dynamic` | The dynamic profile also requires the `id_token` and `token id_token` response types and the implicit grant, which the OP does not implement; the failing conditions are the response-types and grant-types checks. |
-| `oidcc-userinfo-rs256` | `oidcc-dynamic` | Registration requests `userinfo_signed_response_alg=RS256` with no UserInfo encryption; dynamic client registration answers `invalid_client_metadata`, so the module never reaches its assertions. The algorithm is not the cause. |
 | `oidcc-backchannel-logout-discovery-endpoint-verification` | `oidcc-backchannel-rp-initiated-logout` | The OP advertises `backchannel_logout_session_supported: false`, which the spec permits and this module refuses. |
-| `oidcc-backchannel-rp-initiated-logout` | `oidcc-backchannel-rp-initiated-logout` | Cascades from the module above — the plan aborts on that assertion before this one can run. |
+| `oidcc-backchannel-rp-initiated-logout` | `oidcc-backchannel-rp-initiated-logout` | The module registers a client with `backchannel_logout_session_required: true`. The OP does not support session-scoped logout and answers `invalid_client_metadata`, so the module stops at registration. |
 
 ## Modules with no verdict — and why
 
@@ -439,12 +429,13 @@ Two modules the harness could not drive to a terminal result. Both are recorded 
 
 ## Modules currently in REVIEW
 
-Thirty-eight modules, all of them cases where the suite has no callback to assert on or records a review item regardless of the outcome, so it asks a person to look at the rendered screen. Where the OP refuses or re-prompts, the refusal itself is pinned by the library's own tests.
+Thirty-nine modules, all of them cases where the suite has no callback to assert on or records a review item regardless of the outcome, so it asks a person to look at the rendered screen. Where the OP refuses or re-prompts, the refusal itself is pinned by the library's own tests.
 
 | Plan | Modules | Why a person has to look |
 |---|---|---|
-| `oidcc-basic`, `oidcc-formpost-basic` (3 each) | `oidcc-ensure-registered-redirect-uri` | An unregistered `redirect_uri` must not be redirected to, so the outcome is an error page. |
+| `oidcc-basic` (4), `oidcc-formpost-basic` (3) | `oidcc-ensure-registered-redirect-uri` | An unregistered `redirect_uri` must not be redirected to, so the outcome is an error page. |
 | | `oidcc-max-age-1`, `oidcc-prompt-login` | Only a person can confirm the login screen appeared again instead of the session being reused. |
+| | `oidcc-response-type-missing` (`oidcc-basic` only) | An authorization request without `response_type`. The OP returns the error to the client, and the module still asks for a screenshot of an error page. The suite sometimes ends the module before it asks, so the same OP can record `PASSED` in another run. |
 | `oidcc-dynamic` (6) | `oidcc-ensure-redirect-uri-in-authorization-request`, `oidcc-redirect-uri-query-added`, `oidcc-redirect-uri-query-mismatch` | Same as the first row: refused without redirecting. |
 | | `oidcc-registration-logo-uri`, `oidcc-registration-policy-uri`, `oidcc-registration-tos-uri` | The suite asks a person to confirm the consent screen presents the registered URIs. Whether they render depends on the interaction driver the embedder supplies. |
 | `oidcc-rp-initiated-logout` (8) | `oidcc-rp-initiated-logout-*` | Each ends on a screen the OP renders itself — the logout confirmation, or the error page for a bad `id_token_hint` or unregistered `post_logout_redirect_uri` — because a refused logout must not redirect back to the RP. |
@@ -464,15 +455,16 @@ The nine FAPI 2.0 modules (the same names appear in both plans, 18 in total):
 
 ## Modules currently SKIPPED — and why
 
-Fourteen modules. The suite decides to skip from what discovery and per-client metadata advertise, so a skip here records a deliberate omission, not a test that failed to run.
+Sixteen modules. The suite decides to skip from what discovery advertises and from how the plan sets up its client, so a skip here is not a test that failed to run.
 
 | Module | Plan | Reason |
 |---|---|---|
 | `fapi2-security-profile-final-ensure-signed-client-assertion-with-RS256-fails` | both `fapi2-*` plans | These modules assert that an `RS256`-signed client assertion or request object is rejected. The client JWKS the suite registers for the FAPI plans holds only an `ES256` key, so there is no RSA key to sign the negative case with; the OP refuses `RS256` issuing under the FAPI profiles as well. |
 | `fapi2-security-profile-final-ensure-signed-request-object-with-RS256-fails` | `fapi2-message-signing-final` | Same, for the request object. (The Message Signing plan reuses the security-profile module names.) |
-| `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | Same, for the CIBA client's request object. |
+| `fapi2-security-profile-final-ensure-holder-of-key-required-at-non-alias-token-endpoint` | both `fapi2-*` plans | Needs a client that presents a TLS certificate. These plans run with DPoP and `private_key_jwt`, so the client has none. The mTLS counterpart in `fapi-ciba-id1` passes. |
+| `fapi-ciba-id1-ensure-request-object-signature-algorithm-is-RS256-fails` | `fapi-ciba-id1` | As for the `RS256` modules above, for the CIBA client's request object. |
 | `fapi-ciba-id1-ensure-client-assertion-signature-algorithm-in-token-endpoint-request-is-RS256-fails` | `fapi-ciba-id1` | Same, for the client assertion at the token endpoint. |
-| `oidcc-ensure-request-object-with-redirect-uri`, `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` | `oidcc-basic`, `oidcc-formpost-basic` (both), `oidcc-dynamic` (first only) | Request-object modules of the non-FAPI plans. The suite skips them based on the request-object capabilities discovery advertises, and the OP never accepts `alg=none`. Signed request objects run in the FAPI plans, where JAR is mandatory. |
+| `oidcc-ensure-request-object-with-redirect-uri`, `oidcc-unsigned-request-object-supported-correctly-or-rejected-as-unsupported` | `oidcc-basic`, `oidcc-formpost-basic` (both), `oidcc-dynamic` (first only) | Request-object modules of the non-FAPI plans. They send an unsigned (`alg=none`) request object. Discovery lists signing algorithms only, and the OP never accepts `alg=none`. Signed request objects run in the FAPI plans, where JAR is mandatory. |
 | `oidcc-request-uri-unsigned` | `oidcc-dynamic` | Same family, for an unsigned object behind `request_uri`. |
 | `oidcc-idtoken-unsigned` | `oidcc-dynamic` | Asks for an unsigned ID Token. The OP signs every ID Token and does not advertise `none`. |
 | `oidcc-registration-sector-bad`, `oidcc-registration-sector-uri` | `oidcc-dynamic` | `sector_identifier_uri` modules. Pairwise subjects are opt-in (`op.WithPairwiseSubject`) and the demo runs the dynamic plan with public subjects; pairwise is covered by the library's own tests and by [`examples/34-pairwise-saas`](https://github.com/libraz/go-oidc-provider/tree/main/examples/34-pairwise-saas). |
@@ -511,7 +503,7 @@ If you set options that conflict with the profile after `WithProfile`, `op.New(.
 |---|---|
 | `conformance/README.md` | Operator runbook |
 | `conformance/plans/*.json` | Plan templates (server / client / resource blocks) |
-| `conformance/docker-compose.yml` | Current OFCS image pin (`release-v5.3.4`) + JKS truststore wiring |
+| `conformance/docker-compose.yml` | Current OFCS image pin (`release-v5.3.6`) + JKS truststore wiring |
 | `conformance/release-exclusions.json` | Reviewed, expiry-bound exceptions the release gate accepts |
 | `scripts/conformance.sh` | `certs` / `ofcs-up` / `op-up` / `seed-plans` / `drive` / `batch` / `baseline` / `baseline-diff` / `release-verify` |
 | `tools/conformance/` | REST client, headless drive script, baseline and release-verify logic (Python) |
@@ -519,7 +511,7 @@ If you set options that conflict with the profile after `WithProfile`, `op.New(.
 
 ## Caveats worth naming
 
-- **Plan suite version.** The run behind this page used OFCS `release-v5.3.4`, which is also the current default pin in `docker-compose.yml`.
+- **Plan suite version.** The run behind this page used OFCS `release-v5.3.6`, which is also the current default pin in `docker-compose.yml`.
 - **Headless drive.** The drive script reverse-engineers the OFCS REST surface; OFCS does not document it.
 - **No real RP cert.** The mTLS plan slots use generated self-signed certs at `conformance/certs/` so the plan can be instantiated. No real CA chain is exercised.
 - **Single OP instance.** Cross-instance behaviour (e.g. token introspection across two OPs sharing a store) is exercised by `test/scenarios`, not OFCS.
