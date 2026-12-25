@@ -123,7 +123,7 @@ op.WithAllowInsecureOutboundForDev(op.OutboundBackchannel)
 ## SSRF 防御
 
 ::: warning 既定でプライベートネットワーク宛先を拒否
-配送処理は、host が loopback / link-local / RFC 1918 / IPv6 ULA に解決される `backchannel_logout_uri` への POST を **拒否** します。これがないと、任意 URL を登録できる RP が OP の内部ネットワークへの SSRF オラクルになります。
+配送処理は、host が loopback、link-local、RFC 1918、IPv6 ULA、その他の特殊用途のアドレス（CGNAT、6to4、Teredo、ローカル用 NAT64）に解決される `backchannel_logout_uri` への POST を **拒否** します。これがないと、任意 URL を登録できる RP が OP の内部ネットワークへの SSRF オラクルになります。
 
 接続先アドレスの拒否リストに加えて、登録時にも URL の形を検査します。`backchannel_logout_uri` は `https` 必須、fragment 不可、userinfo 不可、host 必須です。`https://attacker:internal@rp.example.com/...` も `https://rp.example.com/cb#anchor` も `invalid_client_metadata` で弾かれます。`backchannel_logout_session_required=true` は非対応で拒否されます。これを設定しても `sid` 配送は有効になりません。
 
@@ -169,7 +169,7 @@ detached 処理を開始する前に `/end_session` はスナップショット�
 
 detached の通知先解決中にクライアントレジストリへの transport 障害が起きた場合は `audit.LogoutBackChannelResolveFailed` として記録し、正常な「client が存在しない」結果はイベントなしでスキップします。`/end_session` 自身の `id_token_hint` / `client_id` の参照には別の `audit.LogoutClientLookupFailed` があり、通信路上は一律の拒否、正常な「client が存在しない」結果はイベントなしです。詳細は [監査イベントカタログ](/ja/reference/audit-events) を参照してください。
 
-`BackchannelLogout.FanOutBudget` はイベント全体の予算を変更します。各 RP のリクエストを制限する `BackchannelLogout.Timeout` とは独立しています。予算が切れると残りの通知先も失敗として記録され、detached 処理は収束します。プロセス終了時は `Provider.Shutdown(ctx)` が実行中の fan-out を待ちます。
+`BackchannelLogout.FanOutBudget` はイベント全体の予算を変更します。各 RP のリクエストを制限する `BackchannelLogout.Timeout` とは独立しています。予算が切れると残りの通知先も失敗として記録され、detached 処理は収束します。プロセス終了時は `Provider.Shutdown(ctx)` が実行中の fan-out を待ちます。90 秒以上を確保し、`FanOutBudget` を延ばした場合はその分も加えてください。
 
 ::: tip `backchannel_logout_session_supported` は `false`
 discovery はこれを `false` として広告します。これは grant ベースの解決から直接導かれる帰結です。OP 側の session 識別子が特定の RP のものであることを OP は証明できないため、`sid` を Logout Token に載せることはありません。RP は `sub` を手がかりにローカル session を破棄してください。型付きのクライアント定義には、このためのフィールドがありません。動的登録でメタデータに `backchannel_logout_session_required: true` を指定したクライアントは拒否されるので、`false` のままにするか省略してください。

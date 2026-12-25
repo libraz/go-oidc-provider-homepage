@@ -123,7 +123,7 @@ That option widens both the registration-time URL validator and the runtime SSRF
 ## SSRF defense
 
 ::: warning Private-network destinations are refused by default
-The deliverer **refuses** to POST to a `backchannel_logout_uri` whose host resolves to a loopback / link-local / RFC 1918 / IPv6 ULA address. Without this, an RP that can register an arbitrary URL becomes an SSRF oracle into the OP's internal network.
+The deliverer **refuses** to POST to a `backchannel_logout_uri` whose host resolves to a loopback, link-local, RFC 1918, IPv6 ULA or other special-purpose address (CGNAT, 6to4, Teredo, local NAT64). Without this, an RP that can register an arbitrary URL becomes an SSRF oracle into the OP's internal network.
 
 The dial-time deny-list is layered on a URL-shape gate at registration time: `backchannel_logout_uri` MUST be `https`, carry no fragment, no userinfo, and a non-empty host — `https://attacker:internal@rp.example.com/...` and `https://rp.example.com/cb#anchor` both fail with `invalid_client_metadata`. `backchannel_logout_session_required=true` is unsupported and rejected; setting it does not enable `sid` delivery.
 
@@ -152,7 +152,7 @@ Before detached work starts, `/end_session` groups the snapshot by subject, so m
 
 During detached target resolution, a client-registry transport fault is recorded as `audit.LogoutBackChannelResolveFailed`, while a clean missing client is skipped without an event. The `/end_session` request's own `id_token_hint` / `client_id` lookup has separate `audit.LogoutClientLookupFailed` semantics: the wire refusal is uniform and a clean missing client is silent. See the [audit event catalog](/reference/audit-events).
 
-`BackchannelLogout.FanOutBudget` changes the whole-event budget. It is independent of `BackchannelLogout.Timeout`, which limits each RP request. When the budget expires, remaining targets are recorded as failed and the detached work converges; `Provider.Shutdown(ctx)` waits for outstanding fan-outs when the process is draining.
+`BackchannelLogout.FanOutBudget` changes the whole-event budget. It is independent of `BackchannelLogout.Timeout`, which limits each RP request. When the budget expires, remaining targets are recorded as failed and the detached work converges; `Provider.Shutdown(ctx)` waits for outstanding fan-outs when the process is draining; allow it at least 90 seconds, and more with a longer `FanOutBudget`.
 
 ::: tip `backchannel_logout_session_supported` is `false`
 Discovery advertises it as `false`, and that follows directly from grant-based resolution: the OP cannot prove that an OP-side session identifier belongs to a particular RP, so a `sid` is never copied into a Logout Token. RPs must key their local session teardown on `sub`. The typed seed structs have no field for it. A client that registers dynamically with `backchannel_logout_session_required: true` in its metadata is rejected, so leave it `false` or omit it.

@@ -20,7 +20,7 @@ pageClass: pg-concepts-sessions-and-logout
 - セッションは **OP 側** に生きていて、cookie の中ではありません。
 - cookie はセッション行を指す暗号化されたポインタにすぎません。
 - 「ログアウト」とはその行を消すこと。任意で RP に通知を fan-out できます。
-- ブラウザ側の cookie だけ消しても、OP 上の行は残ります。行だけ消すと cookie は何も指さなくなり、次のリクエストでセッションが見つからず、ユーザは再認証になります。
+- ブラウザ側の cookie だけ消しても、OP 上の行は残ります。行だけ消すと cookie は何も指さなくなり、次のリクエストでセッションが見つからず、ユーザは再認証になります。そのサインインで cookie は新しい値に置き換わります。`/auth` がセッション cookie を消すのは、cookie を読み取れないときと、cookie がそのセッションと一致しないときだけです。
 :::
 
 ## 本ライブラリでのセッション表現
@@ -92,7 +92,11 @@ OP は次のことを行います。
 | `current` | アクティブなセッションだけ。兄弟セッションが残れば cookie をそのセッションへ再バインドする。 |
 | 空値、未知の値、重複 | なし。状態を変更する前に HTTP 400 で拒否する。 |
 
-セッション cookie の subject と一致しない `id_token_hint` では確認画面を省略できません。セッションストアの transport 障害がセッションの解決または破棄中に起きた場合、`/end_session` は静的な HTTP 503 ページを返します。`post_logout_redirect_uri` へはリダイレクトせず、cookie とセッション行をそのまま残します。セッションが存在しない、または期限切れの場合は別の安全に継続できるケースです。
+別サイトからの POST には、`SameSite=Lax` のセッション cookie が付きません。OP は 303 を返し、cookie が付く GET として処理を続けます。パラメータが 8 KiB を超える場合、OP は `id_token_hint` を落とし、ユーザに確認を求めます。それでも長すぎる場合は 414 を返します。別サイトのページに埋め込まれた場合のように、フレーム内の GET がセッション cookie なしで届いたときは 400 を返します。ブラウザは、トップレベルのナビゲーションで `/end_session` へ移動させてください。
+
+セッション cookie の subject と一致しない `id_token_hint` では確認画面を省略できません。OP がセッションを解決する間にセッションストアが失敗した場合や、`id_token_hint` か `client_id` が指すクライアントの検索でクライアントストアが失敗した場合、`/end_session` は静的な HTTP 503 ページを返します。`post_logout_redirect_uri` へはリダイレクトせず、cookie とセッション行をそのまま残します。セッションを破棄する間にセッションストアが失敗した場合も同じページを返し、cookie を残すので、ユーザはもう一度試せます。ただし、そのブラウザのセッションの一部はすでに消えていることがあり、トークンの失効と Back-Channel Logout もすでに始まっています。
+
+セッションが存在しない、または期限切れの場合は、これとは別の、安全に継続できるケースです。cookie が指すセッションは終了していても、同じブラウザの別のセッションが有効なら、ログアウトは確認を求めたうえで、それらを終了させます。
 
 `/end_session` が返す確認画面とブラウザ向けエラー HTML には、`X-Frame-Options: DENY` と `frame-ancestors 'none'` を含む Content-Security-Policy の両方が付くため、どちらの画面も埋め込めません。
 
@@ -108,7 +112,7 @@ OP は次のことを行います。
 
 外向き HTTP リクエストは、JWKS / sector_identifier_uri 取得と同じ SSRF 拒否リストでガードされます — 組み込み側が `op.WithAllowPrivateNetwork(op.OutboundBackchannel)` でオプトインしない限り、private network には到達しません。リダイレクトは追従しません。`BackchannelLogout.Transport` で独自の `http.RoundTripper`（社内 CA や共通の計装など）に差し替えても、拒否リストは外れません。失敗は `audit.LogoutBackChannelFailed`、成功は `audit.LogoutBackChannelDelivered` で記録されます。session-bearing logout notice の grant 由来 RP audience が空の場合は `audit.BCLNoSessionsForSubject` が出ます — 「RP の対象を解決できなかった」と「配送に失敗した」を区別するのに有用です。
 
-detached fan-out には独立した 2 つの時間制限があります。`op.WithBackchannelLogout` に渡す `BackchannelLogout.Timeout` は 1 RP への HTTP 配送（既定 5 秒）を制限し、`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限します。後者は RP ごとの timeout ではなく、イベント全体の予算です。実行中の fan-out は `Provider.Shutdown(ctx)` でも drain されます。
+detached fan-out には独立した 2 つの時間制限があります。`op.WithBackchannelLogout` に渡す `BackchannelLogout.Timeout` は 1 RP への HTTP 配送（既定 5 秒）を制限し、`BackchannelLogout.FanOutBudget` は detached fan-out 全体（既定 30 秒）を制限します。後者は RP ごとの timeout ではなく、イベント全体の予算です。`Provider.Shutdown(ctx)` は、実行中の fan-out の完了も待ちます。
 
 ::: warning 揮発セッション下では Back-Channel Logout は best-effort
 揮発な `store.SessionStore` が `/end_session` の解決と snapshot 取得より前に行を追い出すと、ブラウザからのログアウトの契機を失い detached fan-out は起動しません。snapshot を取得できた場合、RP audience は `SessionStore` の行を辿らず grant store から解決されます。session-bearing notice で grant 由来 RP 対象が 0 件の場合だけ、対象 0 件として監査されます。`op.SessionDurabilityPosture` ノブは trigger / snapshot の喪失と対象 0 件をダッシュボードで解釈する文脈を提供します。詳細は [設計判断 #10](/ja/security/design-judgments#dj-10) を参照。
@@ -158,8 +162,8 @@ op.New(
 
 - **テンプレートは 2 つとも必須**で、オプションは 1 回しか呼べません。サインアウトの途中で見た目が変わることはありません。
 - **テンプレートに渡るデータ。** 確認テンプレートは `interaction.LogoutConfirmTemplateData` で実行されます。フィールドは `Locale`、`Title`、`Body`、`Button`、`SubmitMethod`（常に `"POST"`）、`SubmitAction`、`ClientName`（リクエスト元クライアントの表示名。特定できなければ空）、`Fields` です。サインアウト完了テンプレートには `interaction.LogoutSignedOutTemplateData` が渡され、フィールドは `Locale`、`Title`、`Body` です。`Title`、`Body`、`Button` は、リクエストのロケールで解決済みです。
-- **`Fields` は必ず range で出力します。** 各要素（`Name`、`Value`）は、form がそのまま送り返す hidden フィールドで、double-submit の CSRF トークンもその 1 つです。`.Fields` への `range` を書き忘れたテンプレートは、確認のたびに `400` で失敗してしまいます。そのため `op.New` は、サンプルの値でテンプレートを 1 回実行し、出力に欠けた値があれば拒否します。
-- **CSP はヘッダ全体を置き換えます。** `ContentSecurityPolicy` が空なら既定の `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin` が残ります。宣言した値は `sandbox` を含めてすべてを置き換えるので、`sandbox allow-forms allow-same-origin` を残すかどうかは宣言する側の判断です。`allow-forms` がないと、確認の form は送信できません。値は `op.New` のときに `interaction.NormalizeCSP` を通り、組み込み側が緩めてはならないディレクティブは拒否されます。描画時にもう一度通り、そこで失敗した場合は厳格な既定が残ります。
+- **`Fields` は必ず range で出力します。** 各要素（`Name`、`Value`）は、form がそのまま送り返す hidden フィールドで、double-submit の CSRF トークンと `session_binding` もその中にあります。`.Fields` への `range` を書き忘れたテンプレートは、確認のたびに `400` で失敗してしまいます。そのため `op.New` は、サンプルの値でテンプレートを 1 回実行し、出力に欠けた値があれば拒否します。
+- **CSP はヘッダ全体を置き換えます。** `ContentSecurityPolicy` が空なら既定の `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin` が残ります。宣言した値は `sandbox` を含めてすべてを置き換えるので、`sandbox allow-forms allow-same-origin` を残すかどうかは宣言する側の判断です。`allow-forms` がないと、確認の form は送信できません。値は `op.New` のときに `interaction.NormalizeCSP` を通り、組み込み側が緩めてはならないディレクティブや、`default-src` と `script-src` のどちらも持たないポリシーは拒否されます。描画時にもう一度通り、そこで失敗した場合は厳格な既定が残ります。
 - **失敗時は閉じる側に倒れます。** テンプレートはまずバッファに描画されます。実行に失敗すると、OP は固定のエラーページを `500` で返し、途中までの出力は送りません。
 - **変わらないもの。** `Referrer-Policy` は `same-origin` のままです。確認の POST が同一 origin の `Origin` に依存するためです。エラーページはテンプレート化されません。
 - **どの `op.WithUI` のモードでも有効です。** SPA モードでもログアウトはサーバが描画し、`op.SPAUI` にログアウト用の route はありません。
@@ -260,11 +264,20 @@ cookie は単なるポインタで、セッションの実体は `SessionStore` 
 
 `op.WithSessionDurabilityPosture(...)` で組み込み側のスタンスを宣言することで、監査トレイル（`audit.BCLNoSessionsForSubject`）を正しく解釈できます。完全な実装例は [Hot / Cold 分離の使い方](/ja/use-cases/hot-cold-redis) を参照。
 
-graceful shutdown では、まず HTTP トラフィックの受付を止め、その後 provider の detached 処理を drain します。
+graceful shutdown では、先に HTTP サーバを止め、次に provider の処理の完了を待ちます。2 つの呼び出しには別々の context を渡し、`Provider.Shutdown` には 90 秒以上を確保してください。ストアを閉じるのは、両方が nil を返したときだけです。
 
 ```go
-srv.Shutdown(ctx)      // 受付を停止
-provider.Shutdown(ctx) // detached fan-out を drain
+httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelHTTP()
+httpErr := srv.Shutdown(httpCtx) // 受付を停止
+
+opCtx, cancelOP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelOP()
+opErr := provider.Shutdown(opCtx) // provider 自身の処理の完了を待つ
+
+if httpErr == nil && opErr == nil {
+  db.Close()
+}
 ```
 
 ## セッションライフサイクルの監査イベント

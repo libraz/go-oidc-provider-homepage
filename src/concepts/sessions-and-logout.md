@@ -20,7 +20,7 @@ A **session** is the OP-side state that says "this browser was authenticated by 
 - The session lives **on the OP**, not in the cookie.
 - The cookie is just an encrypted pointer to the session row.
 - "Logout" = delete the row. Optional fan-out tells RPs about it.
-- Deleting only the cookie in the browser leaves the row on the OP. Deleting only the row leaves a cookie that points at nothing, so the user's next request finds no session and signs in again.
+- Deleting only the cookie in the browser leaves the row on the OP. Deleting only the row leaves a cookie that points at nothing, so the user's next request finds no session and signs in again. That sign-in replaces the cookie; `/auth` clears a session cookie only when it cannot read it or when it does not match its session.
 :::
 
 ## How this library encodes the session
@@ -92,7 +92,11 @@ The OP does the following:
 | `current` | Only the active session. If a sibling survives, the OP rebinds the cookie to it. |
 | empty, unknown, or repeated | None: the request is rejected with HTTP 400 before any state changes. |
 
-An `id_token_hint` whose subject does not match the session cookie cannot bypass confirmation. If the session store has a transport failure while the OP is resolving or destroying the session, `/end_session` returns a static HTTP 503 page with no post-logout redirect and leaves both the cookie and the session row intact. An absent or already-expired session is a different, safe-to-continue case.
+A POST from another site arrives without the `SameSite=Lax` session cookie. The OP answers 303 and continues it as a GET that carries the cookie. If the parameters exceed 8 KiB, the OP drops `id_token_hint` and the user is asked to confirm; if they are still too long, it answers 414. A GET inside a frame that arrives without the session cookie, as in a page of another site, gets a 400. Send the browser to `/end_session` as a top-level navigation.
+
+An `id_token_hint` whose subject does not match the session cookie cannot bypass confirmation. If the session store fails while the OP is resolving the session, or the client store fails while the OP looks up the client named by `id_token_hint` or `client_id`, `/end_session` returns a static HTTP 503 page with no post-logout redirect and leaves both the cookie and the session row intact. If the session store fails while the OP is destroying the session, the answer is the same page and the cookie stays, so the user can try again; some of the browser's sessions may already be gone, and token revocation and back-channel logout have already started.
+
+An absent or already-expired session is a different, safe-to-continue case. When the session the cookie names has ended but other sessions of the same browser are still live, a logout asks for confirmation and then ends those.
 
 The confirmation and browser-facing error HTML from `/end_session` carry both `X-Frame-Options: DENY` and a Content-Security-Policy with `frame-ancestors 'none'`, so neither page can be embedded.
 
@@ -108,7 +112,7 @@ This is server-to-server. The browser is not involved, so it works whether the u
 
 The library guards the outbound HTTP request with the same SSRF deny-list as JWKS / sector_identifier_uri: no private networks unless the embedder opts in with `op.WithAllowPrivateNetwork(op.OutboundBackchannel)`. Redirects are never followed. `BackchannelLogout.Transport` swaps in a custom `http.RoundTripper` (an internal CA, shared instrumentation) without lifting the deny-list. Failures are logged via `audit.LogoutBackChannelFailed`. Successes via `audit.LogoutBackChannelDelivered`. A session-bearing logout notice whose grant-derived RP audience is empty emits `audit.BCLNoSessionsForSubject` — useful for distinguishing "no RP targets resolved" from "delivery failed".
 
-Detached fan-out has two independent time limits: `BackchannelLogout.Timeout` (passed through `op.WithBackchannelLogout`) bounds one RP's HTTP delivery (5 seconds by default), while `BackchannelLogout.FanOutBudget` bounds the whole detached fan-out (30 seconds by default). The latter is a global event budget, not the per-RP timeout; `Provider.Shutdown(ctx)` also drains fan-outs that are still running.
+Detached fan-out has two independent time limits: `BackchannelLogout.Timeout` (passed through `op.WithBackchannelLogout`) bounds one RP's HTTP delivery (5 seconds by default), while `BackchannelLogout.FanOutBudget` bounds the whole detached fan-out (30 seconds by default). The latter is a global event budget, not the per-RP timeout; `Provider.Shutdown(ctx)` also waits for fan-outs that are still running.
 
 ::: warning Back-Channel Logout is best-effort under volatile sessions
 If a volatile `store.SessionStore` evicts the row before `/end_session` can resolve and snapshot it, the browser logout trigger is lost and no detached fan-out starts. When the snapshot is captured, the RP audience is resolved from the grant store rather than by walking `SessionStore` rows; zero grant-derived RP targets are reported only for a session-bearing notice. The `op.SessionDurabilityPosture` knob provides context for trigger/snapshot loss versus a no-target outcome. See [design judgment #10](/security/design-judgments#dj-10).
@@ -158,8 +162,8 @@ op.New(
 
 - **Both templates are required**, and the option may be called once. A sign-out never changes appearance halfway through.
 - **Template data.** The confirmation template is executed with `interaction.LogoutConfirmTemplateData`: `Locale`, `Title`, `Body`, `Button`, `SubmitMethod` (always `"POST"`), `SubmitAction`, `ClientName` (the requesting client's display name, empty when none is identified) and `Fields`. The signed-out template gets `interaction.LogoutSignedOutTemplateData`: `Locale`, `Title` and `Body`. `Title`, `Body` and `Button` are already resolved in the request's locale.
-- **`Fields` must be ranged.** Each entry is a hidden input (`Name`, `Value`) that the form has to submit back unchanged, and the double-submit CSRF token is one of them. A template that has no `range` over `.Fields` would fail every confirmation with a `400`, so `op.New` executes the template once against sample fields and rejects it when any value is missing from the output.
-- **The CSP replaces the whole header.** An empty `ContentSecurityPolicy` keeps the default, `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin`. A value you declare replaces all of it, `sandbox` included, so keeping `sandbox allow-forms allow-same-origin` is your decision: without `allow-forms` the confirmation form cannot submit. The value passes through `interaction.NormalizeCSP` at `op.New`, which refuses directives that are not yours to relax, and again at render time; if it fails then, the strict default stays.
+- **`Fields` must be ranged.** Each entry is a hidden input (`Name`, `Value`) that the form has to submit back unchanged, and the double-submit CSRF token and `session_binding` are among them. A template that has no `range` over `.Fields` would fail every confirmation with a `400`, so `op.New` executes the template once against sample fields and rejects it when any value is missing from the output.
+- **The CSP replaces the whole header.** An empty `ContentSecurityPolicy` keeps the default, `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; sandbox allow-forms allow-same-origin`. A value you declare replaces all of it, `sandbox` included, so keeping `sandbox allow-forms allow-same-origin` is your decision: without `allow-forms` the confirmation form cannot submit. The value passes through `interaction.NormalizeCSP` at `op.New`, which refuses directives that are not yours to relax and a policy with neither `default-src` nor `script-src`, and again at render time; if it fails then, the strict default stays.
 - **Failure is closed.** The template is rendered into a buffer first. If execution fails, the OP sends its fixed error page with `500` and no partial output.
 - **Unchanged.** `Referrer-Policy` stays `same-origin` because the confirmation POST depends on a same-origin `Origin`. The error page is not templated.
 - **Applies in every `op.WithUI` mode.** Logout is rendered by the server in SPA mode too, and `op.SPAUI` has no logout route.
@@ -260,11 +264,20 @@ The session substore is intentionally separate from the transactional store (aut
 
 The `op.WithSessionDurabilityPosture(...)` option declares the embedder's choice so that the audit trail (`audit.BCLNoSessionsForSubject`) can be interpreted correctly. See the [hot/cold split use case](/use-cases/hot-cold-redis) for a complete wiring.
 
-For graceful shutdown, stop accepting HTTP traffic first and then drain the provider's detached work:
+For graceful shutdown, stop the HTTP server first and drain the provider second. Give each call a context of its own, allow `Provider.Shutdown` at least 90 seconds, and close the store only when both returned nil:
 
 ```go
-srv.Shutdown(ctx)      // stop accepting
-provider.Shutdown(ctx) // then drain detached fan-out
+httpCtx, cancelHTTP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelHTTP()
+httpErr := srv.Shutdown(httpCtx) // stop accepting
+
+opCtx, cancelOP := context.WithTimeout(context.Background(), 90*time.Second)
+defer cancelOP()
+opErr := provider.Shutdown(opCtx) // then drain the provider's own work
+
+if httpErr == nil && opErr == nil {
+  db.Close()
+}
 ```
 
 ## Audit events on the session lifecycle
